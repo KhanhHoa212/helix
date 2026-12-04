@@ -1,8 +1,9 @@
 # Kế hoạch Nâng cấp Giao diện & Trải nghiệm Học tập Học sinh (Learning Hub & Hồ sơ năng lực)
 
 > **Ngày lập:** 2026-12-04  
+> **Cập nhật lần cuối:** 2026-12-04 (cập nhật kiến trúc 3 tầng dung hòa cho Hồ sơ năng lực sau khi rà soát ảnh thực tế trên tài khoản `PreA1`)  
 > **Nhánh làm việc:** `feature/de180869/personalised-learning`  
-> **Phạm vi:** Nâng cấp trực quan hóa, phân cấp hành động (CTA hierarchy), nhịp học tập (engagement/momentum) và trải nghiệm người dùng cho 2 màn hình lõi của học sinh:
+> **Phạm vi:** Nâng cấp trực quan hóa, phân cấp hành động (CTA hierarchy), nhịp học tập (engagement/momentum) và mật độ thông tin hợp lý cho 2 màn hình lõi của học sinh:
 > - **Learning Hub** (`/student/learning`)
 > - **Hồ sơ năng lực** (`/student/proficiency`)
 >
@@ -13,25 +14,25 @@
 
 ---
 
-## 0. Tóm tắt chẩn đoán & nguyên nhân gốc rễ
+## 0. Trạng thái hiện tại & Tổng hợp chẩn đoán
 
-Qua đánh giá trực tiếp 5 ảnh chụp màn hình hiện tại (cổng `5173`) kết hợp đối chiếu mã nguồn, tồn tại **2 nhóm vấn đề tách biệt** cần xử lý theo đúng thứ tự:
+### 0.1. Trạng thái tiến độ
+- **Chặng A (Hoàn tất nền tảng Pha 3 & tối ưu DB):** **ĐÃ XONG** — đã xác nhận `db 7 cmd` trên DB chung (`log-20261204_004.txt`), qua toàn bộ kiểm thử (`4712/4712` unit tests, `--self-study`, `--self-study-ai`, `--native`, frontend static & Playwright), đã tạo 5 commit cục bộ (`d807491b` → `13254c59`) và đã áp migration `20261203194221_AddDailyStudyPlans` để bật **Kế hoạch hôm nay** cùng mục tiêu **5 / 10 / 15 phút/ngày**.
+- **Chặng B — Đợt B1 (Learning Hub — Ocean Brand Hero & thẻ trực quan):** **ĐÃ TRIỂN KHAI** (đang nằm trong working tree, đã qua `typecheck`, `lint`, `test:i18n`, `test:quality`, `build`, `test:learning-hub`, `test:self-study`):
+  - Ocean Hero đại dương HELIX với `ProgressRing` ôm cá heo **Phin**, Stepping-Stone Path bấm thẳng vào bước kế tiếp, nút nhấn vật lý 3D trắng và `DailyGoalPicker tone="ocean"`.
+  - 3 thẻ Tự học pastel có độ nổi đáy (`indigo` Ngữ pháp, `emerald` Từ vựng, `sky` Đọc hiểu), nhãn `Số câu:`, tách `Trình độ đo` khỏi `Đang luyện`, thanh tiến độ mức theo `SelfStudyLevelProgress`, và 3 cổng `Nói / Nghe / Game` sắc nét trong khung nhìn đầu tiên.
+  - Thẻ cột phải `StudentProficiencyCard`: vòng tròn CEFR `ProgressRing`, thanh 7 nấc CEFR rời (`PreA1 → C2`), phân cấp rõ nút **`Xem hồ sơ năng lực →`** với khung **`Làm lại bài kiểm tra`** đặt gọn ở chân thẻ.
+- **Chặng B — Đợt B2-v2 (Hồ sơ năng lực — Kiến trúc 3 tầng dung hòa, `PR-1` → `PR-6`):** **ĐÃ CHỐT KẾ HOẠCH (CHỜ TRIỂN KHAI)** — thay thế bản nháp `UI-4` → `UI-6` trước đó bằng thiết kế gọn hóa theo 3 tầng (giảm từ ~4 màn hình xuống ~1,4–1,6 màn hình, giữ 100% thông tin đánh giá).
 
-### 0.1. Vì sao học sinh hiện CHƯA thấy "Kế hoạch hôm nay" trên Learning Hub?
-- Mã nguồn **Pha 3** (`daily_study_plans`, migration `20261203194221_AddDailyStudyPlans`, `DailyPlanMission`, `DailyGoalPicker`, `PlanStation`, `useDailyPlan`) **đã được cài đặt trong working tree**, chưa commit và **chưa áp dụng migration lên cơ sở dữ liệu chung (Supabase)**.
-- Khi bảng `daily_study_plans` chưa tồn tại, server trả fallback an toàn (`HasDailyPlanSchemaAsync = false`) nên `DailyPlanMission` và `DailyGoalPicker` tự ẩn; Learning Hub chỉ hiện thẻ **1 gợi ý đơn lẻ** (`GỢI Ý TIẾP THEO`).
-- **Kết luận:** Cần tách bạch rõ **Chặng A** (xác nhận log tốc độ, chạy kiểm thử, commit sạch Pha 3 và xin phê duyệt áp dụng migration để *kích hoạt* Kế hoạch hôm nay) với **Chặng B** (nâng cấp giao diện & độ sinh động `UI-1` → `UI-6`).
+### 0.2. Chẩn đoán thực tế trên 4 ảnh chụp trang Hồ sơ năng lực (`/student/proficiency`, tài khoản `PreA1`)
 
-### 0.2. Chẩn đoán 6 điểm nghẽn UI/UX hiện tại (so chuẩn EdTech: Duolingo, Busuu, ELSA, Khan Academy)
-
-| # | Vấn đề trên giao diện hiện tại | Vị trí mã nguồn | Ảnh hưởng tới học sinh |
-|---|---|---|---|
-| 1 | **Xung đột nút chính (Competing Primary CTAs):** Cột phải có nút `Làm lại bài kiểm tra` màu xanh đặc toàn chiều rộng, nặng thị giác hơn cả nút `→ Bắt đầu` của thẻ Hero bên trái. | `StudentProficiencyCard.tsx` (`<PlacementRetakePanel availability={availability} />` đang dùng mặc định `buttonVariant="primary"`) | Học sinh bị kéo sự chú ý sang thi lại thay vì bắt đầu bài luyện hôm nay. |
-| 2 | **Hero đơn điệu & tách rời linh vật:** `DolphinMascot` bị đặt rời ở góc phải tiêu đề trang; tiêu đề gợi ý ghép chuỗi thô có **hai dấu hai chấm** (`Luyện Từ vựng: Word forms: nouns`); chưa có thanh tiến độ trực quan và nhãn ước lượng thời gian. | `AiPracticeHubView.tsx`, `DailyPlanMission.tsx` | Thiếu cảm giác "người bạn đồng hành giao nhiệm vụ hôm nay", tạo cảm giác phần mềm hành chính khô cứng. |
-| 3 | **Hộp trắng lồng hộp trắng & thiếu sắc thái kỹ năng:** Khối `Tự học` là thẻ trắng lớn bao 3 thẻ trắng giống hệt nhau (cùng nền icon `bg-brand-50`); bộ chọn `5 \| 10 \| 15 \| 20` không có nhãn chữ `Số câu:`; nhãn ghép `Trình độ A2 · Đang luyện B1` bị chật; chưa có thanh tiến độ cửa sổ mức (`levelProgress`) trên thẻ; 3 thẻ `Nói / Nghe / Game` bị đẩy tụt xuống dưới màn hình đầu tiên (below the fold). | `HubSelfStudySection.tsx` | Khó phân biệt nhanh kỹ năng bằng mắt, dễ nhầm `10` là 10 phút, chưa thấy mình cách mức tiếp theo bao xa. |
-| 4 | **Trạng thái trống lạnh ở thẻ `Mục tiêu của bạn`:** Khi học sinh chưa chọn kỹ năng/mục tiêu, thẻ hiện hai dòng chữ xám trống trải (`Chưa chọn kỹ năng nào.` / `Chưa có mục tiêu.`). | `LearningGoalsCard.tsx` | Không khuyến khích học sinh thiết lập mục tiêu học tập. |
-| 5 | **Ma trận kỹ năng thiên về báo cáo kỹ thuật & thiếu thanh tiến độ tự luyện:** Khối `Tiến độ tự luyện · Đang luyện B1` chỉ hiện 1 dòng text khô không có thanh tiến độ; `SkillBasisPanel` (`Căn cứ đánh giá`: `2/2`, `8/11`, `3/7`) đang mở mặc định (`defaultOpen`) làm trang rất dài và nặng kỹ thuật; 4 kỹ năng chưa đo (`Nghe`, `Nói`, `Viết`, `Phát âm`) hiển thị phẳng như bị khóa cứng. | `SkillMatrixWorkspace.tsx` | Học sinh dễ rối giữa trình độ đã đo (`A2`) và mức đang luyện (`B1`), choáng ngợp bởi bảng số liệu. |
-| 6 | **Nhịp thị giác Hero trang Hồ sơ năng lực:** Trên màn hình Hồ sơ năng lực, đường mốc CEFR, dải `Bước luyện tiếp theo` và dòng `Làm lại bài kiểm tra` có độ tương phản thị giác gần ngang nhau. | `ProficiencyProfilePage.tsx` | Cần phân tầng rõ hơn: Mức hiện tại → Bước luyện tiếp theo (điểm nhấn chính) → Thi lại (hành động phụ, trừ khi đã chạm trần). |
+| Vấn đề | Biểu hiện trên ảnh thực tế | Nguyên nhân gốc |
+|---|---|---|
+| **Lặp thông tin ngang tầng** | `"PreA1"` lặp ~8 lần ở màn hình đầu (vòng tròn, tiêu đề, đường mốc CEFR 130 px, nhãn radar, từng kỹ năng); `"Đọc hiểu là kỹ năng yếu nhất"` lặp 4 lần giữa Hero, Nhận xét AI và Ma trận. | Dải `Lộ trình CEFR 1/7` trùng hoàn toàn với vòng `PreA1 · 1/7`; các khối độc lập cùng nhắc lại một kết luận. |
+| **Hai khối "bước tiếp theo" cạnh tranh** | Dải `Bước luyện tiếp theo` ở Hero và 3 thẻ `Bước tiếp theo` (kèm 3 link `Luyện tập →`) trong khối Nhận xét AI cùng hiện mở. | Không phân tách giữa **1 hành động chính từ Planner** và **lời khuyên đọc thêm từ AI**. |
+| **Cài đặt ít dùng chiếm 1/3 màn hình đầu** | Thẻ `Mục tiêu của bạn` chiếm cả cột phải (`lg:col-span-4`) cạnh Hero, còn nửa dưới bị hụt trống do Hero quá cao (~720 px). | Gộp cấu hình học tập tĩnh với khu vực tổng quan năng lực. |
+| **Radar bị trống với học sinh mới (`PreA1`, 3/7 kỹ năng)** | Đa giác Radar chỉ là 1 chấm nhỏ ở tâm giữa hộp lớn chiếm gần nửa chiều ngang Ocean Hero. | Radar phát huy mạnh khi xem so sánh tổng thể ở lớp chi tiết hoặc khi đã đo ≥ 4–5 kỹ năng; không nên chiếm cố định ~430 px chiều cao Hero. |
+| **Quá nhiều chữ mở sẵn ở lớp ngoài** | Đoạn AI ~90 từ + trích dẫn + 3 hộp lời khuyên chiếm trọn màn hình thứ 2; bảng `Các bài kiểm tra (12)` chiếm trọn màn hình thứ 4; 4 kỹ năng chưa đo lặp 4 dòng hệt nhau; trong Ma trận, `Mục tiêu tiếp theo` bị đẩy xuống dưới 2 đoạn chữ dài. | Thiếu phân tầng **Progressive Disclosure** (hiện thẳng những gì để hành động ngay, thu gọn 1 chạm phần phân tích sâu & tra cứu). |
 
 ---
 
@@ -39,204 +40,191 @@ Qua đánh giá trực tiếp 5 ảnh chụp màn hình hiện tại (cổng `51
 
 Mọi thay đổi trong kế hoạch này **bắt buộc** tuân thủ:
 
-1. **Không sửa Backend, không đổi Database, không thêm thư viện UI mới:** Toàn bộ dữ liệu cần dùng (`levelProgress`, `minutes`, `detailTag`, `measuredLevel`, `practiceLevel`, `DailyPlan`, `weeklyActiveDays`) **đã có sẵn** trong API response hiện tại (`SelfStudyOverview`, `DailyPlan`, `AdaptiveAvailability`, `StudentLearningContext`).
-2. **Giữ nguyên Design System của HELIX:**
-   - Giữ token màu trong `frontend/src/index.css`, phông `Inter` (`--app-font`), góc bo chuẩn Bento (`rounded-[22px]`, `rounded-2xl`), và bộ component gốc `@/components/ui` (`Button`, `Badge`, `Modal`).
-   - Màu sắc kỹ năng dùng đúng bảng màu Tailwind có sẵn trong `SkillMatrixWorkspace.tsx` (`indigo` cho Ngữ pháp, `emerald` cho Từ vựng, `sky` cho Đọc hiểu) — **tuyệt đối không** dùng neon chói, gradient tím đại trà, hay phá vỡ sự đồng bộ với thanh điều hướng & nền lưới xanh nhạt của HELIX.
-3. **Tuyệt đối trung thực với quy tắc nghiệp vụ (không bịa tiến độ):**
-   - Mọi thanh tiến độ tự luyện chỉ được tính trực tiếp từ `SelfStudyLevelProgress` server trả về:
-     - Đang gom câu (`answered < window`): `answered / window` (ví dụ `12 / 20 câu đã tính`)
-     - Đã đủ cửa sổ, cần đúng thêm (`answered >= window && correct < neededCorrect`): `correct / neededCorrect` (ví dụ `9 / 16 câu đúng cần đạt`)
-     - Đã đủ đúng, cần thêm bài (`sessions < minSessions`): `sessions / minSessions`
-     - Đã chạm trần hoặc đạt đỉnh (`readyForPlacementRetake` / `cappedByPlacement` / `nextLevel === null`): hiện trạng thái hoàn thành/mở khóa, không vẽ thanh giả hướng tới mức không tồn tại.
-   - Không ẩn bớt bất kỳ kỹ năng ưu tiên nào học sinh đã chọn trong `LearningGoalsCard`.
-   - Không chạm vào luồng Speaking/Roleplay, thuật toán Placement, luồng sinh câu hỏi AI, hay các file `TemporaryDeepSeekBridge*`.
-4. **Bảo toàn 100% hợp đồng kiểm thử (`data-*`) và song ngữ EN/VI:**
-   - Mọi thuộc tính `data-*` đang được dùng bởi `learning-hub.browser.mjs`, `self-study.browser.mjs`, `proficiency.browser.mjs` phải giữ nguyên tên và ngữ nghĩa.
-   - Mọi khóa chữ mới thêm vào `frontend/src/locales/vi.json` và `frontend/src/locales/en.json` phải đối xứng 100% (`npm run test:i18n` xanh hoàn toàn).
+1. **Thuần Frontend — 0 sửa Backend, 0 đổi Database, 0 thêm thư viện UI mới:** Toàn bộ dữ liệu (`levelProgress`, `minutes`, `detailTag`, `measuredLevel`, `practiceLevel`, `DailyPlan`, `weeklyActiveDays`, `ProficiencySummary`, `history`) **đã có sẵn** trong các API hiện tại.
+2. **Giữ nguyên Design System HELIX & phong cách Nổi khối đại dương:**
+   - Giữ token màu trong `frontend/src/index.css`, phông `Inter` (`--app-font`), góc bo chuẩn Bento, bảng màu kỹ năng nhất quán (`indigo` Ngữ pháp, `emerald` Từ vựng, `sky` Đọc hiểu, `amber` Nghe, `rose` Nói, `purple` Viết, `teal` Phát âm).
+   - Không biến trang học sinh thành thanh toolbar phẳng khô cứng kiểu công cụ quản trị: giữ điểm neo thị giác **Ocean Hero đại dương HELIX** (`from-[#082e4f] via-[#0c4a7a] to-[#0369a1]`), vòng `ProgressRing`, và độ nổi xúc giác vừa đủ.
+3. **100% đúng nghiệp vụ & quy tắc sản phẩm HELIX:**
+   - **Phân biệt rõ 3 khái niệm mức:** *Trình độ chung* (`PreA1`) · *Trình độ đo được từng kỹ năng* (`Ngữ pháp PreA1`) · *Mức đang tự luyện* (`Đang luyện A1/A2`) — tuyệt đối không gộp phẳng làm mất dấu tiến bộ tự luyện.
+   - **Một nguồn gợi ý hành động duy nhất:** Nút chính và các bước tiếp theo ở Tầng hành động chỉ lấy từ **`DailyPlan` / `RecommendationPlanner` của server** — **không** trộn 3 thẻ lời khuyên của AI vào khối hành động chính, và **không** gắn phân số `X/Y` rời rạc từ bảng căn cứ làm lý do hành động.
+   - **Không đánh đồng mục tiêu ngày với thời lượng 1 bài:** `5 | 10 | 15 phút` là **mục tiêu mỗi ngày (`DailyPlan.goalMinutes`)** (tổng 1–3 bước); 1 bài lẻ chỉ khoảng ~5 phút. Không viết kiểu `Luyện Đọc hiểu · 15 phút`.
+   - **4 kỹ năng chưa đo trỏ đúng lối luyện riêng:** Bài xếp lớp hiện tại **chỉ đo 3 kỹ năng (Ngữ pháp, Từ vựng, Đọc hiểu)**, không đo Nghe / Nói / Viết / Phát âm. Không được gom 4 kỹ năng chưa đo kèm lời kêu gọi sai `"Làm bài kiểm tra"`; mỗi chip kỹ năng chưa đo vẫn mở đúng hướng dẫn mở khóa & lối luyện tương ứng (Nghe → Listening YouTube, Nói/Phát âm → AI Speaking, Viết → Bài tập trên lớp).
+   - **Thanh tiến độ tự luyện 100% theo dữ liệu server (`computeLevelProgressVisual`):** Chỉ tính từ `SelfStudyLevelProgress` (`answered/window`, `correct/neededCorrect`, `sessions/minSessions`, trần/đỉnh), không bịa số.
+   - **Không ẩn bớt kỹ năng ưu tiên học sinh đã chọn** trong `LearningGoalsCard`; không đụng vào Speaking/Roleplay, thuật toán Placement, AI sinh câu hỏi, hay 3 tệp `TemporaryDeepSeekBridge*`.
+4. **Song ngữ EN/VI & kiểm thử minh bạch:**
+   - Mọi khóa chữ mới trong `frontend/src/shared/i18n/locales/en.json` và `frontend/src/shared/i18n/locales/vi.json` phải đối xứng 100% (`npm run test:i18n` xanh).
+   - Khi thay đổi cấu trúc hiển thị mặc định (ví dụ đưa `LearningGoalsCard` vào Drawer, thu gọn Nhận xét AI, thu gọn bảng Lịch sử), **cập nhật rõ ràng các ca kiểm thử tương ứng** trong `frontend/scripts/proficiency.browser.mjs` và bảo toàn toàn bộ hợp đồng `data-*` cốt lõi.
 
 ---
 
-## 2. Lộ trình triển khai hai chặng (An toàn với Working Tree hiện tại)
+## 2. Đợt B1 — Learning Hub (`/student/learning`) *(Đã hoàn thành trên working tree)*
 
-Do nhánh hiện đang có ~50 file chưa commit của Pha 3 và đợt tối ưu tốc độ DB, nên tách thành **2 chặng độc lập** để lịch sử git sạch, dễ review và tránh trộn lỗi:
-
-### Chặng A — Hoàn tất & Chốt nền tảng Pha 3 (theo danh mục bàn giao)
-1. **Xác nhận số đo `db 7 cmd`:** Người dùng mở cổng `5173`, bắt đầu 1 bài tự học mới (trên bản build `Helix.Application.dll` sau 13:52), kiểm tra file log mới nhất `backend/src/Helix.API/Logs/log-*.txt` xác nhận `POST /api/student/self-study/sessions ... (db 7 ...)` và điền số đo thật vào `student-learning-flow-plan.md` mục 3.1 + `self-study-test-plan.md` mục 11.
-2. **Chạy trọn bộ kiểm thử trước commit:**
-   - `dotnet test backend/tests/Helix.UnitTests -c Rehearsal`
-   - Native acceptance (`--self-study`, `--self-study-ai`, `--native` trên cụm PostgreSQL tạm `127.0.0.1:55439`)
-   - Frontend: `npm run typecheck`, `npm run lint`, `npm run test:i18n`, `npm run test:learning-hub`, `npm run test:self-study`, `npm run test:proficiency`
-3. **Commit theo nhóm (chỉ khi người dùng đồng ý):**
-   - `(a)` Pha 3 backend + migration `AddDailyStudyPlans`
-   - `(b)` Pha 3 frontend (`DailyPlanMission`, `DailyGoalPicker`, `PlanStation`, `useDailyPlan`, locales)
-   - `(c)` Tối ưu tốc độ backend (trả lời câu, bắt đầu bài, gộp `ServableDraftsAsync`, cache/warmer)
-   - `(d)` Màn hình chờ `StartingSet` + script kiểm thử browser
-   - `(e)` Tài liệu (`student-learning-flow-plan.md`, `self-study-test-plan.md`)
-   - *(Giữ ngoài commit: `TemporaryDeepSeekBridge.cs`, `TemporaryDeepSeekBridgeTests.cs`, cấu hình DeepSeek trong `AiTextProviderRegistration.cs`)*
-4. **Áp dụng migration `20261203194221_AddDailyStudyPlans` (chỉ khi người dùng phê duyệt rõ ràng):** Kích hoạt bảng `daily_study_plans` để **Kế hoạch hôm nay** và **Mục tiêu 5/10/15 phút/ngày** hiển thị thật trên Learning Hub và Hồ sơ năng lực.
-
-### Chặng B — Gói Nâng cấp Giao diện & Trải nghiệm Học tập (`UI-1` → `UI-6`)
-Triển khai thuần Frontend, chia thành **2 đợt nhỏ** dễ nghiệm thu bằng ảnh chụp màn hình ở cả 3 kích thước (`390px`, `1024px`, `1440px`):
-- **Đợt B1 (Learning Hub — `UI-1`, `UI-2`, `UI-3`):** Giải quyết xung đột CTA, nâng cấp Hero + linh vật + Kế hoạch hôm nay, làm mới khối Tự học theo màu kỹ năng & thanh tiến độ mức.
-- **Đợt B2 (Hồ sơ năng lực — `UI-4`, `UI-5`, `UI-6`):** Làm ấm trạng thái trống `Mục tiêu của bạn`, thêm thanh tiến độ tự luyện & thu gọn `Căn cứ đánh giá` trong Ma trận 7 kỹ năng, tinh chỉnh nhịp Hero Hồ sơ năng lực.
+| Hạng mục | Tệp | Kết quả đã triển khai |
+|---|---|---|
+| Helper & Ring | `self-study/levelProgressVisual.ts`, `self-study/components/ProgressRing.tsx` | Tính thanh tiến độ chuẩn server; vòng tròn tiến độ SVG mượt, tôn trọng `prefers-reduced-motion`. |
+| `UI-1` | `placement/components/StudentProficiencyCard.tsx` | Vòng CEFR `ProgressRing` kèm tên bậc; 7 nấc CEFR rời (`PreA1 → C2`) theo màu kỹ năng; nút **`Xem hồ sơ năng lực →`** nền xanh thương hiệu nhạt nổi bật; khung `Làm lại bài kiểm tra` đặt gọn ở chân thẻ (chỉ lên `primary` khi chưa thi, có bài dở, hoặc chạm trần sẵn sàng thi lại). |
+| `UI-2` | `ai-practice/components/AiPracticeHubView.tsx`, `self-study/components/DailyPlanMission.tsx`, `self-study/components/DailyGoalPicker.tsx` | Ocean Hero đại dương HELIX với `ProgressRing` ôm cá heo **Phin**, tách `detailTag` thành pill riêng, Stepping-Stone Path bấm thẳng mở bài, nút nhấn vật lý 3D trắng, `DailyGoalPicker tone="ocean"`, dải chuỗi tuần rực sáng ở chân Hero; 3 thẻ `Nói / Nghe / Game` nền pastel sắc nét. |
+| `UI-3` | `self-study/components/HubSelfStudySection.tsx` | Bỏ hộp trắng nặng, thêm nhãn `Số câu:`, thẻ pastel có độ nổi đáy `3px` theo màu kỹ năng, tách gọn `Đang luyện` + `Trình độ đo`, thanh tiến độ mức theo `levelProgress`. |
 
 ---
 
-## 3. Chi tiết đặc tả Đợt B1 — Nâng cấp Learning Hub (`/student/learning`)
+## 3. Đợt B2-v2 — Tái thiết kế Hồ sơ năng lực (`/student/proficiency`) theo Kiến trúc 3 Tầng Dung Hòa
 
-### `UI-1` — Khôi phục trật tự hành động (Giải quyết xung đột 2 nút chính)
-- **Tệp chỉnh sửa:** `frontend/src/features/student/placement/components/StudentProficiencyCard.tsx`
-- **Thay đổi cụ thể:**
-  1. Ở trạng thái `hasAttempt` (học sinh đã có kết quả xếp lớp, không trong bài thi dở), truyền `buttonVariant="outline"` cho `<PlacementRetakePanel availability={availability} buttonVariant="outline" />`.
-  2. Ngoại lệ có chủ đích: Giữ `buttonVariant="primary"` **chỉ khi** học sinh chưa từng kiểm tra (`!hasAttempt`), có bài đang làm dở (`resumeAttemptId`), hoặc server gợi ý `topPlan?.reason === "PracticeCeilingReached"` (học sinh đã luyện vượt mức trần và sẵn sàng thi lại — trường hợp này có thể truyền prop `promoteRetake?: boolean` từ `AiPracticeHubView` sang `StudentProficiencyCard`).
-  3. Tinh chỉnh hộp mức hiện tại trong cột phải gọn gàng hơn: giữ đường viền mảnh, làm nổi badge CEFR (`Mức B1`) với nền nhẹ `bg-sky-50/70 border-sky-100`, 3 thẻ kỹ năng (`Ngữ pháp`, `Từ vựng`, `Đọc hiểu`) dùng đúng màu icon định danh (`indigo` / `emerald` / `sky`) để đồng bộ mắt với cột trái.
-- **Kết quả kỳ vọng:** Trên toàn màn hình Learning Hub ở trạng thái bình thường chỉ còn **duy nhất 1 nút xanh đặc chính** là nút bắt đầu bài luyện ở thẻ Hero bên trái.
+### 3.1. Phân chia 3 tầng thông tin (không xóa dữ liệu, chỉ xếp lại lớp hiển thị)
 
-### `UI-2` — Nâng cấp Thẻ Nhiệm vụ Hôm nay (Hero Mission Card & Linh vật đồng hành)
-- **Tệp chỉnh sửa:**
-  - `frontend/src/features/student/ai-practice/components/AiPracticeHubView.tsx`
-  - `frontend/src/features/student/self-study/components/DailyPlanMission.tsx`
-- **Thay đổi cụ thể:**
-  1. **Đưa `DolphinMascot` vào bên trong Thẻ Nhiệm vụ Hero:**
-     - Bỏ `DolphinMascot` đứng rời ở góc phải `<header>` trên cùng (giữ `<header>` gọn 1 hàng: tiêu đề `Learning Hub` + mô tả ngắn + viên thuốc trình độ `Mức B1`, giúp thu hồi ~32–40px chiều cao màn hình đầu tiên).
-     - Đặt `DolphinMascot` (`size={56}`, ẩn trên màn hình quá nhỏ `hidden sm:flex`) ở bên trái nội dung Hero, có **biểu cảm động theo trạng thái thực tế**:
-       - Chưa làm bước nào hôm nay / gợi ý bình thường: `mood="happy"`
-       - Đã hoàn thành ≥ 1 bước trong Kế hoạch hôm nay (`plan.doneCount > 0 && !plan.completed`): `mood="excited"`
-       - Đã hoàn thành toàn bộ Kế hoạch hôm nay (`plan.completed`): `mood="proud"` (hoặc `mood="excited"` + huy hiệu `Hoàn thành` màu `emerald`)
-       - Cần thi lại vì chạm trần hoặc chưa xếp lớp: `mood="thinking"` / `mood="curious"` (kiểm tra đúng union type `mood` của `DolphinMascot` trước khi code).
-  2. **Sửa lỗi tiêu đề "hai dấu hai chấm" & thêm nhãn thời lượng:**
-     - Thay vì ghép `Luyện Từ vựng: Word forms: nouns` thành 1 dòng `h2` dài:
-       - `h2` chỉ hiển thị ngắn gọn, giàu động lực: **`Luyện Từ vựng`** (hoặc `Hoàn thành kế hoạch hôm nay!` khi xong).
-       - Nếu có `detailTag` (`Word forms: nouns`), hiển thị ngay dưới/cạnh tiêu đề bằng một **chủ đề pill** tinh gọn (`border-sky-200/80 bg-white/90 text-sky-900`, có icon `Target` hoặc `Tag` `12px`).
-       - Nếu có `minutes` (từ `topPlan.minutes` hoặc `step.minutes` / `plan.dailyGoalMinutes`), hiển thị huy hiệu thời gian ngắn gọn (`~5 phút` hoặc `Mục tiêu 15 phút`) cạnh nhãn `KẾ HOẠCH HÔM NAY` / `GỢI Ý TIẾP THEO`.
-  3. **Nâng cấp `DailyPlanMission` thành lộ trình chặng trực quan (Connected Stepper + Progress Bar):**
-     - Thêm **thanh tiến độ ngang 6px** (`rounded-full bg-sky-100` → thanh điền `bg-brand-600` hoặc `bg-emerald-500` khi 100%) thể hiện `plan.doneCount / plan.steps.length`.
-     - Hiển thị các bước kế hoạch dạng **chuỗi chặng đánh số có mũi tên/vạch nối nhẹ** (`1. Từ vựng ✓` ── `2. Ngữ pháp (Đang mở)` ── `3. Đọc hiểu`), trong đó bước hiện tại có nền `bg-brand-50 border-brand-300 text-brand-900` nổi bật hơn các bước chờ.
-     - Cho phép bấm trực tiếp vào **bước hiện tại** trên stepper (hoặc nút CTA lớn `→ Bắt đầu` / `→ Tiếp tục bước 2`) để mở ngay bài luyện.
-     - Giữ `DailyGoalPicker compact` gọn gàng dưới nút CTA để học sinh đổi nhanh `5 / 10 / 15 phút`.
-  4. **Làm ấm dải `Tuần này` (Weekly Streak Strip):**
-     - Đổi icon `Flame` từ `text-brand-600` sang **`text-amber-500`** khi `activeDays.size > 0` (tạo điểm nhấn ấm áp giống chuỗi học tập EdTech mà vẫn hài hòa với nền xanh HELIX).
-     - Khi `activeDays.size >= 5`, thanh `Mục tiêu tuần` chuyển sang màu `bg-emerald-500` kèm nhãn hoàn thành.
-     - Nút CTA chính trong Hero có kích thước chắc tay (`min-h-11 px-6 rounded-xl`), hiệu ứng nâng nhẹ khi hover và giữ rõ trạng thái loading khi `selfStudy.isStarting`.
+- **Hiện thẳng (lớp ngoài, gọn trong ~1,4–1,6 màn hình):**
+  - Mức tổng thể + vị trí 7 chấm CEFR mini + đích kế tiếp + chip độ tin cậy (`Dựa trên N bài ⓘ`).
+  - **Một khối hành động học tiếp theo duy nhất** (từ `DailyPlan` / `RecommendationPlanner`) + mục tiêu số phút/ngày (`5 | 10 | 15 phút`) + liên kết phụ thi lại (chỉ lên nút chính khi chạm trần & hết 5 ngày chờ).
+  - Câu tiêu đề tóm tắt 1 dòng của nhận xét AI (`headline`) + chip `Thế mạnh / Ưu tiên`.
+  - Ma trận 7 kỹ năng gọn (3 kỹ năng đã đo giữ rõ `Trình độ → Đang luyện`, 4 kỹ năng chưa đo dạng 4 chip gọn 2×2; bên phải ưu tiên **Thanh bậc → Tiến độ tự luyện → Mục tiêu tiếp theo → tóm gọn Làm được / Cần sửa**).
+- **Lớp chi tiết mở 1 chạm (thu gọn mặc định):**
+  - **Mục tiêu học tập & Kỹ năng ưu tiên** → Ngăn trượt (Drawer) mở từ chip **`Mục tiêu ✎`** trên Ocean Hero.
+  - **Bản đồ Radar 7 kỹ năng** → Nút gạt **`[Chi tiết 7 kỹ năng | Bản đồ Radar]`** ngay góc Ma trận 7 kỹ năng.
+  - **Giải thích mức tổng thể CEFR & độ tin cậy** → Popover từ chip **`Dựa trên N bài ⓘ`**.
+  - **Phân tích AI đầy đủ** (đoạn ~90 từ, trích dẫn động viên, 3 thẻ phương pháp học, thông số 30 ngày) → Nút **`Xem nhận xét đầy đủ ▾`** trên dải tóm tắt AI.
+  - **Chi tiết câu dài ở `Bạn làm được / Cần cải thiện`** → Cắt gọn tối đa 2–3 dòng kèm **`Xem thêm`** khi dài.
+  - **Căn cứ đánh giá theo từng band CEFR (`2/2`, `8/11`, `3/7`)** → `SkillBasisPanel` thu gọn mặc định (`defaultOpen={false}`).
+  - **Lịch sử kiểm tra (`Các bài kiểm tra của bạn (12)`)** → Thanh tóm tắt 1 dòng mở bảng phân trang đầy đủ.
 
-### `UI-3` — Làm mới Khối Tự học (Bỏ hộp trắng lồng hộp trắng, thêm màu kỹ năng & thanh tiến độ mức)
-- **Tệp chỉnh sửa:** `frontend/src/features/student/self-study/components/HubSelfStudySection.tsx`
-- **Thay đổi cụ thể:**
-  1. **Giảm cảm giác "hộp trắng trong hộp trắng" & kéo khối phía dưới lên gần màn hình đầu tiên:**
-     - Thu gọn khoảng đệm và viền của khung bao ngoài `HubSelfStudySection` (hoặc dùng bề mặt nhẹ `bg-white/75 backdrop-blur-xs border-[var(--blue-100)] p-4 sm:p-5`) để 3 thẻ kỹ năng nổi bật rõ là các đơn vị tương tác chính, đồng thời tiết kiệm ~40–56px chiều cao giúp dãy thẻ `Nói / Nghe hiểu / Game từ vựng` ló lên rõ ràng ngay trong vùng nhìn đầu tiên ở `1440×900`.
-  2. **Thêm nhãn chữ rõ ràng cho bộ chọn số câu:**
-     - Hiển thị nhãn **`Số câu:`** (`text-xs font-semibold text-ink-muted`) ngay bên trái cụm radio `5 | 10 | 15 | 20`, tránh nhầm lẫn với số phút.
-  3. **Định danh màu sắc tinh tế cho từng kỹ năng (dùng đúng bảng màu hiện có của `SkillMatrixWorkspace`):**
-     - **Ngữ pháp (`Grammar`):** icon `bg-indigo-50 text-indigo-600`, điểm nhấn viền hover `hover:border-indigo-300`, thanh tiến độ `bg-indigo-500`.
-     - **Từ vựng (`Vocabulary`):** icon `bg-emerald-50 text-emerald-600`, điểm nhấn viền hover `hover:border-emerald-300`, thanh tiến độ `bg-emerald-500`.
-     - **Đọc hiểu (`Reading`):** icon `bg-sky-50 text-sky-600`, điểm nhấn viền hover `hover:border-sky-300`, thanh tiến độ `bg-sky-500`.
-     - Thẻ đang được gợi ý (`suggested === true`): giữ nền nhấn nhẹ `bg-gradient-to-b from-sky-50/60 to-white border-brand-400 ring-1 ring-brand-500/25` kèm huy hiệu `Gợi ý` (icon `Sparkles` `11px`) để tách bạch ngay từ ánh nhìn đầu tiên.
-  4. **Tách gọn nhãn trình độ để không bị chật hàng trên:**
-     - Hàng trên của mỗi thẻ chỉ đặt: **Icon kỹ năng** (trái) + **Huy hiệu gọn `Đang luyện B1`** (hoặc `Gợi ý` + `B1`, tối đa 2 pill ngắn).
-     - Khi `state.measuredLevel && state.measuredLevel !== state.practiceLevel`, hiển thị 1 dòng phụ gọn ngay dưới tên kỹ năng: `Trình độ đo: A2` (`text-[11px] font-medium text-ink-muted`), vừa đúng quy tắc phân biệt 3 khái niệm mức (tổng thể / đo được / đang luyện), vừa hết lỗi vỡ/chật badge.
-  5. **Thêm thanh tiến độ mức tự luyện 4px trên mỗi thẻ kỹ năng (tính từ `state.levelProgress`):**
-     - Chỉ hiển thị khi `state.available && state.levelProgress`:
-       - Nếu `readyForPlacementRetake`: hiển thị dòng nhấn ngắn màu `amber-700` (`Đã sẵn sàng thi nâng mức`) + thanh đầy 100% màu `amber-500`.
-       - Nếu `cappedByPlacement` hoặc `!nextLevel`: hiển thị nhãn gọn (`Đã ở trần mức luyện` / `Đã ở mức cao nhất`) + thanh đầy 100% màu `emerald-500`.
-       - Nếu `answered < window`: hiển thị thanh `answered / window` + chú thích ngắn (`12/20 câu · mức B1`).
-       - Nếu `answered >= window && correct < neededCorrect`: hiển thị thanh `correct / neededCorrect` + chú thích ngắn (`Đúng 9/16 · lên B2`).
-       - Nếu `sessions < minSessions`: hiển thị thanh `sessions / minSessions` + chú thích ngắn (`Cần thêm 1 bài · lên B2`).
-     - *(Tách hàm helper thuần `computeLevelProgressVisual(progress)` trong `self-study/levelProgressVisual.ts` để dùng chung giữa `HubSelfStudySection` và `SkillMatrixWorkspace`, bảo đảm thống nhất 100% giữa hai trang!)*
+### 3.2. Wireframe vùng nhìn đầu tiên (`1440×900`)
+
+```text
+┌─────────────────────────────────────────────────────────────────────────────────────┐
+│ (PreA1)  Mức PreA1 · Khởi động        │  HỌC TIẾP THEO · Kế hoạch hôm nay (0/3)     │
+│   1/7    ●─○─○─○─○─○─○  Đích: A1      │  Đọc hiểu — kỹ năng yếu nhất của bạn        │
+│          [12 bài ⓘ]  [Mục tiêu ✎]     │  [ → Luyện Đọc hiểu ngay ]   5 | 10 | 15p   │
+│                                       │  Sau đó: Ngữ pháp · Từ vựng   ↻ Thi lại     │
+└─────────────────────────────────────────────────────────────────────────────────────┘
+  ✦ Nhận xét AI: "Bạn đang ở mức PreA1 đồng đều, ưu tiên Đọc hiểu..."   [Xem đầy đủ ▾]
+
+  Ma trận 7 kỹ năng · Đã đo 3/7                              [ Chi tiết | Bản đồ Radar ]
+┌───────────────────────────┬─────────────────────────────────────────────────────────┐
+│ ĐÃ ĐÁNH GIÁ (3)           │ Ngữ pháp  [PreA1] · Đúng tiến độ        [Luyện ngay →]  │
+│ • Ngữ pháp   PreA1 → A1   │ ▓▓▓▓▓▓▓▓▓░░░░░░░░░░  Đang luyện A1 · 9/20 câu lên A2    │
+│ • Từ vựng    PreA1 → A2   │ ⚑ Mục tiêu: Làm chủ thì hiện tại đơn & đại từ...        │
+│ • Đọc hiểu   PreA1        │ ✓ Làm được (2–3 dòng...) | ✎ Cần sửa (2–3 dòng...)      │
+│ ───────────────────────── │ ▸ Căn cứ đánh giá · Xem chi tiết theo từng mức          │
+│ CHƯA ĐO (4)               │                                                         │
+│ [🎧 Nghe]  [🎤 Nói]       │                                                         │
+│ [✏️ Viết]  [🔊 Phát âm]   │                                                         │
+└───────────────────────────┴─────────────────────────────────────────────────────────┘
+  ▸ Các bài kiểm tra của bạn (12) · Gần nhất 01/12/2026 — Mức PreA1        [Xem bảng ▾]
+```
+
+*Tổng chiều cao vùng Hero + dải AI ≈ **290–320 px** (giảm mạnh so với ~720 px + ~520 px trước đó), giúp ở `1440×900` hiển thị ngay phần lớn Ma trận 7 kỹ năng mà không cần cuộn.*
+
+### 3.3. Chi tiết từng hạng mục (`PR-1` → `PR-6`)
+
+#### `PR-1` — Nén gọn Ocean Hero hợp nhất Tầng 1 + Tầng 2 (`ProficiencyProfilePage.tsx`)
+- Mở rộng Hero ra trọn **12 cột (`lg:col-span-12`)** sau khi chuyển `Mục tiêu của bạn` sang ngăn trượt (Drawer).
+- **Nửa trái Ocean Hero (`lg:col-span-6`):**
+  - Vòng **`ProgressRing` (`size={72}`)** hiển thị `PreA1` + `1/7`, cạnh tiêu đề `Mức PreA1 · Khởi động` và dải **7 chấm CEFR mini inline** (`●─○─○─○─○─○─○`) kèm badge `Đích: A1` (xóa hoàn toàn dải ngang `Lộ trình CEFR 1/7` 130 px lặp bên dưới!).
+  - Dải chip hành động nhỏ:
+    - Chip **`Dựa trên {{count}} bài ⓘ`** (mở popover giải thích mức tổng thể = trung bình kỹ năng đã đo, ngày bài gần nhất, số kỹ năng đã đo, và ghi chú giữ mức `holding` nếu có).
+    - Chip **`Mục tiêu ✎`** (hiển thị số kỹ năng ưu tiên đang chọn, ví dụ `Mục tiêu (5) ✎`; bấm vào mở Drawer `LearningGoalsCard`).
+  - Trường hợp chưa đo (`!level`): giữ Phin + thông điệp mời làm bài xếp lớp + nút trắng nổi `Đến Trung tâm học tập`.
+- **Nửa phải Ocean Hero (`lg:col-span-6` — Thẻ kính mờ `HỌC TIẾP THEO`):**
+  - Nguồn dữ liệu duy nhất: `useDailyPlan()` + `overview.items[0]` (`RecommendationPlanner`).
+  - **Trạng thái bình thường:**
+    - Nhãn trạng thái: `KẾ HOẠCH HÔM NAY · X/Y bước` (nếu có `DailyPlan`) hoặc `BƯỚC LUYỆN TIẾP THEO`.
+    - Tiêu đề ngắn gọn (`Luyện Đọc hiểu`) + 1 dòng lý do chuẩn từ server (`selfStudy:reasons.*`, không tự ghép phân số `8/11`).
+    - **1 nút nhấn vật lý 3D trắng duy nhất (`→ Luyện Đọc hiểu ngay`)** + **`DailyGoalPicker compact tone="ocean"`** (`5 | 10 | 15 phút`) nằm cùng khu vực (vì mục tiêu phút điều khiển trực tiếp số bước kế hoạch ngày).
+    - Các bước tiếp theo từ `DailyPlan.steps` (nếu có) hiển thị dưới dạng chip phụ gọn (`Sau đó: Ngữ pháp · Từ vựng`).
+    - Liên kết phụ **`Làm lại bài kiểm tra`** đặt gọn ở góc phải (khi đang trong 5 ngày chờ, hiện rõ ngày mở thi lại `Thi lại từ dd/MM`).
+  - **Trạng thái đặc biệt (chạm trần mức luyện & hết 5 ngày chờ, hoặc có bài xếp lớp đang làm dở):**
+    - Thẻ kính mờ tự đổi sang `PlacementRetakePanel` với nút chính nổi bật **`Làm lại bài kiểm tra để mở mức cao hơn`** / **`Làm tiếp bài kiểm tra`** (giữ trọn quy tắc nghiệp vụ Pha 1).
+
+#### `PR-2` — Chuyển `LearningGoalsCard` sang Ngăn trượt (Drawer) (`LearningGoalsCard.tsx`, `ProficiencyProfilePage.tsx`)
+- Khi bấm chip **`Mục tiêu ✎`** trên Ocean Hero, mở ngăn trượt bên phải (slide-over drawer dùng overlay sạch, đóng bằng `Esc` / nút `×` / bấm nền, giữ focus accessibility).
+- Bên trong Drawer giữ nguyên toàn bộ tính năng của `LearningGoalsCard`:
+  - Trạng thái trống ấm áp (thẻ mời thiết lập) hoặc danh sách đầy đủ **100% kỹ năng ưu tiên học sinh đã chọn** (highlight `Ưu tiên hôm nay`, không bao giờ cắt bớt) + danh sách mục tiêu học tập + chế độ sửa/lưu.
+  - Vì `DailyGoalPicker` đã được đặt trực tiếp vào Tầng 2 trên Ocean Hero (nơi học sinh nhìn thấy ngay), trong Drawer không cần lặp lại bộ chọn phút (hoặc chỉ giữ đồng bộ 1 nơi duy nhất để tránh 2 `data-daily-goal` trùng nhau).
+
+#### `PR-3` — Thu gọn mặc định `ProficiencySummaryCard` thành Tóm tắt AI 1 dòng (`ProficiencySummaryCard.tsx`)
+- **Mặc định thu gọn:** Một dải thẻ trắng gọn (~56–64 px) hiển thị:
+  - Icon `Sparkles` + nhãn ngắn `Nhận xét AI` + **1 câu `headline`** nổi bật (hoặc trạng thái `Đang viết nhận xét…` / fallback picks khi AI lỗi kèm nút thử lại).
+  - Chip nhỏ `Thế mạnh` / `Ưu tiên` (nếu có) + nút **`Xem đầy đủ ▾`** (`aria-expanded`).
+- **Khi bấm mở:** Bung mượt toàn bộ nội dung hiện có:
+  - Đoạn văn phân tích tổng quan, khung câu động viên, **3 thẻ gợi ý phương pháp học** (giữ link `Luyện tập →` nhỏ dạng phụ, không tranh nút chính Hero), và dòng chân trang `Dựa trên X bài kiểm tra và Y lượt luyện tập trong 30 ngày qua`.
+
+#### `PR-4` — Tối ưu `SkillMatrixWorkspace` & Nút gạt `Bản đồ Radar` (`SkillMatrixWorkspace.tsx`, `SkillAssessment.tsx`, `SkillRadarChart.tsx`)
+- **Thanh tiêu đề Ma trận 7 kỹ năng:** Thêm cụm nút gạt nhỏ kiểu segmented control bên phải: **`[Chi tiết | Bản đồ Radar]`**:
+  - Chế độ mặc định **`Chi tiết`**: hiển thị giao diện trái-phải 7 kỹ năng.
+  - Chế độ **`Bản đồ Radar`**: hiển thị `SkillRadarChart` (`tone="light"`) kích thước thoải mái kèm tóm tắt nhanh 7 kỹ năng bên cạnh; bấm vào bất kỳ đỉnh kỹ năng nào trên Radar sẽ tự chuyển về chế độ `Chi tiết` và mở đúng kỹ năng đó!
+- **Cột trái Ma trận:**
+  - Nhóm **`ĐÃ ĐÁNH GIÁ`**: giữ gọn 1 hàng tên + badge CEFR + verdict + thanh bậc mini; rút gọn dòng phụ về 1 nhãn ngắn (`Đo PreA1 → Luyện A1`, chỉ hiện mũi tên khi `practiceLevel !== measuredLevel`, khi trùng mức chỉ ghi `Đang luyện PreA1`).
+  - Nhóm **`CHƯA ĐO (4)`**: gom 4 dòng dọc lặp hệt nhau thành **lưới chip gọn 2×2** (`[🎧 Nghe]`, `[🎤 Nói]`, `[✏️ Viết]`, `[🔊 Phát âm]`) đặt gọn trên phần `Độ phủ hồ sơ kỹ năng 3/7`. Bấm từng chip vẫn giữ `data-skill-card` và `data-skill-state="unmeasured"` và mở đúng bảng hướng dẫn mở khóa & lối luyện riêng của kỹ năng đó (Listening / Speaking / Courses — **không dẫn sai sang bài xếp lớp**).
+- **Cột phải Ma trận (đảo thứ tự ưu tiên hành động):**
+  1. Tiêu đề kỹ năng + badge mức + nút `Luyện ngay →`.
+  2. `SkillLevelTrack` (thanh bậc CEFR 7 đoạn) + thẻ **`Tiến độ tự luyện`** (có thanh tiến độ 6px chuẩn server `computeLevelProgressVisual`).
+  3. **`Mục tiêu tiếp theo`** (1 câu hành động cụ thể — **đưa lên ngay dưới Tiến độ tự luyện** để học sinh thấy ngay phải học cái gì!).
+  4. Hai cột **`Bạn làm được`** / **`Cần cải thiện`**: mặc định hiển thị gọn `line-clamp-3` kèm nút nhỏ **`Xem thêm / Thu gọn`** khi nội dung dài (hoặc giữ 1 nút mở rộng chung gọn nhẹ).
+  5. **`Căn cứ đánh giá`** (`SkillBasisPanel`): giữ thu gọn mặc định `defaultOpen={false}` với gợi ý `Xem chi tiết theo từng mức`.
+
+#### `PR-5` — Thu gọn mặc định `Các bài kiểm tra của bạn (N)` (`ProficiencyProfilePage.tsx`)
+- Khi có ít nhất 1 bài kiểm tra, mặc định hiển thị **1 thanh tóm tắt gọn (`button` `aria-expanded`)**:
+  - Trái: `Các bài kiểm tra của bạn (12)` · `Gần nhất: 01/12/2026 — Mức PreA1 (4/27 điểm)`.
+  - Phải: nút **`Xem danh sách ▾`**.
+- Khi bấm mở: hiển thị trọn vẹn bảng lịch sử + nút `Xem thêm 5 bài nữa` + phân trang `Pagination` (10 mục/trang) như hiện tại. (Khi học sinh chưa có bài kiểm tra nào, hiển thị 1 dòng ngắn gọn không cần mở rộng.)
+
+#### `PR-6` — Khóa i18n EN/VI & Cập nhật kiểm thử `proficiency.browser.mjs`
+- **Khóa i18n bổ sung (đối xứng 100% tại `frontend/src/shared/i18n/locales/en.json` và `vi.json`):**
+  - `assessments:adaptive.profile.trustChip`: `"Based on {{count}} tests"` / `"Dựa trên {{count}} bài"` (kèm dạng `_one` / `_other` cho tiếng Anh)
+  - `assessments:adaptive.profile.goalsChip`: `"Goals"` / `"Mục tiêu"`
+  - `assessments:adaptive.profile.goalsChipCount`: `"Goals ({{count}})"` / `"Mục tiêu ({{count}})"`
+  - `assessments:adaptive.profile.nextTargetShort`: `"Next: {{level}}"` / `"Đích: {{level}}"`
+  - `assessments:adaptive.profile.planThenLabel`: `"Up next:"` / `"Sau đó:"`
+  - `assessments:adaptive.profile.summary.expand`: `"Read full review"` / `"Xem nhận xét đầy đủ"`
+  - `assessments:adaptive.profile.summary.collapse`: `"Hide details"` / `"Thu gọn"`
+  - `assessments:adaptive.profile.matrixViewDetails`: `"Details"` / `"Chi tiết"`
+  - `assessments:adaptive.profile.matrixViewRadar`: `"7-skill map"` / `"Bản đồ Radar"`
+  - `assessments:adaptive.profile.review.readMore`: `"Show more"` / `"Xem thêm"`
+  - `assessments:adaptive.profile.review.readLess`: `"Show less"` / `"Thu gọn"`
+  - `assessments:adaptive.profile.historyToggleOpen`: `"View history"` / `"Xem bảng"`
+  - `assessments:adaptive.profile.historyToggleClose`: `"Hide history"` / `"Thu gọn"`
+  - `assessments:adaptive.profile.historyLatestCompact`: `"Latest: {{date}} · {{result}}"` / `"Gần nhất: {{date}} · {{result}}"`
+- **Cập nhật bắt buộc trong `frontend/scripts/proficiency.browser.mjs`:**
+  1. Ca kiểm tra `DailyGoalPicker`: đổi selector từ `[data-learning-goals] [data-daily-goal]` sang `[data-proficiency-page] [data-daily-goal]` (vì bộ chọn mục tiêu ngày nằm ngay trên Tầng 2 Hero).
+  2. Ca kiểm tra sửa mục tiêu học tập (`LearningGoalsCard`): bấm mở chip `[data-goals-trigger]` trước khi tương tác `[data-learning-goals]` trong Drawer.
+  3. Ca kiểm tra `ProficiencySummaryCard`: xác nhận `headline` hiển thị ngay ở trạng thái thu gọn, bấm mở để kiểm tra đoạn văn + 3 bước tiếp theo.
+  4. Ca kiểm tra lịch sử bài kiểm tra: bấm mở thanh `[data-history-toggle]` trước khi kiểm tra phân trang 12 bài.
+  5. Bổ sung kiểm tra nút gạt `[Chi tiết | Bản đồ Radar]` và bấm đỉnh Radar chuyển đúng sang kỹ năng tương ứng.
 
 ---
 
-## 4. Chi tiết đặc tả Đợt B2 — Nâng cấp Hồ sơ năng lực (`/student/proficiency`)
+## 4. Hợp đồng `data-*` & Kế hoạch Kiểm thử
 
-### `UI-4` — Làm ấm trạng thái trống & nâng độ trực quan cho `LearningGoalsCard`
-- **Tệp chỉnh sửa:** `frontend/src/features/student/proficiency/components/LearningGoalsCard.tsx`
-- **Thay đổi cụ thể:**
-  1. Khi học sinh **chưa chọn cả kỹ năng ưu tiên lẫn mục tiêu học tập** (`chosenAreas.length === 0 && savedGoalEntries.length === 0`), thay vì hai khối chữ xám rời rạc:
-     - Hiển thị một **thẻ mời thiết lập gọn** (`rounded-xl border border-dashed border-brand-200 bg-sky-50/45 p-4 text-center space-y-2.5`) với icon `Target` / `Sparkles`, một câu giải thích ngắn lợi ích (*"Chọn kỹ năng và mục tiêu để HELIX ưu tiên bài luyện phù hợp nhất cho bạn"*), và nút **`Thiết lập mục tiêu`** (`Button variant="outline" size="sm"`) mở ngay chế độ chỉnh sửa (`setDraft(saved)`).
-  2. Khi học sinh **đã chọn một trong hai** (ví dụ có kỹ năng nhưng chưa có mục tiêu, hoặc ngược lại): giữ nguyên danh sách đã chọn đầy đủ (**không bao giờ ẩn bớt kỹ năng học sinh chọn**) và chỉ thu gọn phần còn trống thành nút liên kết nhẹ `+ Thêm mục tiêu` / `+ Chọn kỹ năng`.
-  3. Giữ nguyên `<DailyGoalPicker className="border-t border-slate-100 pt-3" />` ở chân thẻ (sẽ tự hiện ngay khi bảng `daily_study_plans` được bật).
+### 4.1. Hợp đồng `data-*` bảo toàn & bổ sung
+- **Learning Hub (giữ nguyên 100%):** `data-hub-context`, `data-daily-plan`, `data-daily-plan-done`, `data-plan-step`, `data-plan-step-done`, `data-daily-goal`, `data-daily-goal-option`, `data-hub-self-study`, `data-hub-session-size`, `data-hub-skill`, `data-suggested`, `data-hub-mistakes`, `data-view-proficiency`, `data-view-latest-report`, `data-retake-state`.
+- **Hồ sơ năng lực (giữ nguyên + thêm trigger rõ ràng):** `data-proficiency-page`, `data-current-level`, `data-level-holding`, `data-goals-trigger`, `data-learning-goals`, `data-daily-goal`, `data-daily-goal-option`, `data-retake-state`, `data-skill-card`, `data-skill-state`, `data-skill-detail`, `data-skill-verdict`, `data-skill-radar`, `data-other-skills`, `data-history-toggle`.
 
-### `UI-5` — Nâng cấp Ma trận 7 kỹ năng (`SkillMatrixWorkspace`)
-- **Tệp chỉnh sửa:** `frontend/src/features/student/proficiency/components/SkillMatrixWorkspace.tsx`
-- **Thay đổi cụ thể:**
-  1. **Nâng cấp thẻ `Tiến độ tự luyện` với thanh tiến độ trực quan dùng chung `computeLevelProgressVisual`:**
-     - Phân tách rõ rệt hai lớp thông tin:
-       - **Lớp 1 (Trình độ đã đo qua bài xếp lớp):** `SkillLevelTrack` (`Bậc 3/7 (A2)` → `Đích kế tiếp: B1`) với nhãn rõ `Trình độ đo được`.
-       - **Lớp 2 (Tiến độ tự luyện độc lập):** Thẻ `Tiến độ tự luyện · Đang luyện B1` nâng cấp gồm: tiêu đề + huy hiệu mức đang luyện + **thanh tiến độ 6px có phân đoạn/tỉ lệ rõ** (tính chuẩn từ `levelProgress` server trả về) + câu giải thích chuẩn từ `levelProgressText(...)`.
-       - Khi `levelProgress.readyForPlacementRetake === true`: đổi viền thẻ sang `border-amber-200 bg-amber-50/60` kèm gợi ý thi lại để mở trần mức mới.
-  2. **Thu gọn mặc định bảng số liệu kỹ thuật `Căn cứ đánh giá`:**
-     - Đổi `<SkillBasisPanel basis={activeBasis} currentLevel={activeRow.level} defaultOpen />` (dòng 591) thành **`defaultOpen={false}`**.
-     - Khi đóng, tiêu đề nút mở rộng hiển thị tóm tắt ngắn 1 dòng (ví dụ: `Căn cứ đánh giá · Bấm để xem chi tiết từng mức`) để học sinh hoặc giáo viên vẫn mở xem `2/2`, `8/11`, `3/7` chỉ với 1 chạm, đồng thời giảm ~30% chiều cao cuộn và độ khô khan mặc định.
-  3. **Tạo cảm giác "Sẵn sàng mở khóa" cho 4 kỹ năng chưa đo ở cột trái:**
-     - Thay vì chữ `Chưa đo` xám mờ giống mục bị vô hiệu hóa, giữ trạng thái dễ đọc hơn với icon khóa mở/tia sáng nhẹ khi hover (`hover:bg-sky-50/60`) và đường viền nét đứt mảnh (`border-dashed`) ở khu vực danh sách `CHƯA ĐO`, giúp người học thấy đây là kỹ năng có thể khám phá và mở khóa.
-
-### `UI-6` — Tinh chỉnh phân tầng thị giác Hero trang Hồ sơ năng lực
-- **Tệp chỉnh sửa:** `frontend/src/features/student/proficiency/pages/ProficiencyProfilePage.tsx`
-- **Thay đổi cụ thể:**
-  1. **Tăng độ nổi bật cho khối `Bước luyện tiếp theo`:** Dùng nền nhạt ấm/xanh thương hiệu (`bg-gradient-to-r from-sky-50/90 to-white border-brand-200/80`) với icon kỹ năng tương ứng ở bên trái và nút chính `→ Luyện Từ vựng ngay` ở bên phải, tạo sự tách bạch rõ ràng với thanh `Làm lại bài kiểm tra` (dạng phụ, nền trong suốt, chữ nhỏ hơn ở dưới).
-  2. Giữ nguyên quy tắc nghiệp vụ đã thống nhất ở Pha 1: khi `practiceCeilingReached && retakeReady`, khối `Làm lại bài kiểm tra` tự động trở thành hành động chính (`buttonVariant="primary"`), còn trong thời gian chờ 5 ngày thì hiện rõ ngày/giờ được thi lại.
-  3. Giảm nhẹ khoảng cách dọc giữa Hero, Nhận xét tổng quan AI và Ma trận 7 kỹ năng (`space-y-6` → `space-y-5`) để trang liền mạch hơn khi cuộn.
-
----
-
-## 5. Danh mục Khóa Song ngữ (i18n) & Hợp đồng `data-*`
-
-### 5.1. Khóa i18n dự kiến bổ sung (đối xứng 100% `vi.json` & `en.json`)
-- `selfStudy:size.shortLabel`: `"Số câu:"` / `"Questions:"`
-- `selfStudy:hub.measuredShort`: `"Trình độ đo: {{level}}"` / `"Measured: {{level}}"`
-- `selfStudy:hub.minutesEstimate`: `"~{{minutes}} phút"` / `"~{{minutes}} min"`
-- `selfStudy:hub.progressCollecting`: `"{{answered}}/{{window}} câu · mức {{level}}"` / `"{{answered}}/{{window}} Qs · {{level}}"`
-- `selfStudy:hub.progressNeedCorrect`: `"Đúng {{correct}}/{{needed}} · lên {{next}}"` / `"{{correct}}/{{needed}} right · to {{next}}"`
-- `selfStudy:hub.progressNeedSession`: `"{{sessions}}/{{minSessions}} bài · lên {{next}}"` / `"{{sessions}}/{{minSessions}} sets · to {{next}}"`
-- `selfStudy:hub.progressCeiling`: `"Đã chạm trần mức luyện"` / `"At practice ceiling"`
-- `selfStudy:hub.progressReadyRetake`: `"Sẵn sàng thi nâng mức"` / `"Ready to retake"`
-- `selfStudy:hub.progressTop`: `"Đã ở mức cao nhất"` / `"At top level"`
-- `assessments:adaptive.profile.goals.emptyTitle`: `"Cá nhân hóa lộ trình học của bạn"` / `"Personalize your learning path"`
-- `assessments:adaptive.profile.goals.emptyBody`: `"Chọn kỹ năng muốn ưu tiên và mục tiêu học tập để HELIX gợi ý bài luyện phù hợp hơn."` / `"Pick your focus skills and goals so HELIX can prioritize the right practice for you."`
-- `assessments:adaptive.profile.goals.setupAction`: `"Thiết lập mục tiêu"` / `"Set up goals"`
-- `assessments:adaptive.profile.basisCollapsedHint`: `"Xem chi tiết số câu theo từng mức"` / `"View question breakdown by level"`
-
-### 5.2. Hợp đồng `data-*` bắt buộc bảo toàn (không được xóa/đổi tên)
-- **Learning Hub:** `data-hub-context`, `data-daily-plan`, `data-daily-plan-done`, `data-plan-step`, `data-plan-step-done`, `data-daily-goal`, `data-daily-goal-option`, `data-hub-self-study`, `data-hub-session-size`, `data-hub-skill`, `data-suggested`, `data-hub-mistakes`, `data-view-proficiency`, `data-view-latest-report`, `data-retake-state`.
-- **Hồ sơ năng lực:** `data-proficiency-hero`, `data-learning-goals`, `data-skill-card`, `data-skill-state`, `data-retake-state`, `data-daily-goal`, `data-daily-goal-option`.
-
----
-
-## 6. Kế hoạch Kiểm thử & Tiêu chí Nghiệm thu
-
-Sau mỗi đợt triển khai (`B1`, `B2`), chạy đầy đủ các bước kiểm chứng:
-
+### 4.2. Bộ kiểm chứng bắt buộc sau khi triển khai Đợt B2-v2
 1. **Kiểm tra tĩnh & song ngữ:**
    - `cd frontend && npm run typecheck`
    - `cd frontend && npm run lint`
    - `cd frontend && npm run test:i18n`
+   - `cd frontend && npm run test:quality`
    - `cd frontend && npm run build`
 2. **Kiểm tra hành vi trình duyệt (Playwright):**
    - `cd frontend && npm run test:learning-hub`
    - `cd frontend && npm run test:self-study`
    - `cd frontend && npm run test:proficiency`
-3. **Nghiệm thu thị giác (Visual QA trên 3 khung hình `1440×900`, `1024×768`, `390×844`):**
-   - [ ] Learning Hub ở trạng thái bình thường chỉ có **1 nút xanh đặc chính** trên toàn vùng nhìn đầu tiên.
-   - [ ] Tiêu đề gợi ý không còn chuỗi ghép hai dấu hai chấm (`: ... :`); `detailTag` hiển thị thành pill riêng gọn gàng.
-   - [ ] Bộ chọn số câu có nhãn `Số câu:` rõ ràng, không xuống dòng vỡ khung ở mobile `390px`.
-   - [ ] 3 thẻ `Ngữ pháp / Từ vựng / Đọc hiểu` phân biệt rõ bằng màu icon & thanh tiến độ mức; 3 thẻ `Nói / Nghe hiểu / Game từ vựng` hiện rõ phần đầu ngay trên vùng nhìn đầu tiên desktop `1440×900`.
-   - [ ] Trang Hồ sơ năng lực: `LearningGoalsCard` không còn khoảng trắng trống lạnh khi chưa có mục tiêu; `SkillBasisPanel` mặc định thu gọn và mở ra mượt khi bấm; khối `Tiến độ tự luyện` có thanh tiến độ khớp 100% dữ liệu server.
-   - [ ] Kiểm tra cả 2 ngôn ngữ **Tiếng Việt** và **Tiếng Anh** không tràn chữ, không cắt mất chữ, không có key thô.
-   - [ ] Cả trạng thái **có** và **chưa có** `daily_study_plans` đều hiển thị đẹp, không lỗi layout.
+3. **Nghiệm thu thị giác trên 3 kích thước (`1440×900`, `1024×768`, `390×844`):**
+   - [ ] Vùng Hero + dải Tóm tắt AI ở Hồ sơ năng lực cao ~290–320 px; ở `1440×900` thấy rõ phần lớn Ma trận 7 kỹ năng ngay màn hình đầu tiên.
+   - [ ] Toàn trang chỉ có **1 nút hành động chính duy nhất** (`Luyện {kỹ năng} ngay`, hoặc `Làm lại bài kiểm tra` khi chạm trần và hết 5 ngày chờ).
+   - [ ] Không còn lặp `"PreA1"` quá đà; vẫn phân biệt rõ 3 mức (`Mức chung PreA1` · `Đo PreA1` · `Đang luyện A1/A2`).
+   - [ ] Drawer `Mục tiêu ✎`, Popover `Dựa trên N bài ⓘ`, `Xem nhận xét đầy đủ ▾`, gạt `Bản đồ Radar`, `Căn cứ đánh giá`, và `Các bài kiểm tra (12)` đều đóng/mở mượt bằng chuột và bàn phím (`Esc`), không tràn ngang trên mobile `390px` ở cả Tiếng Việt và Tiếng Anh.
 
 ---
 
-## 7. Danh sách tệp dự kiến thay đổi (Chặng B)
+## 5. Danh sách tệp thay đổi cho Đợt B2-v2
 
 | Hạng mục | Tệp | Loại thay đổi |
 |---|---|---|
-| Helper chung | `frontend/src/features/student/self-study/levelProgressVisual.ts` | Mới (hàm thuần tính % & nhãn từ `SelfStudyLevelProgress`) |
-| `UI-1` | `frontend/src/features/student/placement/components/StudentProficiencyCard.tsx` | Sửa (hạ cấp nút thi lại sang `outline`, màu icon kỹ năng) |
-| `UI-2` | `frontend/src/features/student/ai-practice/components/AiPracticeHubView.tsx` | Sửa (đưa `DolphinMascot` vào Hero, tách `detailTag` pill, streak ấm) |
-| `UI-2` | `frontend/src/features/student/self-study/components/DailyPlanMission.tsx` | Sửa (stepper nối bước, thanh tiến độ ngày, `detailTag` pill, time badge) |
-| `UI-3` | `frontend/src/features/student/self-study/components/HubSelfStudySection.tsx` | Sửa (bỏ hộp lồng nặng, nhãn `Số câu:`, màu kỹ năng, thanh tiến độ mức) |
-| `UI-4` | `frontend/src/features/student/proficiency/components/LearningGoalsCard.tsx` | Sửa (thẻ mời thiết lập khi trống, giữ đủ kỹ năng khi đã chọn) |
-| `UI-5` | `frontend/src/features/student/proficiency/components/SkillMatrixWorkspace.tsx` | Sửa (thanh tiến độ tự luyện, `defaultOpen={false}` cho `SkillBasisPanel`, thẻ chưa đo) |
-| `UI-6` | `frontend/src/features/student/proficiency/pages/ProficiencyProfilePage.tsx` | Sửa (nhấn mạnh `Bước luyện tiếp theo`, tinh chỉnh khoảng cách dọc) |
-| i18n | `frontend/src/locales/vi.json`, `frontend/src/locales/en.json` | Sửa (bổ sung khóa đối xứng EN/VI) |
-
+| `PR-1`, `PR-5` | `frontend/src/features/student/proficiency/pages/ProficiencyProfilePage.tsx` | Sửa (Ocean Hero 12 cột hợp nhất Tầng 1+2, popover độ tin cậy, Drawer mục tiêu, lịch sử kiểm tra thu gọn 1 dòng) |
+| `PR-2` | `frontend/src/features/student/proficiency/components/LearningGoalsCard.tsx` | Sửa (hỗ trợ render gọn trong Drawer, ẩn trùng `DailyGoalPicker` khi đã đặt ở Hero) |
+| `PR-3` | `frontend/src/features/student/proficiency/components/ProficiencySummaryCard.tsx` | Sửa (mặc định thu gọn còn 1 dòng `headline` + chip, bấm mở toàn bộ phân tích & 3 lời khuyên) |
+| `PR-4` | `frontend/src/features/student/proficiency/components/SkillMatrixWorkspace.tsx` | Sửa (nút gạt `Chi tiết \| Bản đồ Radar`, 4 kỹ năng chưa đo dạng lưới chip 2×2, đảo `Mục tiêu tiếp theo` lên trên) |
+| `PR-4` | `frontend/src/features/student/proficiency/components/SkillAssessment.tsx` | Sửa (thu gọn gọn 2–3 dòng kèm `Xem thêm` cho `Bạn làm được / Cần cải thiện`) |
+| `PR-6` | `frontend/src/shared/i18n/locales/en.json`, `frontend/src/shared/i18n/locales/vi.json` | Sửa (bổ sung khóa đối xứng EN/VI) |
+| `PR-6` | `frontend/scripts/proficiency.browser.mjs` | Sửa (cập nhật tương tác Drawer mục tiêu, Tóm tắt AI thu gọn, Radar toggle, Lịch sử thu gọn) |

@@ -1,5 +1,5 @@
 import { Link, useNavigate } from "react-router-dom";
-import { ArrowRight, Flame, History, Loader2, Sparkles } from "lucide-react";
+import { ArrowRight, Flame, History, Loader2, Target } from "lucide-react";
 import { Badge } from "@/components/ui";
 import { cn } from "@/shared/utils/cn";
 import { useTranslation } from "@/shared/i18n";
@@ -158,7 +158,7 @@ export function HubSelfStudySection({
                   {suggested && state.available && (
                     <Badge tone="success">
                       <span className="inline-flex items-center gap-1">
-                        <Sparkles size={10} aria-hidden />
+                        <Target size={10} aria-hidden />
                         {t("selfStudy:hub.suggested")}
                       </span>
                     </Badge>

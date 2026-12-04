@@ -6,7 +6,6 @@ import {
   Compass,
   Info,
   RefreshCw,
-  Sparkles,
   ThumbsUp,
   Wrench,
 } from "lucide-react";
@@ -71,8 +70,7 @@ export function ProficiencySummaryCard({
   if (!view || view.status === "NotEnoughEvidence") return null;
 
   const hasWritten = Boolean(view.content) && view.status !== "Unavailable";
-  const showFooter =
-    view.status !== "Unavailable" && (!hasWritten || expanded);
+  const showFooter = view.status !== "Unavailable" && (!hasWritten || expanded);
 
   return (
     <section
@@ -80,7 +78,9 @@ export function ProficiencySummaryCard({
       data-proficiency-summary={writing ? "Generating" : view.status}
       className={cn(
         "relative overflow-hidden rounded-2xl border border-slate-900/[0.07] bg-white shadow-[0_1px_2px_rgb(8,46,79,0.03)]",
-        hasWritten && !expanded ? "px-5 py-3.5 sm:px-6" : "p-5 sm:p-6 space-y-4",
+        hasWritten && !expanded
+          ? "px-5 py-3.5 sm:px-6"
+          : "p-5 sm:p-6 space-y-4",
       )}
     >
       {!hasWritten && (
@@ -89,7 +89,7 @@ export function ProficiencySummaryCard({
             id="proficiency-summary"
             className="flex items-center gap-1.5 text-xs font-semibold text-brand-700"
           >
-            <Sparkles
+            <Compass
               size={14}
               strokeWidth={1.75}
               className="text-brand-600"
@@ -199,7 +199,7 @@ function Written({
             id="proficiency-summary"
             className="mt-0.5 inline-flex shrink-0 items-center gap-1 rounded-full border border-sky-200/80 bg-sky-50 px-2 py-0.5 text-[11px] font-bold text-brand-700"
           >
-            <Sparkles size={11} strokeWidth={2} aria-hidden />
+            <Compass size={11} strokeWidth={2} aria-hidden />
             <span>{t("assessments:adaptive.profile.summary.title")}</span>
           </span>
           <p

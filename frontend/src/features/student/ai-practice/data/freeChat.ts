@@ -1,9 +1,9 @@
 import {
   CircleHelp,
+  Compass,
   HeartHandshake,
   Lightbulb,
   MessagesSquare,
-  Sparkles,
   Sun,
   type LucideIcon,
 } from "lucide-react";
@@ -30,7 +30,8 @@ export const FREE_CHAT_SCENARIO: AiScenarioPreset = {
   characterName: "Maya",
   aiRole: "Friendly Chat Partner",
   voiceName: "en-US-AvaNeural",
-  description: "Speak out loud about anything you like. No topic, no goals, no limit.",
+  description:
+    "Speak out loud about anything you like. No topic, no goals, no limit.",
   openingPrompt:
     "Hi, I'm Maya! There's no topic today, so we can talk about anything you like. What's on your mind?",
   suggestedStarters: [
@@ -90,7 +91,7 @@ export const FREE_CHAT_OPENERS: FreeChatOpener[] = [
   },
   {
     id: "dreams",
-    icon: Sparkles,
+    icon: Compass,
     openingPrompt:
       "Hi! Let's talk about the future. What's something you really want to do one day?",
     suggestedStarters: [
@@ -113,7 +114,9 @@ export const FREE_CHAT_OPENERS: FreeChatOpener[] = [
 ];
 
 /** The preset a call was started from: a topic of the catalogue, or the free chat. */
-export function findScenario(scenarioId?: string | null): AiScenarioPreset | undefined {
+export function findScenario(
+  scenarioId?: string | null,
+): AiScenarioPreset | undefined {
   if (isFreeChat(scenarioId)) return FREE_CHAT_SCENARIO;
   return DEFAULT_SCENARIOS.find((s) => s.id === scenarioId);
 }

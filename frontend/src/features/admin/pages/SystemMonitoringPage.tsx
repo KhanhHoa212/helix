@@ -274,11 +274,6 @@ export default function SystemMonitoringPage() {
                       selectedKey={inspectedQueueKey}
                       onSelectedKeyChange={setInspectedQueueKey}
                     />
-                    {data && !data.workersEnabled && (
-                      <p className="mx-4 mt-3 rounded-xl bg-slate-50 px-3 py-2 text-xs text-ink-muted sm:mx-5">
-                        {t("monitoring.queuesOffNote")}
-                      </p>
-                    )}
                     {data && (
                       <p className="mt-3 px-4 text-xs text-ink-subtle sm:px-5">
                         {t(

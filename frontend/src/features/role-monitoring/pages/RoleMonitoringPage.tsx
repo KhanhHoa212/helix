@@ -466,12 +466,6 @@ function TaskList({
               );
             })}
           </ul>
-          {!data.workersEnabled &&
-            data.items.some((item) => item.reason === "workersOff") && (
-              <p className="mx-4 mt-3 rounded-xl bg-slate-50 px-3 py-2 text-xs text-ink-muted sm:mx-5">
-                {t("taskMonitoring.workersOffNote")}
-              </p>
-            )}
         </>
       )}
     </Panel>

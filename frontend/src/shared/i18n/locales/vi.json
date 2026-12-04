@@ -8110,7 +8110,6 @@
           "connections": "Đã dùng {{percent}}% số kết nối cho phép"
         }
       },
-      "queuesOffNote": "Số liệu vẫn lấy từ DB thật. “Tắt ở máy này” chỉ có nghĩa là API đang chạy trên máy này không tự làm các việc nền (gửi mail, tạo nhận xét AI, giao bài theo lịch, chốt điểm danh, dọn phiên) vì BackgroundJobs:Enabled=false, để không làm trùng với máy chủ Azure dùng chung DB. Các việc đó vẫn do máy chủ Azure làm.",
       "workers": {
         "title": "Worker chạy nền",
         "description": "Mỗi worker còn sống không, vòng gần nhất xong lúc nào, có đang lỗi liên tục không.",
@@ -8391,7 +8390,6 @@
       "listDescription": "Bấm vào một dòng để mở trang xử lý việc đó.",
       "attentionDescription": "Việc nặng nhất ở trên cùng, kèm chỗ để xử lý.",
       "workersOff": "Máy này không tự chạy việc nền; máy chủ Azure vẫn xử lý",
-      "workersOffNote": "Số liệu vẫn lấy từ DB thật. “Đang tắt” chỉ có nghĩa là API đang chạy trên máy này không tự làm việc nền (BackgroundJobs:Enabled=false) để không làm trùng với máy chủ Azure dùng chung DB; các việc đó vẫn do máy chủ Azure làm.",
       "tileNotes": {
         "none": "Không có việc tồn"
       },

@@ -2,7 +2,7 @@ import { catalogApprovalStatus } from "../review/catalogReviewModel";
 import type {
   CatalogBankType,
   CatalogEntryDto,
-  CatalogOriginKind,
+  CatalogOriginFilter,
   CatalogQuestionVersionDto,
   CatalogReviewStatus,
   CatalogSkillCode,
@@ -74,7 +74,7 @@ export interface CatalogDirectoryFilters extends CatalogSearchScope {
   search: string;
   cefr: CefrBand | "All";
   reviewStatus: CatalogReviewStatus | "All";
-  originKind: CatalogOriginKind | "All";
+  originKind: CatalogOriginFilter | "All";
   format: CatalogFormat;
   sort: CatalogSort;
 }
@@ -319,10 +319,15 @@ export function readDirectoryFilters(
             ].includes(status ?? "")
           ? (catalogApprovalStatus(status as CatalogReviewStatus) ?? "All")
           : "All",
-    originKind: ["Manual", "AI", "Import", "LegacyReconstructed"].includes(
-      origin ?? "",
-    )
-      ? (origin as CatalogOriginKind)
+    originKind: [
+      "Manual",
+      "AI",
+      "Import",
+      "LegacyReconstructed",
+      "SelfStudyAi",
+      "Reported",
+    ].includes(origin ?? "")
+      ? (origin as CatalogOriginFilter)
       : "All",
     format: CATALOG_FORMATS.includes(format as CatalogFormat)
       ? (format as CatalogFormat)

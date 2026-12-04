@@ -257,4 +257,31 @@ public class RecommendationPlannerTests
         Assert.Single(plan);
         Assert.Equal(RecommendationReason.LowestLevel, plan[0].Reason);
     }
+
+    [Fact]
+    public void WhenSkillMastersPlacementCeiling_PlacementRetakeComesFirstWithSkillNamed()
+    {
+        var state = State(Skill("Grammar", 0.9m, 0.9m, "PreA1", 1), Skill("Vocabulary", 0.85m, 0.9m, "PreA1", 1), Skill("Reading", 0.6m, 0.7m, "PreA1", 1));
+        var input = Input(state, cooling: false) with { CeilingReadySkills = ["Vocabulary"] };
+
+        var plan = RecommendationPlanner.Plan(input);
+
+        Assert.Equal(RecommendationKind.Placement, plan[0].Kind);
+        Assert.Equal(RecommendationReason.PracticeCeilingReached, plan[0].Reason);
+        Assert.Equal("Vocabulary", plan[0].DetailTag);
+        Assert.Single(plan, p => p.Kind == RecommendationKind.Placement);
+    }
+
+    [Fact]
+    public void WhenSkillMastersCeilingDuringRetakeCooldown_UncappedSkillIsSuggestedInsteadOfPlacement()
+    {
+        var state = State(Skill("Grammar", 0.4m, 0.8m, "PreA1", 1), Skill("Vocabulary", 0.7m, 0.8m, "PreA1", 1), Skill("Reading", 0.8m, 0.8m, "PreA1", 1));
+        var input = Input(state, cooling: true) with { CeilingReadySkills = ["Grammar"] };
+
+        var plan = RecommendationPlanner.Plan(input);
+
+        Assert.DoesNotContain(plan, p => p.Kind == RecommendationKind.Placement);
+        Assert.Equal(RecommendationKind.Practice, plan[0].Kind);
+        Assert.Equal("Vocabulary", plan[0].Skill);
+    }
 }

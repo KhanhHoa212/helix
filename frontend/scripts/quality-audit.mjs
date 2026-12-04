@@ -91,7 +91,13 @@ for (const file of [...sourceFiles, ...documentationFiles]) {
             // An unfinished listening quiz is kept only in the student's browser so they can continue it; quizzes
             // are written fresh per start and never saved on the server, and grading uses the server's answer key.
             relative ===
-              "features/student/ai-practice/components/listening/listeningProgress.ts")
+              "features/student/ai-practice/components/listening/listeningProgress.ts" ||
+            // Whether the student keeps the video script following along or hidden is a per-device UI preference.
+            relative ===
+              "features/student/ai-practice/components/listening/listeningScript.ts" ||
+            // How many self-study questions this student likes per session: a per-device preference, read with a default
+            // when missing. The server validates the size on every start.
+            relative === "features/student/self-study/sessionSize.ts")
         ) &&
         // Language autonyms and bilingual educational practice data are intentionally invariant; all other rules still apply.
         !(
@@ -132,8 +138,6 @@ const untranslatedCopyBacklog = new Set([
   "features/student/ai-practice/components/AiSessionDetailModal.tsx",
   "features/student/ai-practice/components/AiSessionHistoryView.tsx",
   "features/student/ai-practice/components/AiSessionReportView.tsx",
-  "features/student/ai-practice/components/AiSkillDrillView.tsx",
-  "features/student/ai-practice/components/AiSkillWorkoutView.tsx",
   "features/student/ai-practice/components/AiSpeakingHeader.tsx",
   "features/student/ai-practice/components/AiTopicLobby.tsx",
   "features/student/ai-practice/components/AiVoiceCallView.tsx",

@@ -76,6 +76,25 @@ public class CancelImportBatchTests
     }
 
     [Fact]
+    public async Task Handle_CancelPendingBatch_KeepsAccountWithSelfStudyHistory()
+    {
+        var fixture = new StudentImportTestFixture(UserRole.HopeSchoolRepresentative);
+        var batch = fixture.AddBatch(ownerId: fixture.Actor.Id);
+        var row = Assert.Single(batch.Rows);
+        var user = new Helix.Domain.Entities.User { Id = 72, FullName = row.FullName, Email = row.Email, Role = UserRole.Student, Status = UserStatus.Pending };
+        fixture.Users.Add(user);
+        row.CreatedUserId = user.Id;
+        row.CreatedUser = user;
+        fixture.Context.Setup(c => c.HasSelfStudySchemaAsync(It.IsAny<CancellationToken>())).ReturnsAsync(true);
+        fixture.Context.SetupGet(c => c.SelfStudySessions).Returns(Helix.UnitTests.TestSupport.MockDbSetFactory.Create(
+            new List<Helix.Domain.Entities.SelfStudySession> { new() { Id = 1, StudentId = user.Id } }).Object);
+
+        await Handler(fixture).Handle(new(batch.Id, batch.UpdatedAt), CancellationToken.None);
+
+        Assert.Contains(user, fixture.Users);
+    }
+
+    [Fact]
     public async Task Handle_CancelPendingBatch_LeavesMatchedExistingAccountUntouched()
     {
         var fixture = new StudentImportTestFixture(UserRole.HopeSchoolRepresentative);

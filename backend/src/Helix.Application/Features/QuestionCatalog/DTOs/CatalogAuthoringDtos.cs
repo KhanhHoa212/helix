@@ -87,7 +87,15 @@ public sealed class CatalogQuestionDto
     public DateTimeOffset UpdatedAt { get; init; }
     public CatalogIssueDto[] LinterIssues { get; init; } = [];
     public DateTimeOffset? DeletedAt { get; init; }
+    /// <summary>Written by the AI for self-study, not by a coordinator. Its creator column holds the student who caused it, which
+    /// is not shown: the screen says "made by the system".</summary>
+    public bool SelfStudyGenerated { get; init; }
+    /// <summary>Reports students sent from self-study that nobody has closed yet, newest first.</summary>
+    public CatalogStudentReportDto[] StudentReports { get; init; } = [];
 }
+
+/// <summary>A student's report of a question, without who sent it.</summary>
+public sealed record CatalogStudentReportDto(long Id, string Reason, string? Note, DateTimeOffset CreatedAt);
 
 public sealed record CatalogStimulusDto(long Id, long StimulusId, int VersionNumber, string Kind,
     string Title, string? Text, int? WordCount, string? AudioUrl, string? AudioStorageKey,

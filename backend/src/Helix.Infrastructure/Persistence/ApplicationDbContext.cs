@@ -119,6 +119,10 @@ public partial class ApplicationDbContext : DbContext, IApplicationDbContext
     public DbSet<PlacementItemPresentation> PlacementItemPresentations => Set<PlacementItemPresentation>();
     public DbSet<PlacementResultFeedback> PlacementResultFeedback => Set<PlacementResultFeedback>();
     public DbSet<StudentProficiencySummary> StudentProficiencySummaries => Set<StudentProficiencySummary>();
+    public DbSet<SelfStudySession> SelfStudySessions => Set<SelfStudySession>();
+    public DbSet<SelfStudyItem> SelfStudyItems => Set<SelfStudyItem>();
+    public DbSet<SelfStudyQuestionReport> SelfStudyQuestionReports => Set<SelfStudyQuestionReport>();
+    public DbSet<DailyStudyPlan> DailyStudyPlans => Set<DailyStudyPlan>();
     public DbSet<DeliveryBlock> DeliveryBlocks => Set<DeliveryBlock>();
     public DbSet<DeliveryItem> DeliveryItems => Set<DeliveryItem>();
     public DbSet<DeliveryResponseDraft> DeliveryResponseDrafts => Set<DeliveryResponseDraft>();
@@ -222,6 +226,159 @@ public partial class ApplicationDbContext : DbContext, IApplicationDbContext
             "SELECT to_regclass('public.student_proficiency_summaries') IS NOT NULL AS \"Value\"").SingleAsync(cancellationToken);
         if (present) proficiencySummarySchemaConfirmed = true;
         return present;
+    }
+
+    private static volatile bool selfStudySchemaConfirmed;
+
+    public async Task<bool> HasSelfStudySchemaAsync(CancellationToken cancellationToken = default)
+    {
+        // The tables are only ever added, so a positive answer holds until restart; a negative one is never cached, so applying
+        // the migration is noticed without a restart.
+        if (selfStudySchemaConfirmed) return true;
+        var present = await Database.SqlQueryRaw<bool>("""
+            SELECT to_regclass('public.self_study_sessions') IS NOT NULL
+               AND to_regclass('public.self_study_items') IS NOT NULL
+               AND to_regclass('public.self_study_question_reports') IS NOT NULL AS "Value"
+            """).SingleAsync(cancellationToken);
+        if (present) selfStudySchemaConfirmed = true;
+        return present;
+    }
+
+    private static volatile bool dailyPlanSchemaConfirmed;
+
+    public async Task<bool> HasDailyPlanSchemaAsync(CancellationToken cancellationToken = default)
+    {
+        // As for the self-study tables: a positive answer holds until restart, a negative one is never cached.
+        if (dailyPlanSchemaConfirmed) return true;
+        var present = await Database.SqlQueryRaw<bool>("""
+            SELECT to_regclass('public.daily_study_plans') IS NOT NULL AS "Value"
+            """).SingleAsync(cancellationToken);
+        if (present) dailyPlanSchemaConfirmed = true;
+        return present;
+    }
+
+    public async Task ExecuteSelfStudyAsync(long studentId, Func<CancellationToken, Task> operation,
+        CancellationToken cancellationToken = default)
+    {
+        // As in a placement session, nothing carries on after a failed save (the whole transaction is rolled back), so the
+        // savepoints EF would put around every save are only extra round trips between two taps of the student.
+        var savepoints = Database.AutoSavepointsEnabled;
+        Database.AutoSavepointsEnabled = false;
+        try
+        {
+            await ExecuteInTransactionAsync(async token =>
+            {
+                // One writer per student: two tabs cannot open two sessions or count one answer twice.
+                var key = FormattableString.Invariant($"self-study:student:{studentId}");
+                await Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtextextended({key},0))", token);
+                await operation(token);
+            }, cancellationToken);
+        }
+        catch (DbUpdateException e) when (e.InnerException is PostgresException { SqlState: "23505" or "40001" or "40P01" })
+        {
+            throw new ConflictException("The practice changed while saving. Refresh and try again.",
+                Helix.Application.Features.SelfStudy.SelfStudyCodes.Changed);
+        }
+        finally { Database.AutoSavepointsEnabled = savepoints; }
+    }
+
+    private sealed class SelfStudyInsertedRow
+    {
+        public long SessionId { get; set; }
+        public long ItemId { get; set; }
+        public int Position { get; set; }
+    }
+
+    public async Task<bool> InsertSelfStudySessionAsync(SelfStudySession session, CancellationToken cancellationToken = default)
+    {
+        var items = session.Items.OrderBy(i => i.Position).ToList();
+        // The items travel as one jsonb array whose keys are the column names; their snapshots are JSON text inside it, cast back to
+        // jsonb on the way in, so what is stored is byte for byte what the entity holds.
+        var itemsJson = System.Text.Json.JsonSerializer.Serialize(items.Select(i => new Dictionary<string, object?>
+        {
+            ["position"] = i.Position,
+            ["question_version_id"] = i.QuestionVersionId,
+            ["family_id"] = i.FamilyId,
+            ["source"] = i.Source,
+            ["is_review"] = i.IsReview,
+            ["detail_label"] = i.DetailLabel,
+            ["detail_label_key"] = i.DetailLabelKey,
+            ["snapshot_json"] = i.SnapshotJson,
+        }));
+        var createdAt = session.CreatedAt.ToUniversalTime();
+        var updatedAt = session.UpdatedAt.ToUniversalTime();
+        try
+        {
+            // One statement, so one round trip and all-or-nothing: either the session and every item exist or nothing does.
+            var rows = await Database.SqlQuery<SelfStudyInsertedRow>($"""
+                WITH s AS (
+                    INSERT INTO self_study_sessions (student_id, skill, practice_level, focus_label_key, reason_code, passage_json,
+                        status, question_count, correct_count, created_at, updated_at)
+                    VALUES ({session.StudentId}, {session.Skill}, {session.PracticeLevel}, {session.FocusLabelKey}, {session.ReasonCode},
+                        CAST({session.PassageJson} AS jsonb), {session.Status}, {session.QuestionCount}, 0, {createdAt}, {updatedAt})
+                    RETURNING id),
+                i AS (
+                    INSERT INTO self_study_items (session_id, "position", question_version_id, family_id, source, is_review,
+                        detail_label, detail_label_key, snapshot_json)
+                    SELECT s.id, x."position", x.question_version_id, x.family_id, x.source, x.is_review, x.detail_label,
+                        x.detail_label_key, CAST(x.snapshot_json AS jsonb)
+                    FROM s CROSS JOIN jsonb_to_recordset(CAST({itemsJson} AS jsonb)) AS x("position" int, question_version_id bigint,
+                        family_id bigint, source text, is_review boolean, detail_label text, detail_label_key text, snapshot_json text)
+                    RETURNING id, "position")
+                SELECT (SELECT id FROM s) AS "SessionId", i.id AS "ItemId", i."position" AS "Position" FROM i
+                """).ToListAsync(cancellationToken);
+            if (rows.Count != items.Count)
+                throw new InvalidOperationException("The self-study session was not saved with all its items.");
+
+            session.Id = rows[0].SessionId;
+            var byPosition = rows.ToDictionary(r => r.Position, r => r.ItemId);
+            foreach (var item in items)
+            {
+                item.Id = byPosition[item.Position];
+                item.SessionId = session.Id;
+                item.Session = session;
+            }
+            return true;
+        }
+        catch (Exception e) when (IsSelfStudyWriteConflict(e))
+        {
+            return false;
+        }
+    }
+
+    private static bool IsSelfStudyWriteConflict(Exception e)
+    {
+        for (var inner = e; inner is not null; inner = inner.InnerException!)
+        {
+            if (inner is PostgresException { SqlState: "23505" or "40001" or "40P01" }) return true;
+            if (inner.InnerException is null) break;
+        }
+        return false;
+    }
+
+    public async Task<bool> RecordSelfStudyAnswerAsync(long studentId, long sessionId, long itemId, string selectedKeysJson,
+        bool isCorrect, DateTimeOffset previousUpdatedAt, DateTimeOffset now, CancellationToken cancellationToken = default)
+    {
+        var correct = isCorrect ? 1 : 0;
+        previousUpdatedAt = previousUpdatedAt.ToUniversalTime();
+        now = now.ToUniversalTime();
+        var inProgress = Helix.Application.Features.SelfStudy.SelfStudyStatuses.InProgress;
+        // One statement, so one round trip and all-or-nothing: the rows are locked and checked first ("ok"), and both updates only
+        // happen when that found them as they were read. A concurrent writer makes the check see the new row and find nothing.
+        var written = await Database.ExecuteSqlInterpolatedAsync($"""
+            WITH ok AS (
+                SELECT s.id FROM self_study_sessions s
+                JOIN self_study_items i ON i.session_id = s.id
+                WHERE s.id = {sessionId} AND s.student_id = {studentId} AND s.status = {inProgress}
+                  AND s.updated_at = {previousUpdatedAt} AND i.id = {itemId} AND i.answered_at IS NULL
+                FOR UPDATE OF s, i),
+            bump AS (
+                UPDATE self_study_sessions SET correct_count = correct_count + {correct}, updated_at = {now}
+                WHERE id = {sessionId} AND EXISTS (SELECT 1 FROM ok) RETURNING id)
+            UPDATE self_study_items SET selected_keys_json = CAST({selectedKeysJson} AS jsonb), is_correct = {isCorrect}, answered_at = {now}
+            WHERE id = {itemId} AND EXISTS (SELECT 1 FROM ok)
+            """, cancellationToken);
+        return written == 1;
     }
 
     private static volatile bool catalogSchemaConfirmed;

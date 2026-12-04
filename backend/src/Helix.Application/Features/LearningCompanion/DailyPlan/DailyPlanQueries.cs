@@ -1,0 +1,122 @@
+using FluentValidation;
+using Helix.Application.Common.Security;
+using Helix.Application.Contracts.Persistence;
+using Helix.Application.Contracts.Services;
+using Helix.Application.Features.AdaptivePlacement;
+using Helix.Application.Features.LearningCompanion.Recommendations;
+using Helix.Application.Features.SelfStudy;
+using Helix.Domain.Entities;
+using MediatR;
+using Microsoft.EntityFrameworkCore;
+
+namespace Helix.Application.Features.LearningCompanion.DailyPlan;
+
+/// <summary>
+/// Today's plan: a few short steps fixed when the day's plan is first read, and which of them are done. The first read of a day saves
+/// the plan; every other read only looks. Not ready (no plan, nothing saved) until the plan table and the self-study tables exist.
+/// </summary>
+public sealed record GetDailyPlanQuery : IRequest<DailyPlanDto>;
+
+/// <summary>Chooses the minutes a day (5, 10 or 15). It applies from now on and keeps the steps already in today's plan.</summary>
+public sealed record SetDailyGoalCommand(int Minutes) : IRequest<DailyPlanDto>;
+
+public sealed class SetDailyGoalCommandValidator : AbstractValidator<SetDailyGoalCommand>
+{
+    public SetDailyGoalCommandValidator() =>
+        RuleFor(x => x.Minutes).Must(m => DailyPlanPolicy.Goals.Contains(m)).WithMessage("The daily goal must be 5, 10 or 15 minutes.");
+}
+
+public sealed class DailyPlanHandler : IRequestHandler<GetDailyPlanQuery, DailyPlanDto>, IRequestHandler<SetDailyGoalCommand, DailyPlanDto>
+{
+    private readonly IApplicationDbContext _context;
+    private readonly ICurrentUserService _currentUser;
+    private readonly IDateTimeService _clock;
+    private readonly SelfStudyBankCache? _bankCache;
+    private readonly AdaptivePlacementPolicy.RuntimeCooldown? _retakeCooldown;
+
+    public DailyPlanHandler(IApplicationDbContext context, ICurrentUserService currentUser, IDateTimeService clock,
+        SelfStudyBankCache? bankCache = null, AdaptivePlacementPolicy.RuntimeCooldown? retakeCooldown = null)
+    {
+        _context = context;
+        _currentUser = currentUser;
+        _clock = clock;
+        _bankCache = bankCache;
+        _retakeCooldown = retakeCooldown;
+    }
+
+    public Task<DailyPlanDto> Handle(GetDailyPlanQuery request, CancellationToken cancellationToken) => ReadAsync(null, cancellationToken);
+
+    public Task<DailyPlanDto> Handle(SetDailyGoalCommand request, CancellationToken cancellationToken) =>
+        ReadAsync(request.Minutes, cancellationToken);
+
+    private async Task<DailyPlanDto> ReadAsync(int? chosenGoal, CancellationToken cancellationToken)
+    {
+        var studentId = await CurrentActorResolver.ActiveStudentIdAsync(_context, _currentUser, cancellationToken);
+        var rules = DailyPlanPolicy.Default;
+        var now = new DateTimeOffset(_clock.UtcNow, TimeSpan.Zero);
+        var day = ActivityDayCalculator.DayOf(now);
+
+        if (!await _context.HasDailyPlanSchemaAsync(cancellationToken))
+            return DailyPlanDto.NotReady(day, chosenGoal ?? rules.DefaultGoalMinutes);
+
+        // The newest plan: today's, or an earlier day's that only lends its goal. Tracked, so a change of goal updates it in place.
+        var latest = await _context.DailyStudyPlans
+            .Where(p => p.StudentId == studentId && p.PlanDate <= day)
+            .OrderByDescending(p => p.PlanDate)
+            .FirstOrDefaultAsync(cancellationToken);
+        var goal = chosenGoal ?? latest?.GoalMinutes ?? rules.DefaultGoalMinutes;
+        var today = latest?.PlanDate == day ? latest : null;
+        var steps = today is null ? null : DailyPlanner.Parse(today.StepsJson);
+
+        // Only a new day, or a new goal, needs the planner; an ordinary read of a plan already made is one statement plus the sets.
+        if (today is null || today.GoalMinutes != goal)
+        {
+            var snapshot = await RecommendationInputReader.ReadSnapshotAsync(
+                _context, studentId, now, RecommendationPolicy.Default, cancellationToken, _bankCache, _retakeCooldown?.RetakeCooldown);
+            if (!snapshot.SessionsReady) return DailyPlanDto.NotReady(day, goal);
+            var fresh = DailyPlanner.Build(snapshot.Items, snapshot.Input.StudiableSkills, snapshot.Input.CeilingReadySkills, goal, rules);
+
+            if (today is not null)
+            {
+                // A new goal in the middle of the day: the steps already there stay, and the rest is added or dropped.
+                steps = DailyPlanner.Resize(steps!, fresh, goal, rules);
+                today.GoalMinutes = goal;
+                today.StepsJson = DailyPlanner.Serialize(steps);
+                today.UpdatedAt = now;
+                await _context.SaveChangesAsync(cancellationToken);
+            }
+            else
+            {
+                // One INSERT, no transaction and no lock: the unique index allows one plan a day, so a second tab that got there first
+                // makes this insert fail and that plan stands. That keeps the first read of a day to a single write.
+                _context.DailyStudyPlans.Add(new DailyStudyPlan
+                {
+                    StudentId = studentId, PlanDate = day, GoalMinutes = goal, StepsJson = DailyPlanner.Serialize(fresh),
+                    CreatedAt = now, UpdatedAt = now,
+                });
+                try
+                {
+                    await _context.SaveChangesAsync(cancellationToken);
+                    steps = fresh;
+                }
+                catch (DbUpdateException)
+                {
+                    var other = await _context.DailyStudyPlans.AsNoTracking()
+                        .FirstOrDefaultAsync(p => p.StudentId == studentId && p.PlanDate == day, cancellationToken);
+                    if (other is null) throw;
+                    goal = other.GoalMinutes;
+                    steps = DailyPlanner.Parse(other.StepsJson);
+                }
+            }
+        }
+
+        // The start of the Vietnam day, as an instant in UTC: the database accepts no other offset.
+        var dayStart = new DateTimeOffset(day.ToDateTime(TimeOnly.MinValue), TimeSpan.FromHours(7)).ToUniversalTime();
+        var finished = await _context.SelfStudySessions.AsNoTracking()
+            .Where(s => s.StudentId == studentId && s.Status == SelfStudyStatuses.Completed && s.EndedAt >= dayStart)
+            .Select(s => new FinishedSet(s.Skill, s.Items.Count(i => i.AnsweredAt != null), s.QuestionCount))
+            .ToListAsync(cancellationToken);
+
+        return DailyPlanner.ToDto(day, goal, steps!, finished);
+    }
+}

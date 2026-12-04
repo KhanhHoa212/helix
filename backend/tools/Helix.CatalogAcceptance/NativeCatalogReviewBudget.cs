@@ -256,6 +256,8 @@ internal static class NativeCatalogReviewBudget
             Require(mixedOutcome[0].Entry?.Item?.ReviewStatus == "Approved", "The valid entry in a mixed group was not approved.");
             Require(mixedOutcome[1].ErrorCode == "CATALOG_CHECK_STALE", $"A check that belongs to another entry was not refused ({mixedOutcome[1].ErrorCode}).");
             Require(mixedOutcome[2].ErrorCode == "CATALOG_REVIEW_BLOCKED", $"A copy of a question approved in the same group was not refused ({mixedOutcome[2].ErrorCode}).");
+            Require(mixedOutcome[2].Blockers is { Count: > 0 } blockers && blockers.Any(b => b.Code.StartsWith("CATALOG_DUPLICATE", StringComparison.Ordinal)),
+                $"A blocked entry must say what blocks it ({string.Join(",", mixedOutcome[2].Blockers?.Select(b => b.Code) ?? [])}).");
             await using (var db = Open())
             {
                 var refused = await new GetCatalogEntryHandler(db, actor).Handle(new(BankType.Placement, mixed[1].Id), default);

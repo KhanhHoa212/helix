@@ -2,6 +2,9 @@ import { isMutableCatalogDraft } from "../review/catalogReviewModel";
 import { useState } from "react";
 import { Button, Modal } from "@/components/ui";
 import { useTranslation } from "@/shared/i18n";
+import { normalizeApiError } from "@/shared/api/apiError";
+import { getErrorMessage } from "@/shared/i18n/errorMessages";
+import { toast } from "@/shared/utils/toast";
 import {
   catalogEntryCode,
   catalogEntryRecord,
@@ -16,6 +19,7 @@ export function CatalogEntryPreview({
   onClose,
   onEdit,
   onUpdateDetailLabel,
+  onResolveStudentReports,
 }: {
   entry: CatalogEntryDto;
   initialQuestionId?: number;
@@ -25,6 +29,7 @@ export function CatalogEntryPreview({
     questionId: number,
     detailLabel: string | null,
   ) => Promise<void>;
+  onResolveStudentReports?: (questionVersionId: number) => Promise<void>;
 }) {
   const { t } = useTranslation();
   const questions =
@@ -32,7 +37,21 @@ export function CatalogEntryPreview({
   const [activeId, setActiveId] = useState(
     questions.find((q) => q.id === initialQuestionId)?.id ?? questions[0]?.id,
   );
+  const [resolving, setResolving] = useState(false);
   const record = catalogEntryRecord(entry);
+  const active = questions.find((q) => q.id === activeId) ?? questions[0];
+  const reports = active?.studentReports ?? [];
+  const resolve = async () => {
+    if (!active || !onResolveStudentReports) return;
+    setResolving(true);
+    try {
+      await onResolveStudentReports(active.id);
+    } catch (error) {
+      toast.error(getErrorMessage(normalizeApiError(error)));
+    } finally {
+      setResolving(false);
+    }
+  };
   return (
     <Modal
       open
@@ -83,7 +102,66 @@ export function CatalogEntryPreview({
               })}
             </dd>
           </div>
+          {active?.selfStudyGenerated && (
+            <div className="sm:col-span-2">
+              <dt className="text-xs font-medium text-ink-subtle">
+                {t("assessments:catalog.filters.filterOriginLabel")}
+              </dt>
+              <dd className="mt-1 font-semibold text-ink">
+                {t("assessments:catalog.studentReports.systemMade")}
+              </dd>
+            </div>
+          )}
         </dl>
+        {reports.length > 0 && (
+          <section
+            data-student-reports
+            aria-labelledby="catalog-student-reports"
+            className="space-y-3 rounded-2xl border border-rose-200 bg-rose-50/60 px-4 py-3"
+          >
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="min-w-0 space-y-1">
+                <h3
+                  id="catalog-student-reports"
+                  className="text-sm font-bold text-rose-900"
+                >
+                  {t("assessments:catalog.studentReports.title")} ·{" "}
+                  {reports.length}
+                </h3>
+                <p className="text-xs text-rose-900/80">
+                  {t("assessments:catalog.studentReports.hint")}
+                </p>
+              </div>
+              {onResolveStudentReports && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  isLoading={resolving}
+                  onClick={() => void resolve()}
+                >
+                  {t("assessments:catalog.studentReports.resolve")}
+                </Button>
+              )}
+            </div>
+            <ul className="space-y-2">
+              {reports.map((report) => (
+                <li
+                  key={report.id}
+                  className="rounded-xl border border-rose-100 bg-surface px-3 py-2 text-sm"
+                >
+                  <p className="font-semibold text-ink">
+                    {t(`selfStudy:report.reasons.${report.reason}`)}
+                  </p>
+                  <p className="mt-0.5 whitespace-pre-line text-ink-muted [overflow-wrap:anywhere]">
+                    {report.note ||
+                      t("assessments:catalog.studentReports.noNote")}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
         {entry.entryKind === "questionSet" && (
           <div className="rounded-2xl border border-line bg-surface p-2.5 shadow-2xs">
             <CatalogQuestionNavigator

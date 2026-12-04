@@ -5,6 +5,15 @@ import { translate } from "./config";
 
 const errorKeys = {
   ...importErrorKeys,
+  SELF_STUDY_UNAVAILABLE: "selfStudy:errors.unavailable",
+  SELF_STUDY_NO_CONTENT: "selfStudy:errors.noContent",
+  SELF_STUDY_ALREADY_ANSWERED: "selfStudy:errors.alreadyAnswered",
+  SELF_STUDY_SESSION_CLOSED: "selfStudy:errors.sessionClosed",
+  SELF_STUDY_NOT_ANSWERED: "selfStudy:errors.notAnswered",
+  SELF_STUDY_ALREADY_REPORTED: "selfStudy:errors.alreadyReported",
+  SELF_STUDY_REPORT_LIMIT: "selfStudy:errors.reportLimit",
+  SELF_STUDY_CHANGED: "selfStudy:errors.changed",
+  SELF_STUDY_NOTHING_TO_RETRY: "selfStudy:errors.nothingToRetry",
   HTTP_400: "errors:review",
   HTTP_401: "errors:sessionExpired",
   HTTP_403: "errors:forbidden",

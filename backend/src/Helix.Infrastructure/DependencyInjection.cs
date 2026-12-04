@@ -37,8 +37,14 @@ public static class DependencyInjection
         // No automatic retry: EnableRetryOnFailure rejects the transactions ExecuteLockedAsync opens, and replaying
         // a locked unit of work could write twice. Stale pooled connections, the usual cause of transient Supabase
         // errors, are prevented instead by TCP keepalive and a short idle lifetime (see ApplyPoolLimits).
-        services.AddDbContext<ApplicationDbContext>(options =>
-            options.UseNpgsql(connectionString));
+        // Each scope (a request, a worker run) counts its own commands and connection waits for the request log.
+        services.AddScoped<DbUsage>();
+        services.AddDbContext<ApplicationDbContext>((provider, options) =>
+        {
+            var usage = provider.GetRequiredService<DbUsage>();
+            options.UseNpgsql(connectionString)
+                .AddInterceptors(new DbUsageCommandInterceptor(usage), new DbUsageConnectionInterceptor(usage));
+        });
 
         services.AddScoped<IApplicationDbContext>(provider =>
             provider.GetRequiredService<ApplicationDbContext>());
@@ -197,6 +203,17 @@ public static class DependencyInjection
         services.AddDataProtection();
         services.AddSingleton<IListeningAnswerKeyProtector, ListeningAnswerKeyProtector>();
         AiTextProviderRegistration.AddListening(services);
+        // Self-study AI questions: off unless SelfStudyAi:Enabled is true.
+        SelfStudyAiRegistration.Add(services, configuration);
+        // Reads that every start of a set needs are kept warm in the background (see SelfStudyBankWarmer).
+        if (configuration.GetValue("SelfStudy:BankWarmer:Enabled", true)) services.AddHostedService<SelfStudyBankWarmer>();
+        // Adaptive placement retake cooldown: defaults to 5 days; set AdaptivePlacement:RetakeCooldownDays=0 in local dev if needed.
+        var retakeCooldownDays = Math.Max(0,
+            configuration.GetValue<int?>("AdaptivePlacement:RetakeCooldownDays")
+            ?? Application.Features.AdaptivePlacement.AdaptivePlacementPolicy.RetakeCooldownDays);
+        services.AddSingleton(
+            new Application.Features.AdaptivePlacement.AdaptivePlacementPolicy.RuntimeCooldown(
+                TimeSpan.FromDays(retakeCooldownDays)));
 
         // Per-session caches (e.g. the student's AI context during a speaking call).
         services.AddMemoryCache();
@@ -305,16 +322,20 @@ public static class DependencyInjection
     {
         if (string.IsNullOrWhiteSpace(connectionString)) return connectionString;
         var maxPoolSize = configuration.GetValue<int?>("Database:MaxPoolSize");
+        // Connections kept open even when idle, so a request after a pause does not wait about a second for a new one.
+        var minPoolSize = configuration.GetValue<int?>("Database:MinPoolSize");
         var idleLifetime = configuration.GetValue<int?>("Database:ConnectionIdleLifetimeSeconds");
         // TCP keepalive stops the pooler and NAT routers from silently dropping an idle pooled connection.
         var keepAlive = configuration.GetValue<int?>("Database:KeepAliveSeconds");
-        if (maxPoolSize is not > 0 && idleLifetime is not > 0 && keepAlive is not > 0) return connectionString;
+        if (maxPoolSize is not > 0 && minPoolSize is not > 0 && idleLifetime is not > 0 && keepAlive is not > 0) return connectionString;
         try
         {
             var written = new DbConnectionStringBuilder { ConnectionString = connectionString };
             var builder = new NpgsqlConnectionStringBuilder(connectionString);
             if (maxPoolSize is > 0 && !written.ContainsKey("Maximum Pool Size") && !written.ContainsKey("MaxPoolSize"))
                 builder.MaxPoolSize = maxPoolSize.Value;
+            if (minPoolSize is > 0 && !written.ContainsKey("Minimum Pool Size") && !written.ContainsKey("MinPoolSize"))
+                builder.MinPoolSize = Math.Min(minPoolSize.Value, builder.MaxPoolSize);
             if (idleLifetime is > 0 && !written.ContainsKey("Connection Idle Lifetime") && !written.ContainsKey("ConnectionIdleLifetime"))
                 builder.ConnectionIdleLifetime = idleLifetime.Value;
             if (keepAlive is > 0 && !written.ContainsKey("Keepalive") && !written.ContainsKey("Keep Alive") && !written.ContainsKey("KeepAlive"))

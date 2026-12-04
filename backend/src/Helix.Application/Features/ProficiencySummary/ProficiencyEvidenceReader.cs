@@ -3,6 +3,8 @@ using Helix.Application.Contracts.Persistence;
 using Helix.Application.Features.AdaptivePlacement;
 using Helix.Application.Features.AiPractice.DTOs;
 using Helix.Application.Features.LearningCompanion;
+using Helix.Application.Features.LearningCompanion.Recommendations;
+using Helix.Application.Features.SelfStudy;
 using Helix.Application.Features.StudentProfile;
 using Helix.Domain.Enums;
 using Microsoft.EntityFrameworkCore;
@@ -15,12 +17,33 @@ namespace Helix.Application.Features.ProficiencySummary;
 /// </summary>
 public static class ProficiencyEvidenceReader
 {
-    public static async Task<ProficiencyEvidence> ReadAsync(IApplicationDbContext db, long studentId, DateTimeOffset now, CancellationToken ct)
+    /// <param name="bankCache">The self-study bank cache the Learning Hub uses, so the studiable skills are read the same way.</param>
+    /// <param name="retakeCooldown">The configured wait before a new placement test; null means the built-in default.</param>
+    public static async Task<ProficiencyEvidence> ReadAsync(IApplicationDbContext db, long studentId, DateTimeOffset now, CancellationToken ct,
+        SelfStudyBankCache? bankCache = null, TimeSpan? retakeCooldown = null)
     {
-        var memory = await db.StudentAiMemories.AsNoTracking()
-            .Where(m => m.StudentId == studentId)
-            .Select(m => new { m.SkillMasteryJson, m.LearningMemoryJson })
+        // The student's own small rows in one statement: the database is remote, and each round trip costs more than these reads.
+        var since = now.AddDays(-ProficiencyEvidenceRules.ActivityDays);
+        var own = await db.Users.AsNoTracking()
+            .Where(u => u.Id == studentId)
+            .Select(u => new
+            {
+                Memory = db.StudentAiMemories.Where(m => m.StudentId == studentId)
+                    .Select(m => new { m.SkillMasteryJson, m.LearningMemoryJson }).FirstOrDefault(),
+                Feedback = db.Grades
+                    .Where(g => g.IsCurrent && g.Feedback != "" && g.Submission.StudentId == studentId &&
+                                g.Submission.Status == SubmissionStatus.Returned)
+                    .OrderByDescending(g => g.GradedAt).ThenByDescending(g => g.Id)
+                    .Select(g => new { g.Feedback, g.GradedAt })
+                    .FirstOrDefault(),
+                Practice = db.AiPracticeSessions.Count(s => s.StudentId == studentId && s.CreatedAt >= since),
+                Listening = db.ListeningQuizAttempts.Count(a => a.StudentId == studentId && a.CreatedAt >= since),
+                Dictation = db.DictationGameAttempts.Count(a => a.StudentId == studentId && a.CompletedAt >= since),
+                Profile = db.LearningProfiles.Where(p => p.StudentId == studentId)
+                    .Select(p => new { p.LearningGoals, p.TargetSkills }).FirstOrDefault(),
+            })
             .FirstOrDefaultAsync(ct);
+        var memory = own?.Memory;
         var state = LearningStateReader.Read(memory?.SkillMasteryJson);
         var weaknesses = Read<LearningMemoryPayload>(memory?.LearningMemoryJson)?.ActiveWeaknesses ?? [];
 
@@ -34,7 +57,7 @@ public static class ProficiencyEvidenceReader
             .ToListAsync(ct);
         var window = tests.Take(ProficiencyEvidenceRules.TestWindow).Select(t => t.AttemptId).ToList();
 
-        var areas = await db.SkillAreas.AsNoTracking().Select(a => new { a.Id, a.Name }).ToListAsync(ct);
+        var areas = await SelfStudyBankReads.SkillAreasAsync(db, bankCache, ct);
         var skillOf = areas.ToDictionary(a => a.Id, a => SkillName(a.Name));
 
         List<AnsweredItem> answers = [];
@@ -78,28 +101,24 @@ public static class ProficiencyEvidenceReader
                 .ToList();
         }
 
-        var feedback = await db.Grades.AsNoTracking()
-            .Where(g => g.IsCurrent && g.Feedback != "" && g.Submission.StudentId == studentId && g.Submission.Status == SubmissionStatus.Returned)
-            .OrderByDescending(g => g.GradedAt).ThenByDescending(g => g.Id)
-            .Select(g => new { g.Feedback, g.GradedAt })
-            .FirstOrDefaultAsync(ct);
+        var feedback = own?.Feedback;
+        var activity = new ActivityEvidence(own?.Practice ?? 0, own?.Listening ?? 0, own?.Dictation ?? 0);
+        var profile = own?.Profile;
+        var targetSkills = LearningProfileText.TargetSkills(profile?.TargetSkills, areas.Select(a => (a.Id, a.Name)));
 
-        var since = now.AddDays(-ProficiencyEvidenceRules.ActivityDays);
-        var activity = new ActivityEvidence(
-            await db.AiPracticeSessions.AsNoTracking().CountAsync(s => s.StudentId == studentId && s.CreatedAt >= since, ct),
-            await db.ListeningQuizAttempts.AsNoTracking().CountAsync(a => a.StudentId == studentId && a.CreatedAt >= since, ct),
-            await db.DictationGameAttempts.AsNoTracking().CountAsync(a => a.StudentId == studentId && a.CompletedAt >= since, ct));
-
-        var profile = await db.LearningProfiles.AsNoTracking()
-            .Where(p => p.StudentId == studentId)
-            .Select(p => new { p.LearningGoals, p.TargetSkills })
-            .FirstOrDefaultAsync(ct);
+        // The AI review's priority skill is the Learning Hub's main recommendation: the same planner, fed by the same reader.
+        var topPlan = (await RecommendationInputReader.ReadSnapshotAsync(
+            db, studentId, now, RecommendationPolicy.Default, ct, bankCache, retakeCooldown)).Items.FirstOrDefault();
+        var recommendedFocus = topPlan is null
+            ? null
+            : new RecommendedFocusEvidence(topPlan.Kind.ToString(), topPlan.Reason.ToString(), topPlan.Skill, topPlan.DetailTag);
 
         return ProficiencyEvidenceRules.Build(new ProficiencyEvidenceInput(
             state, tests.Select(t => t.CreatedAt).ToList(), answers, weaknesses, feedback?.Feedback, feedback?.GradedAt, activity,
             LearningProfileText.Goals(profile?.LearningGoals),
-            LearningProfileText.TargetSkills(profile?.TargetSkills, areas.Select(a => (a.Id, a.Name))),
-            now));
+            targetSkills,
+            now,
+            recommendedFocus));
     }
 
     /// <summary>The companion skill a skill area stands for; a combined area keeps its own name, since an answer there is about both.</summary>

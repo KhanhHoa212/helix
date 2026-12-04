@@ -11,8 +11,8 @@ import {
   Pencil,
   Plus,
   Save,
-  Sparkles,
   Target,
+  Volume2,
   type LucideIcon,
 } from "lucide-react";
 import { Button } from "@/components/ui";
@@ -80,7 +80,7 @@ const PRESET_META: readonly GoalPresetMeta[] = [
   {
     value: LEARNING_GOAL_PRESETS[4],
     labelKey: "assessments:adaptive.profile.goals.presets.pronunciation",
-    Icon: Sparkles,
+    Icon: Volume2,
   },
   {
     value: LEARNING_GOAL_PRESETS[5],
@@ -321,7 +321,7 @@ export function LearningGoalsCard({
               className="mt-1 bg-white text-xs font-semibold border-brand-200 text-brand-800 hover:bg-brand-50"
               onClick={() => setDraft(saved)}
             >
-              <Sparkles size={12} className="mr-1.5 text-brand-600" aria-hidden />
+              <Target size={12} className="mr-1.5 text-brand-600" aria-hidden />
               {t("assessments:adaptive.profile.goals.setupAction")}
             </Button>
           </div>
@@ -418,10 +418,13 @@ export function LearningGoalsCard({
                         <span>
                           {showAllGoals
                             ? t("assessments:adaptive.profile.goals.lessGoals")
-                            : t("assessments:adaptive.profile.goals.moreGoals", {
-                                count:
-                                  savedGoalEntries.length - MAX_VISIBLE_GOALS,
-                              })}
+                            : t(
+                                "assessments:adaptive.profile.goals.moreGoals",
+                                {
+                                  count:
+                                    savedGoalEntries.length - MAX_VISIBLE_GOALS,
+                                },
+                              )}
                         </span>
                         <ChevronDown
                           size={13}

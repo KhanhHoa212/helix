@@ -1329,8 +1329,9 @@ export function WordShooterArena({
 
           <div className="relative flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl border-2 border-sky-300/80 bg-gradient-to-b from-sky-400 to-brand-700 p-0.5 shadow-[0_0_20px_rgba(56,189,248,0.7)] ring-2 ring-white/40">
             <img
-              src="/assets/games/spelling-bee.png"
+              src="/assets/games/spelling-bee.webp"
               alt="Phin the Dolphin"
+              decoding="async"
               className="h-full w-full object-cover rounded-xl"
             />
             <span className="absolute -top-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-amber-400 text-slate-950 shadow-xs">

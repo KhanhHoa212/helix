@@ -26,6 +26,16 @@ public class User : BaseEntity
     public string? AvatarUrl { get; set; }
 
     /// <summary>
+    /// Persisted UI color theme preference ("light", "paper", "dusk", "lagoon"). Null uses default light.
+    /// </summary>
+    public string? UiTheme { get; set; }
+
+    /// <summary>
+    /// Persisted UI navigation shell preference ("header", "sidebar"). Null uses the role default.
+    /// </summary>
+    public string? NavLayout { get; set; }
+
+    /// <summary>
     /// SHA-256 hash (lowercase hex) of the single-use activation token sent via email
     /// (set-password flow); the raw token only exists in the link. Null after activation is
     /// complete or if the account was created with a password.

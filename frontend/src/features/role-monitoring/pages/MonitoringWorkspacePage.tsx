@@ -102,6 +102,8 @@ export default function MonitoringWorkspacePage({
     {
       queryKey: ["coordinator", "monitoring", "operations", scope],
       enabled: audience === "coordinator" && current === "operations",
+      staleTime: 30_000,
+      keepPreviousData: true,
     },
   );
   const learning = useApiResource(
@@ -110,6 +112,8 @@ export default function MonitoringWorkspacePage({
     {
       queryKey: [audience, "monitoring", "learning", scope],
       enabled: current === "learning",
+      staleTime: 30_000,
+      keepPreviousData: true,
     },
   );
   const students = useApiResource(
@@ -118,6 +122,8 @@ export default function MonitoringWorkspacePage({
     {
       queryKey: [audience, "monitoring", "students", scope],
       enabled: current === "students",
+      staleTime: 30_000,
+      keepPreviousData: true,
     },
   );
   const [evidence, setEvidence] = useState<PreviewEvidence | null>(null);

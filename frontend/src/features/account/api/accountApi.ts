@@ -4,10 +4,12 @@ import client, {
 } from "@/shared/api/client";
 import type { ApiRequestConfig } from "@/shared/types/api";
 import type {
+  AccountPreferences,
   AccountProfile,
   ChangePasswordInput,
   SessionRenewal,
   UpdateAccountInput,
+  UpdateAccountPreferencesInput,
 } from "@/features/account/types";
 
 export const accountKeys = {
@@ -45,6 +47,18 @@ export const accountApi = {
     config: ApiRequestConfig = {},
   ): Promise<AccountProfile> =>
     (await client.put<AccountProfile>("/account/me", input, config)).data,
+
+  updatePreferences: async (
+    input: UpdateAccountPreferencesInput,
+    config: ApiRequestConfig = {},
+  ): Promise<AccountPreferences> =>
+    (
+      await client.put<AccountPreferences>(
+        "/account/preferences",
+        input,
+        config,
+      )
+    ).data,
 
   uploadAvatar: async (
     file: Blob,

@@ -217,4 +217,27 @@ public class GetRoleMonitoringQueryHandlerTests
         Assert.Contains("c.status <> 'archived' AND pr.status IN ('active', 'completed')", summary);
         Assert.Contains("c.status <> 'archived' AND pr.status IN ('active', 'completed')", trend);
     }
+
+    [Fact]
+    public async Task Handle_WhenDbImplementsBatchReader_ReadsCountsAndTrendInOneCall()
+    {
+        var today = DateOnly.FromDateTime(_clock.UtcNow.AddHours(7));
+        var batch = _db.As<IRoleMonitoringBatchReader>();
+        batch.Setup(b => b.ReadRoleMonitoringWithTrendAsync(
+                RoleMonitoringScope.Coordinator, 42, It.IsAny<DateTimeOffset>(), RoleMonitoringPolicy.TrendDays, It.IsAny<CancellationToken>()))
+            .ReturnsAsync((
+                new[] { new RoleMonitoringCounts("grading", 2, 0, 0, 4, 0, null) },
+                new[] { new RoleMonitoringTrendCounts("grading", today, 3, 2) }));
+
+        var result = await Handler(UserRole.Coordinator).Handle(new GetRoleMonitoringQuery(), CancellationToken.None);
+
+        batch.Verify(b => b.ReadRoleMonitoringWithTrendAsync(
+            RoleMonitoringScope.Coordinator, 42, It.IsAny<DateTimeOffset>(), RoleMonitoringPolicy.TrendDays, It.IsAny<CancellationToken>()), Times.Once);
+        _db.Verify(d => d.ReadRoleMonitoringAsync(It.IsAny<RoleMonitoringScope>(), It.IsAny<long>(),
+            It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()), Times.Never);
+        _db.Verify(d => d.ReadRoleMonitoringTrendAsync(It.IsAny<RoleMonitoringScope>(), It.IsAny<long>(),
+            It.IsAny<DateTimeOffset>(), It.IsAny<int>(), It.IsAny<CancellationToken>()), Times.Never);
+        Assert.Equal(2, result.Items.Single(i => i.Key == "grading").Waiting);
+        Assert.Equal(new RoleMonitoringDayDto(today, 3, 2), result.Trend.Single(t => t.Key == "grading").Days[^1]);
+    }
 }

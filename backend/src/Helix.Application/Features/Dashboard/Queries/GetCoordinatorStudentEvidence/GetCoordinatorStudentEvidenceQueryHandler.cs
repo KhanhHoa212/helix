@@ -56,12 +56,16 @@ public class GetCoordinatorStudentEvidenceQueryHandler(IApplicationDbContext db,
                        p.StudentId, p.ClassId, Name = u.FullName, ClassName = c.Name, CourseName = c.Course.Name, ProgramName = c.Course.Program.Name,
                        p.Present, p.Late, p.Absent, p.Excused, p.Unrecorded, p.Missing, p.AwaitingGrade, p.Unreleased, p.Returned
                    };
-        var total = await rows.CountAsync(ct);
+        var skip = (request.PageNumber - 1) * request.PageSize;
         var page = await rows.OrderByDescending(r => r.Absent).ThenByDescending(r => r.Missing)
             .ThenBy(r => r.Name).ThenBy(r => r.StudentId).ThenBy(r => r.ClassId)
-            .Skip((request.PageNumber - 1) * request.PageSize).Take(request.PageSize)
+            .Skip(skip).Take(request.PageSize)
             .Select(r => new StudentLearningEvidenceDto(r.StudentId, r.Name, r.ClassId, r.ClassName, r.CourseName, r.ProgramName,
                 new(r.Present, r.Late, r.Absent, r.Excused, r.Unrecorded), new(r.Missing, r.AwaitingGrade, r.Unreleased, r.Returned))).ToListAsync(ct);
+        // Avoid executing the full attendance+assignment union a second time when the returned page already reveals TotalCount.
+        var total = page.Count < request.PageSize && (request.PageNumber == 1 || page.Count > 0)
+            ? skip + page.Count
+            : await rows.CountAsync(ct);
         return new(clock.UtcNow, from, today, new() { Items = page, PageNumber = request.PageNumber, PageSize = request.PageSize, TotalCount = total },
             LearningMonitoringQueries.EligibilityNote);
     }

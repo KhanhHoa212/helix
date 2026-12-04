@@ -16,7 +16,9 @@ public sealed record AccountProfileDto(
     bool HasPassword,
     bool IsGoogleLinked,
     bool CanEditFullName,
-    DateTimeOffset CreatedAt)
+    DateTimeOffset CreatedAt,
+    string? UiTheme = null,
+    string? NavLayout = null)
 {
     public static AccountProfileDto From(User user) => new(
         user.Id,
@@ -30,8 +32,13 @@ public sealed record AccountProfileDto(
         !string.IsNullOrEmpty(user.PasswordHash),
         !string.IsNullOrEmpty(user.GoogleId),
         AccountRules.CanEditFullName(user.Role),
-        user.CreatedAt);
+        user.CreatedAt,
+        user.UiTheme,
+        user.NavLayout);
 }
+
+/// <summary>UI appearance and navigation preferences persisted per user account.</summary>
+public sealed record AccountPreferencesDto(string? UiTheme, string? NavLayout);
 
 /// <summary>
 /// A fresh session for the current device after every other session was ended

@@ -70,12 +70,20 @@ export default function StudentAttendanceReport({
         a.id - b.id,
     );
   const records = resource.data ?? new Map<number, AttendanceHistoryRow>();
+  const normalizeStatus = (
+    status?: AttendanceHistoryRow["status"],
+  ): "Present" | "Absent" | undefined =>
+    status === "Present" || status === "Late"
+      ? "Present"
+      : status === "Absent" || status === "Excused"
+        ? "Absent"
+        : undefined;
   const visibleSessions = sessions.filter(
     (s) =>
       statusFilter === "all" ||
       (statusFilter === "pending"
         ? !records.has(s.id)
-        : records.get(s.id)?.status === statusFilter),
+        : normalizeStatus(records.get(s.id)?.status) === statusFilter),
   );
   const columns: DataTableColumn<Session>[] = [
     {
@@ -123,17 +131,13 @@ export default function StudentAttendanceReport({
       key: "status",
       label: t("attendanceStatus"),
       render: (s) => {
-        const status = records.get(s.id)?.status;
+        const status = normalizeStatus(records.get(s.id)?.status);
         const badgeStyle =
           status === "Present"
             ? "bg-emerald-50 text-emerald-700"
             : status === "Absent"
               ? "bg-red-50 text-red-700"
-              : status === "Late"
-                ? "bg-amber-50 text-amber-800"
-                : status === "Excused"
-                  ? "bg-sky-50 text-sky-700"
-                  : "bg-surface-muted text-ink-muted";
+              : "bg-surface-muted text-ink-muted";
         return (
           <div>
             <span
@@ -217,61 +221,54 @@ export default function StudentAttendanceReport({
         <>
           <div className="overflow-hidden rounded-xl border border-line">
             <div
-              className="grid grid-cols-2 divide-x divide-line bg-surface-muted/60 sm:grid-cols-3 lg:grid-cols-6"
+              className="grid grid-cols-2 divide-x divide-line bg-surface-muted/60 sm:grid-cols-4"
               role="group"
               aria-label={t("attendanceStatus")}
             >
-              {(
-                [
-                  "all",
-                  "Present",
-                  "Absent",
-                  "Late",
-                  "Excused",
-                  "pending",
-                ] as const
-              ).map((status) => {
-                const count =
-                  status === "all"
-                    ? sessions.length
-                    : sessions.filter((s) =>
-                        status === "pending"
-                          ? !records.has(s.id)
-                          : records.get(s.id)?.status === status,
-                      ).length;
-                return (
-                  <button
-                    key={status}
-                    type="button"
-                    aria-pressed={statusFilter === status}
-                    onClick={() => setStatusFilter(status)}
-                    className={`relative min-w-0 px-4 py-3 text-left transition-colors hover:bg-brand-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-600 ${statusFilter === status ? "bg-brand-50 after:absolute after:inset-x-4 after:bottom-0 after:h-0.5 after:bg-brand-600" : ""}`}
-                  >
-                    <span className="block text-xs text-ink-muted">
-                      {status === "all"
-                        ? t("allLessons")
-                        : status === "pending"
-                          ? t("attendancePendingShort")
-                          : t(`attendance.${status}`)}
-                    </span>
-                    <span
-                      className={`mt-1 block text-xl font-semibold tabular-nums ${status === "Absent" && count ? "text-red-700" : status === "Present" && count ? "text-emerald-700" : "text-ink"}`}
+              {(["all", "Present", "Absent", "pending"] as const).map(
+                (status) => {
+                  const count =
+                    status === "all"
+                      ? sessions.length
+                      : sessions.filter((s) =>
+                          status === "pending"
+                            ? !records.has(s.id)
+                            : normalizeStatus(records.get(s.id)?.status) ===
+                              status,
+                        ).length;
+                  return (
+                    <button
+                      key={status}
+                      type="button"
+                      aria-pressed={statusFilter === status}
+                      onClick={() => setStatusFilter(status)}
+                      className={`relative min-w-0 px-4 py-3 text-left transition-colors hover:bg-brand-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-600 ${statusFilter === status ? "bg-brand-50 after:absolute after:inset-x-4 after:bottom-0 after:h-0.5 after:bg-brand-600" : ""}`}
                     >
-                      {count}
-                    </span>
-                  </button>
-                );
-              })}
+                      <span className="block text-xs text-ink-muted">
+                        {status === "all"
+                          ? t("allLessons")
+                          : status === "pending"
+                            ? t("attendancePendingShort")
+                            : t(`attendance.${status}`)}
+                      </span>
+                      <span
+                        className={`mt-1 block text-xl font-semibold tabular-nums ${status === "Absent" && count ? "text-red-700" : status === "Present" && count ? "text-emerald-700" : "text-ink"}`}
+                      >
+                        {count}
+                      </span>
+                    </button>
+                  );
+                },
+              )}
             </div>
           </div>
           {(() => {
             const recordedCount = sessions.filter((s) =>
               records.has(s.id),
             ).length;
-            const attendedCount = sessions.filter((s) => {
-              const st = records.get(s.id)?.status;
-              return st === "Present" || st === "Late";
-            }).length;
+            const attendedCount = sessions.filter(
+              (s) => normalizeStatus(records.get(s.id)?.status) === "Present",
+            ).length;
             const rateLabel =
               recordedCount > 0
                 ? `${Math.round((attendedCount / recordedCount) * 100)}%`

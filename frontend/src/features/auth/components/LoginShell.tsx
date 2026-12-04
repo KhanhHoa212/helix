@@ -12,10 +12,16 @@ export default function LoginShell({
   children,
   busy,
   initialFocusRef,
+  title,
+  closeTo = "/welcome",
+  closeLabel,
 }: {
   children: ReactNode;
   busy: boolean;
-  initialFocusRef: RefObject<HTMLInputElement | null>;
+  initialFocusRef?: RefObject<HTMLInputElement | null>;
+  title?: string;
+  closeTo?: string;
+  closeLabel?: string;
 }) {
   const { t } = useTranslation("auth");
   const navigate = useNavigate();
@@ -26,9 +32,9 @@ export default function LoginShell({
     const delay = window.matchMedia("(prefers-reduced-motion: reduce)").matches
       ? 0
       : 100;
-    const timeout = window.setTimeout(() => navigate("/welcome"), delay);
+    const timeout = window.setTimeout(() => navigate(closeTo), delay);
     return () => window.clearTimeout(timeout);
-  }, [closing, navigate]);
+  }, [closing, closeTo, navigate]);
 
   const close = () => {
     if (!busy) setClosing(true);
@@ -45,7 +51,7 @@ export default function LoginShell({
       </div>
       <Modal
         open
-        title={t("signInTitle")}
+        title={title ?? t("signInTitle")}
         hideHeader
         onClose={busy ? undefined : close}
         closeOnBackdrop={false}
@@ -59,7 +65,7 @@ export default function LoginShell({
           <LanguageSelector className="ml-auto" />
           <button
             type="button"
-            aria-label={t("backWelcome")}
+            aria-label={closeLabel ?? t("backWelcome")}
             className="grid size-10 shrink-0 place-items-center rounded-xl border-0 bg-transparent text-ink-muted transition-colors hover:bg-brand-50 hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 disabled:cursor-wait disabled:opacity-50"
             onClick={close}
             disabled={busy || closing}

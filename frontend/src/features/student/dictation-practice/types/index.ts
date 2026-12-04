@@ -27,6 +27,7 @@ export interface PracticeStageSummary {
   bestAccuracyMeaning: number;
   attemptsCount: number;
   lastPlayedAt: string | null;
+  todayCoinsEarned?: number;
 }
 
 export interface PracticeItem {
@@ -103,6 +104,7 @@ export interface DictationAttemptHistoryItem {
   durationSeconds: number;
   isCompleted: boolean;
   completedAt: string;
+  itemResults?: SubmitDictationItemResult[];
 }
 
 export interface SubmitDictationItemInput {

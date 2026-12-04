@@ -3,13 +3,13 @@ import { useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import {
   ArrowRight,
+  Award,
   BookOpen,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
   Layers,
   RotateCcw,
-  Sparkles,
   Trophy,
   XCircle,
 } from "lucide-react";
@@ -86,7 +86,7 @@ function getHeroTheme(completed: boolean, share: number) {
       ringStroke: "stroke-brand-600",
       ringTrack: "stroke-sky-100",
       ringText: "text-brand-800",
-      Icon: Sparkles,
+      Icon: Award,
     };
   }
   return {

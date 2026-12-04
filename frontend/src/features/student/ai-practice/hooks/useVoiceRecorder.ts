@@ -6,14 +6,8 @@ import {
   useState,
 } from "react";
 import { toast } from "@/shared/utils/toast";
-import {
-  adaptiveSilenceMs,
-  createVoiceActivityDetector,
-  type VoicePhase,
-} from "./voiceActivity";
-
-/** Mid-sentence pauses remembered across turns to fit the hands-free wait to the learner. */
-const MAX_REMEMBERED_PAUSES = 30;
+import { createSpeechPipeline } from "./speechPipeline";
+import type { VoicePhase } from "./voiceActivity";
 
 /** Live values are rounded to this step so a steady signal does not re-render the call 10×/s. */
 const roundStep = (value: number, step = 0.05) =>
@@ -55,20 +49,29 @@ interface UseVoiceRecorderOptions {
   keepMicOpen?: boolean;
 }
 
+/** Level meter and room-noise reading (the call screen's orb and the noisy-room notice). */
 const ANALYSER_TICK_MS = 100;
+/** Voice analysis for hands-free turn-taking: about one spectrum frame every 32 ms. */
+const SPEECH_FRAME_MS = 32;
+const SPEECH_FFT_SIZE = 2048;
+/** The first meter readings (about 0.4 s) give the room-noise reading shown for a noisy room. */
+const NOISE_READINGS = 4;
 
 /** Live numbers of the hands-free detector, shown on the call screen with `?vadDebug=1`. */
 export interface VadDebugInfo {
   phase: VoicePhase;
-  /** Analyser level this tick (0–255 frequency average). */
-  level: number;
-  threshold: number;
-  floor: number;
+  /** Smoothed chance (0–1) that the sound is a voice. */
+  probability: number;
+  /** Speech-band level of this frame (dB). */
+  levelDb: number;
+  /** The learner's usual level (dB) from earlier turns, null before the first one. */
+  referenceDb: number | null;
   /** Quiet time counted so far, and the wait before the turn is sent. */
   quietMs: number;
   silenceMs: number;
-  /** Time since the level was last at or above the threshold. */
-  sinceVoiceMs: number;
+  /** Voice heard in this turn so far, and whether that is enough to send it. */
+  voicedMs: number;
+  verified: boolean;
 }
 
 /** `?vadDebug=1` in the URL enables live detector metrics. */
@@ -122,15 +125,17 @@ export function useVoiceRecorder({
   const startTimeRef = useRef<number>(0);
   const audioContextRef = useRef<AudioContext | null>(null);
   const analyserRef = useRef<AnalyserNode | null>(null);
+  /** Finer spectrum used only to tell voice from other sound in hands-free mode. */
+  const speechAnalyserRef = useRef<AnalyserNode | null>(null);
   const volumeIntervalRef = useRef<number | null>(null);
+  const speechIntervalRef = useRef<number | null>(null);
+  /** How loud the learner usually is at this microphone (dB), learned from the turns sent so far. */
+  const learnerLevelRef = useRef<number | null>(null);
   const maxVolumeRef = useRef<number>(0);
   const statusRef = useRef<RecorderStatus>(status);
   const onSendRef = useRef(onSend);
   const handsFreeRef = useRef(handsFree);
   const keepMicOpenRef = useRef(keepMicOpen);
-  const pausesRef = useRef<number[]>([]);
-  /** Room noise of the last finished turn on this open mic (null once the mic is closed). */
-  const lastFloorRef = useRef<number | null>(null);
 
   // Latest values for async callbacks (MediaRecorder / analyser timers outlive renders).
   useLayoutEffect(() => {
@@ -152,6 +157,10 @@ export function useVoiceRecorder({
       window.clearInterval(volumeIntervalRef.current);
       volumeIntervalRef.current = null;
     }
+    if (speechIntervalRef.current) {
+      window.clearInterval(speechIntervalRef.current);
+      speechIntervalRef.current = null;
+    }
     setLevel(0);
     setVoicePhase(null);
     setSilenceProgress(0);
@@ -166,8 +175,9 @@ export function useVoiceRecorder({
       audioContextRef.current = null;
     }
     analyserRef.current = null;
-    // A reopened mic may be in another room (or another device): calibrate from scratch.
-    lastFloorRef.current = null;
+    speechAnalyserRef.current = null;
+    // A reopened microphone may be another device or distance: learn the learner's level again.
+    learnerLevelRef.current = null;
     if (streamRef.current) {
       streamRef.current.getTracks().forEach((track) => track.stop());
       streamRef.current = null;
@@ -300,10 +310,17 @@ export function useVoiceRecorder({
       if (AudioContextClass) {
         const audioCtx = new AudioContextClass();
         audioContextRef.current = audioCtx;
+        const source = audioCtx.createMediaStreamSource(stream);
         const analyserNode = audioCtx.createAnalyser();
         analyserNode.fftSize = 256;
-        audioCtx.createMediaStreamSource(stream).connect(analyserNode);
+        source.connect(analyserNode);
         analyserRef.current = analyserNode;
+        // Analysis only: the recording that is sent keeps the unprocessed microphone signal.
+        const speechAnalyser = audioCtx.createAnalyser();
+        speechAnalyser.fftSize = SPEECH_FFT_SIZE;
+        speechAnalyser.smoothingTimeConstant = 0;
+        source.connect(speechAnalyser);
+        speechAnalyserRef.current = speechAnalyser;
         await audioCtx.resume().catch(() => {});
       }
     } catch {
@@ -319,16 +336,11 @@ export function useVoiceRecorder({
     if (!analyserNode) return;
 
     const config = handsFreeRef.current;
-    const detector = config
-      ? createVoiceActivityDetector({
-          silenceMs: adaptiveSilenceMs(config.silenceMs, pausesRef.current),
-          noSpeechTimeoutMs: config.noSpeechTimeoutMs,
-          previousFloor: lastFloorRef.current,
-        })
-      : null;
     const dataArray = new Uint8Array(analyserNode.frequencyBinCount);
-    let sinceVoiceMs = 0;
+    let readings = 0;
+    let readingsSum = 0;
 
+    // Level meter (orb) and room-noise reading: a plain average, as before.
     volumeIntervalRef.current = window.setInterval(() => {
       analyserNode.getByteFrequencyData(dataArray);
       let sum = 0;
@@ -337,42 +349,73 @@ export function useVoiceRecorder({
       if (avg > maxVolumeRef.current) maxVolumeRef.current = avg;
       setLevel(roundStep(Math.min(1, avg / 48)));
 
-      if (!detector) return;
-      const event = detector.push(avg, ANALYSER_TICK_MS);
-      // The floor moves after calibration too (follows the room down, takes in steady noise).
-      if (detector.phase !== "calibrating") {
-        setNoiseFloor(roundStep(detector.noiseFloor, 1));
+      if (config && readings < NOISE_READINGS) {
+        readings += 1;
+        readingsSum += avg;
+        if (readings === NOISE_READINGS) setNoiseFloor(readingsSum / readings);
       }
-      if (event === "end" || event === "timeout") {
-        lastFloorRef.current = detector.noiseFloor;
-      }
+    }, ANALYSER_TICK_MS);
+
+    // Hands-free turn-taking: is this a voice, and has the learner finished?
+    const speechAnalyser = speechAnalyserRef.current;
+    const audioCtx = audioContextRef.current;
+    if (!config || !speechAnalyser || !audioCtx) return;
+
+    const pipeline = createSpeechPipeline({
+      silenceMs: config.silenceMs,
+      noSpeechTimeoutMs: config.noSpeechTimeoutMs,
+      referenceDb: learnerLevelRef.current,
+    });
+    const detector = pipeline.detector;
+    const dbBuffer = new Float32Array(speechAnalyser.frequencyBinCount);
+    const power = new Float32Array(speechAnalyser.frequencyBinCount);
+    const binHz = audioCtx.sampleRate / speechAnalyser.fftSize;
+    let lastFrameAt = performance.now();
+
+    speechIntervalRef.current = window.setInterval(() => {
+      const now = performance.now();
+      const dtMs = Math.min(100, Math.max(8, now - lastFrameAt));
+      lastFrameAt = now;
+
+      speechAnalyser.getFloatFrequencyData(dbBuffer);
+      for (let k = 0; k < dbBuffer.length; k++) power[k] = 10 ** (dbBuffer[k] / 10);
+      const event = pipeline.push(power, binHz, dtMs);
+
       setVoicePhase(detector.phase);
       setSilenceProgress(roundStep(detector.silenceProgress));
       setWaitingSeconds(Math.floor(detector.waitingMs / 1000));
       if (isVadDebug) {
-        sinceVoiceMs =
-          avg >= detector.threshold ? 0 : sinceVoiceMs + ANALYSER_TICK_MS;
         setVadDebug({
           phase: detector.phase,
-          level: Math.round(avg * 10) / 10,
-          threshold: Math.round(detector.threshold * 10) / 10,
-          floor: Math.round(detector.noiseFloor * 10) / 10,
+          probability: Math.round(detector.probability * 100) / 100,
+          levelDb: Math.round(pipeline.levelDb),
+          referenceDb:
+            learnerLevelRef.current === null ? null : Math.round(learnerLevelRef.current),
           quietMs: Math.round(detector.silenceProgress * detector.silenceMs),
           silenceMs: detector.silenceMs,
-          sinceVoiceMs,
+          voicedMs: Math.round(detector.voicedMs),
+          verified: detector.verified,
         });
       }
 
       if (event === "end") {
-        pausesRef.current = [...pausesRef.current, ...detector.pauses].slice(
-          -MAX_REMEMBERED_PAUSES,
-        );
-        stopRecording();
+        if (detector.verified) {
+          // Remember how loud the learner is, so later turns can tell them from quieter voices around.
+          const turnLevel = detector.turnLevelDb;
+          if (turnLevel !== null) {
+            const previous = learnerLevelRef.current;
+            learnerLevelRef.current = previous === null ? turnLevel : (previous + turnLevel) / 2;
+          }
+          stopRecording();
+        } else {
+          // Too little voice to be an answer (a door, a cough, typing): drop it and keep listening.
+          cancelRecording();
+        }
       } else if (event === "timeout") {
         cancelRecording();
         handsFreeRef.current?.onTimeout?.();
       }
-    }, ANALYSER_TICK_MS);
+    }, SPEECH_FRAME_MS);
   }, [stopVolumeLoop, stopRecording, cancelRecording, isVadDebug]);
 
   const startRecording = useCallback(async () => {

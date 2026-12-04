@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import {
   AlertCircle,
   ArrowRight,
@@ -14,7 +14,9 @@ import { cn } from "@/shared/utils/cn";
 import { useTranslation } from "@/shared/i18n";
 import { getScenarioPersona, type ScenarioPersona } from "../data/scenarios";
 import { isFreeChat as isFreeChatId, scenarioDisplayTitle } from "../data/freeChat";
+import { useSpeechPlayerState } from "../hooks/useSpeechPlayerState";
 import { formatMistakeTag } from "../utils/formatMistake";
+import * as speechPlayer from "@/shared/audio/speechPlayer";
 import { WORD_STYLE, colourLine, isWeak } from "../utils/wordColour";
 import { WordDetail } from "./ColouredWords";
 import type {
@@ -561,10 +563,15 @@ export function ReportTranscript({
   highlight?: { phone?: string; excerpt?: string } | null;
 }) {
   const { t } = useTranslation();
-  const [playingUrl, setPlayingUrl] = useState<string | null>(null);
+  // The learner's own recording plays through the app's one voice, so it never overlaps a spoken line.
+  const owner = useId();
+  const player = useSpeechPlayerState();
+  const playingUrl =
+    player.owner === owner && player.phase !== "idle" ? player.source : null;
   const [selected, setSelected] = useState<string | null>(null);
   const [onlyImprove, setOnlyImprove] = useState(false);
-  const audioRef = useRef<HTMLAudioElement | null>(null);
+
+  useEffect(() => () => speechPlayer.stopIfOwner(owner), [owner]);
 
   const lines = turns.filter(
     (t) =>
@@ -582,23 +589,12 @@ export function ReportTranscript({
   const shown = onlyImprove ? lines.filter(needsWork) : lines;
   const excerpt = highlight?.excerpt?.trim().toLowerCase();
 
-  const stop = () => {
-    audioRef.current?.pause();
-    audioRef.current = null;
-    setPlayingUrl(null);
-  };
-
   const playUserAudio = (url: string) => {
-    const wasPlaying = playingUrl === url;
-    stop();
-    if (wasPlaying) return;
-
-    const audio = new Audio(url);
-    audioRef.current = audio;
-    setPlayingUrl(url);
-    audio.onended = stop;
-    audio.onerror = stop;
-    audio.play().catch(stop);
+    if (playingUrl === url) {
+      speechPlayer.stopIfOwner(owner);
+      return;
+    }
+    speechPlayer.speak({ owner, url, label: null });
   };
 
   if (lines.length === 0) return null;

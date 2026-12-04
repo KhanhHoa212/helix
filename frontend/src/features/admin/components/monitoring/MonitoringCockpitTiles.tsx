@@ -31,8 +31,7 @@ export type MonitoringTabKey =
   | "overview"
   | "queues"
   | "security"
-  | "server"
-  | "assistant";
+  | "server";
 
 /** Interactive 24h Queue Throughput Recharts BarChart on Queues Tab. */
 export function QueueThroughputChart({

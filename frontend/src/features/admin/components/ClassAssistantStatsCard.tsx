@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "react-router-dom";
 import { AlertTriangle, Bot, ChevronRight, Target, ThumbsUp } from "lucide-react";
-import { LoadFailed } from "@/features/admin/components/monitoring/AssistantReportTab";
+import { LoadFailed } from "@/features/admin/components/monitoring/LoadFailed";
 import { MetricBlock, type Metric } from "@/features/admin/components/monitoring/MetricBlock";
 import { classAssistantApi } from "@/features/class-assistant/api/classAssistantApi";
 import { classAssistantKeys } from "@/features/class-assistant/api/classAssistantKeys";
@@ -9,11 +9,11 @@ import { useTranslation } from "@/shared/i18n";
 import { formatNumber, formatPercent } from "@/shared/i18n/formatting";
 
 const DAYS = 30;
-const REPORT_TAB = "/admin/monitoring?tab=assistant";
+const REPORT_PATH = "/admin/ai-reports/academic-assistant";
 
 /**
  * Admin overview strip for the class assistant over the last 30 days; every tile opens the full report in the
- * monitoring page. Counts only: never any conversation content.
+ * AI reports area. Counts only: never any conversation content.
  */
 export default function ClassAssistantStatsCard() {
   const { t } = useTranslation("classAssistant");
@@ -23,7 +23,7 @@ export default function ClassAssistantStatsCard() {
     queryFn: ({ signal }) => classAssistantApi.getStats(DAYS, { signal }),
   });
   const data = stats.data;
-  const open = () => navigate(REPORT_TAB);
+  const open = () => navigate(REPORT_PATH);
   const empty = t("stats.noValue");
 
   const items: Metric[] = [
@@ -97,7 +97,7 @@ export default function ClassAssistantStatsCard() {
           {t("stats.title", { days: DAYS })}
         </h2>
         <Link
-          to={REPORT_TAB}
+          to={REPORT_PATH}
           className="inline-flex items-center gap-1 text-sm font-semibold text-brand-700 underline-offset-2 hover:text-brand-900 hover:underline"
         >
           {t("stats.viewReport")}

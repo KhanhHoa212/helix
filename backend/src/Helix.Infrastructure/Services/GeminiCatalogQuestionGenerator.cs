@@ -4,13 +4,17 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Helix.Application.Contracts.Services;
 using Helix.Application.Features.QuestionCatalog.DTOs;
+using Helix.Domain.Enums;
 using Helix.Infrastructure.Options;
+using Helix.Infrastructure.Services.AiUsage;
 using Microsoft.Extensions.Options;
 
 namespace Helix.Infrastructure.Services;
 
-public sealed class GeminiCatalogQuestionGenerator(HttpClient client, IOptions<GeminiOptions> options) : ICatalogQuestionGenerator
+public sealed class GeminiCatalogQuestionGenerator(HttpClient client, IOptions<GeminiOptions> options,
+    IAiUsageTracker? usageTracker = null) : ICatalogQuestionGenerator
 {
+    private readonly IAiUsageTracker _usage = usageTracker ?? NullAiUsageTracker.Instance;
     private const string Version = CatalogGeneratorContent.Version;
     internal static readonly JsonSerializerOptions Json = CatalogGeneratorContent.Json;
 
@@ -40,7 +44,11 @@ public sealed class GeminiCatalogQuestionGenerator(HttpClient client, IOptions<G
     /// stops after a few questions. Generation sends one request. Both move to the fallback models when a model is out of
     /// quota or overloaded. One part that still fails fails the run, so the Coordinator never gets a silently partial list.
     /// </summary>
-    public async Task<CatalogGenerationResult> GenerateAsync(CatalogGenerationRequest r, CancellationToken ct)
+    public Task<CatalogGenerationResult> GenerateAsync(CatalogGenerationRequest r, CancellationToken ct) =>
+        _usage.TrackAsync(AiFeature.CatalogGeneration, ct, () => GenerateCoreAsync(r, ct),
+            result => result.ErrorCode is not null, result => result.ErrorCode);
+
+    private async Task<CatalogGenerationResult> GenerateCoreAsync(CatalogGenerationRequest r, CancellationToken ct)
     {
         var config = options.Value;
         if (string.IsNullOrWhiteSpace(config.ApiKey)) return new(config.Model, Version, [], true, "CATALOG_AI_NOT_CONFIGURED");

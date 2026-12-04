@@ -1,5 +1,6 @@
 import {
   BrainCircuit,
+  ChartColumn,
   ClipboardCheck,
   Eraser,
   HeartPulse,
@@ -34,6 +35,7 @@ const WORKER_ICONS: Record<MonitoringWorkerKey, LucideIcon> = {
   ...QUEUE_ICONS,
   attendanceFinalization: ClipboardCheck,
   assistantRetention: Eraser,
+  aiUsage: ChartColumn,
 };
 
 /** Seconds between two ISO times, so "3 seconds ago" is measured against the server's own clock. */

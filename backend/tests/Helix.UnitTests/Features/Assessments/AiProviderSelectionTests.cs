@@ -3,6 +3,7 @@ using Helix.Infrastructure.Options;
 using Helix.Infrastructure.Services;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Moq;
 
 namespace Helix.UnitTests.Features.Assessments;
 
@@ -15,6 +16,10 @@ public sealed class AiProviderSelectionTests
         var services = new ServiceCollection();
         services.AddLogging();
         services.Configure<GeminiOptions>(configuration.GetSection(GeminiOptions.SectionName));
+        // The AI clients carry the usage handler, which needs the usage queue, the user and the clock.
+        services.AddSingleton<Helix.Infrastructure.Services.AiUsage.AiUsageQueue>();
+        services.AddSingleton(Mock.Of<ICurrentUserService>());
+        services.AddSingleton(Mock.Of<IDateTimeService>());
         services.AddHttpClient<IAiPersonalizationService, GeminiPersonalizationService>();
         AiTextProviderRegistration.Add(services);
         AiTextProviderRegistration.AddPractice(services);

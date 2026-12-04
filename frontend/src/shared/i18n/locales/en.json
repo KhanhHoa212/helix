@@ -1537,7 +1537,6 @@
       "noDated": "No dated sessions yet",
       "noFutureHelp": "Open Sessions to review running sessions, history and sessions still awaiting a status update.",
       "noDatedHelp": "Complete the class configuration or add an individual session to establish the timetable.",
-      "openContent": "Open timetable & teaching content",
       "after": "After that",
       "progress": "Delivery progress",
       "progressRatio": "{{done}} / {{total}} sessions completed",
@@ -3183,6 +3182,7 @@
     "clear": "Clear filter",
     "noRowsOnPage": "No row on this page matches the filter.",
     "filterPage": "Filter the class table on this page",
+    "showClassTable": "Show these classes in the table below",
     "actions": "Actions",
     "opsHealth": "Class readiness",
     "uniqueStudents": "Distinct students",
@@ -3271,7 +3271,6 @@
       "followUp": "Absences or missing work",
       "rest": "Others"
     },
-    "openClassList": "Open the class list",
     "openEnrollment": "Open enrollment",
     "openSessions": "Open the session schedule",
     "mentorClassesNamed": "See the classes of {{name}}",

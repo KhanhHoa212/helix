@@ -41,8 +41,9 @@ public sealed class ServerRuntimeState : IServerRuntimeState
 
     public long? DatabaseSizeLimitBytes { get; }
 
-    public void RecordRequest(string? route, int statusCode, TimeSpan elapsed, DateTimeOffset finishedAt) =>
-        _requests.Record(route, statusCode, elapsed, finishedAt);
+    public void RecordRequest(string? route, int statusCode, TimeSpan elapsed, DateTimeOffset finishedAt,
+        bool streamed = false) =>
+        _requests.Record(route, statusCode, elapsed, finishedAt, streamed);
 
     public RequestWindowCounts ReadRequests(DateTimeOffset now) => _requests.Read(now);
 
@@ -105,7 +106,8 @@ public sealed class RequestHealthWindow
     private long _serverErrorsSinceStart;
     private DateTimeOffset? _lastServerErrorAt;
 
-    public void Record(string? route, int statusCode, TimeSpan elapsed, DateTimeOffset finishedAt)
+    /// <param name="streamed">The answer was streamed while it was written (AI chat); its length is not slowness.</param>
+    public void Record(string? route, int statusCode, TimeSpan elapsed, DateTimeOffset finishedAt, bool streamed = false)
     {
         var minute = finishedAt.ToUnixTimeSeconds() / 60;
         lock (_gate)
@@ -114,7 +116,7 @@ public sealed class RequestHealthWindow
             if (bucket.Minute != minute) bucket.Reset(minute);
 
             bucket.Total++;
-            if (elapsed > SlowRequest) bucket.Slow++;
+            if (!streamed && elapsed > SlowRequest) bucket.Slow++;
             if (statusCode == 429) bucket.RateLimited++;
             if (statusCode >= 500)
             {

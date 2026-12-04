@@ -29,6 +29,18 @@ public class ServerRuntimeStateTests
     }
 
     [Fact]
+    public void Window_DoesNotCountAStreamedAnswerAsSlow()
+    {
+        var window = new RequestHealthWindow();
+        window.Record("POST api/classes/{classId}/assistant/messages/stream", 200, TimeSpan.FromSeconds(40), Noon, streamed: true);
+        window.Record("GET api/classes", 200, TimeSpan.FromSeconds(4), Noon);
+
+        var counts = window.Read(Noon);
+
+        Assert.Equal((2, 1), (counts.Total, counts.Slow));
+    }
+
+    [Fact]
     public void Window_ForgetsRequestsOlderThanFifteenMinutes_ButKeepsTheErrorTotalSinceStart()
     {
         var window = new RequestHealthWindow();

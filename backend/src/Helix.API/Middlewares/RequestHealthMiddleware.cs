@@ -37,10 +37,17 @@ public sealed class RequestHealthMiddleware(RequestDelegate next, ServerRuntimeS
             if (!context.RequestAborted.IsCancellationRequested)
             {
                 var status = threw ? StatusCodes.Status500InternalServerError : context.Response.StatusCode;
-                state.RecordRequest(RouteOf(context), status, Stopwatch.GetElapsedTime(started), DateTimeOffset.UtcNow);
+                state.RecordRequest(RouteOf(context), status, Stopwatch.GetElapsedTime(started), DateTimeOffset.UtcNow,
+                    IsStreamed(context.Response.ContentType));
             }
         }
     }
+
+    /// <summary>The AI chat answers are streamed as NDJSON while the model writes; server-sent events likewise.</summary>
+    private static bool IsStreamed(string? contentType) =>
+        contentType is not null
+        && (contentType.StartsWith("application/x-ndjson", StringComparison.OrdinalIgnoreCase)
+            || contentType.StartsWith("text/event-stream", StringComparison.OrdinalIgnoreCase));
 
     private static string? RouteOf(HttpContext context) =>
         context.GetEndpoint() is RouteEndpoint { RoutePattern.RawText: { } template }

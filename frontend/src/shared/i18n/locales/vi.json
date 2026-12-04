@@ -1537,7 +1537,6 @@
       "noDated": "Chưa có buổi học theo ngày",
       "noFutureHelp": "Mở mục Buổi học để xem buổi đang diễn ra, lịch sử và các buổi chưa được cập nhật trạng thái.",
       "noDatedHelp": "Hoàn tất thiết lập lớp hoặc thêm từng buổi học để tạo thời khóa biểu.",
-      "openContent": "Mở thời khóa biểu và nội dung giảng dạy",
       "after": "Các buổi tiếp theo",
       "progress": "Tiến độ triển khai",
       "progressRatio": "Đã hoàn thành {{done}} / {{total}} buổi học",
@@ -3183,6 +3182,7 @@
     "clear": "Bỏ lọc",
     "noRowsOnPage": "Không có dòng nào trên trang này khớp bộ lọc.",
     "filterPage": "Lọc bảng lớp ở trang này",
+    "showClassTable": "Xem các lớp này ở bảng bên dưới",
     "actions": "Thao tác",
     "opsHealth": "Mức sẵn sàng của lớp",
     "uniqueStudents": "Học viên riêng biệt",
@@ -3271,7 +3271,6 @@
       "followUp": "Có vắng hoặc bài chưa nộp",
       "rest": "Còn lại"
     },
-    "openClassList": "Mở danh sách lớp",
     "openEnrollment": "Mở trang ghi danh",
     "openSessions": "Mở lịch buổi học",
     "mentorClassesNamed": "Xem các lớp của {{name}}",

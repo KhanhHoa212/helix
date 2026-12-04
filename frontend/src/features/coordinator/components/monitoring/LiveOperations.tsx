@@ -61,6 +61,15 @@ import { useTranslation } from "@/shared/i18n";
 import { cn } from "@/shared/utils";
 
 type SetupTab = "all" | "needsSetup" | "ready";
+
+const TABLE_ID = "monitoring-class-setup";
+
+/** Bring the class table into view; the class list page cannot filter upcoming and running classes together. */
+const showTable = () =>
+  document
+    .getElementById(TABLE_ID)
+    ?.scrollIntoView({ behavior: "smooth", block: "start" });
+
 type GapKey = "withoutMentor" | "withoutPeriod" | "withoutSessions";
 
 /** Each setup gap opens the class list with the matching setup filter. */
@@ -170,8 +179,11 @@ export function LiveOperations({
             icon={Layers}
             value={number(total)}
             label={t("monitoring:operationalClasses")}
-            to={scoped(coordinatorRoutes.classes)}
-            title={t("monitoring:openClassList")}
+            title={t("monitoring:showClassTable")}
+            onClick={() => {
+              setTab("all");
+              showTable();
+            }}
           />
           <MiniKpi
             icon={Users}
@@ -429,9 +441,11 @@ export function LiveOperations({
       <TableCard
         className="bento-rise lg:col-span-12"
         style={rise(4)}
-        title={t("monitoring:capacitySetupCount", {
-          count: page.totalCount,
-        })}
+        title={
+          <span id={TABLE_ID} className="scroll-mt-28">
+            {t("monitoring:capacitySetupCount", { count: page.totalCount })}
+          </span>
+        }
         tabs={
           <FilterTabs
             value={tab}

@@ -147,7 +147,7 @@ export default function ClassAssistantDock({
 
   const completed = assistant.status === "Completed";
   const drafting = !completed;
-  const busy = assistant.sending || assistant.confirming || assistant.rating;
+  const busy = assistant.sending || assistant.confirming;
   const notConfigured = assistant.error?.code === NOT_CONFIGURED;
   const errorText = assistant.error ? getErrorMessage(assistant.error) : "";
   const showEmpty =
@@ -470,10 +470,10 @@ export default function ClassAssistantDock({
             <AssistantMessageList
               messages={assistant.messages}
               pending={assistant.pending}
-              progress={assistant.progress}
               sending={assistant.sending}
               drafting={drafting}
               busy={busy}
+              ratingIds={assistant.ratingIds}
               retryTarget={assistant.retryTarget}
               links={links}
               createdClassRemoved={assistant.createdClassRemoved}

@@ -153,13 +153,17 @@ public static class AdaptivePlacementPolicy
         history.Count>=p.MinimumItems && Skills.All(skill=>history.Count(x=>x.Skill==skill)>=p.MinimumItemsPerSkill &&
             RouteFor(p,skill,history,routable?.GetValueOrDefault(skill)).Stable);
     public static DateTimeOffset ExpiresAt(DateTimeOffset startedAt,PlacementPolicyInput p)=>startedAt.AddMinutes(p.Minutes);
-    /// <summary>Days a student waits after a saved result before a new test. The agreed rule (2026-11-17) is 5. It is 0 (no wait)
-    /// for now, only while the test itself is being tested; set it back to 5 before the test goes to students. A test the
-    /// student quit, or that was cancelled for too few answers, never starts the wait, whatever this is.</summary>
-    public const int RetakeCooldownDays=0;
+    /// <summary>Days a student waits after a saved result before a new test. The agreed rule (2026-11-17) is 5. Overridable via
+    /// configuration (<c>AdaptivePlacement:RetakeCooldownDays</c>) for local testing. A test the student quit, or that was
+    /// cancelled for too few answers, never starts the wait, whatever this is.</summary>
+    public const int RetakeCooldownDays=5;
     public static readonly TimeSpan RetakeCooldown=TimeSpan.FromDays(RetakeCooldownDays);
-    /// <summary>The earliest moment a new test can start after a result saved at <paramref name="resultSavedAt"/>. With no
-    /// wait that is the moment the result was saved, which is already past, so nothing holds the student back.</summary>
+    /// <summary>Runtime cooldown resolved from configuration (defaults to <see cref="RetakeCooldown"/>).</summary>
+    public sealed record RuntimeCooldown(TimeSpan RetakeCooldown)
+    {
+        public static RuntimeCooldown Default { get; } = new(AdaptivePlacementPolicy.RetakeCooldown);
+    }
+    /// <summary>The earliest moment a new test can start after a result saved at <paramref name="resultSavedAt"/>.</summary>
     public static DateTimeOffset RetakeAvailableAt(DateTimeOffset resultSavedAt,TimeSpan? cooldown=null)=>resultSavedAt+(cooldown ?? RetakeCooldown);
     public enum Settlement { Finish, Cancel, TooEarly }
     /// <summary>What ending an attempt means, by how much was answered. A result is only saved once the policy's minimum

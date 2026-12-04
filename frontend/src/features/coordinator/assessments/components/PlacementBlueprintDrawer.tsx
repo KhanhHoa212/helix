@@ -67,7 +67,7 @@ export function PlacementBlueprintDrawer({
       role="dialog"
       aria-modal="true"
       aria-labelledby="placement-blueprint-title"
-      className="assessments-fade-enter fixed inset-0 z-50 flex justify-end bg-slate-950/45 backdrop-blur-xs"
+      className="assessments-fade-enter fixed inset-0 z-[75] flex justify-end bg-slate-950/45 backdrop-blur-xs"
     >
       <div className="assessments-drawer-in flex h-full w-full max-w-xl flex-col border-l border-line bg-surface shadow-md">
         {/* Header */}

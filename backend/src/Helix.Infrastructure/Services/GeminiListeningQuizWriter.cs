@@ -5,7 +5,9 @@ using Helix.Application.Common.Exceptions;
 using Helix.Application.Contracts.Services;
 using Helix.Application.Features.AiPractice.Common;
 using Helix.Application.Features.AiPractice.DTOs;
+using Helix.Domain.Enums;
 using Helix.Infrastructure.Options;
+using Helix.Infrastructure.Services.AiUsage;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
@@ -22,22 +24,36 @@ public sealed class GeminiListeningQuizWriter : IListeningQuizWriter
     private readonly HttpClient _http;
     private readonly GeminiOptions _options;
     private readonly ILogger<GeminiListeningQuizWriter> _logger;
+    private readonly IAiUsageTracker _usage;
 
-    public GeminiListeningQuizWriter(HttpClient http, IOptions<GeminiOptions> options, ILogger<GeminiListeningQuizWriter> logger)
+    public GeminiListeningQuizWriter(HttpClient http, IOptions<GeminiOptions> options, ILogger<GeminiListeningQuizWriter> logger,
+        IAiUsageTracker? usageTracker = null)
     {
         _http = http;
         _options = options.Value;
         _logger = logger;
+        _usage = usageTracker ?? NullAiUsageTracker.Instance;
     }
 
-    public async Task<IReadOnlyList<GeneratedListeningQuestion>> GenerateAsync(
+    public Task<IReadOnlyList<GeneratedListeningQuestion>> GenerateAsync(
         string videoTitle,
         IReadOnlyList<TranscriptSentenceDto> sentences,
         int questionCount,
         string cefrLevel,
         ListeningDifficultyMix mix,
         IReadOnlyList<string> avoidQuestions,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        _usage.TrackAsync(AiFeature.ListeningQuiz, cancellationToken,
+            () => GenerateCoreAsync(videoTitle, sentences, questionCount, cefrLevel, mix, avoidQuestions, cancellationToken));
+
+    private async Task<IReadOnlyList<GeneratedListeningQuestion>> GenerateCoreAsync(
+        string videoTitle,
+        IReadOnlyList<TranscriptSentenceDto> sentences,
+        int questionCount,
+        string cefrLevel,
+        ListeningDifficultyMix mix,
+        IReadOnlyList<string> avoidQuestions,
+        CancellationToken cancellationToken)
     {
         var transcript = string.Join("\n", sentences.Select(s =>
             $"[{s.Id} {(int)s.StartSeconds / 60}:{(int)s.StartSeconds % 60:00}] {s.Text}"));
@@ -58,12 +74,21 @@ public sealed class GeminiListeningQuizWriter : IListeningQuizWriter
         return reply.Questions ?? [];
     }
 
-    public async Task<IReadOnlyList<ListeningQuestionReview>> ReviewAsync(
+    public Task<IReadOnlyList<ListeningQuestionReview>> ReviewAsync(
         string videoTitle,
         IReadOnlyList<TranscriptSentenceDto> sentences,
         IReadOnlyList<ListeningQuizQuestionDto> questions,
         string cefrLevel,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        _usage.TrackAsync(AiFeature.ListeningQuiz, cancellationToken,
+            () => ReviewCoreAsync(videoTitle, sentences, questions, cefrLevel, cancellationToken));
+
+    private async Task<IReadOnlyList<ListeningQuestionReview>> ReviewCoreAsync(
+        string videoTitle,
+        IReadOnlyList<TranscriptSentenceDto> sentences,
+        IReadOnlyList<ListeningQuizQuestionDto> questions,
+        string cefrLevel,
+        CancellationToken cancellationToken)
     {
         var transcript = string.Join("\n", sentences.Select(s => $"[{s.Id}] {s.Text}"));
         var items = questions.Select(q => new

@@ -93,7 +93,7 @@ public class GetAssignmentsQueryHandler : IRequestHandler<GetAssignmentsQuery, A
                 All = g.Count(),
                 Pending = g.Count(x => x.LatestStatus == null || x.LatestStatus == SubmissionStatus.NotSubmitted),
                 Graded = g.Count(x => x.LatestStatus == SubmissionStatus.Returned)
-            }).FirstOrDefaultAsync(cancellationToken);
+            }).SingleOrDefaultAsync(cancellationToken); // one group at most; First here makes EF warn (no OrderBy, no filter)
             var all = tabCounts?.All ?? 0;
             var pending = tabCounts?.Pending ?? 0;
             var graded = tabCounts?.Graded ?? 0;
@@ -129,7 +129,7 @@ public class GetAssignmentsQueryHandler : IRequestHandler<GetAssignmentsQuery, A
                     PendingGrading = g.Count(s => s.Status == SubmissionStatus.Submitted),
                     Graded = g.Count(s => s.Status == SubmissionStatus.Returned)
                 })
-                .FirstOrDefaultAsync(cancellationToken);
+                .SingleOrDefaultAsync(cancellationToken); // one group at most
             counts = new(all, latest?.PendingGrading ?? 0, latest?.Submitted ?? 0, latest?.Graded ?? 0);
         }
 

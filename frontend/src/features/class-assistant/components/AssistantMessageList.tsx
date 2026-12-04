@@ -16,12 +16,7 @@ import {
 import { useTranslation } from "@/shared/i18n";
 import { cn } from "@/shared/utils/cn";
 import type { PendingMessage } from "../hooks/useClassAssistant";
-import type {
-  AssistantProgress,
-  ClassAssistantMessage,
-  DraftChoice,
-} from "../types";
-import { progressLabelKey } from "../utils/turnStream";
+import type { ClassAssistantMessage, DraftChoice } from "../types";
 import type { AssistantLinks } from "./draftCardParts";
 
 const bubbleBase =
@@ -211,48 +206,127 @@ function ChoiceButtons({
 function Feedback({
   message,
   disabled,
+  saving = false,
+  latest = false,
   onRate,
 }: {
   message: ClassAssistantMessage;
   disabled: boolean;
+  saving?: boolean;
+  latest?: boolean;
   onRate: (message: ClassAssistantMessage, rating: 1 | -1) => void;
 }) {
   const { t } = useTranslation("classAssistant");
-  const button = (rating: 1 | -1, label: string, Icon: typeof ThumbsUp) => (
-    <button
-      type="button"
-      aria-pressed={message.feedback === rating}
-      aria-label={label}
-      title={label}
-      disabled={disabled}
-      onClick={() => onRate(message, rating)}
+  const hasVote = message.feedback === 1 || message.feedback === -1;
+  const prominent = latest || hasVote || saving;
+
+  const button = (rating: 1 | -1, Icon: typeof ThumbsUp) => {
+    const active = message.feedback === rating;
+    const otherActive = hasVote && !active;
+    const isHelpful = rating === 1;
+    const ariaLabel = isHelpful
+      ? t("feedback.helpful")
+      : t("feedback.notHelpful");
+    const tooltip = active
+      ? isHelpful
+        ? t("feedback.clearHelpful")
+        : t("feedback.clearNotHelpful")
+      : ariaLabel;
+
+    return (
+      <button
+        type="button"
+        aria-pressed={active}
+        aria-busy={saving || undefined}
+        aria-label={ariaLabel}
+        title={tooltip}
+        disabled={disabled}
+        onClick={() => {
+          if (disabled || saving) return;
+          onRate(message, rating);
+        }}
+        className={cn(
+          "group/rate inline-flex h-6 min-w-[30px] cursor-pointer items-center justify-center rounded-full px-2.5 transition-all duration-150 active:scale-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-40",
+          active
+            ? isHelpful
+              ? "bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-200 shadow-[0_1px_2px_rgb(16_185_129_/_0.12)] hover:bg-emerald-100/80 hover:text-emerald-800"
+              : "bg-rose-50 text-rose-700 ring-1 ring-inset ring-rose-200 shadow-[0_1px_2px_rgb(225_29_72_/_0.10)] hover:bg-rose-100/80 hover:text-rose-800"
+            : cn(
+                otherActive ? "text-slate-300" : "text-slate-400",
+                isHelpful
+                  ? "hover:bg-emerald-50/90 hover:text-emerald-700"
+                  : "hover:bg-rose-50/90 hover:text-rose-700",
+              ),
+        )}
+      >
+        <Icon
+          size={13}
+          strokeWidth={active ? 2.2 : 1.85}
+          aria-hidden="true"
+          className={cn(
+            "transition-transform duration-150",
+            active
+              ? isHelpful
+                ? "fill-emerald-500/20 scale-[1.04]"
+                : "fill-rose-500/20 scale-[1.04]"
+              : isHelpful
+                ? "group-hover/rate:-translate-y-px group-hover/rate:-rotate-6"
+                : "group-hover/rate:translate-y-px group-hover/rate:rotate-6",
+          )}
+        />
+      </button>
+    );
+  };
+
+  return (
+    <div
       className={cn(
-        "grid h-7 w-7 cursor-pointer place-items-center rounded-lg transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 disabled:cursor-not-allowed disabled:opacity-40",
-        message.feedback === rating
-          ? "bg-brand-100 text-brand-800 ring-1 ring-brand-200"
-          : rating === 1
-            ? "text-ink-subtle hover:bg-emerald-50 hover:text-emerald-700"
-            : "text-ink-subtle hover:bg-rose-50 hover:text-rose-700",
+        "mt-1.5 flex items-center gap-2 pl-9 transition-opacity duration-150",
+        prominent
+          ? "opacity-100"
+          : "opacity-65 group-hover/assistant-msg:opacity-100 group-focus-within/assistant-msg:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-95",
       )}
     >
-      <Icon size={13} aria-hidden="true" />
-    </button>
-  );
-  return (
-    <div className="mt-1 flex gap-1 pl-9">
-      {button(1, t("feedback.helpful"), ThumbsUp)}
-      {button(-1, t("feedback.notHelpful"), ThumbsDown)}
+      <div
+        role="group"
+        aria-label={t("feedback.groupLabel")}
+        className="inline-flex items-center rounded-full border border-slate-200/90 bg-white/95 p-0.5 shadow-[0_1px_2px_rgb(8_46_79_/_0.05)] transition-colors duration-150 hover:border-slate-300/90"
+      >
+        {button(1, ThumbsUp)}
+        <span
+          aria-hidden="true"
+          className={cn(
+            "mx-0.5 h-3 w-px shrink-0 rounded-full transition-opacity duration-150",
+            hasVote ? "opacity-0" : "bg-slate-200/80",
+          )}
+        />
+        {button(-1, ThumbsDown)}
+      </div>
+      {hasVote ? (
+        <span
+          className={cn(
+            "select-none text-[11px] font-medium tracking-tight motion-safe:animate-in motion-safe:fade-in duration-150",
+            message.feedback === 1 ? "text-emerald-700" : "text-rose-700",
+          )}
+        >
+          {message.feedback === 1
+            ? t("feedback.ratedHelpful")
+            : t("feedback.ratedNotHelpful")}
+        </span>
+      ) : null}
     </div>
   );
 }
 
+const EMPTY_RATING_IDS: ReadonlySet<number> = new Set();
+
 export default function AssistantMessageList({
   messages,
   pending,
-  progress,
   sending,
   drafting,
   busy,
+  ratingIds = EMPTY_RATING_IDS,
   retryTarget,
   links,
   createdClassRemoved,
@@ -268,13 +342,13 @@ export default function AssistantMessageList({
 }: {
   messages: ClassAssistantMessage[];
   pending: PendingMessage | null;
-  /** The latest step of the running turn; null before the first one arrives. */
-  progress: AssistantProgress | null;
   sending: boolean;
   /** The conversation is still being drafted: only then do choice buttons make sense. */
   drafting: boolean;
   /** A turn or confirmation is running: buttons that change the conversation wait. */
   busy: boolean;
+  /** Message ids whose rating update is currently in flight. */
+  ratingIds?: ReadonlySet<number>;
   retryTarget: { message: ClassAssistantMessage; interrupted: boolean } | null;
   links: AssistantLinks;
   createdClassRemoved: boolean;
@@ -303,6 +377,16 @@ export default function AssistantMessageList({
   for (let index = messages.length - 1; index >= 0; index -= 1) {
     if (messages[index].payload || messages[index].createdItem) {
       choiceMessageId = messages[index].id;
+      break;
+    }
+  }
+  let latestFeedbackMessageId: number | null = null;
+  for (let index = messages.length - 1; index >= 0; index -= 1) {
+    if (
+      messages[index].role === "Assistant" &&
+      messages[index].kind === "Text"
+    ) {
+      latestFeedbackMessageId = messages[index].id;
       break;
     }
   }
@@ -538,7 +622,7 @@ export default function AssistantMessageList({
           <div
             key={message.id}
             data-message-id={message.id}
-            className="flex flex-col items-start"
+            className="group/assistant-msg flex flex-col items-start"
           >
             <div className="flex max-w-full items-start gap-2">
               <span
@@ -594,7 +678,13 @@ export default function AssistantMessageList({
               )}
             </div>
             {message.kind === "Text" ? (
-              <Feedback message={message} disabled={busy} onRate={onRate} />
+              <Feedback
+                message={message}
+                disabled={busy}
+                saving={ratingIds.has(message.id)}
+                latest={message.id === latestFeedbackMessageId}
+                onRate={onRate}
+              />
             ) : null}
             {drafting &&
             !busy &&
@@ -637,8 +727,8 @@ export default function AssistantMessageList({
           aria-atomic="true"
         >
           <DolphinSpinner size={15} className="text-brand-600" />
-          {/* role="status" is a polite live region: it speaks when the sentence changes, once per step. */}
-          <span>{t(progressLabelKey(progress) ?? "messages.thinking")}</span>
+          {/* role="status" is a polite live region; the fixed sentence is announced once when the turn starts. */}
+          <span>{t("messages.processing")}</span>
         </div>
       ) : null}
       {footer}

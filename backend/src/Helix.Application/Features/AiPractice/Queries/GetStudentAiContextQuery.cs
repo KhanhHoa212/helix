@@ -11,6 +11,7 @@ using Helix.Domain.Enums;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 using Helix.Application.Features.AdaptivePlacement;
+using Helix.Application.Features.SelfStudy;
 using Helix.Application.Features.StudentProfile;
 
 namespace Helix.Application.Features.AiPractice.Queries.GetStudentAiContext;
@@ -48,7 +49,8 @@ public sealed class GetStudentAiContextQueryHandler
         else if (!_currentUser.IsAuthenticated || !long.TryParse(_currentUser.UserId, out studentId))
             throw new UnauthorizedAccessException();
 
-        // The account check and the AI memory row in one round trip.
+        // The account check, the AI memory row, the learning profile (with the skill areas its goals name) and the latest mentor
+        // feedback in one round trip: the database is remote, and each trip costs more than these small reads.
         // 1. Read-only: a GET must not create rows. A student with no memory yet gets the defaults in memory;
         // the row is created lazily by the first write (StudentAiMemoryStore).
         var student = await _context.Users
@@ -58,7 +60,23 @@ public sealed class GetStudentAiContextQueryHandler
             {
                 u.Role,
                 u.Status,
-                Memory = _context.StudentAiMemories.FirstOrDefault(m => m.StudentId == u.Id)
+                Memory = _context.StudentAiMemories.Where(m => m.StudentId == studentId)
+                    .Select(m => new { m.LearningMemoryJson, m.SkillMasteryJson, m.EffectiveCefrLevel, m.EffectiveCourseLevel })
+                    .FirstOrDefault(),
+                Profile = _context.LearningProfiles.Where(p => p.StudentId == studentId)
+                    .Select(p => new { p.LearningGoals, p.TargetSkills })
+                    .FirstOrDefault(),
+                Areas = _context.SkillAreas.Select(a => new { a.Id, a.Name }).ToList(),
+                // 3. The mentor's own feedback is the current grade's Feedback. (It used to read the student's
+                // ExerciseAnswersJson, which is the student's answers, and then froze that copy in memory.)
+                Feedback = _context.Grades
+                    .Where(g => g.IsCurrent
+                        && g.Feedback != ""
+                        && g.Submission.StudentId == studentId
+                        && g.Submission.Status == SubmissionStatus.Returned)
+                    .OrderByDescending(g => g.GradedAt)
+                    .Select(g => g.Feedback)
+                    .FirstOrDefault(),
             })
             .FirstOrDefaultAsync(cancellationToken)
             ?? throw new NotFoundException("Student account not found.");
@@ -78,26 +96,13 @@ public sealed class GetStudentAiContextQueryHandler
 
         // What the student wrote in their learning profile: the goals (one per line) and the skills they want to focus on. The memory's
         // CoreProfileJson is no longer read (nothing writes it; the column stays because the retained schema contract lists it).
-        IReadOnlyList<string> goals = [];
+        var learningProfile = student.Profile;
+        IReadOnlyList<string> goals = LearningProfileText.Goals(learningProfile?.LearningGoals);
         IReadOnlyList<string>? targetSkills = null;
-        if (_context.LearningProfiles is not null)
-        {
-            var learningProfile = await _context.LearningProfiles
-                .AsNoTracking()
-                .Where(p => p.StudentId == studentId)
-                .Select(p => new { p.LearningGoals, p.TargetSkills })
-                .FirstOrDefaultAsync(cancellationToken);
-            goals = LearningProfileText.Goals(learningProfile?.LearningGoals);
-            if (!string.IsNullOrWhiteSpace(learningProfile?.TargetSkills) && learningProfile.TargetSkills != "[]")
-            {
-                var areas = await _context.SkillAreas.AsNoTracking()
-                    .Select(a => new { a.Id, a.Name })
-                    .ToListAsync(cancellationToken);
-                targetSkills = LearningProfileText.TargetSkills(learningProfile.TargetSkills, areas.Select(a => (a.Id, a.Name)));
-            }
-        }
+        if (!string.IsNullOrWhiteSpace(learningProfile?.TargetSkills) && learningProfile.TargetSkills != "[]")
+            targetSkills = LearningProfileText.TargetSkills(learningProfile.TargetSkills, student.Areas.Select(a => (a.Id, a.Name)));
 
-        // 2. Streak and this week's active days come from speaking sessions, counted by Vietnam calendar day
+        // 2. Streak and this week's active days come from practice sessions, counted by Vietnam calendar day
         // (UTC+7), so a session at 00:30 Vietnam time counts for that day and not the day before.
         var today = PondCatalog.VietnamDate(_clock.UtcNow);
 
@@ -123,6 +128,15 @@ public sealed class GetStudentAiContextQueryHandler
                 .Select(a => a.CreatedAt);
             studyMoments = studyMoments is null ? listening : studyMoments.Concat(listening);
         }
+        // So is a finished self-study session (its table may not be there yet), read in the same statement.
+        if (await _context.HasSelfStudySchemaAsync(cancellationToken))
+        {
+            var selfStudy = _context.SelfStudySessions
+                .AsNoTracking()
+                .Where(s => s.StudentId == studentId && s.Status == SelfStudyStatuses.Completed && s.EndedAt >= windowStart)
+                .Select(s => s.EndedAt!.Value);
+            studyMoments = studyMoments is null ? selfStudy : studyMoments.Concat(selfStudy);
+        }
         var recentSessionDates = studyMoments is null ? [] : await studyMoments.ToListAsync(cancellationToken);
 
         // The same calculator the rest of the app uses for study days, so the Hub and the Overview cannot disagree.
@@ -130,27 +144,17 @@ public sealed class GetStudentAiContextQueryHandler
         var weeklyActiveDays = ActivityDayCalculator.ActiveWeekdays(activeDays, today); // 0 = Monday ... 6 = Sunday
         var streak = ActivityDayCalculator.CurrentStreak(activeDays, today);
 
-        // 3. The mentor's own feedback is the current grade's Feedback. (It used to read the student's
-        // ExerciseAnswersJson, which is the student's answers, and then froze that copy in memory.)
-        var latestFeedback = await _context.Grades
-            .AsNoTracking()
-            .Where(g => g.IsCurrent
-                && g.Feedback != ""
-                && g.Submission.StudentId == studentId
-                && g.Submission.Status == SubmissionStatus.Returned)
-            .OrderByDescending(g => g.GradedAt)
-            .Select(g => g.Feedback)
-            .FirstOrDefaultAsync(cancellationToken);
+        var latestFeedback = student.Feedback;
 
         AdaptivePlacementResult? placementEvidence=null;
         var placementLevel=CurrentLevel.None;
         if(await _context.HasCatalogAuthoringSchemaAsync(cancellationToken))
         {
-            placementLevel=await CurrentLevels.ForStudentAsync(_context,studentId,cancellationToken);
-            var json=await (from e in _context.ResultEstimates.AsNoTracking()
-                join attempt in _context.AssessmentAttempts.AsNoTracking() on e.AttemptId equals attempt.Id
-                where attempt.StudentId==studentId && e.IsCurrent && AdaptivePlacementPolicy.SupportedAlgorithms.Contains(e.MethodVersion)
-                orderby e.EstimationStatus == "InsufficientEvidence", e.CreatedAt descending,e.Id descending select e.EvidenceSummaryJson).FirstOrDefaultAsync(cancellationToken);
+            // The level and the evidence of the best result from the same rows, read once.
+            var results=await CurrentLevels.ResultsOfAsync(_context,studentId,true,cancellationToken);
+            placementLevel=CurrentLevels.Of(results);
+            var json=results.OrderBy(e=>e.EstimationStatus=="InsufficientEvidence").ThenByDescending(e=>e.CreatedAt)
+                .ThenByDescending(e=>e.ResultId).Select(e=>e.EvidenceJson).FirstOrDefault();
             if(json is not null) placementEvidence=DeserializeSafe<AdaptivePlacementResult>(json);
         }
         // Structured, attributable evidence is read from immutable results. Do not overwrite

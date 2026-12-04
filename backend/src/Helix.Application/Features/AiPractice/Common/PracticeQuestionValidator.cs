@@ -3,9 +3,9 @@ using Helix.Application.Features.AiPractice.DTOs;
 namespace Helix.Application.Features.AiPractice.Common;
 
 /// <summary>
-/// Checks the shape of practice questions a model wrote, and returns them in the form the screens read. A model that is only asked for JSON
-/// (not forced into a schema) can drop a field, repeat an option id or name an answer that is not there, and a student must never be shown a
-/// question they cannot answer. It checks shape only: it cannot tell whether the marked answer is right.
+/// Checks the shape of practice questions a model wrote, and returns them in the form the screens read. Even with a response schema a model
+/// can leave a field empty, repeat an option or name an answer that is not there, and a student must never be shown a question they cannot
+/// answer. It checks shape only: it cannot tell whether the marked answer is right.
 /// </summary>
 public static class PracticeQuestionValidator
 {
@@ -13,8 +13,7 @@ public static class PracticeQuestionValidator
     public const string SingleChoice = "SingleChoice";
     private static readonly string[] OptionIds = ["A", "B", "C", "D"];
 
-    /// <param name="mistakeIds">The mistake ids that were sent, when the set is built from mistakes. Null for a set about a skill, where no
-    /// question may name a mistake.</param>
+    /// <param name="mistakeIds">The mistake ids that were sent. Null when none were, so that no question may name one.</param>
     /// <returns>The cleaned questions, or null with the first problem found in <paramref name="problem"/>.</returns>
     public static IReadOnlyList<AiWorkoutQuestionDto>? Validate(
         IReadOnlyList<AiWorkoutQuestionDto>? questions, IReadOnlyCollection<string>? mistakeIds, out string? problem)
@@ -58,10 +57,12 @@ public static class PracticeQuestionValidator
             var answer = (q.AcceptedAnswers[0] ?? "").Trim().ToUpperInvariant();
             if (!OptionIds.Contains(answer)) { return Fail("the correct answer is not one of the options"); }
 
-            var mistakeId = string.IsNullOrWhiteSpace(q.MistakeId) ? null : q.MistakeId.Trim();
+            // The mistake prompt asks for "null" on a general question, and a text-typed field can only say so in words.
+            var mistakeId = string.IsNullOrWhiteSpace(q.MistakeId) || q.MistakeId.Trim().Equals("null", StringComparison.OrdinalIgnoreCase)
+                ? null : q.MistakeId.Trim();
             if (mistakeId is not null && (mistakeIds is null || !mistakeIds.Contains(mistakeId, StringComparer.OrdinalIgnoreCase)))
             {
-                // A set about a skill has no mistakes to point to, and a mistake the student never made is made up.
+                // A mistake the student never made is made up.
                 return Fail("it names a mistake that was not sent");
             }
 

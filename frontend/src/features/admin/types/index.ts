@@ -171,6 +171,7 @@ export type AuditAction =
   | "SubmissionAiFeedback.ReEvaluationRequested"
   | "Material.Deleted"
   | "Catalog.DetailLabelChanged"
+  | "Catalog.StudentReportsResolved"
   | "LearningEvidence.PlacementBackfilled"
   | "LearningState.Rebuilt"
   | "StudentImport.EnrolledToClass"
@@ -334,6 +335,7 @@ export const AUDIT_ACTION_GROUPS: AuditActionGroup[] = [
     actions: [
       "Audit.Exported",
       "Catalog.DetailLabelChanged",
+      "Catalog.StudentReportsResolved",
       "LearningEvidence.PlacementBackfilled",
       "LearningState.Rebuilt",
     ],

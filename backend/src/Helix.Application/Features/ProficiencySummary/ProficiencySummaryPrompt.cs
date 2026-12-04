@@ -13,7 +13,7 @@ namespace Helix.Application.Features.ProficiencySummary;
 public static class ProficiencySummaryPrompt
 {
     /// <summary>Stored with each summary: changing the prompt or the rules makes stored summaries out of date.</summary>
-    public const string Version = "proficiency-summary-v2";
+    public const string Version = "proficiency-summary-v3";
 
     public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
@@ -73,7 +73,14 @@ public static class ProficiencySummaryPrompt
             mistakesRepeatedInSpeakingPractice = evidence.SpeakingPatterns.Select(p => new { id = p.Id, pattern = p.Tag }),
             latestTeacherFeedback = evidence.Mentor is null ? null : new { id = evidence.Mentor.Id, text = evidence.Mentor.Text },
             studentGoals = evidence.Goals,
-            skillsTheStudentWantsToFocusOn = evidence.FocusSkills
+            skillsTheStudentWantsToFocusOn = evidence.FocusSkills,
+            systemRecommendedFocus = evidence.RecommendedFocus is null ? null : new
+            {
+                action = evidence.RecommendedFocus.Kind,
+                reason = evidence.RecommendedFocus.Reason,
+                skill = evidence.RecommendedFocus.Skill,
+                detailTopic = evidence.RecommendedFocus.DetailTopic
+            }
         };
         return """
             You are an experienced English tutor writing a short progress review for one of your secondary-school students (12-16 years
@@ -103,7 +110,10 @@ public static class ProficiencySummaryPrompt
               Match the tone to "standing": praise a strongest skill, be encouraging but clear about a weakest one.
             nextSteps: 2-3 concrete practice actions, most important first, each about one skill (put its name in "skill"), fitted to
               studentGoals and skillsTheStudentWantsToFocusOn when given (for example "Each day, write three sentences that use 'had' +
-              past participle to say what happened first").
+              past participle to say what happened first"). When systemRecommendedFocus is present and names a skill in FACTS, align
+              the headline's priority skill and the first item of nextSteps with that skill so the review matches the app's main next-step
+              button. When systemRecommendedFocus.reason is "PracticeCeilingReached", mention that the student has outgrown their current
+              placement level in detailTopic and should retake the placement test to unlock higher practice levels.
             encouragement: one short closing sentence built on something the student does well.
 
             Rules: never write numbers of questions, scores, fractions or percentages; never refer to "question 3", "the test question" or

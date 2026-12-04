@@ -181,6 +181,10 @@ public class ProficiencySummaryTests
             Db.Setup(c => c.ListeningQuizAttempts).Returns(new List<ListeningQuizAttempt>().BuildMockDbSet().Object);
             Db.Setup(c => c.DictationGameAttempts).Returns(new List<DictationGameAttempt>().BuildMockDbSet().Object);
             Db.Setup(c => c.LearningProfiles).Returns(new List<LearningProfile>().BuildMockDbSet().Object);
+            // The main recommendation is planned the way the Learning Hub plans it, which also looks at an open test and the bank.
+            Db.Setup(c => c.AttemptDeliverySnapshots).Returns(new List<AttemptDeliverySnapshot>().BuildMockDbSet().Object);
+            Db.Setup(c => c.QuestionSetVersions).Returns(new List<QuestionSetVersion>().BuildMockDbSet().Object);
+            Db.Setup(c => c.CatalogBanks).Returns(new List<CatalogBank>().BuildMockDbSet().Object);
             var rows = Rows.BuildMockDbSet();
             rows.Setup(s => s.Add(It.IsAny<StudentProficiencySummary>())).Callback<StudentProficiencySummary>(Rows.Add);
             Db.Setup(c => c.StudentProficiencySummaries).Returns(rows.Object);

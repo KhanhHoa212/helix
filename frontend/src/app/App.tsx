@@ -1353,10 +1353,16 @@ function AppRoutes() {
 
 function UiPreferenceScopeSync() {
   const { user, isRestoring } = useAuth();
+  const userId = user?.id ?? null;
+  const uiTheme = user?.uiTheme ?? null;
+  const navLayout = user?.navLayout ?? null;
   useEffect(() => {
     if (isRestoring) return;
-    setPreferenceUserScope(user?.id ?? null);
-  }, [user?.id, isRestoring]);
+    setPreferenceUserScope(
+      userId,
+      userId === null ? null : { uiTheme, navLayout },
+    );
+  }, [userId, uiTheme, navLayout, isRestoring]);
   return null;
 }
 

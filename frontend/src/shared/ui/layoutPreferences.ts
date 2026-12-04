@@ -17,6 +17,12 @@ const THEME_META_COLOR: Record<UiTheme, string> = {
 };
 
 let activeUserScope: string | null = null;
+let lastSyncedScopeKey: string | null = null;
+
+export interface ServerUiPreferences {
+  uiTheme?: string | null;
+  navLayout?: string | null;
+}
 
 function scopedKey(baseKey: string, userScope: string | null): string {
   return userScope ? `${baseKey}:u:${userScope}` : baseKey;
@@ -71,24 +77,46 @@ export function writeNumericLayoutPreference(key: string, value: number): void {
 }
 
 /**
- * Bind UI-only theme and navigation shell preferences to the signed-in user ID
- * so switching accounts on the same browser restores each user's own look while
- * keeping the global boot key aligned for flicker-free reloads.
+ * Bind UI-only theme and navigation shell preferences to the signed-in user ID.
+ * Database-backed server preferences (when present) take precedence so settings roam
+ * across browsers/devices, while localStorage stays synchronized for flicker-free reloads.
  */
-export function setPreferenceUserScope(userId: number | null): void {
+export function setPreferenceUserScope(
+  userId: number | null,
+  serverPrefs?: ServerUiPreferences | null,
+): void {
   const nextScope =
     typeof userId === "number" && Number.isFinite(userId)
       ? String(userId)
       : null;
-  if (activeUserScope === nextScope) return;
+  const serverTheme = normalizeStoredTheme(serverPrefs?.uiTheme ?? null);
+  const serverLayout = isNavLayoutMode(serverPrefs?.navLayout)
+    ? serverPrefs.navLayout
+    : null;
+  const syncKey = `${nextScope ?? "anon"}|${serverTheme ?? ""}|${serverLayout ?? ""}`;
+  if (activeUserScope === nextScope && lastSyncedScopeKey === syncKey) return;
+
   activeUserScope = nextScope;
+  lastSyncedScopeKey = syncKey;
   if (typeof window === "undefined") return;
 
-  const theme = readUiTheme();
-  const navLayout = readStoredNavLayout();
+  const theme = serverTheme ?? readUiTheme();
+  const navLayout = serverLayout ?? readStoredNavLayout();
   try {
     if (nextScope) {
+      if (serverTheme) {
+        window.localStorage.setItem(
+          scopedKey(THEME_STORAGE_KEY, nextScope),
+          serverTheme,
+        );
+      }
       window.localStorage.setItem(THEME_STORAGE_KEY, theme);
+      if (serverLayout) {
+        window.localStorage.setItem(
+          scopedKey(NAV_LAYOUT_STORAGE_KEY, nextScope),
+          serverLayout,
+        );
+      }
       if (navLayout) {
         window.localStorage.setItem(NAV_LAYOUT_STORAGE_KEY, navLayout);
       } else {

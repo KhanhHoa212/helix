@@ -1,11 +1,12 @@
 using System.Data;
+using Helix.Application.Contracts.Persistence;
 using Helix.Application.Features.RoleMonitoring;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 
 namespace Helix.Infrastructure.Persistence;
 
-public partial class ApplicationDbContext
+public partial class ApplicationDbContext : IRoleMonitoringBatchReader
 {
     // The daily trends of the task monitoring page: one SELECT per flow, glued with UNION ALL, each returning
     // (flow, day, first, second) for the days that had activity; RoleMonitoringFlowDto says what the counts mean.
@@ -151,6 +152,68 @@ public partial class ApplicationDbContext
                     reader.GetString(0), reader.GetFieldValue<DateOnly>(1), reader.GetInt32(2), reader.GetInt32(3)));
             }
             return rows;
+        }
+        finally
+        {
+            if (opened) await Database.CloseConnectionAsync();
+        }
+    }
+
+    public async Task<(IReadOnlyList<RoleMonitoringCounts> Counts, IReadOnlyList<RoleMonitoringTrendCounts> Trend)>
+        ReadRoleMonitoringWithTrendAsync(
+            RoleMonitoringScope scope, long userId, DateTimeOffset now, int days, CancellationToken cancellationToken = default)
+    {
+        var trendSql = RoleMonitoringTrendSql(scope, days);
+        if (trendSql is null)
+            return (await ReadRoleMonitoringAsync(scope, userId, now, cancellationToken), []);
+
+        var utc = now.ToUniversalTime();
+        var local = DateTime.SpecifyKind(utc.UtcDateTime.AddHours(7), DateTimeKind.Unspecified);
+        var today = DateOnly.FromDateTime(local);
+        var firstDayStart = new DateTimeOffset(today.AddDays(1 - days).ToDateTime(TimeOnly.MinValue), TimeSpan.FromHours(7));
+        var connection = (NpgsqlConnection)Database.GetDbConnection();
+        var opened = connection.State != ConnectionState.Open;
+        if (opened) await Database.OpenConnectionAsync(cancellationToken);
+        try
+        {
+            await using var batch = new NpgsqlBatch(connection) { Timeout = 5 };
+
+            var countsCmd = new NpgsqlBatchCommand(RoleMonitoringSql(scope));
+            countsCmd.Parameters.Add(new NpgsqlParameter { Value = utc });
+            countsCmd.Parameters.Add(new NpgsqlParameter { Value = utc.AddHours(-24) });
+            countsCmd.Parameters.Add(new NpgsqlParameter { Value = utc.AddDays(-7) });
+            countsCmd.Parameters.Add(new NpgsqlParameter { Value = userId });
+            countsCmd.Parameters.Add(new NpgsqlParameter { Value = local, NpgsqlDbType = NpgsqlTypes.NpgsqlDbType.Timestamp });
+            countsCmd.Parameters.Add(new NpgsqlParameter { Value = today });
+            batch.BatchCommands.Add(countsCmd);
+
+            var trendCmd = new NpgsqlBatchCommand(trendSql);
+            trendCmd.Parameters.Add(new NpgsqlParameter { Value = utc });
+            trendCmd.Parameters.Add(new NpgsqlParameter { Value = firstDayStart.ToUniversalTime() });
+            trendCmd.Parameters.Add(new NpgsqlParameter { Value = userId });
+            trendCmd.Parameters.Add(new NpgsqlParameter { Value = local, NpgsqlDbType = NpgsqlTypes.NpgsqlDbType.Timestamp });
+            trendCmd.Parameters.Add(new NpgsqlParameter { Value = today });
+            batch.BatchCommands.Add(trendCmd);
+
+            var counts = new List<RoleMonitoringCounts>();
+            var trend = new List<RoleMonitoringTrendCounts>();
+            await using var reader = await batch.ExecuteReaderAsync(cancellationToken);
+            while (await reader.ReadAsync(cancellationToken))
+            {
+                counts.Add(new RoleMonitoringCounts(
+                    reader.GetString(0), reader.GetInt32(1), reader.GetInt32(2), reader.GetInt32(3),
+                    reader.GetInt32(4), reader.GetInt32(5),
+                    reader.IsDBNull(6) ? null : new DateTimeOffset(DateTime.SpecifyKind(reader.GetDateTime(6), DateTimeKind.Utc))));
+            }
+            if (await reader.NextResultAsync(cancellationToken))
+            {
+                while (await reader.ReadAsync(cancellationToken))
+                {
+                    trend.Add(new RoleMonitoringTrendCounts(
+                        reader.GetString(0), reader.GetFieldValue<DateOnly>(1), reader.GetInt32(2), reader.GetInt32(3)));
+                }
+            }
+            return (counts, trend);
         }
         finally
         {

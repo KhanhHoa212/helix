@@ -1,5 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { BookOpen, Check, Moon, Sun, Waves } from "lucide-react";
+import { accountApi } from "@/features/account/api/accountApi";
+import type { UpdateAccountPreferencesInput } from "@/features/account/types";
+import { useOptionalAuth } from "@/features/auth/AuthContext";
+import { getAuthSessionVersion } from "@/shared/api/client";
 import {
   useNavLayout,
   useUiTheme,
@@ -8,6 +12,46 @@ import {
 } from "@/shared/ui/layoutPreferences";
 import { useTranslation } from "@/shared/i18n";
 import { cn } from "@/shared/utils/cn";
+
+let queuedPrefPatch: UpdateAccountPreferencesInput = {};
+let queuedPrefSession = -1;
+let prefSyncRunning = false;
+let prefSyncPending = false;
+
+/**
+ * Serialized, latest-wins preference sync to PostgreSQL that survives shell unmounts
+ * (e.g. toggling between Header and Sidebar) and drops stale writes on account switch.
+ */
+function persistPreferencesToServer(patch: UpdateAccountPreferencesInput) {
+  const version = getAuthSessionVersion();
+  if (queuedPrefSession !== version) {
+    queuedPrefPatch = {};
+    queuedPrefSession = version;
+  }
+  queuedPrefPatch = { ...queuedPrefPatch, ...patch };
+  prefSyncPending = true;
+  if (prefSyncRunning) return;
+
+  void (async () => {
+    prefSyncRunning = true;
+    try {
+      while (prefSyncPending) {
+        const expectedVersion = queuedPrefSession;
+        const payload = queuedPrefPatch;
+        queuedPrefPatch = {};
+        prefSyncPending = false;
+        if (getAuthSessionVersion() !== expectedVersion) break;
+        try {
+          await accountApi.updatePreferences(payload);
+        } catch {
+          // Keep local optimistic preference active if the server is temporarily unreachable.
+        }
+      }
+    } finally {
+      prefSyncRunning = false;
+    }
+  })();
+}
 
 const THEMES: ReadonlyArray<{
   id: UiTheme;
@@ -68,7 +112,7 @@ const LAYOUTS: readonly NavLayoutMode[] = ["header", "sidebar"];
 
 /**
  * Compact header popover letting any signed-in user switch between curated themes
- * (Light, Soft Mist, Ocean Dusk, Biolume Reef) and navigation shell (Top bar vs Sidebar).
+ * (Light, Warm Paper, Ocean Dusk, Biolume Lagoon) and navigation shell (Top bar vs Sidebar).
  */
 export default function AppearanceSelector({
   defaultNavLayout = "header",
@@ -78,10 +122,27 @@ export default function AppearanceSelector({
   className?: string;
 }) {
   const { t } = useTranslation("common");
+  const auth = useOptionalAuth();
   const [theme, setTheme] = useUiTheme();
   const [navLayout, setNavLayout] = useNavLayout(defaultNavLayout);
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
+
+  const handleSelectTheme = (next: UiTheme) => {
+    setTheme(next);
+    if (auth?.isAuthenticated) {
+      auth.updateUserProfile({ uiTheme: next });
+      persistPreferencesToServer({ uiTheme: next });
+    }
+  };
+
+  const handleSelectNavLayout = (next: NavLayoutMode) => {
+    setNavLayout(next);
+    if (auth?.isAuthenticated) {
+      auth.updateUserProfile({ navLayout: next });
+      persistPreferencesToServer({ navLayout: next });
+    }
+  };
 
   useEffect(() => {
     if (!open) return;
@@ -153,7 +214,7 @@ export default function AppearanceSelector({
                     type="button"
                     role="radio"
                     aria-checked={active}
-                    onClick={() => setTheme(item.id)}
+                    onClick={() => handleSelectTheme(item.id)}
                     className={cn(
                       "group flex cursor-pointer flex-col items-center gap-1.5 rounded-xl border p-1.5 text-center transition-[border-color,background-color,transform] duration-150 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 motion-reduce:transition-none",
                       active
@@ -247,7 +308,7 @@ export default function AppearanceSelector({
                     type="button"
                     role="radio"
                     aria-checked={active}
-                    onClick={() => setNavLayout(mode)}
+                    onClick={() => handleSelectNavLayout(mode)}
                     className={cn(
                       "group flex cursor-pointer flex-col items-center gap-1.5 rounded-xl border p-2 text-center transition-[border-color,background-color,transform] duration-150 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 motion-reduce:transition-none",
                       active

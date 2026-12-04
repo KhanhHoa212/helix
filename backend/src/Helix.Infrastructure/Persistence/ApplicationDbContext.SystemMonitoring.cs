@@ -40,70 +40,159 @@ public partial class ApplicationDbContext
             WHERE status = 'failed'
             ORDER BY updated_at DESC
             LIMIT 8
+        ),
+        email_agg AS (
+            SELECT
+                count(*) FILTER (WHERE status IN ('pending', 'processing'))::int AS waiting,
+                min(created_at) FILTER (WHERE status IN ('pending', 'processing')) AS oldest,
+                count(*) FILTER (WHERE status = 'failed' AND updated_at >= $2)::int AS failed,
+                count(*) FILTER (WHERE status = 'sent' AND sent_at >= $2)::int AS sent
+            FROM outbox_email_jobs
+            WHERE status IN ('pending', 'processing')
+               OR (status = 'failed' AND updated_at >= $2)
+               OR (status = 'sent' AND sent_at >= $2)
+        ),
+        ai_agg AS (
+            SELECT
+                count(*) FILTER (WHERE generation_status IN ('pending', 'processing'))::int AS waiting,
+                min(created_at) FILTER (WHERE generation_status IN ('pending', 'processing')) AS oldest,
+                count(*) FILTER (WHERE generation_status = 'failed' AND updated_at >= $2)::int AS failed,
+                count(*) FILTER (WHERE generation_status = 'generated' AND generated_at >= $2)::int AS generated,
+                count(*) FILTER (WHERE generation_status = 'processing' AND claimed_at < $1 - interval '15 minutes')::int AS stuck
+            FROM submission_ai_feedbacks
+            WHERE generation_status IN ('pending', 'processing')
+               OR (generation_status = 'failed' AND updated_at >= $2)
+               OR (generation_status = 'generated' AND generated_at >= $2)
+        ),
+        export_agg AS (
+            SELECT
+                count(*) FILTER (WHERE status IN ('Queued', 'Processing'))::int AS waiting,
+                min(created_at) FILTER (WHERE status = 'Queued') AS oldest,
+                count(*) FILTER (WHERE status = 'Failed' AND updated_at >= $2)::int AS failed,
+                count(*) FILTER (WHERE status = 'Ready' AND updated_at >= $2)::int AS ready,
+                count(*) FILTER (WHERE status = 'Processing' AND processing_started_at < $1 - interval '10 minutes')::int AS stuck
+            FROM attendance_exports
+            WHERE status IN ('Queued', 'Processing')
+               OR (status IN ('Failed', 'Ready') AND updated_at >= $2)
+        ),
+        catalog_agg AS (
+            SELECT
+                count(*) FILTER (WHERE status IN ('Queued', 'Processing'))::int AS waiting,
+                min(created_at) FILTER (WHERE status IN ('Queued', 'Processing')) AS oldest,
+                count(*) FILTER (WHERE status = 'Failed' AND updated_at >= $2)::int AS failed,
+                count(*) FILTER (WHERE status IN ('Review', 'Completed') AND updated_at >= $2)::int AS done
+            FROM content_jobs
+            WHERE status IN ('Queued', 'Processing')
+               OR (status IN ('Failed', 'Review', 'Completed') AND updated_at >= $2)
+        ),
+        sched_agg AS (
+            SELECT
+                count(*)::int AS overdue,
+                min(scheduled_publish_at) AS oldest
+            FROM assignments
+            WHERE status = 'draft' AND scheduled_publish_at < $1 - interval '5 minutes'
+        ),
+        file_agg AS (
+            SELECT
+                count(*)::int AS waiting,
+                min(retry_at) FILTER (WHERE retry_at < $1 - interval '10 minutes') AS oldest_overdue,
+                count(*) FILTER (WHERE retry_at < $1 - interval '10 minutes')::int AS overdue
+            FROM assignment_file_deletions
+        ),
+        cal_agg AS (
+            SELECT
+                count(*) FILTER (WHERE protected_refresh_token IS NOT NULL)::int AS connected,
+                count(*) FILTER (WHERE needs_reconnect)::int AS reconnect,
+                count(*) FILTER (WHERE protected_refresh_token IS NOT NULL AND NOT needs_reconnect AND last_error IS NOT NULL)::int AS errored,
+                count(*) FILTER (WHERE protected_refresh_token IS NOT NULL AND NOT needs_reconnect AND next_sync_at < $1 - interval '15 minutes')::int AS overdue
+            FROM google_calendar_connections
+        ),
+        sec_agg AS (
+            SELECT
+                count(*) FILTER (WHERE action = 'Auth.LoginFailed' AND created_at >= $3)::int AS today_failed,
+                count(*) FILTER (WHERE action = 'Auth.AccountLocked' AND created_at >= $3)::int AS today_locked,
+                count(*) FILTER (WHERE action = 'Auth.RefreshTokenReuse' AND created_at >= $3)::int AS today_reuse,
+                count(*) FILTER (WHERE action = 'Auth.PasswordReset' AND created_at >= $3)::int AS today_reset,
+                count(*) FILTER (WHERE action = 'Auth.LoginFailed')::int AS week_failed,
+                count(*) FILTER (WHERE action = 'Auth.AccountLocked')::int AS week_locked,
+                count(*) FILTER (WHERE action = 'Auth.RefreshTokenReuse')::int AS week_reuse,
+                count(*) FILTER (WHERE action = 'Auth.PasswordReset')::int AS week_reset
+            FROM security
+        ),
+        user_agg AS (
+            SELECT
+                count(*) FILTER (WHERE lockout_end > $1)::int AS locked,
+                -- Wrong passwords in a row (the login counter; reset by a good sign-in) on accounts not locked now.
+                count(*) FILTER (WHERE failed_login_attempts > 0 AND (lockout_end IS NULL OR lockout_end <= $1) AND updated_at >= $2)::int AS failing_accounts,
+                coalesce(sum(failed_login_attempts) FILTER (WHERE failed_login_attempts > 0 AND (lockout_end IS NULL OR lockout_end <= $1) AND updated_at >= $2), 0)::int AS failing_attempts,
+                count(*) FILTER (WHERE status = 'pending')::int AS pending
+            FROM users
+            WHERE lockout_end > $1
+               OR status = 'pending'
+               OR (failed_login_attempts > 0 AND updated_at >= $2)
+        ),
+        import_agg AS (
+            SELECT
+                count(*)::int AS pending,
+                min(created_at) AS oldest
+            FROM import_batches
+            WHERE status = 'pending'
         )
         SELECT
-            (SELECT count(*) FROM outbox_email_jobs WHERE status IN ('pending', 'processing'))::int,
-            (SELECT min(created_at) FROM outbox_email_jobs WHERE status IN ('pending', 'processing')),
-            (SELECT count(*) FROM outbox_email_jobs WHERE status = 'failed' AND updated_at >= $2)::int,
-            (SELECT count(*) FROM outbox_email_jobs WHERE status = 'sent' AND sent_at >= $2)::int,
+            email_agg.waiting,
+            email_agg.oldest,
+            email_agg.failed,
+            email_agg.sent,
             (SELECT kind FROM email_failure ORDER BY updated_at DESC LIMIT 1),
             (SELECT max(updated_at) FROM email_failure),
 
-            (SELECT count(*) FROM submission_ai_feedbacks WHERE generation_status IN ('pending', 'processing'))::int,
-            (SELECT min(created_at) FROM submission_ai_feedbacks WHERE generation_status IN ('pending', 'processing')),
-            (SELECT count(*) FROM submission_ai_feedbacks WHERE generation_status = 'failed' AND updated_at >= $2)::int,
-            (SELECT count(*) FROM submission_ai_feedbacks WHERE generation_status = 'generated' AND generated_at >= $2)::int,
-            (SELECT count(*) FROM submission_ai_feedbacks
-              WHERE generation_status = 'processing' AND claimed_at < $1 - interval '15 minutes')::int,
+            ai_agg.waiting,
+            ai_agg.oldest,
+            ai_agg.failed,
+            ai_agg.generated,
+            ai_agg.stuck,
 
-            (SELECT count(*) FROM attendance_exports WHERE status IN ('Queued', 'Processing'))::int,
-            (SELECT min(created_at) FROM attendance_exports WHERE status = 'Queued'),
-            (SELECT count(*) FROM attendance_exports WHERE status = 'Failed' AND updated_at >= $2)::int,
-            (SELECT count(*) FROM attendance_exports WHERE status = 'Ready' AND updated_at >= $2)::int,
-            (SELECT count(*) FROM attendance_exports
-              WHERE status = 'Processing' AND processing_started_at < $1 - interval '10 minutes')::int,
+            export_agg.waiting,
+            export_agg.oldest,
+            export_agg.failed,
+            export_agg.ready,
+            export_agg.stuck,
 
-            (SELECT count(*) FROM content_jobs WHERE status IN ('Queued', 'Processing'))::int,
-            (SELECT min(created_at) FROM content_jobs WHERE status IN ('Queued', 'Processing')),
-            (SELECT count(*) FROM content_jobs WHERE status = 'Failed' AND updated_at >= $2)::int,
-            (SELECT count(*) FROM content_jobs WHERE status IN ('Review', 'Completed') AND updated_at >= $2)::int,
+            catalog_agg.waiting,
+            catalog_agg.oldest,
+            catalog_agg.failed,
+            catalog_agg.done,
 
-            (SELECT count(*) FROM assignments
-              WHERE status = 'draft' AND scheduled_publish_at < $1 - interval '5 minutes')::int,
-            (SELECT min(scheduled_publish_at) FROM assignments
-              WHERE status = 'draft' AND scheduled_publish_at < $1 - interval '5 minutes'),
+            sched_agg.overdue,
+            sched_agg.oldest,
 
-            (SELECT count(*) FROM assignment_file_deletions)::int,
-            (SELECT min(retry_at) FROM assignment_file_deletions WHERE retry_at < $1 - interval '10 minutes'),
+            file_agg.waiting,
+            file_agg.oldest_overdue,
             (SELECT count(*) FROM asset_operation_logs WHERE status = 'failed' AND updated_at >= $2)::int,
-            (SELECT count(*) FROM assignment_file_deletions WHERE retry_at < $1 - interval '10 minutes')::int,
+            file_agg.overdue,
 
             (SELECT count(*) FROM refresh_tokens WHERE session_expires_at < $1 - interval '1 day')::int,
 
-            (SELECT count(*) FROM google_calendar_connections WHERE protected_refresh_token IS NOT NULL)::int,
-            (SELECT count(*) FROM google_calendar_connections WHERE needs_reconnect)::int,
-            (SELECT count(*) FROM google_calendar_connections
-              WHERE protected_refresh_token IS NOT NULL AND NOT needs_reconnect AND last_error IS NOT NULL)::int,
-            (SELECT count(*) FROM google_calendar_connections
-              WHERE protected_refresh_token IS NOT NULL AND NOT needs_reconnect
-                AND next_sync_at < $1 - interval '15 minutes')::int,
+            cal_agg.connected,
+            cal_agg.reconnect,
+            cal_agg.errored,
+            cal_agg.overdue,
 
-            (SELECT count(*) FROM security WHERE action = 'Auth.LoginFailed' AND created_at >= $3)::int,
-            (SELECT count(*) FROM security WHERE action = 'Auth.AccountLocked' AND created_at >= $3)::int,
-            (SELECT count(*) FROM security WHERE action = 'Auth.RefreshTokenReuse' AND created_at >= $3)::int,
-            (SELECT count(*) FROM security WHERE action = 'Auth.PasswordReset' AND created_at >= $3)::int,
-            (SELECT count(*) FROM security WHERE action = 'Auth.LoginFailed')::int,
-            (SELECT count(*) FROM security WHERE action = 'Auth.AccountLocked')::int,
-            (SELECT count(*) FROM security WHERE action = 'Auth.RefreshTokenReuse')::int,
-            (SELECT count(*) FROM security WHERE action = 'Auth.PasswordReset')::int,
+            sec_agg.today_failed,
+            sec_agg.today_locked,
+            sec_agg.today_reuse,
+            sec_agg.today_reset,
+            sec_agg.week_failed,
+            sec_agg.week_locked,
+            sec_agg.week_reuse,
+            sec_agg.week_reset,
 
-            (SELECT count(*) FROM users WHERE lockout_end > $1)::int,
-            -- Wrong passwords in a row (the login counter; reset by a good sign-in) on accounts not locked now.
-            (SELECT count(*) FROM users WHERE failed_login_attempts > 0 AND (lockout_end IS NULL OR lockout_end <= $1) AND updated_at >= $2)::int,
-            (SELECT coalesce(sum(failed_login_attempts), 0) FROM users WHERE failed_login_attempts > 0 AND (lockout_end IS NULL OR lockout_end <= $1) AND updated_at >= $2)::int,
-            (SELECT count(*) FROM users WHERE status = 'pending')::int,
-            (SELECT count(*) FROM import_batches WHERE status = 'pending')::int,
-            (SELECT min(created_at) FROM import_batches WHERE status = 'pending'),
+            user_agg.locked,
+            user_agg.failing_accounts,
+            user_agg.failing_attempts,
+            user_agg.pending,
+            import_agg.pending,
+            import_agg.oldest,
 
             (SELECT coalesce(json_object_agg(role, people), '{}')::text FROM (
                 SELECT u.role, count(DISTINCT r.user_id)::int AS people
@@ -142,6 +231,7 @@ public partial class ApplicationDbContext
             pg_database_size(current_database()),
             (SELECT count(*) FROM pg_stat_activity WHERE backend_type = 'client backend')::int,
             (current_setting('max_connections')::int - current_setting('superuser_reserved_connections')::int)
+        FROM email_agg, ai_agg, export_agg, catalog_agg, sched_agg, file_agg, cal_agg, sec_agg, user_agg, import_agg
         """;
 
     public async Task<SystemMonitoringSnapshot> ReadSystemMonitoringAsync(

@@ -75,6 +75,8 @@ interface AiVoiceCallViewProps {
   helper: CallHelper | null;
   /** First-run explainer; the call only starts listening after "Start call". */
   showIntro: boolean;
+  /** The gate is for a conversation picked up again, not the first-run explainer: "Continue" instead of "Start". */
+  isResume?: boolean;
   onStartCall: () => void;
   /** Pause/resume (hands-free) or start/stop recording (tap). */
   onPrimary: () => void;
@@ -114,6 +116,7 @@ export function AiVoiceCallView({
   silenceProgress,
   helper,
   showIntro,
+  isResume = false,
   onStartCall,
   onPrimary,
   onAvatarTap,
@@ -408,12 +411,40 @@ export function AiVoiceCallView({
               <Mic size={24} />
             </div>
             <h3 className="text-base sm:text-lg font-bold text-slate-900">
-              {freeChat
-                ? t("studentHome:freeChat.introTitle", "Say anything you like")
-                : "Ready to practice speaking?"}
+              {isResume
+                ? t("studentHome:call.resumeTitle", "Pick up where you left off")
+                : freeChat
+                  ? t("studentHome:freeChat.introTitle", "Say anything you like")
+                  : "Ready to practice speaking?"}
             </h3>
+            {isResume && lastAiTurn?.content && (
+              <div className="mt-3 rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-left">
+                <p className="text-xs font-bold uppercase tracking-wider text-slate-700">
+                  {t("studentHome:call.resumeLastLine", {
+                    name: persona.name,
+                    defaultValue: `${persona.name} last said`,
+                  })}
+                </p>
+                <p className="mt-1.5 text-sm text-slate-800 leading-relaxed">
+                  {lastAiTurn.content}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => onSpeak(lastAiTurn.content)}
+                  className="mt-2 inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-2 py-1 text-xs font-semibold text-brand-700 transition hover:bg-brand-50"
+                >
+                  <Volume2 size={14} />
+                  {t("studentHome:call.hearAgain", "Hear again")}
+                </button>
+              </div>
+            )}
             <p className="mt-1 text-xs sm:text-sm text-slate-600 leading-relaxed">
-              {freeChat
+              {isResume
+                ? t(
+                    "studentHome:call.resumeBody",
+                    "Your conversation is saved. Continue when you are ready to talk.",
+                  )
+                : freeChat
                 ? t("studentHome:freeChat.introBody", {
                     name: persona.name,
                     defaultValue: `No topic, no goals, no time limit. ${persona.name} is happy to listen. Tap the microphone, speak, then tap again to send. End the chat whenever you want.`,
@@ -456,9 +487,11 @@ export function AiVoiceCallView({
               className="mt-5 inline-flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-brand-600 px-6 text-sm font-bold text-white shadow-md transition hover:bg-brand-700 active:scale-[0.98]"
             >
               <Mic size={17} />
-              {freeChat
-                ? t("studentHome:freeChat.introButton", "Start chatting")
-                : "Start speaking session"}
+              {isResume
+                ? t("studentHome:call.resumeButton", "Continue call")
+                : freeChat
+                  ? t("studentHome:freeChat.introButton", "Start chatting")
+                  : "Start speaking session"}
             </button>
           </div>
         ) : isEnded ? (

@@ -1,5 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { expressionFor, pitchParam, shiftRate } from "../utils/expression";
+import * as speechPlayer from "@/shared/audio/speechPlayer";
+import { useSpeechPlayerState } from "./useSpeechPlayerState";
 
 interface SpeakOptions {
   voiceName?: string;
@@ -38,41 +40,6 @@ export function getSpeedByCefrLevel(
 const STORAGE_KEY = "helix-ai-auto-speech";
 const SPEED_STORAGE_KEY = "helix-ai-speaking-speed";
 
-function selectBestEnVoice(
-  voices: SpeechSynthesisVoice[],
-): SpeechSynthesisVoice | undefined {
-  if (!voices || voices.length === 0) return undefined;
-
-  const patterns = [
-    /google\s*us\s*english/i,
-    /jenny\s*online/i,
-    /aria\s*online/i,
-    /zira/i,
-    /samantha/i,
-    /google.*en/i,
-    /natural.*en/i,
-    /online.*en/i,
-  ];
-
-  for (const pat of patterns) {
-    const match = voices.find(
-      (v) => v.lang.startsWith("en") && pat.test(v.name),
-    );
-    if (match) return match;
-  }
-
-  // Prefer non-David en-US voices (David Desktop is raspy and swallows consonant endings)
-  const nonDavidEnUs = voices.find(
-    (v) => (v.lang === "en-US" || v.lang === "en_US") && !/david/i.test(v.name),
-  );
-  if (nonDavidEnUs) return nonDavidEnUs;
-
-  return (
-    voices.find((v) => v.lang.startsWith("en-US") || v.lang === "en_US") ||
-    voices.find((v) => v.lang.startsWith("en"))
-  );
-}
-
 /**
  * Said only when a reply is slow, so a long wait isn't dead silence. They are "please wait"
  * phrases, not reactions: the reply itself opens with a reaction ("Oh, nice!"), and a filler
@@ -102,6 +69,8 @@ const NEURAL_RETRY_AFTER_MS = 60_000;
 
 // Shared by every useAiSpeech() so one failure is not paid again by each sentence or component.
 let neuralDownUntil = 0;
+// The last filler said, so the same phrase is not repeated back to back.
+let lastFillerText: string | null = null;
 
 function neuralAvailable(): boolean {
   return Date.now() >= neuralDownUntil;
@@ -142,8 +111,15 @@ function resolveVoice(options: SpeakOptions) {
 }
 
 export function useAiSpeech() {
-  const [isPlaying, setIsPlaying] = useState(false);
-  const [currentText, setCurrentText] = useState<string | null>(null);
+  // Who this hook's sounds belong to. The player is shared by the whole app: this id is how a
+  // component sees (and stops) only its own voice.
+  const owner = useId();
+  const player = useSpeechPlayerState();
+  const isPlaying = player.owner === owner && player.phase !== "idle";
+  const currentText = isPlaying ? player.label : null;
+  const blockedText =
+    player.blocked?.owner === owner ? player.blocked.text : null;
+
   const [autoSpeechEnabled, setAutoSpeechEnabled] = useState<boolean>(() => {
     if (typeof window === "undefined") return true;
     const saved = sessionStorage.getItem(STORAGE_KEY);
@@ -171,38 +147,9 @@ export function useAiSpeech() {
     }
   }, []);
 
-  const activeAudioRef = useRef<HTMLAudioElement | null>(null);
-  const fillerAudioRef = useRef<HTMLAudioElement | null>(null);
-  const lastFillerRef = useRef<string | null>(null);
   const warmedVoicesRef = useRef<Set<string>>(new Set());
-  const stoppedRef = useRef<boolean>(false);
-  const generationRef = useRef<number>(0);
 
-  // Eagerly preload voices in browser
-  useEffect(() => {
-    if (typeof window !== "undefined" && "speechSynthesis" in window) {
-      window.speechSynthesis.getVoices();
-      const onVoices = () => {
-        window.speechSynthesis.getVoices();
-      };
-      window.speechSynthesis.addEventListener("voiceschanged", onVoices);
-      return () => {
-        window.speechSynthesis.removeEventListener("voiceschanged", onVoices);
-      };
-    }
-  }, []);
-
-  const stopFiller = useCallback(() => {
-    if (fillerAudioRef.current) {
-      try {
-        fillerAudioRef.current.pause();
-        fillerAudioRef.current.src = "";
-      } catch {
-        // Ignore filler stop errors
-      }
-      fillerAudioRef.current = null;
-    }
-  }, []);
+  useEffect(() => speechPlayer.warmBrowserVoices(), []);
 
   const toggleAutoSpeech = useCallback(() => {
     setAutoSpeechEnabled((prev) => {
@@ -212,143 +159,21 @@ export function useAiSpeech() {
     });
   }, []);
 
-  const stop = useCallback(() => {
-    stoppedRef.current = true;
-    generationRef.current += 1;
-    stopFiller();
-    if (activeAudioRef.current) {
-      try {
-        activeAudioRef.current.pause();
-        activeAudioRef.current.src = "";
-      } catch {
-        // Ignore playback pause errors
-      }
-      activeAudioRef.current = null;
-    }
-    if (typeof window !== "undefined" && "speechSynthesis" in window) {
-      try {
-        window.speechSynthesis.cancel();
-      } catch {
-        // Ignore speech synthesis cancellation errors
-      }
-    }
-    setIsPlaying(false);
-    setCurrentText(null);
-  }, [stopFiller]);
+  /** Silences what this hook started; a voice that belongs to something else plays on. */
+  const stop = useCallback(() => speechPlayer.stopIfOwner(owner), [owner]);
 
-  // Cleanup on unmount
-  useEffect(() => {
-    // Chrome loads its voice list lazily; ask now so a fallback can pick a natural voice at once.
-    if (typeof window !== "undefined" && "speechSynthesis" in window) {
-      window.speechSynthesis.getVoices();
-    }
-    return () => {
-      stoppedRef.current = true;
-      generationRef.current += 1;
-      stopFiller();
-      if (activeAudioRef.current) {
-        try {
-          activeAudioRef.current.pause();
-          activeAudioRef.current.src = "";
-        } catch {
-          // Ignore cleanup errors
-        }
-        activeAudioRef.current = null;
-      }
-      if (typeof window !== "undefined" && "speechSynthesis" in window) {
-        try {
-          window.speechSynthesis.cancel();
-        } catch {
-          // Ignore speech synthesis errors
-        }
-      }
-    };
-  }, [stopFiller]);
-
-  // Browser SpeechSynthesis fallback if Neural service is offline
-  const fallbackSpeak = useCallback(
-    (text: string, browserRate = 1.0, currentGen?: number) => {
-      if (typeof window === "undefined" || !("speechSynthesis" in window)) {
-        setIsPlaying(false);
-        setCurrentText(null);
-        return;
-      }
-
-      if (
-        stoppedRef.current ||
-        (currentGen !== undefined && currentGen !== generationRef.current)
-      ) {
-        setIsPlaying(false);
-        setCurrentText(null);
-        return;
-      }
-
-      try {
-        window.speechSynthesis.cancel();
-      } catch {
-        // Ignore cancel errors
-      }
-
-      const utterance = new SpeechSynthesisUtterance(text);
-      utterance.lang = "en-US";
-      // For single words or short phrases, a rate between 0.86 and 0.92 delivers crystal clear articulation
-      const isSingleWord = !text.includes(" ");
-      utterance.rate = isSingleWord
-        ? Math.min(0.9, Math.max(0.82, browserRate * 0.9))
-        : browserRate;
-      utterance.pitch = 1.02;
-      utterance.volume = 1.0;
-
-      // Pick the crystal-clear voice (Google US English, Jenny, Zira, Samantha, etc.)
-      const voices = window.speechSynthesis.getVoices();
-      const enVoice = selectBestEnVoice(voices);
-      if (enVoice) {
-        utterance.voice = enVoice;
-      }
-
-      utterance.onstart = () => {
-        if (
-          stoppedRef.current ||
-          (currentGen !== undefined && currentGen !== generationRef.current)
-        ) {
-          try {
-            window.speechSynthesis.cancel();
-          } catch {
-            // Ignore cancel errors
-          }
-          return;
-        }
-        setIsPlaying(true);
-        setCurrentText(text);
-      };
-      utterance.onend = () => {
-        setIsPlaying(false);
-        setCurrentText(null);
-      };
-      utterance.onerror = () => {
-        setIsPlaying(false);
-        setCurrentText(null);
-      };
-
-      try {
-        window.speechSynthesis.speak(utterance);
-      } catch {
-        setIsPlaying(false);
-        setCurrentText(null);
-      }
-    },
-    [],
+  const stopFiller = useCallback(
+    () => speechPlayer.stopFiller(owner),
+    [owner],
   );
+
+  // Whatever this hook was saying ends with the component.
+  useEffect(() => stop, [stop]);
 
   const speak = useCallback(
     (text: string, options: SpeakOptions = {}) => {
       const clean = text.trim();
       if (!clean) return;
-
-      // Let a filler that is still playing finish its last word instead of cutting it off.
-      const filler = fillerAudioRef.current;
-      const fillerPlaying = filler !== null && !filler.paused && !filler.ended;
-      if (!fillerPlaying) stop();
 
       const effectiveOptions: SpeakOptions = {
         speedMultiplier: options.speedMultiplier ?? playbackSpeed,
@@ -361,79 +186,23 @@ export function useAiSpeech() {
       const rate = expression && effectiveOptions.speedMultiplier === 1 ? shiftRate(baseRate, expression.ratePoints) : baseRate;
       const pitch = expression ? pitchParam(expression.pitchHz) : null;
 
+      // For single words or short phrases, a rate between 0.82 and 0.9 delivers crystal clear articulation.
+      const isSingleWord = !clean.includes(" ");
+      const spokenBrowserRate = isSingleWord
+        ? Math.min(0.9, Math.max(0.82, browserRate * 0.9))
+        : browserRate;
+
       // The neural voice failed a moment ago: don't make every sentence wait for it to fail again.
-      // A newer speak() or stop() invalidates earlier audio and fallback callbacks (generation check).
-      const beginSpeech = () => {
-        stoppedRef.current = false;
-        generationRef.current += 1;
-        return generationRef.current;
-      };
-
-      if (!neuralAvailable()) {
-        if (fillerPlaying) stop();
-        fallbackSpeak(clean, browserRate, beginSpeech());
-        return;
-      }
-
-      const currentGen = beginSpeech();
-
-      const audio = new Audio(ttsUrl(clean, voice, rate, pitch));
-      activeAudioRef.current = audio;
-      setIsPlaying(true);
-      setCurrentText(clean);
-      let startTimer: ReturnType<typeof setTimeout> | undefined;
-
-      /** Neural audio failed or stalled: speak the sentence with the browser voice instead. */
-      const switchToBrowserVoice = (serviceFailed: boolean) => {
-        clearTimeout(startTimer);
-        // A newer speak() or stop() since then wins.
-        if (activeAudioRef.current !== audio) return;
-        activeAudioRef.current = null;
-        audio.onerror = null;
-        audio.pause();
-        if (serviceFailed) markNeuralDown();
-        fallbackSpeak(clean, browserRate, currentGen);
-      };
-
-      audio.onplaying = () => clearTimeout(startTimer);
-
-      audio.onended = () => {
-        clearTimeout(startTimer);
-        if (activeAudioRef.current !== audio) return;
-        setIsPlaying(false);
-        setCurrentText(null);
-        activeAudioRef.current = null;
-      };
-
-      // 503/502 from the backend, a broken stream or an unplayable response.
-      audio.onerror = () => switchToBrowserVoice(true);
-
-      const start = () => {
-        // A newer speak() or stop() since then wins.
-        if (activeAudioRef.current !== audio) return;
-        startTimer = setTimeout(
-          () => switchToBrowserVoice(true),
-          NEURAL_START_TIMEOUT_MS,
-        );
-        audio.play().catch((error: unknown) => {
-          // Autoplay was refused: the service is fine, only this play() was blocked.
-          const blocked =
-            error instanceof DOMException && error.name === "NotAllowedError";
-          // AbortError = stop() paused it on purpose; switchToBrowserVoice ignores a stopped audio.
-          switchToBrowserVoice(!blocked);
-        });
-      };
-
-      if (fillerPlaying) {
-        filler.onended = () => {
-          if (fillerAudioRef.current === filler) fillerAudioRef.current = null;
-          start();
-        };
-      } else {
-        start();
-      }
+      speechPlayer.speak({
+        owner,
+        text: clean,
+        url: neuralAvailable() ? ttsUrl(clean, voice, rate, pitch) : undefined,
+        browserRate: spokenBrowserRate,
+        startTimeoutMs: NEURAL_START_TIMEOUT_MS,
+        onAudioFailed: markNeuralDown,
+      });
     },
-    [fallbackSpeak, stop, playbackSpeed],
+    [owner, playbackSpeed],
   );
 
   /** Pre-synthesizes the filler phrases for a voice so they play instantly later. */
@@ -476,27 +245,25 @@ export function useAiSpeech() {
       // Fillers are neural-only (see FILLER_PHRASES): while the voice is down, the wait stays quiet.
       if (!neuralAvailable()) return;
       const { voice, rate } = resolveVoice(options);
-      const others = phrases.filter((p) => p !== lastFillerRef.current);
+      const others = phrases.filter((p) => p !== lastFillerText);
       const choices = others.length ? others : phrases;
       const text = choices[Math.floor(Math.random() * choices.length)];
-      lastFillerRef.current = text;
+      lastFillerText = text;
 
-      const audio = new Audio(ttsUrl(text, voice, rate));
-      audio.volume = 0.9;
-      fillerAudioRef.current = audio;
-      audio.onended = () => {
-        if (fillerAudioRef.current === audio) fillerAudioRef.current = null;
-      };
-      audio.play().catch(() => {
-        if (fillerAudioRef.current === audio) fillerAudioRef.current = null;
+      speechPlayer.playFiller({
+        owner,
+        url: ttsUrl(text, voice, rate),
+        volume: 0.9,
       });
     },
-    [stopFiller],
+    [owner, stopFiller],
   );
 
   return {
     isPlaying,
     currentText,
+    /** A line the browser would not start by itself: offer a tap to hear it. */
+    blockedText,
     autoSpeechEnabled,
     playbackSpeed,
     setPlaybackSpeed,

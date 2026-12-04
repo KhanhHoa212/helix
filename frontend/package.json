@@ -22,6 +22,7 @@
     "test:read-retry": "node --experimental-strip-types --test scripts/read-retry.unit.test.mjs",
     "test:listening-script": "node --experimental-strip-types --test scripts/listening-script.unit.test.mjs",
     "test:voice-activity": "node --experimental-strip-types --test scripts/voice-activity.unit.test.mjs scripts/speech-turn.unit.test.mjs",
+    "test:speech": "node --experimental-strip-types --test scripts/speech-player.unit.test.mjs scripts/auto-speak.unit.test.mjs",
     "test:mentor-i18n": "node scripts/mentor-i18n.browser.mjs",
     "preview": "vite preview --host 0.0.0.0",
     "lint": "eslint .",

@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Helix.Application.Common.Exceptions;
 using Helix.Application.Contracts.Services;
+using Helix.Application.Features.AiPractice.Common;
 using Helix.Application.Features.AiPractice.DTOs;
 using Helix.Infrastructure.Options;
 using Microsoft.Extensions.Logging;
@@ -34,6 +35,7 @@ public sealed class GeminiListeningQuizWriter : IListeningQuizWriter
         IReadOnlyList<TranscriptSentenceDto> sentences,
         int questionCount,
         string cefrLevel,
+        ListeningDifficultyMix mix,
         IReadOnlyList<string> avoidQuestions,
         CancellationToken cancellationToken = default)
     {
@@ -47,6 +49,7 @@ public sealed class GeminiListeningQuizWriter : IListeningQuizWriter
 
             Video title: {videoTitle}
             Write exactly {questionCount} questions.
+            {ListeningQuizPrompts.DifficultySection(mix)}
             {ListeningQuizPrompts.AvoidSection(avoidQuestions)}
             Transcript:
             {transcript}

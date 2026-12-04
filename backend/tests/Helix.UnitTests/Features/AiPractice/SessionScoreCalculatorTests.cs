@@ -30,6 +30,27 @@ public class SessionScoreCalculatorTests
     }
 
     [Fact]
+    public void Grammar_LeavesOutTurnsSaidWithAHintOnScreen_ButKeepsThemForTheRest()
+    {
+        var hinted = ("I would like a latte please", new AiTurnFeedbackDto(0, null, null, UsedHint: true));
+
+        var scores = SessionScoreCalculator.Compute(null, [Turn("Can I pay by card"), hinted], Goals(true));
+
+        Assert.Equal(1, scores.GrammarCheckedTurns);
+        Assert.Equal(100, scores.Goals);
+    }
+
+    [Fact]
+    public void Grammar_LeavesOutTurnsFlaggedAsInappropriate()
+    {
+        var flagged = ("You are a stupid robot", new AiTurnFeedbackDto(0, null, "You are a nice robot", Inappropriate: true));
+
+        var scores = SessionScoreCalculator.Compute(null, [Turn("I would like a latte please"), flagged], []);
+
+        Assert.Equal(1, scores.GrammarCheckedTurns);
+    }
+
+    [Fact]
     public void Grammar_LeavesOutShortUnclearVietnameseAndUnheardTurns()
     {
         var scores = SessionScoreCalculator.Compute(

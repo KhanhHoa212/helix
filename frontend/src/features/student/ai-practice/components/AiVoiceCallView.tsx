@@ -19,6 +19,7 @@ import {
 import { cn } from "@/shared/utils/cn";
 import { useTranslation } from "@/shared/i18n";
 import { getScenarioPersona } from "../data/scenarios";
+import { isFreeChat } from "../data/freeChat";
 import type {
   AiCallState,
   AiConversationTurn,
@@ -53,6 +54,9 @@ export interface CallHelper {
   speakText?: string;
   /** Vietnamese meaning shown under the text (guided mode). */
   textVi?: string | null;
+  /** Shows the next idea when there are several ("1/3"); each one goes in a different direction. */
+  onNext?: () => void;
+  nextLabel?: string;
   tone?: "neutral" | "warning";
 }
 
@@ -129,6 +133,8 @@ export function AiVoiceCallView({
 }: AiVoiceCallViewProps) {
   const { t } = useTranslation();
   const persona = getScenarioPersona(scenario);
+  // Free chat: no goals or limit, so the call has no mission to announce and only the learner ends it.
+  const freeChat = isFreeChat(scenario?.id);
   const [isConfirmEndOpen, setIsConfirmEndOpen] = useState(false);
 
   const getStatusText = (): string => {
@@ -348,17 +354,31 @@ export function AiVoiceCallView({
                       <span>{helper.text}</span>
                     </button>
                   ) : (
-                    <div className="inline-flex items-center gap-2 rounded-full border border-slate-200/90 bg-white/95 px-3.5 py-1.5 text-xs font-medium text-slate-800 shadow-2xs">
-                      <Lightbulb size={13} className="shrink-0 text-amber-500" />
-                      <span>{helper.text}</span>
-                      {helper.speakText && onSpeak && (
+                    <div className="inline-flex max-w-md flex-col items-start gap-1 rounded-2xl border border-slate-200/90 bg-white/95 px-3.5 py-2 text-left text-xs font-medium text-slate-800 shadow-2xs">
+                      <div className="flex items-start gap-2">
+                        <Lightbulb size={13} className="mt-0.5 shrink-0 text-amber-500" />
+                        <span className="leading-snug">{helper.text}</span>
+                        {helper.speakText && onSpeak && (
+                          <button
+                            type="button"
+                            onClick={() => onSpeak(helper.speakText!)}
+                            aria-label="Listen to hint"
+                            className="mt-0.5 ml-1 shrink-0 cursor-pointer text-slate-500 hover:text-slate-900"
+                          >
+                            <Volume2 size={13} />
+                          </button>
+                        )}
+                      </div>
+                      {helper.textVi && (
+                        <span className="pl-5 font-normal leading-snug text-slate-500">{helper.textVi}</span>
+                      )}
+                      {helper.onNext && (
                         <button
                           type="button"
-                          onClick={() => onSpeak(helper.speakText!)}
-                          aria-label="Listen to hint"
-                          className="text-slate-500 hover:text-slate-900 cursor-pointer ml-1"
+                          onClick={helper.onNext}
+                          className="cursor-pointer pl-5 font-semibold text-brand-700 hover:text-brand-800"
                         >
-                          <Volume2 size={13} />
+                          Another idea{helper.nextLabel ? ` · ${helper.nextLabel}` : ""}
                         </button>
                       )}
                     </div>
@@ -387,12 +407,19 @@ export function AiVoiceCallView({
               <Mic size={24} />
             </div>
             <h3 className="text-base sm:text-lg font-bold text-slate-900">
-              Ready to practice speaking?
+              {freeChat
+                ? t("studentHome:freeChat.introTitle", "Say anything you like")
+                : "Ready to practice speaking?"}
             </h3>
             <p className="mt-1 text-xs sm:text-sm text-slate-600 leading-relaxed">
-              {mode === "handsFree"
-                ? `Talk naturally. ${persona.name} will listen and respond smoothly as you speak.`
-                : "Tap the microphone, speak your response, then tap again to send."}
+              {freeChat
+                ? t("studentHome:freeChat.introBody", {
+                    name: persona.name,
+                    defaultValue: `No topic, no goals, no time limit. ${persona.name} is happy to listen. Tap the microphone, speak, then tap again to send. End the chat whenever you want.`,
+                  })
+                : mode === "handsFree"
+                  ? `Talk naturally. ${persona.name} will listen and respond smoothly as you speak.`
+                  : "Tap the microphone, speak your response, then tap again to send."}
             </p>
 
             {objectives.length > 0 && (
@@ -428,7 +455,9 @@ export function AiVoiceCallView({
               className="mt-5 inline-flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-brand-600 px-6 text-sm font-bold text-white shadow-md transition hover:bg-brand-700 active:scale-[0.98]"
             >
               <Mic size={17} />
-              Start speaking session
+              {freeChat
+                ? t("studentHome:freeChat.introButton", "Start chatting")
+                : "Start speaking session"}
             </button>
           </div>
         ) : isEnded ? (

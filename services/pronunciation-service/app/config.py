@@ -56,6 +56,24 @@ INTERNAL_API_KEY = os.getenv("INTERNAL_API_KEY", "").strip()
 MAX_AUDIO_SECONDS = float(os.getenv("MAX_AUDIO_SECONDS", "60"))
 MAX_UPLOAD_BYTES = int(os.getenv("MAX_UPLOAD_BYTES", str(12 * 1024 * 1024)))
 
+# Cổng kiểm chứng văn bản tham chiếu (services/speaking-eval/quality_gate_report.py chọn và khóa ngưỡng).
+# Chỉ chạy khi backend báo văn bản tham chiếu là transcript (check_reference=true). Mặc định chỉ ghi telemetry
+# (verdict + tín hiệu trong phản hồi); GATE_ENFORCE=on mới đổi kết luận áp dụng thành 'uncertain' cho lượt không khớp.
+# Thiếu ngưỡng (GATE_MAX_LL_GAP="") thì cổng không kết luận gì.
+# Mặc định = Gate A khóa trên calibration (results/quality-gate-locked.json): chỉ ll_gap > 3.427. Gate B thêm GATE_MIN_HEARD_RATE=0.103
+# (loại thêm bản ghi nhiễu nặng, độ lệch điểm của phần giữ lại thấp hơn) nhưng bắt lỗi nặng kém hơn một chút; chưa được chọn.
+GATE_ENFORCE = os.getenv("GATE_ENFORCE", "off").lower() == "on"
+
+
+def _optional_float(name: str, default=None):
+    value = os.getenv(name, "" if default is None else str(default)).strip()
+    return float(value) if value else None
+
+
+GATE_MAX_LL_GAP = _optional_float("GATE_MAX_LL_GAP", 3.427)
+GATE_MIN_HEARD_RATE = _optional_float("GATE_MIN_HEARD_RATE")
+GATE_MIN_MEAN_PEAK_LOGP = _optional_float("GATE_MIN_MEAN_PEAK_LOGP")
+
 # Trình duyệt không gọi thẳng service (giọng AI đi qua /api/tts của backend), nên chỉ cho phép các
 # origin chạy local để thử /docs. Không dùng "*".
 CORS_ORIGINS = [

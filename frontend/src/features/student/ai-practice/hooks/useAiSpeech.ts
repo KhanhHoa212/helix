@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { expressionFor, pitchParam, shiftRate } from "../utils/expression";
 
 interface SpeakOptions {
   voiceName?: string;
@@ -6,6 +7,8 @@ interface SpeakOptions {
   cefrLevel?: string;
   isElementary?: boolean;
   speedMultiplier?: number;
+  /** The partner's own reply: its voice gets a little expression. Hints and single words stay neutral. */
+  expressive?: boolean;
 }
 
 export function getSpeedByCefrLevel(
@@ -86,10 +89,10 @@ export const FILLER_PHRASES = [
  * The neural voice: Edge TTS in pronunciation-service, reached through the backend (`/api/tts`) so it
  * works on the deployed origin too. When it fails, the browser's own speechSynthesis voice speaks.
  */
-function ttsUrl(text: string, voice: string, rate: string): string {
+function ttsUrl(text: string, voice: string, rate: string, pitch?: string | null): string {
   return `/api/tts/synthesize?text=${encodeURIComponent(
     text,
-  )}&voice=${encodeURIComponent(voice)}&rate=${encodeURIComponent(rate)}`;
+  )}&voice=${encodeURIComponent(voice)}&rate=${encodeURIComponent(rate)}${pitch ? `&pitch=${encodeURIComponent(pitch)}` : ""}`;
 }
 
 /** A reply whose neural audio has not started by then is spoken by the browser instead. */
@@ -352,7 +355,11 @@ export function useAiSpeech() {
         ...options,
       };
 
-      const { voice, rate, browserRate } = resolveVoice(effectiveOptions);
+      const { voice, rate: baseRate, browserRate } = resolveVoice(effectiveOptions);
+      // A little expression on the partner's replies (never when the learner chose a slower or faster speed).
+      const expression = effectiveOptions.expressive ? expressionFor(clean) : null;
+      const rate = expression && effectiveOptions.speedMultiplier === 1 ? shiftRate(baseRate, expression.ratePoints) : baseRate;
+      const pitch = expression ? pitchParam(expression.pitchHz) : null;
 
       // The neural voice failed a moment ago: don't make every sentence wait for it to fail again.
       // A newer speak() or stop() invalidates earlier audio and fallback callbacks (generation check).
@@ -370,7 +377,7 @@ export function useAiSpeech() {
 
       const currentGen = beginSpeech();
 
-      const audio = new Audio(ttsUrl(clean, voice, rate));
+      const audio = new Audio(ttsUrl(clean, voice, rate, pitch));
       activeAudioRef.current = audio;
       setIsPlaying(true);
       setCurrentText(clean);
@@ -430,9 +437,9 @@ export function useAiSpeech() {
   );
 
   /** Pre-synthesizes the filler phrases for a voice so they play instantly later. */
-  const warmFillers = useCallback((options: SpeakOptions = {}) => {
+  const warmFillers = useCallback((options: SpeakOptions = {}, phrases: readonly string[] = FILLER_PHRASES) => {
     const { voice, rate } = resolveVoice(options);
-    const key = `${voice}|${rate}`;
+    const key = `${voice}|${rate}|${phrases[0]}`;
     if (warmedVoicesRef.current.has(key) || !neuralAvailable()) return;
     warmedVoicesRef.current.add(key);
 
@@ -440,7 +447,7 @@ export function useAiSpeech() {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        items: FILLER_PHRASES.map((text) => ({ text, voice, rate })),
+        items: phrases.map((text) => ({ text, voice, rate })),
       }),
     })
       .then((response) => {
@@ -450,7 +457,7 @@ export function useAiSpeech() {
           throw new Error(`TTS warmup failed: ${response.status}`);
         }
         // Pull the files into the browser cache too (the endpoint sends long-lived cache headers).
-        FILLER_PHRASES.forEach((text) => {
+        phrases.forEach((text) => {
           fetch(ttsUrl(text, voice, rate)).catch(() => {});
         });
       })
@@ -464,12 +471,13 @@ export function useAiSpeech() {
    * keeps showing "thinking". Any real speech (`speak` / `stop`) cuts it off.
    */
   const playFiller = useCallback(
-    (options: SpeakOptions = {}) => {
+    (options: SpeakOptions = {}, phrases: readonly string[] = FILLER_PHRASES) => {
       stopFiller();
       // Fillers are neural-only (see FILLER_PHRASES): while the voice is down, the wait stays quiet.
       if (!neuralAvailable()) return;
       const { voice, rate } = resolveVoice(options);
-      const choices = FILLER_PHRASES.filter((p) => p !== lastFillerRef.current);
+      const others = phrases.filter((p) => p !== lastFillerRef.current);
+      const choices = others.length ? others : phrases;
       const text = choices[Math.floor(Math.random() * choices.length)];
       lastFillerRef.current = text;
 

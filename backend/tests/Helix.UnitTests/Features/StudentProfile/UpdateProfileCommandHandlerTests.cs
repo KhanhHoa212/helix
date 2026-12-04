@@ -41,7 +41,59 @@ public class UpdateProfileCommandHandlerTests
         db.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
     }
 
-    private static (UpdateProfileCommandHandler Handler, Mock<IApplicationDbContext> Db) Create(List<LearningProfile> profiles)
+    [Theory]
+    [InlineData(null, "[1]", null, "[1]")]
+    [InlineData("Read every day", null, "Read every day", "[]")]
+    [InlineData("   ", "[1]", null, "[1]")]
+    [InlineData("Read every day", "[3,1,3]", "Read every day", "[1,3]")]
+    [InlineData("Read every day", "[\"Grammar\",\"Reading\"]", "Read every day", "[1,3]")]
+    [InlineData("Old", "[1]", "Old", "[1]")]
+    public async Task Handle_WithExistingProfile_NormalizesInputAndPreservesProfileId(
+        string? goals, string? skills, string? expectedGoals, string expectedSkills)
+    {
+        var profile = new LearningProfile { Id = 5, StudentId = 10, LearningGoals = "Old", TargetSkills = "[1]" };
+        var (handler, db) = Create([profile]);
+
+        var result = await handler.Handle(new UpdateProfileCommand(goals, skills), CancellationToken.None);
+
+        Assert.Equal(5, result.ProfileId);
+        Assert.Equal(expectedGoals, profile.LearningGoals);
+        Assert.Equal(expectedSkills, profile.TargetSkills);
+        db.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Theory]
+    [InlineData("[999]", "Target skills contain unknown skill IDs.")]
+    [InlineData("[\"Public Speaking\"]", "Target skills contain unknown skill names.")]
+    public async Task Handle_WithUnknownSkill_RejectsWithoutSaving(string skills, string expectedMessage)
+    {
+        var profile = new LearningProfile { Id = 5, StudentId = 10, TargetSkills = "[1]" };
+        var (handler, db) = Create([profile]);
+
+        var error = await Assert.ThrowsAsync<FluentValidation.ValidationException>(() =>
+            handler.Handle(new UpdateProfileCommand("Read every day", skills), CancellationToken.None));
+
+        Assert.Equal(expectedMessage, error.Message);
+        Assert.Equal("[1]", profile.TargetSkills);
+        db.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("not-a-student-id")]
+    public async Task Handle_WithInvalidIdentity_RejectsWithoutSaving(string? userId)
+    {
+        var profiles = new List<LearningProfile>();
+        var (handler, db) = Create(profiles, userId);
+
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
+            handler.Handle(new UpdateProfileCommand("Read every day", "[1]"), CancellationToken.None));
+
+        Assert.Empty(profiles);
+        db.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    private static (UpdateProfileCommandHandler Handler, Mock<IApplicationDbContext> Db) Create(List<LearningProfile> profiles, string? userId = "10")
     {
         var db = new Mock<IApplicationDbContext>();
         var set = profiles.BuildMockDbSet();
@@ -51,7 +103,7 @@ public class UpdateProfileCommandHandlerTests
             .BuildMockDbSet().Object);
         db.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
         var user = new Mock<ICurrentUserService>();
-        user.SetupGet(u => u.UserId).Returns("10");
+        user.SetupGet(u => u.UserId).Returns(userId);
         return (new UpdateProfileCommandHandler(db.Object, user.Object), db);
     }
 }

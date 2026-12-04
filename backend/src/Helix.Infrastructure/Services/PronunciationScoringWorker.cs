@@ -70,7 +70,8 @@ public sealed class PronunciationScoringWorker(
             job.FileName,
             job.ContentType,
             job.ReferenceText,
-            stoppingToken);
+            stoppingToken,
+            referenceIsTranscript: true);
         if (assessment is null)
             return;
 
@@ -79,12 +80,14 @@ public sealed class PronunciationScoringWorker(
         var applied = await sender.Send(new ApplyPronunciationScoreCommand(job.TurnId, assessment), stoppingToken);
 
         logger.LogInformation(
-            "Pronunciation scored for turn {TurnId} (session {SessionId}): overall {Score}, gop={GopMs}ms, total={TotalMs}ms, applied={Applied}.",
+            "Pronunciation scored for turn {TurnId} (session {SessionId}): overall {Score}, gop={GopMs}ms, total={TotalMs}ms, applied={Applied}, gate={Gate}/{Verdict}.",
             job.TurnId,
             job.SessionId,
             Math.Round(assessment.OverallScore),
             scoredMs,
             stopwatch.ElapsedMilliseconds,
-            applied);
+            applied,
+            assessment.Reliability,
+            assessment.GateVerdict ?? "-");
     }
 }

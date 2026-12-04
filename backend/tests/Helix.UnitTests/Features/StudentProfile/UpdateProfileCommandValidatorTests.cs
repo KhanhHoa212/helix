@@ -54,4 +54,28 @@ public class UpdateProfileCommandValidatorTests
 
         Assert.Contains(result.Errors, e => e.PropertyName == nameof(UpdateProfileCommand.TargetSkills));
     }
+
+    [Fact]
+    public void Validate_WhenGoalsHaveExactlyOneThousandCharacters_Succeeds()
+    {
+        Assert.True(_validator.Validate(CreateCommand(learningGoals: new string('a', 1000))).IsValid);
+    }
+
+    [Fact]
+    public void Validate_WhenExactlyTenSkillsAreSelected_Succeeds()
+    {
+        Assert.True(_validator.Validate(CreateCommand(targetSkills: "[1,2,3,4,5,6,7,8,9,10]")).IsValid);
+    }
+
+    [Theory]
+    [InlineData("{\"skillId\":1}")]
+    [InlineData("[0]")]
+    [InlineData("[-1]")]
+    [InlineData("[true]")]
+    public void Validate_WithInvalidSkillJson_RejectsTargetSkills(string skills)
+    {
+        var result = _validator.Validate(CreateCommand(targetSkills: skills));
+
+        Assert.Contains(result.Errors, error => error.PropertyName == nameof(UpdateProfileCommand.TargetSkills));
+    }
 }

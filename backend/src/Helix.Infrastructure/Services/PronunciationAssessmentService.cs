@@ -46,7 +46,8 @@ public sealed class PronunciationAssessmentService : IPronunciationAssessmentSer
         string fileName,
         string contentType,
         string targetText,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        bool referenceIsTranscript = false)
     {
         if (!_options.Enabled || _httpClient.BaseAddress is null || audioBytes.Length == 0 || string.IsNullOrWhiteSpace(targetText))
             return null;
@@ -66,6 +67,8 @@ public sealed class PronunciationAssessmentService : IPronunciationAssessmentSer
             form.Add(new StringContent(targetText.Trim()), "target_text");
             // Gemini already writes the Vietnamese coaching notes for the turn; skip the second LLM call.
             form.Add(new StringContent("false"), "include_feedback");
+            if (referenceIsTranscript)
+                form.Add(new StringContent("true"), "check_reference");
 
             using var response = await _httpClient.PostAsync(AssessPath, form, cancellationToken);
 
@@ -105,7 +108,10 @@ public sealed class PronunciationAssessmentService : IPronunciationAssessmentSer
                         (w.Phones ?? [])
                             .Select(p => new PronunciationPhoneResult(p.Phone ?? string.Empty, p.AccuracyScore, p.Status ?? string.Empty))
                             .ToList()))
-                    .ToList());
+                    .ToList(),
+                // An older service, or a call that did not ask for the check, sends no verdict: the result stays unverified.
+                string.IsNullOrWhiteSpace(wire.Quality?.Reliability) ? PronunciationReliability.Unverified : wire.Quality.Reliability,
+                wire.Quality?.Verdict);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
@@ -144,6 +150,13 @@ public sealed class PronunciationAssessmentService : IPronunciationAssessmentSer
         public double SpeechRateSps { get; set; }
         public double DurationSeconds { get; set; }
         public List<WordWire>? Words { get; set; }
+        public QualityWire? Quality { get; set; }
+    }
+
+    private sealed class QualityWire
+    {
+        public string? Reliability { get; set; }
+        public string? Verdict { get; set; }
     }
 
     private sealed class WordWire

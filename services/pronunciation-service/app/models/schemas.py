@@ -31,6 +31,20 @@ class PedagogicalFeedback(BaseModel):
     practice_advice: str = Field(..., description="Lời khuyên luyện tập tiếp theo")
 
 
+class AssessmentQuality(BaseModel):
+    reliability: str = Field(..., description="Kết luận ĐƯỢC ÁP DỤNG: 'unverified' (cổng không chạy hoặc không bật), 'reliable' hoặc 'uncertain' (bản ghi không khớp văn bản; hiển thị nhưng không tính điểm phiên)")
+    verdict: Optional[str] = Field(None, description="Cổng sẽ kết luận gì kể cả khi chưa bật (telemetry): 'reliable', 'uncertain' hoặc null nếu không đủ dữ liệu")
+    reasons: List[str] = Field(default_factory=list, description="Mã lý do của verdict: reference_mismatch, sounds_not_heard, weak_alignment")
+    heard_rate: float = Field(0.0, description="Tỉ lệ âm vị có dấu vết trong audio (xác suất đỉnh >= 0.2)")
+    mean_peak_logp: float = Field(0.0, description="Trung bình đỉnh log-xác suất token mục tiêu theo âm vị")
+    ll_gap: float = Field(0.0, description="Chênh log-likelihood decode tự do và căn chỉnh ép theo văn bản, trên mỗi âm vị")
+    voiced_ratio: float = Field(0.0, description="Tỉ lệ khung có tiếng nói")
+    clipping_ratio: float = Field(0.0, description="Tỉ lệ mẫu chạm trần")
+    rms_db: float = Field(-120.0, description="Mức RMS (dBFS)")
+    snr_db: float = Field(0.0, description="Ước lượng độ chênh tiếng nói so với nền (dB)")
+    peak: float = Field(0.0, description="Biên độ đỉnh")
+
+
 class AssessmentResponse(BaseModel):
     target_text: str = Field(..., description="Văn bản gốc cần kiểm tra phát âm")
     overall_score: float = Field(..., description="Điểm chính xác tổng quát (0 - 100)")
@@ -40,6 +54,7 @@ class AssessmentResponse(BaseModel):
     duration_seconds: float = Field(..., description="Thời lượng bản ghi âm (giây)")
     words: List[WordAssessment] = Field(default_factory=list, description="Chi tiết đánh giá từng từ")
     pedagogical_feedback: Optional[PedagogicalFeedback] = Field(None, description="Nhận xét sư phạm từ AI Coach")
+    quality: Optional[AssessmentQuality] = Field(None, description="Tín hiệu chất lượng của lượt chấm và kết luận của cổng kiểm chứng")
 
 
 class WordPhonemeItem(BaseModel):

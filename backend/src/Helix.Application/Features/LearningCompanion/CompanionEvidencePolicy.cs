@@ -33,6 +33,7 @@ public sealed record CompanionEvidencePolicy
         [(EvidenceSources.Placement, EvidenceFinality.Provisional)] = 0.5m,
         [(EvidenceSources.SelfStudy, EvidenceFinality.Provisional)] = 0.4m,
         [(EvidenceSources.SpeakingSession, EvidenceFinality.Provisional)] = 0.6m,
+        [(EvidenceSources.SpeakingAssessment, EvidenceFinality.Final)] = 1.0m,
         [(EvidenceSources.SpeakingMistake, EvidenceFinality.Provisional)] = 0.5m,
         [(EvidenceSources.ListeningQuiz, EvidenceFinality.Provisional)] = 0.4m,
         [(EvidenceSources.FixIt, EvidenceFinality.Provisional)] = 0.4m,

@@ -191,12 +191,20 @@ export function RoleBentoMonitoring({
             pill={<RolePill data={data} />}
             title={t(`taskMonitoring.eyebrow.${role}`)}
             subtitle={t(`taskMonitoring.subtitle.${role}`)}
+            action={
+              <RefreshButton
+                label={t("monitoring.refresh.now")}
+                busy={isFetching}
+                onClick={onRetry}
+              />
+            }
           >
             <BentoRefreshControls
               refresh={refresh}
               onChangeRefresh={onChangeRefresh}
               busy={isFetching}
               onRefreshNow={onRetry}
+              hideButton
             />
           </BentoHeader>
         </>
@@ -223,13 +231,14 @@ export function RoleBentoMonitoring({
               refresh={refresh}
               isStale={isError}
               filter={filter}
-              onFilter={(status) =>
+              onFilter={(status) => {
+                setTab("all");
                 setFilter((current) =>
                   current?.kind === "status" && current.status === status
                     ? null
                     : { kind: "status", status },
-                )
-              }
+                );
+              }}
               className="bento-rise lg:col-span-5"
               style={{ "--i": 0 } as CSSProperties}
             />
@@ -245,7 +254,10 @@ export function RoleBentoMonitoring({
               filter={filter}
               onClearFilter={() => setFilter(null)}
               tab={tab}
-              onTab={setTab}
+              onTab={(next) => {
+                setTab(next);
+                if (next !== "all") setFilter(null);
+              }}
               lit={lit}
               number={number}
               className="bento-rise lg:col-span-7"
@@ -290,6 +302,7 @@ export function RoleBentoMonitoring({
                   selected={filter?.kind === "item" ? filter.part : null}
                   onSelect={(part) => {
                     if (!part) return setFilter(null);
+                    setTab("all");
                     setFilter({
                       kind: "item",
                       key: part.split(":")[0] as RoleMonitoringKey,
@@ -326,11 +339,13 @@ export function BentoRefreshControls({
   onChangeRefresh,
   busy,
   onRefreshNow,
+  hideButton = false,
 }: {
   refresh?: BentoRefresh;
   onChangeRefresh?: (value: BentoRefresh) => void;
   busy: boolean;
   onRefreshNow: () => void;
+  hideButton?: boolean;
 }) {
   const { t } = useTranslation("admin");
   return (
@@ -348,11 +363,13 @@ export function BentoRefreshControls({
           }))}
         />
       )}
-      <RefreshButton
-        label={t("monitoring.refresh.now")}
-        busy={busy}
-        onClick={onRefreshNow}
-      />
+      {!hideButton && (
+        <RefreshButton
+          label={t("monitoring.refresh.now")}
+          busy={busy}
+          onClick={onRefreshNow}
+        />
+      )}
     </>
   );
 }
@@ -658,6 +675,7 @@ function TrendCard({
       />
       <ChartLegend a={firstLabel} b={secondLabel} />
       <TelemetryChart
+        key={flow.key}
         labels={labels.map((label) => label.short)}
         fullLabels={labels.map((label) => label.full)}
         a={{ label: firstLabel, values: days.map((day) => day.first) }}
@@ -797,7 +815,7 @@ function ItemsTable({
             {rows.length === 0 ? (
               <tr>
                 <td
-                  colSpan={5}
+                  colSpan={showProgress ? 5 : 4}
                   className="px-4 py-10 text-center text-sm text-ink-muted"
                 >
                   {t("monitoring.bento.noRows")}
@@ -808,7 +826,6 @@ function ItemsTable({
                 const itemConfig = config.items[item.key]!;
                 const Icon = itemConfig.icon;
                 const name = text(`items.${itemConfig.copy}.name`);
-                const flagged = needsAttention(item.status);
                 const progress = share(item);
                 const count = rowCount(role, item, itemConfig);
                 return (
@@ -829,14 +846,7 @@ function ItemsTable({
                           <p className="m-0 text-[13px] font-medium text-ink">
                             {name}
                           </p>
-                          <p
-                            className="m-0 text-pretty text-[11px] leading-snug"
-                            style={{
-                              color: flagged
-                                ? TONE[item.status].fg
-                                : "var(--ink-3)",
-                            }}
-                          >
+                          <p className="m-0 text-pretty text-[11px] leading-snug text-ink-muted">
                             {itemSentence(
                               item,
                               itemConfig,
@@ -844,12 +854,23 @@ function ItemsTable({
                               i18n.language,
                             )}
                           </p>
-                          <StatusPill
-                            size="sm"
-                            status={item.status}
-                            label={t(`monitoring.status.${item.status}`)}
-                            className="mt-1 sm:hidden"
-                          />
+                          <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 sm:hidden">
+                            <StatusPill
+                              size="sm"
+                              status={item.status}
+                              label={t(`monitoring.status.${item.status}`)}
+                            />
+                            {count && (
+                              <span className="text-[11px] tabular-nums text-ink-subtle">
+                                <strong className="font-semibold text-ink">
+                                  {number(count.value)}
+                                </strong>{" "}
+                                {text(
+                                  `items.${itemConfig.copy}.facts.${count.field}`,
+                                )}
+                              </span>
+                            )}
+                          </div>
                         </div>
                       </div>
                     </td>

@@ -19,7 +19,6 @@ import {
   LinkedDonut,
   MiniKpi,
   SpecList,
-  StatusPill,
   TONE,
   bentoCard,
 } from "@/features/admin/components/monitoring/bento/TelemetryBento";
@@ -83,7 +82,7 @@ const needsSetup = (item: ClassOperation) =>
   item.missingPeriod ||
   item.sessions === 0;
 
-/** Setup link of a class row, coloured like the work tab's statuses (red for a missing mentor). */
+/** Setup link of a class row: concise understated text link instead of colored pill clutter. */
 function SetupLink({
   to,
   critical,
@@ -93,12 +92,13 @@ function SetupLink({
   critical?: boolean;
   children: string;
 }) {
-  const tone = critical ? TONE.Critical : TONE.Warning;
   return (
     <AcademicEntityLink
       to={to}
-      className="inline-flex w-fit items-center whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-semibold hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500"
-      style={{ background: tone.bg, color: tone.fg }}
+      className={cn(
+        "whitespace-nowrap text-xs font-medium underline-offset-2 hover:text-brand-700 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500",
+        critical ? "text-red-700" : "text-amber-700",
+      )}
     >
       {children}
     </AcademicEntityLink>
@@ -244,14 +244,12 @@ export function LiveOperations({
           title={t("monitoring:mentorLoad")}
           description={t("monitoring:mentorLoadHelp")}
           aside={
-            <StatusPill
-              size="sm"
-              status={missingMentors === 0 ? "Healthy" : "Warning"}
-              label={t("monitoring:mentorAssignedPill", {
+            <span className="text-xs font-medium tabular-nums text-ink-muted">
+              {t("monitoring:mentorAssignedPill", {
                 done: number(value.mentorAssigned),
                 total: number(total),
               })}
-            />
+            </span>
           }
         />
         {!value.mentorLoad.length ? (
@@ -260,50 +258,58 @@ export function LiveOperations({
           <div className="min-w-0">
             <div className="flex items-center justify-between gap-3 border-b border-line pb-2 text-[11px] font-medium text-ink-muted">
               <span>{t("monitoring:mentor")}</span>
-              <span className="pr-[5.5rem]">
+              <span className="pr-[4.75rem] sm:pr-[5.5rem]">
                 {t("monitoring:classShareHeader")}
               </span>
             </div>
             <ul className="m-0 flex list-none flex-col divide-y divide-line p-0">
-              {value.mentorLoad.map((mentor) => (
-                <li
-                  key={mentor.mentorId}
-                  className={cn(
-                    rowBase,
-                    "-mx-2 flex items-center gap-3 rounded-lg px-2 py-2.5",
-                  )}
-                >
-                  <span aria-hidden="true" className={rowIcon}>
-                    {initials(mentor.name)}
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <p className="m-0 truncate text-[13px] font-medium text-ink">
-                      {mentor.name}
-                    </p>
-                    <p className="m-0 text-[11px] text-ink-muted">
-                      {t("monitoring:loadCounts", {
-                        classes: number(mentor.classes),
-                        seats: number(mentor.enrollmentSeats),
-                      })}
-                    </p>
-                  </div>
-                  <SegMeter
-                    value={percentage(mentor.classes, total)}
-                    title={`${t("monitoring:classShare", { name: mentor.name })}: ${number(mentor.classes)}/${number(total)}`}
-                  />
-                  <Link
-                    to={scoped(coordinatorRoutes.classes, {
-                      search: mentor.name,
-                    })}
-                    aria-label={t("monitoring:mentorClassesNamed", {
-                      name: mentor.name,
-                    })}
-                    className={rowAction}
+              {value.mentorLoad.map((mentor) => {
+                const mentorShare = whole(percentage(mentor.classes, total));
+                return (
+                  <li
+                    key={mentor.mentorId}
+                    className={cn(
+                      rowBase,
+                      "-mx-2 flex items-center gap-2.5 rounded-lg px-2 py-2.5 sm:gap-3",
+                    )}
                   >
-                    {t("monitoring:viewClasses")}
-                  </Link>
-                </li>
-              ))}
+                    <span aria-hidden="true" className={rowIcon}>
+                      {initials(mentor.name)}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="m-0 truncate text-[13px] font-medium text-ink">
+                        {mentor.name}
+                      </p>
+                      <p className="m-0 text-[11px] text-ink-muted">
+                        {t("monitoring:loadCounts", {
+                          classes: number(mentor.classes),
+                          seats: number(mentor.enrollmentSeats),
+                        })}
+                      </p>
+                    </div>
+                    <span className="text-xs font-semibold tabular-nums text-ink sm:hidden">
+                      {mentorShare === null ? "—" : `${mentorShare}%`}
+                    </span>
+                    <span className="hidden sm:inline-flex">
+                      <SegMeter
+                        value={percentage(mentor.classes, total)}
+                        title={`${t("monitoring:classShare", { name: mentor.name })}: ${number(mentor.classes)}/${number(total)}`}
+                      />
+                    </span>
+                    <Link
+                      to={scoped(coordinatorRoutes.classes, {
+                        search: mentor.name,
+                      })}
+                      aria-label={t("monitoring:mentorClassesNamed", {
+                        name: mentor.name,
+                      })}
+                      className={rowAction}
+                    >
+                      {t("monitoring:viewClasses")}
+                    </Link>
+                  </li>
+                );
+              })}
             </ul>
           </div>
         )}
@@ -440,7 +446,181 @@ export function LiveOperations({
         description={t("monitoring:capacitySetupHelp")}
         footer={<CardPagination page={page} onChange={changePage} />}
       >
-        <table className={cn(tableBase, "min-w-[760px]")}>
+        {/* Mobile stacked list: zero horizontal table clipping at 375px. */}
+        <div className="md:hidden">
+          {!page.items.length ? (
+            <p className="m-0 px-4 py-10 text-center text-sm text-ink-muted">
+              {t("monitoring:noOperational")}
+            </p>
+          ) : !rows.length ? (
+            <p className="m-0 px-4 py-10 text-center text-sm text-ink-muted">
+              {t("monitoring:noRowsOnPage")}
+            </p>
+          ) : (
+            <ul className="m-0 list-none divide-y divide-line p-0">
+              {rows.map((item) => {
+                const rate = percentage(item.enrollmentSeats, item.capacity);
+                const full = item.enrollmentSeats >= item.capacity;
+                const setup = (hash: string) =>
+                  `${coordinatorRoutes.classSetup(item.classId)}#${hash}`;
+                const issues = [
+                  item.missingMentor && {
+                    key: "mentor",
+                    to: setup("mentor"),
+                    label: t("monitoring:assignMentor"),
+                    critical: true,
+                  },
+                  item.missingPeriod && {
+                    key: "period",
+                    to: setup("period"),
+                    label: t("monitoring:setPeriod"),
+                    critical: false,
+                  },
+                  (item.missingSchedule ||
+                    (item.sessions === 0 && !item.missingPeriod)) && {
+                    key: "schedule",
+                    to: setup("schedule"),
+                    label: t("monitoring:configureSchedule"),
+                    critical: false,
+                  },
+                ].filter(
+                  (
+                    entry,
+                  ): entry is {
+                    key: string;
+                    to: string;
+                    label: string;
+                    critical: boolean;
+                  } => Boolean(entry),
+                );
+                return (
+                  <li
+                    key={item.classId}
+                    className="space-y-3 px-4 py-3.5 transition-colors active:bg-slate-50"
+                  >
+                    <div className="flex items-start justify-between gap-2.5">
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <span className={rowIcon}>
+                          <GraduationCap size={15} aria-hidden="true" />
+                        </span>
+                        <div className="min-w-0">
+                          <AcademicEntityLink
+                            to={coordinatorRoutes.class(item.classId)}
+                            className="block truncate text-[13px] font-semibold text-ink hover:text-brand-700 hover:underline"
+                          >
+                            {item.name}
+                          </AcademicEntityLink>
+                          <p className="m-0 truncate text-[11px] text-ink-subtle">
+                            {item.courseName} · {item.programName}
+                          </p>
+                        </div>
+                      </div>
+                      <AcademicEntityLink
+                        to={coordinatorRoutes.class(item.classId)}
+                        aria-label={t("monitoring:openClassNamed", {
+                          name: item.name,
+                        })}
+                        className={rowAction}
+                      >
+                        {t("monitoring:openClass")}
+                      </AcademicEntityLink>
+                    </div>
+                    <dl className="m-0 grid grid-cols-2 gap-x-3 gap-y-2 rounded-xl bg-slate-50/80 px-3 py-2.5 text-xs">
+                      <div className="min-w-0">
+                        <dt className="text-[11px] text-ink-subtle">
+                          {t("monitoring:mentor")}
+                        </dt>
+                        <dd
+                          className={cn(
+                            "m-0 mt-0.5 truncate font-medium",
+                            item.mentorName ? "text-ink" : "text-ink-subtle",
+                          )}
+                        >
+                          {item.mentorName ?? t("monitoring:noMentor")}
+                        </dd>
+                      </div>
+                      <div className="min-w-0">
+                        <dt className="text-[11px] text-ink-subtle">
+                          {t("monitoring:sessionsColumn")}
+                        </dt>
+                        <dd className="m-0 mt-0.5 tabular-nums text-ink">
+                          <strong className="font-semibold">
+                            {number(item.upcomingSessions)}
+                          </strong>{" "}
+                          <span className="text-[11px] text-ink-subtle">
+                            {t("monitoring:sessionsOfTotal", {
+                              total: number(item.sessions),
+                            })}
+                          </span>
+                        </dd>
+                      </div>
+                      <div className="min-w-0">
+                        <dt className="text-[11px] text-ink-subtle">
+                          {t("monitoring:seatsColumn")}
+                        </dt>
+                        <dd className="m-0 mt-0.5 tabular-nums text-ink">
+                          <strong
+                            className="font-semibold"
+                            style={{ color: full ? GREEN : undefined }}
+                          >
+                            {rate === null ? "—" : `${whole(rate)}%`}
+                          </strong>{" "}
+                          <span className="text-[11px] text-ink-subtle">
+                            {number(item.enrollmentSeats)}/
+                            {number(item.capacity)}
+                          </span>
+                        </dd>
+                      </div>
+                      <div className="min-w-0">
+                        <dt className="text-[11px] text-ink-subtle">
+                          {t("monitoring:setupColumn")}
+                        </dt>
+                        <dd className="m-0 mt-0.5">
+                          {issues.length === 0 ? (
+                            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-ink-muted">
+                              <span
+                                aria-hidden="true"
+                                className="size-1.5 shrink-0 rounded-full"
+                                style={{ background: TONE.Healthy.dot }}
+                              />
+                              {t("monitoring:ready")}
+                            </span>
+                          ) : (
+                            <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                              {issues.map((entry, idx) => (
+                                <span
+                                  key={entry.key}
+                                  className="inline-flex items-center gap-1"
+                                >
+                                  {idx > 0 && (
+                                    <span
+                                      aria-hidden="true"
+                                      className="text-ink-subtle"
+                                    >
+                                      ·
+                                    </span>
+                                  )}
+                                  <SetupLink
+                                    to={entry.to}
+                                    critical={entry.critical}
+                                  >
+                                    {entry.label}
+                                  </SetupLink>
+                                </span>
+                              ))}
+                            </div>
+                          )}
+                        </dd>
+                      </div>
+                    </dl>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+
+        <table className={cn(tableBase, "hidden min-w-[760px] md:table")}>
           <caption className="sr-only">{t("monitoring:capacitySetup")}</caption>
           <thead className={theadBase}>
             <tr>
@@ -489,7 +669,7 @@ export function LiveOperations({
                           >
                             {item.name}
                           </AcademicEntityLink>
-                          <p className="m-0 max-w-[320px] truncate text-[11px] text-ink-subtle">
+                          <p className="m-0 max-w-[230px] truncate text-[11px] text-ink-subtle sm:max-w-[320px]">
                             <AcademicEntityLink
                               to={`${coordinatorRoutes.course(item.courseId)}?programId=${item.programId}`}
                               className={subtleLink}
@@ -509,16 +689,24 @@ export function LiveOperations({
                     </td>
                     <td className={tdBase}>
                       <span
-                        className="inline-flex items-center gap-1 whitespace-nowrap text-xs"
-                        style={{
-                          color: item.mentorName ? undefined : TONE.Critical.fg,
-                        }}
+                        className={cn(
+                          "inline-flex items-center gap-1 whitespace-nowrap text-xs",
+                          item.mentorName ? "text-ink" : "text-ink-subtle",
+                        )}
                       >
-                        <UserCheck
-                          size={12}
-                          aria-hidden="true"
-                          className="shrink-0"
-                        />
+                        {item.mentorName ? (
+                          <UserCheck
+                            size={12}
+                            aria-hidden="true"
+                            className="shrink-0 text-ink-subtle"
+                          />
+                        ) : (
+                          <UserX
+                            size={12}
+                            aria-hidden="true"
+                            className="shrink-0 text-ink-subtle"
+                          />
+                        )}
                         {item.mentorName ?? t("monitoring:noMentor")}
                       </span>
                     </td>
@@ -543,31 +731,80 @@ export function LiveOperations({
                       </span>
                     </td>
                     <td className={tdBase}>
-                      <div className="flex flex-wrap gap-1">
-                        {!needsSetup(item) && (
-                          <StatusPill
-                            size="sm"
-                            status="Healthy"
-                            label={t("monitoring:ready")}
+                      {!needsSetup(item) ? (
+                        <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs font-medium text-ink-muted">
+                          <span
+                            aria-hidden="true"
+                            className="size-1.5 shrink-0 rounded-full"
+                            style={{ background: TONE.Healthy.dot }}
                           />
-                        )}
-                        {item.missingMentor && (
-                          <SetupLink to={setup("mentor")} critical>
-                            {t("monitoring:assignMentor")}
-                          </SetupLink>
-                        )}
-                        {item.missingPeriod && (
-                          <SetupLink to={setup("period")}>
-                            {t("monitoring:setPeriod")}
-                          </SetupLink>
-                        )}
-                        {(item.missingSchedule ||
-                          (item.sessions === 0 && !item.missingPeriod)) && (
-                          <SetupLink to={setup("schedule")}>
-                            {t("monitoring:configureSchedule")}
-                          </SetupLink>
-                        )}
-                      </div>
+                          {t("monitoring:ready")}
+                        </span>
+                      ) : (
+                        <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
+                          <span
+                            aria-hidden="true"
+                            className="size-1.5 shrink-0 rounded-full"
+                            style={{
+                              background: item.missingMentor
+                                ? TONE.Critical.dot
+                                : TONE.Warning.dot,
+                            }}
+                          />
+                          {[
+                            item.missingMentor && {
+                              key: "mentor",
+                              to: setup("mentor"),
+                              label: t("monitoring:assignMentor"),
+                              critical: true,
+                            },
+                            item.missingPeriod && {
+                              key: "period",
+                              to: setup("period"),
+                              label: t("monitoring:setPeriod"),
+                              critical: false,
+                            },
+                            (item.missingSchedule ||
+                              (item.sessions === 0 && !item.missingPeriod)) && {
+                              key: "schedule",
+                              to: setup("schedule"),
+                              label: t("monitoring:configureSchedule"),
+                              critical: false,
+                            },
+                          ]
+                            .filter(
+                              (
+                                entry,
+                              ): entry is {
+                                key: string;
+                                to: string;
+                                label: string;
+                                critical: boolean;
+                              } => Boolean(entry),
+                            )
+                            .map((entry, idx) => (
+                              <span
+                                key={entry.key}
+                                className="inline-flex items-center gap-1.5"
+                              >
+                                {idx > 0 && (
+                                  <span
+                                    aria-hidden="true"
+                                    className="text-ink-subtle"
+                                  >
+                                    ·
+                                  </span>
+                                )}
+                                <SetupLink
+                                  to={entry.to}
+                                  critical={entry.critical}
+                                >
+                                  {entry.label}
+                                </SetupLink>
+                              </span>
+                            ))}
+                        </div>
+                      )}
                     </td>
                     <td className={cn(tdBase, "text-right")}>
                       <AcademicEntityLink

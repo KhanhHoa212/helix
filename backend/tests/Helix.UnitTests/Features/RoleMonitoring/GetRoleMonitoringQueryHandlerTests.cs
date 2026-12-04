@@ -197,4 +197,24 @@ public class GetRoleMonitoringQueryHandlerTests
             [Roles.Coordinator, Roles.Mentor, Roles.HopeSchoolRepresentative],
             attribute.Roles!.Split(','));
     }
+
+    [Fact]
+    public void TrendSql_HonorsRequestedWindowDays_AndBreaksGradingTimestampTies()
+    {
+        var sql = ApplicationDbContext.RoleMonitoringTrendSql(RoleMonitoringScope.Coordinator, days: 7)!;
+
+        Assert.Contains("generate_series(0, 6)", sql);
+        Assert.Contains("$5 - 6 AND $5", sql);
+        Assert.Contains("earlier.grade_id < g.grade_id", sql);
+    }
+
+    [Fact]
+    public void HopeSchoolSql_StaysInsideVisibleClassesAndPrograms()
+    {
+        var summary = ApplicationDbContext.RoleMonitoringSql(RoleMonitoringScope.HopeSchool);
+        var trend = ApplicationDbContext.RoleMonitoringTrendSql(RoleMonitoringScope.HopeSchool)!;
+
+        Assert.Contains("c.status <> 'archived' AND pr.status IN ('active', 'completed')", summary);
+        Assert.Contains("c.status <> 'archived' AND pr.status IN ('active', 'completed')", trend);
+    }
 }

@@ -122,15 +122,19 @@ export function MonitoringDonutCard({
   return (
     <section
       className={cn(
-        "group/card flex min-w-0 flex-col rounded-2xl border border-line bg-white/85 p-4 backdrop-blur-md shadow-[0_3px_14px_rgb(8_47_73/5%)] transition-[border-color,box-shadow] duration-200 hover:border-brand-200 hover:shadow-[0_12px_28px_-14px_rgba(13,121,199,0.22)] motion-reduce:transition-none sm:p-5 [&_*]:outline-none",
+        "group/card flex min-w-0 flex-col rounded-2xl border border-line bg-white p-4 transition-colors duration-200 hover:border-brand-200 motion-reduce:transition-none sm:p-5 [&_*]:outline-none",
         className,
       )}
     >
       <header className="mb-3 flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-[150px] flex-1">
-          <h2 className="text-balance text-base font-semibold text-ink">{title}</h2>
+          <h2 className="text-balance text-base font-semibold text-ink">
+            {title}
+          </h2>
           {description && (
-            <p className="mt-0.5 text-pretty text-xs text-ink-muted">{description}</p>
+            <p className="mt-0.5 text-pretty text-xs text-ink-muted">
+              {description}
+            </p>
           )}
         </div>
         {selectedSeg ? (
@@ -154,7 +158,10 @@ export function MonitoringDonutCard({
       </header>
 
       {loading ? (
-        <div aria-busy="true" className="flex flex-1 flex-col items-center gap-4 py-2">
+        <div
+          aria-busy="true"
+          className="flex flex-1 flex-col items-center gap-4 py-2"
+        >
           <Skeleton className="size-40 rounded-full" />
           <div className="w-full space-y-2.5">
             <Skeleton className="h-3.5 w-full" />
@@ -176,14 +183,18 @@ export function MonitoringDonutCard({
               />
             </svg>
             <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
-              <span className="text-2xl font-bold tabular-nums text-ink">0</span>
+              <span className="text-2xl font-bold tabular-nums text-ink">
+                0
+              </span>
               <span className="text-xs text-ink-subtle">{totalLabel}</span>
             </div>
           </div>
           <div className="max-w-xs">
             <p className="text-sm font-medium text-ink">{emptyTitle ?? "0"}</p>
             {emptyBody && (
-              <p className="mt-1 text-pretty text-xs text-ink-muted">{emptyBody}</p>
+              <p className="mt-1 text-pretty text-xs text-ink-muted">
+                {emptyBody}
+              </p>
             )}
           </div>
         </div>
@@ -227,9 +238,7 @@ export function MonitoringDonutCard({
                 {(activeSeg ? activeSeg.value : total).toLocaleString()}
               </span>
               <span className="mt-1 max-w-[90px] truncate text-xs font-medium text-ink-muted">
-                {activeSeg
-                  ? `${activeShare}%`
-                  : totalLabel}
+                {activeSeg ? `${activeShare}%` : totalLabel}
               </span>
               {activeSeg && (
                 <span className="max-w-[90px] truncate text-xs text-ink-subtle">
@@ -241,7 +250,8 @@ export function MonitoringDonutCard({
 
           <ul className="w-full min-w-0 space-y-1" role="list">
             {segments.map((seg) => {
-              const share = total > 0 ? Math.round((seg.value / total) * 100) : 0;
+              const share =
+                total > 0 ? Math.round((seg.value / total) * 100) : 0;
               const isSelected = selectedKey === seg.key;
               const isHovered = hoveredKey === seg.key;
               const disabled = seg.value <= 0;
@@ -287,7 +297,8 @@ export function MonitoringDonutCard({
                           aria-hidden="true"
                           className={cn(
                             "text-ink-subtle transition-transform duration-150",
-                            (isHovered || isSelected) && "translate-x-0.5 text-brand-700",
+                            (isHovered || isSelected) &&
+                              "translate-x-0.5 text-brand-700",
                           )}
                         />
                       )}
@@ -304,7 +315,9 @@ export function MonitoringDonutCard({
       <div
         className={cn(
           "grid transition-[grid-template-rows,opacity] duration-200 motion-reduce:transition-none",
-          selectedSeg ? "mt-3 grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0",
+          selectedSeg
+            ? "mt-3 grid-rows-[1fr] opacity-100"
+            : "grid-rows-[0fr] opacity-0",
         )}
       >
         <div className="min-h-0 overflow-hidden">
@@ -319,7 +332,10 @@ export function MonitoringDonutCard({
                   />
                   <p className="truncate text-xs font-semibold text-ink">
                     {selectedSeg.label} — {selectedSeg.value.toLocaleString()} (
-                    {total > 0 ? Math.round((selectedSeg.value / total) * 100) : 0}%)
+                    {total > 0
+                      ? Math.round((selectedSeg.value / total) * 100)
+                      : 0}
+                    %)
                   </p>
                 </div>
                 <button
@@ -332,93 +348,97 @@ export function MonitoringDonutCard({
                 </button>
               </div>
               {selectedSeg.hint && (
-                <p className="mt-1 text-xs text-ink-muted">{selectedSeg.hint}</p>
+                <p className="mt-1 text-xs text-ink-muted">
+                  {selectedSeg.hint}
+                </p>
               )}
-              {selectedSeg.detailItems && selectedSeg.detailItems.length > 0 && (
-                <ul className="mt-2.5 space-y-1.5">
-                  {selectedSeg.detailItems.map((item) => {
-                    const inner = (
-                      <>
-                        <div className="min-w-0 flex-1">
-                          <p className="truncate text-xs font-medium text-ink">
-                            {item.label}
-                          </p>
-                          {item.sublabel && (
-                            <p className="truncate text-xs text-ink-subtle">
-                              {item.sublabel}
+              {selectedSeg.detailItems &&
+                selectedSeg.detailItems.length > 0 && (
+                  <ul className="mt-2.5 space-y-1.5">
+                    {selectedSeg.detailItems.map((item) => {
+                      const inner = (
+                        <>
+                          <div className="min-w-0 flex-1">
+                            <p className="truncate text-xs font-medium text-ink">
+                              {item.label}
                             </p>
-                          )}
-                        </div>
-                        {item.value !== undefined && (
-                          <span
-                            className={cn(
-                              "shrink-0 rounded-md border px-2 py-0.5 text-xs font-medium tabular-nums",
-                              ITEM_TONE[item.tone ?? "neutral"],
+                            {item.sublabel && (
+                              <p className="truncate text-xs text-ink-subtle">
+                                {item.sublabel}
+                              </p>
                             )}
-                          >
-                            {item.value}
-                          </span>
-                        )}
-                      </>
-                    );
-                    if (item.to) {
+                          </div>
+                          {item.value !== undefined && (
+                            <span
+                              className={cn(
+                                "shrink-0 rounded-md border px-2 py-0.5 text-xs font-medium tabular-nums",
+                                ITEM_TONE[item.tone ?? "neutral"],
+                              )}
+                            >
+                              {item.value}
+                            </span>
+                          )}
+                        </>
+                      );
+                      if (item.to) {
+                        return (
+                          <li key={item.id}>
+                            <Link
+                              to={item.to}
+                              className="flex items-center justify-between gap-2 rounded-lg bg-white/90 px-2.5 py-2 transition-colors hover:bg-white"
+                            >
+                              {inner}
+                            </Link>
+                          </li>
+                        );
+                      }
+                      if (item.onClick) {
+                        return (
+                          <li key={item.id}>
+                            <button
+                              type="button"
+                              onClick={item.onClick}
+                              className="flex w-full items-center justify-between gap-2 rounded-lg bg-white/90 px-2.5 py-2 text-left transition-colors hover:bg-white"
+                            >
+                              {inner}
+                            </button>
+                          </li>
+                        );
+                      }
                       return (
-                        <li key={item.id}>
-                          <Link
-                            to={item.to}
-                            className="flex items-center justify-between gap-2 rounded-lg bg-white/90 px-2.5 py-2 transition-colors hover:bg-white"
-                          >
-                            {inner}
-                          </Link>
+                        <li
+                          key={item.id}
+                          className="flex items-center justify-between gap-2 rounded-lg bg-white/90 px-2.5 py-2"
+                        >
+                          {inner}
                         </li>
                       );
-                    }
-                    if (item.onClick) {
-                      return (
-                        <li key={item.id}>
-                          <button
-                            type="button"
-                            onClick={item.onClick}
-                            className="flex w-full items-center justify-between gap-2 rounded-lg bg-white/90 px-2.5 py-2 text-left transition-colors hover:bg-white"
-                          >
-                            {inner}
-                          </button>
-                        </li>
-                      );
-                    }
-                    return (
-                      <li
-                        key={item.id}
-                        className="flex items-center justify-between gap-2 rounded-lg bg-white/90 px-2.5 py-2"
+                    })}
+                  </ul>
+                )}
+              {(selectedSeg.actionTo || selectedSeg.onAction) &&
+                selectedSeg.actionLabel && (
+                  <div className="mt-2.5 flex justify-end">
+                    {selectedSeg.actionTo ? (
+                      <Link
+                        to={selectedSeg.actionTo}
+                        className="inline-flex items-center gap-1 text-xs font-semibold text-brand-700 hover:text-brand-800 hover:underline"
                       >
-                        {inner}
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-              {(selectedSeg.actionTo || selectedSeg.onAction) && selectedSeg.actionLabel && (
-                <div className="mt-2.5 flex justify-end">
-                  {selectedSeg.actionTo ? (
-                    <Link
-                      to={selectedSeg.actionTo}
-                      className="inline-flex items-center gap-1 text-xs font-semibold text-brand-700 hover:text-brand-800 hover:underline"
-                    >
-                      {selectedSeg.actionLabel}
-                      <ChevronRight size={13} aria-hidden="true" />
-                    </Link>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={selectedSeg.onAction}
-                      className="inline-flex items-center gap-1 text-xs font-semibold text-brand-700 hover:text-brand-800 hover:underline"
-                    >
-                      {selectedSeg.actionLabel}
-                      <ChevronRight size={13} aria-hidden="true" />
-                    </button>
-                  )}
-                </div>
-              )}
+                        {selectedSeg.actionLabel}
+                        <ChevronRight size={13} aria-hidden="true" />
+                      </Link>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={selectedSeg.onAction}
+                        className="inline-flex items-center gap-1 text-xs font-semibold text-brand-700 hover:text-brand-800 hover:underline"
+                      >
+                        {selectedSeg.actionLabel}
+                        <ChevronRight size={13} aria-hidden="true" />
+                      </button>
+                    )}
+                  </div>
+                )}
             </div>
           )}
         </div>

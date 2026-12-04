@@ -27,9 +27,10 @@ import {
   tr,
 } from "./monitoringUi";
 
-const text = (key: string, options?: Record<string, unknown>) => tr(`admin:${key}`, options);
+const text = (key: string, options?: Record<string, unknown>) =>
+  tr(`admin:${key}`, options);
 
-const panelCls = "rounded-[22px] border-[var(--blue-100)]";
+const panelCls = "";
 
 /** Fill colour of a usage bar: only the limit the backend flagged takes its status colour. */
 const BAR_TONE: Record<MonitoringStatus, string> = {
@@ -48,7 +49,9 @@ function formatBytes(bytes: number, language: string) {
   const locale = language.startsWith("vi") ? "vi-VN" : "en-GB";
   const mb = bytes / (1024 * 1024);
   const format = new Intl.NumberFormat(locale, { maximumFractionDigits: 1 });
-  return mb >= 1024 ? `${format.format(mb / 1024)} GB` : `${format.format(mb)} MB`;
+  return mb >= 1024
+    ? `${format.format(mb / 1024)} GB`
+    : `${format.format(mb)} MB`;
 }
 
 /** The sentence under the server's status: what pushed it out of Healthy, or that nothing did. */
@@ -56,12 +59,20 @@ export function serverReason(data: SystemMonitoring) {
   const t = text;
   const { requests, reason } = data.server;
   const minutes = requests.windowMinutes;
-  if (reason === "errors")
-    return t("monitoring.server.reasons.errors", { count: requests.serverErrors, minutes });
+  if (reason === "errors" || requests.serverErrors > 0)
+    return t("monitoring.server.reasons.errors", {
+      count: requests.serverErrors,
+      minutes,
+    });
   if (reason === "slow")
-    return t("monitoring.server.reasons.slow", { count: requests.slow, minutes });
+    return t("monitoring.server.reasons.slow", {
+      count: requests.slow,
+      minutes,
+    });
   if (reason === "rateLimited")
-    return t("monitoring.server.reasons.rateLimited", { count: requests.rateLimited });
+    return t("monitoring.server.reasons.rateLimited", {
+      count: requests.rateLimited,
+    });
   return t("monitoring.server.reasons.healthy", { minutes });
 }
 
@@ -70,11 +81,19 @@ export function databaseReason(database: MonitoringDatabase) {
   const t = text;
   if (database.status === "Critical" && database.sizeBytes === null)
     return t("monitoring.server.databaseUnavailable");
-  if (database.reason === "size" && database.sizeBytes !== null && database.sizeLimitBytes)
+  if (
+    database.reason === "size" &&
+    database.sizeBytes !== null &&
+    database.sizeLimitBytes
+  )
     return t("monitoring.server.dbReasons.size", {
       percent: percent(database.sizeBytes, database.sizeLimitBytes),
     });
-  if (database.reason === "connections" && database.connections !== null && database.connectionLimit)
+  if (
+    database.reason === "connections" &&
+    database.connections !== null &&
+    database.connectionLimit
+  )
     return t("monitoring.server.dbReasons.connections", {
       percent: percent(database.connections, database.connectionLimit),
     });
@@ -86,7 +105,11 @@ export function databaseReason(database: MonitoringDatabase) {
  * The "Server" tab: the API process itself (build, uptime, recent requests and the endpoints that failed),
  * its background workers and its Gemini calls, and the database's own limits (speed, size against the plan, connections against what it accepts).
  */
-export function ServerHealthTab({ data }: { data: SystemMonitoring | undefined }) {
+export function ServerHealthTab({
+  data,
+}: {
+  data: SystemMonitoring | undefined;
+}) {
   const { t, i18n } = useTranslation("admin");
   const requests = data?.server.requests;
   const number = (value: number) => value.toLocaleString(i18n.language);
@@ -100,13 +123,17 @@ export function ServerHealthTab({ data }: { data: SystemMonitoring | undefined }
             label: t("monitoring.server.requestsLabel", { minutes }),
             value: requests ? number(requests.total) : null,
             icon: Activity,
-            note: requests && requests.total === 0 ? t("monitoring.server.noRequests") : undefined,
+            note:
+              requests && requests.total === 0
+                ? t("monitoring.server.noRequests")
+                : undefined,
           },
           {
             label: t("monitoring.server.errorsLabel"),
             value: requests ? number(requests.serverErrors) : null,
             icon: TriangleAlert,
-            iconTone: requests && requests.serverErrors > 0 ? "danger" : "success",
+            iconTone:
+              requests && requests.serverErrors > 0 ? "danger" : "success",
             note: requests
               ? requests.serverErrors > 0
                 ? t("monitoring.server.errorsWarn")
@@ -128,7 +155,9 @@ export function ServerHealthTab({ data }: { data: SystemMonitoring | undefined }
             iconTone: data?.server.reason === "slow" ? "warning" : "brand",
             note:
               requests && requests.total > 0
-                ? t("monitoring.server.slowShare", { percent: percent(requests.slow, requests.total) })
+                ? t("monitoring.server.slowShare", {
+                    percent: percent(requests.slow, requests.total),
+                  })
                 : undefined,
             noteTone: data?.server.reason === "slow" ? "warning" : undefined,
           },
@@ -136,9 +165,11 @@ export function ServerHealthTab({ data }: { data: SystemMonitoring | undefined }
             label: t("monitoring.server.rateLimitedLabel"),
             value: requests ? number(requests.rateLimited) : null,
             icon: Ban,
-            iconTone: data?.server.reason === "rateLimited" ? "warning" : "brand",
+            iconTone:
+              data?.server.reason === "rateLimited" ? "warning" : "brand",
             note: t("monitoring.server.rateLimitedNote"),
-            noteTone: data?.server.reason === "rateLimited" ? "warning" : undefined,
+            noteTone:
+              data?.server.reason === "rateLimited" ? "warning" : undefined,
           },
         ]}
       />
@@ -158,12 +189,26 @@ export function ServerHealthTab({ data }: { data: SystemMonitoring | undefined }
   );
 }
 
-function ServerInfoPanel({ data, className }: { data: SystemMonitoring | undefined; className?: string }) {
+function ServerInfoPanel({
+  data,
+  className,
+}: {
+  data: SystemMonitoring | undefined;
+  className?: string;
+}) {
   const { t, i18n } = useTranslation("admin");
   const server = data?.server;
-  const uptimeSeconds = data && server
-    ? Math.max(0, Math.round((new Date(data.checkedAt).getTime() - new Date(server.startedAt).getTime()) / 1000))
-    : null;
+  const uptimeSeconds =
+    data && server
+      ? Math.max(
+          0,
+          Math.round(
+            (new Date(data.checkedAt).getTime() -
+              new Date(server.startedAt).getTime()) /
+              1000,
+          ),
+        )
+      : null;
 
   return (
     <Panel
@@ -175,6 +220,15 @@ function ServerInfoPanel({ data, className }: { data: SystemMonitoring | undefin
         </span>
       }
       description={t("monitoring.server.description")}
+      action={
+        server ? (
+          <StatusLabel
+            status={server.status}
+            label={t(`monitoring.status.${server.status}`)}
+            className="text-sm"
+          />
+        ) : undefined
+      }
     >
       {!data || !server ? (
         <div aria-busy="true" className="space-y-3">
@@ -184,21 +238,16 @@ function ServerInfoPanel({ data, className }: { data: SystemMonitoring | undefin
         </div>
       ) : (
         <div className="space-y-4">
-          <div>
-            <StatusLabel
-              status={server.status}
-              label={t(`monitoring.status.${server.status}`)}
-              className="text-sm"
-            />
-            <p
-              className={cn(
-                "mt-1 text-sm",
-                needsAttention(server.status) ? STATUS_META[server.status].text : "text-ink-muted",
-              )}
-            >
-              {serverReason(data)}
-            </p>
-          </div>
+          <p
+            className={cn(
+              "text-sm",
+              needsAttention(server.status)
+                ? STATUS_META[server.status].text
+                : "text-ink-muted",
+            )}
+          >
+            {serverReason(data)}
+          </p>
 
           <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2.5 text-sm">
             <dt className="text-ink-muted">{t("monitoring.server.version")}</dt>
@@ -214,46 +263,71 @@ function ServerInfoPanel({ data, className }: { data: SystemMonitoring | undefin
                   {server.commit.slice(0, 7)}
                 </code>
               ) : (
-                <span className="text-ink-subtle">{t("monitoring.server.commitUnknown")}</span>
+                <span className="text-ink-subtle">
+                  {t("monitoring.server.commitUnknown")}
+                </span>
               )}
             </dd>
 
-            <dt className="text-ink-muted">{t("monitoring.server.environment")}</dt>
-            <dd className="min-w-0 font-medium text-ink">{server.environment}</dd>
+            <dt className="text-ink-muted">
+              {t("monitoring.server.environment")}
+            </dt>
+            <dd className="min-w-0 font-medium text-ink">
+              {server.environment}
+            </dd>
 
-            <dt className="text-ink-muted">{t("monitoring.server.startedAt")}</dt>
+            <dt className="text-ink-muted">
+              {t("monitoring.server.startedAt")}
+            </dt>
             <dd className="min-w-0 text-ink">
               <time dateTime={server.startedAt} className="font-medium">
                 {formatWhen(server.startedAt, i18n.language)}
               </time>
               <span className="block text-xs text-ink-subtle">
-                {t("monitoring.server.uptime", { age: formatAge(uptimeSeconds) })}
+                {t("monitoring.server.uptime", {
+                  age: formatAge(uptimeSeconds),
+                })}
               </span>
             </dd>
 
-            <dt className="text-ink-muted">{t("monitoring.server.errorsSinceStart")}</dt>
+            <dt className="text-ink-muted">
+              {t("monitoring.server.errorsSinceStart")}
+            </dt>
             <dd className="min-w-0 text-ink">
               <span className="font-medium tabular-nums">
-                {server.requests.serverErrorsSinceStart.toLocaleString(i18n.language)}
+                {server.requests.serverErrorsSinceStart.toLocaleString(
+                  i18n.language,
+                )}
               </span>
               {server.requests.lastServerErrorAt && (
                 <span className="block text-xs text-ink-subtle">
                   {t("monitoring.server.lastError", {
-                    when: formatWhen(server.requests.lastServerErrorAt, i18n.language),
+                    when: formatWhen(
+                      server.requests.lastServerErrorAt,
+                      i18n.language,
+                    ),
                   })}
                 </span>
               )}
             </dd>
           </dl>
 
-          <p className="text-xs text-ink-subtle">{t("monitoring.server.threshold")}</p>
+          <p className="text-xs text-ink-subtle">
+            {t("monitoring.server.threshold")}
+          </p>
         </div>
       )}
     </Panel>
   );
 }
 
-function ErrorRoutesPanel({ data, className }: { data: SystemMonitoring | undefined; className?: string }) {
+function ErrorRoutesPanel({
+  data,
+  className,
+}: {
+  data: SystemMonitoring | undefined;
+  className?: string;
+}) {
   const { t } = useTranslation("admin");
   const requests = data?.server.requests;
   const minutes = requests?.windowMinutes ?? 15;
@@ -282,24 +356,34 @@ function ErrorRoutesPanel({ data, className }: { data: SystemMonitoring | undefi
           <span className="grid size-11 place-items-center rounded-2xl bg-emerald-50 text-emerald-700">
             <STATUS_META.Healthy.icon size={20} aria-hidden="true" />
           </span>
-          <p className="mt-3 text-sm text-ink-muted">{t("monitoring.server.routesEmpty", { minutes })}</p>
+          <p className="mt-3 text-sm text-ink-muted">
+            {t("monitoring.server.routesEmpty", { minutes })}
+          </p>
         </div>
       ) : (
         <ol className="space-y-3">
           {top.map((route) => (
             <li key={route.route} className="min-w-0">
               <div className="flex items-baseline justify-between gap-3">
-                <code className="min-w-0 truncate text-sm font-medium text-ink" title={route.route}>
+                <code
+                  className="min-w-0 truncate text-sm font-medium text-ink"
+                  title={route.route}
+                >
                   {route.route}
                 </code>
                 <span className="shrink-0 text-sm font-semibold tabular-nums text-red-700">
                   {t("monitoring.server.routeCount", { count: route.count })}
                 </span>
               </div>
-              <div aria-hidden="true" className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-red-50">
+              <div
+                aria-hidden="true"
+                className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-red-50"
+              >
                 <div
                   className="h-full rounded-full bg-red-400"
-                  style={{ width: `${most > 0 ? Math.max(6, (route.count / most) * 100) : 0}%` }}
+                  style={{
+                    width: `${most > 0 ? Math.max(6, (route.count / most) * 100) : 0}%`,
+                  }}
                 />
               </div>
             </li>
@@ -327,7 +411,11 @@ function DatabasePanel({ data }: { data: SystemMonitoring | undefined }) {
       description={t("monitoring.server.databaseDescription")}
       action={
         database ? (
-          <StatusLabel status={database.status} label={t(`monitoring.status.${database.status}`)} className="text-sm" />
+          <StatusLabel
+            status={database.status}
+            label={t(`monitoring.status.${database.status}`)}
+            className="text-sm"
+          />
         ) : undefined
       }
     >
@@ -340,18 +428,26 @@ function DatabasePanel({ data }: { data: SystemMonitoring | undefined }) {
       ) : (
         <div className="space-y-4">
           {reason && (
-            <p className={cn("text-sm", STATUS_META[database.status].text)}>{reason}</p>
+            <p className={cn("text-sm", STATUS_META[database.status].text)}>
+              {reason}
+            </p>
           )}
           <div className="grid gap-4 sm:grid-cols-3">
             <div className="rounded-2xl border border-line p-4">
-              <p className="text-xs font-medium text-ink-muted">{t("monitoring.server.latency")}</p>
+              <p className="text-xs font-medium text-ink-muted">
+                {t("monitoring.server.latency")}
+              </p>
               <p className="mt-1 text-xl font-semibold tabular-nums text-ink">
-                {database.latencyMs !== null ? `${database.latencyMs.toLocaleString(i18n.language)} ms` : "—"}
+                {database.latencyMs !== null
+                  ? `${database.latencyMs.toLocaleString(i18n.language)} ms`
+                  : "—"}
               </p>
               <p
                 className={cn(
                   "mt-1 text-xs",
-                  database.reason === "slow" ? STATUS_META[database.status].text : "text-ink-subtle",
+                  database.reason === "slow"
+                    ? STATUS_META[database.status].text
+                    : "text-ink-subtle",
                 )}
               >
                 {t("monitoring.server.latencyNote")}
@@ -371,11 +467,15 @@ function DatabasePanel({ data }: { data: SystemMonitoring | undefined }) {
               label={t("monitoring.server.connections")}
               used={database.connections}
               limit={database.connectionLimit}
-              tone={database.reason === "connections" ? database.status : "Healthy"}
+              tone={
+                database.reason === "connections" ? database.status : "Healthy"
+              }
               format={(value) => value.toLocaleString(i18n.language)}
             />
           </div>
-          <p className="text-xs text-ink-subtle">{t("monitoring.server.databaseThreshold")}</p>
+          <p className="text-xs text-ink-subtle">
+            {t("monitoring.server.databaseThreshold")}
+          </p>
         </div>
       )}
     </Panel>
@@ -399,7 +499,8 @@ function UsageCell({
   noLimit?: string;
 }) {
   const { t } = useTranslation("admin");
-  const share = used !== null && limit ? Math.min(100, percent(used, limit)) : null;
+  const share =
+    used !== null && limit ? Math.min(100, percent(used, limit)) : null;
 
   return (
     <div className="rounded-2xl border border-line p-4">
@@ -408,7 +509,12 @@ function UsageCell({
         <p className="mt-1 text-xl font-semibold text-ink">—</p>
       ) : (
         <p className="mt-1 text-xl font-semibold tabular-nums text-ink">
-          {limit ? t("monitoring.server.sizeOf", { used: format(used), limit: format(limit) }) : format(used)}
+          {limit
+            ? t("monitoring.server.sizeOf", {
+                used: format(used),
+                limit: format(limit),
+              })
+            : format(used)}
         </p>
       )}
       {share !== null ? (
@@ -419,17 +525,30 @@ function UsageCell({
             aria-valuemin={0}
             aria-valuemax={100}
             aria-valuenow={share}
-            aria-valuetext={t("monitoring.server.percentUsed", { percent: share })}
+            aria-valuetext={t("monitoring.server.percentUsed", {
+              percent: share,
+            })}
             className="mt-2 h-2 overflow-hidden rounded-full bg-slate-100"
           >
-            <div className={cn("h-full rounded-full", BAR_TONE[tone])} style={{ width: `${Math.max(2, share)}%` }} />
+            <div
+              className={cn("h-full rounded-full", BAR_TONE[tone])}
+              style={{ width: `${Math.max(2, share)}%` }}
+            />
           </div>
-          <p className={cn("mt-1 text-xs", needsAttention(tone) ? STATUS_META[tone].text : "text-ink-subtle")}>
+          <p
+            className={cn(
+              "mt-1 text-xs",
+              needsAttention(tone) ? STATUS_META[tone].text : "text-ink-subtle",
+            )}
+          >
             {t("monitoring.server.percentUsed", { percent: share })}
           </p>
         </>
       ) : (
-        noLimit && used !== null && <p className="mt-1 text-xs text-ink-subtle">{noLimit}</p>
+        noLimit &&
+        used !== null && (
+          <p className="mt-1 text-xs text-ink-subtle">{noLimit}</p>
+        )
       )}
     </div>
   );

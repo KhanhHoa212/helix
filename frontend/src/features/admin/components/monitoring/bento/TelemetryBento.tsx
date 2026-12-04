@@ -20,7 +20,7 @@ import { cn } from "@/shared/utils";
  */
 
 export const bentoCard =
-  "min-w-0 rounded-2xl border border-line bg-white";
+  "min-w-0 rounded-2xl border border-line bg-white transition-[border-color] duration-200 hover:border-slate-300/80 motion-reduce:transition-none";
 
 export const insetPanel = "rounded-xl border border-line bg-slate-50";
 
@@ -58,14 +58,16 @@ export function BentoStyles() {
       @media (prefers-reduced-motion:no-preference){
         .bento-pulse{animation:bento-pulse 2.6s ease-in-out infinite}
         .bento-tick{animation:bento-tick .6s cubic-bezier(.2,.8,.3,1) both;animation-delay:calc(var(--i) * 26ms)}
-        .bento-rise{animation:bento-rise .5s cubic-bezier(.2,.8,.3,1) both;animation-delay:calc(var(--i) * 70ms)}
+        .bento-rise{animation:bento-rise .46s cubic-bezier(.22,1,.36,1) both;animation-delay:calc(var(--i) * 55ms)}
+        .bento-panel-enter{animation:bento-panel-enter .24s cubic-bezier(.22,1,.36,1) both}
         .bento-glide{transition:transform .16s cubic-bezier(.22,1,.36,1)}
         .bento-seg{transition:transform .15s ease}
         .bento-tick-line{transition:stroke-width .14s ease}
       }
       @keyframes bento-pulse{0%,100%{transform:scale(1);opacity:.75}50%{transform:scale(1.85);opacity:0}}
       @keyframes bento-tick{from{stroke:#e2e8f0}}
-      @keyframes bento-rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+      @keyframes bento-rise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+      @keyframes bento-panel-enter{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}
       .bento-tick-line:hover{stroke-width:10.5}
       .bento-row:hover .bento-row-icon,.bento-row[data-lit="true"] .bento-row-icon{border-color:var(--blue-600);background:var(--blue-50);color:var(--blue-600)}
       .bento-row:hover .bento-seg{transform:scaleY(1.22)}
@@ -88,16 +90,29 @@ export function StatusPill({
   className?: string;
 }) {
   const tone = TONE[status];
+  const alertPill =
+    size === "sm" && (status === "Warning" || status === "Critical");
   return (
     <span
       className={cn(
-        "inline-flex max-w-full items-center gap-1.5 rounded-full font-semibold",
+        "inline-flex max-w-full items-center gap-1.5",
         size === "md"
-          ? "px-2.5 py-0.5 text-xs"
-          : "px-2 py-0.5 text-[11px] font-medium",
+          ? "text-xs font-medium"
+          : alertPill
+            ? "rounded-full px-2 py-0.5 text-[11px] font-medium ring-1 ring-inset ring-black/5"
+            : "text-xs font-medium",
         className,
       )}
-      style={{ background: tone.bg, color: tone.fg }}
+      style={
+        alertPill
+          ? { background: tone.bg, color: tone.fg }
+          : {
+              color:
+                status === "Warning" || status === "Critical"
+                  ? tone.fg
+                  : "var(--ink-2)",
+            }
+      }
     >
       <span
         className={cn(
@@ -123,33 +138,44 @@ export function StatusPill({
   );
 }
 
-/** Page header: status pill and title on the left, page controls on the right. */
+/** Page header: eyebrow status and title on the left, page controls on the right. */
 export function BentoHeader({
   pill,
   title,
   subtitle,
+  action,
   children,
 }: {
   pill: ReactNode;
   title: string;
   subtitle?: string;
+  /** Primary compact action shown beside the title on mobile and at the end of controls on desktop. */
+  action?: ReactNode;
   children?: ReactNode;
 }) {
   return (
-    <header className="flex flex-wrap items-end justify-between gap-3 pt-1">
-      <div className="min-w-0 space-y-1.5">
-        <div className="flex flex-wrap items-center gap-2">{pill}</div>
-        <h1 className="m-0 text-xl font-bold tracking-tight text-ink sm:text-[22px]">
-          {title}
-        </h1>
+    <header className="flex flex-col gap-3 pt-1 lg:flex-row lg:items-end lg:justify-between">
+      <div className="min-w-0 space-y-1">
+        <div className="flex items-center justify-between gap-3">
+          <div className="min-w-0 space-y-1">
+            <div className="flex flex-wrap items-center gap-2">{pill}</div>
+            <h1 className="m-0 text-xl font-bold tracking-tight text-ink sm:text-[22px]">
+              {title}
+            </h1>
+          </div>
+          {action && <div className="shrink-0 lg:hidden">{action}</div>}
+        </div>
         {subtitle && (
           <p className="m-0 max-w-[46rem] text-pretty text-sm text-ink-muted">
             {subtitle}
           </p>
         )}
       </div>
-      {children && (
-        <div className="flex flex-wrap items-center gap-2">{children}</div>
+      {(children || action) && (
+        <div className="flex w-full flex-wrap items-center justify-between gap-2 lg:w-auto lg:shrink-0 lg:justify-end xl:flex-nowrap">
+          {children}
+          {action && <div className="hidden shrink-0 lg:block">{action}</div>}
+        </div>
       )}
     </header>
   );
@@ -170,7 +196,7 @@ export function RefreshButton({
       onClick={onClick}
       disabled={busy}
       className={cn(
-        "inline-flex h-9 items-center gap-1.5 rounded-xl border border-brand-600 bg-brand-600 px-3.5 text-xs font-semibold text-white transition-[background-color,transform] duration-150 hover:-translate-y-px hover:bg-brand-700 active:translate-y-0 disabled:cursor-progress disabled:opacity-75 motion-reduce:transition-none",
+        "inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl border border-brand-600 bg-brand-600 px-3 text-xs font-semibold text-white transition-[background-color,transform] duration-150 hover:-translate-y-px hover:bg-brand-700 active:scale-[0.98] disabled:cursor-progress disabled:opacity-75 motion-reduce:transition-none sm:px-3.5",
         focusRing,
       )}
     >
@@ -198,7 +224,32 @@ export function BentoSwitch<T extends string>({
   label: string;
   role?: "tablist" | "radiogroup";
 }) {
+  const scrollerRef = useRef<HTMLDivElement>(null);
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
+  const mountedRef = useRef(false);
+
+  // Keep the selected tab comfortably visible inside horizontal scrollers on narrow screens without scrolling the page.
+  useEffect(() => {
+    const scroller = scrollerRef.current;
+    const activeIndex = options.findIndex((option) => option.value === value);
+    const activeBtn = activeIndex >= 0 ? refs.current[activeIndex] : null;
+    if (
+      !scroller ||
+      !activeBtn ||
+      scroller.scrollWidth <= scroller.clientWidth + 1
+    ) {
+      mountedRef.current = true;
+      return;
+    }
+    const targetLeft =
+      activeBtn.offsetLeft - (scroller.clientWidth - activeBtn.offsetWidth) / 2;
+    scroller.scrollTo({
+      left: Math.max(0, targetLeft),
+      behavior: mountedRef.current ? "smooth" : "auto",
+    });
+    mountedRef.current = true;
+  }, [value, options]);
+
   const move = (event: KeyboardEvent, index: number) => {
     const step =
       event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
@@ -210,9 +261,10 @@ export function BentoSwitch<T extends string>({
   };
   return (
     <div
+      ref={scrollerRef}
       role={role}
       aria-label={label}
-      className="inline-flex max-w-full overflow-x-auto rounded-xl border border-line bg-white p-0.5 text-xs"
+      className="inline-flex max-w-full overflow-x-auto rounded-xl border border-line bg-white p-0.5 text-xs [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
     >
       {options.map((option, index) => {
         const selected = option.value === value;
@@ -230,10 +282,10 @@ export function BentoSwitch<T extends string>({
             onClick={() => onChange(option.value)}
             onKeyDown={(event) => move(event, index)}
             className={cn(
-              "inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 py-1 font-medium transition-colors duration-150 motion-reduce:transition-none",
+              "inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 py-1.5 font-medium transition-[background-color,color,box-shadow,transform] duration-150 active:scale-[0.98] motion-reduce:transition-none sm:py-1",
               focusRing,
               selected
-                ? "bg-[var(--blue-50)] font-semibold text-[var(--blue-900)]"
+                ? "bg-[var(--blue-50)] font-semibold text-[var(--blue-900)] shadow-xs"
                 : "text-ink-muted hover:bg-slate-50 hover:text-ink",
             )}
           >
@@ -272,7 +324,7 @@ export function FilterTabs<T extends string>({
             aria-pressed={selected}
             onClick={() => onChange(option.value)}
             className={cn(
-              "rounded-md px-2.5 py-1 font-medium transition-colors duration-150 motion-reduce:transition-none",
+              "rounded-md px-2.5 py-1 font-medium transition-[background-color,color,box-shadow,transform] duration-150 active:scale-[0.97] motion-reduce:transition-none",
               focusRing,
               selected
                 ? "bg-white text-ink shadow-xs"
@@ -604,7 +656,17 @@ export function TelemetryChart({
   const [hover, setHover] = useState<number | null>(null);
   const liveId = useId();
   const count = labels.length;
-  const last = Math.max(0, count - 1);
+  if (count === 0) {
+    return (
+      <div
+        ref={ref}
+        className="grid h-[212px] w-full place-items-center rounded-lg border border-dashed border-line text-xs text-ink-muted"
+      >
+        —
+      </div>
+    );
+  }
+  const last = count - 1;
   const index = Math.min(Math.max(hover ?? defaultIndex ?? last, 0), last);
 
   const h = 212;
@@ -636,10 +698,23 @@ export function TelemetryChart({
   const av = a.values[index] ?? 0;
   const bv = b.values[index] ?? 0;
   const extra = compare?.(av, bv) ?? null;
-  const cardW = 164;
+  const headerText = fullLabels[index] ?? labels[index] ?? "";
+  const aNum = formatNumber(av);
+  const bNum = formatNumber(bv);
+  const longestRowChars = Math.max(
+    headerText.length,
+    a.label.length + aNum.length + 4,
+    b.label.length + bNum.length + 4,
+    extra ? extra.label.length + extra.value.length + 3 : 0,
+  );
+  const cardW = Math.min(
+    Math.max(176, Math.min(248, Math.ceil(longestRowChars * 6.4 + 34))),
+    Math.max(164, width - 8),
+  );
   const cardH = extra ? 80 : 62;
   const cx = x(index);
-  const cardX = cx + 14 + cardW > width - 4 ? cx - 14 - cardW : cx + 14;
+  const rawCardX = cx + 14 + cardW > width - 4 ? cx - 14 - cardW : cx + 14;
+  const cardX = Math.max(4, Math.min(rawCardX, width - cardW - 4));
   const cardY = Math.max(6, Math.min(y(av) - cardH / 2, h - padB - cardH - 4));
   const slot = count > 1 ? plotW / (count - 1) : plotW;
   // Regular day labels at a readable spacing, the last day always (anchored at the end), and none crowding the
@@ -648,7 +723,7 @@ export function TelemetryChart({
   for (let i = 0; i <= last; i += labelEvery) regular.add(i);
   if (!regular.has(last)) {
     const previous = last - (last % labelEvery);
-    if ((last - previous) * slot < 40) regular.delete(previous);
+    if ((last - previous) * slot < 52) regular.delete(previous);
     regular.add(last);
   }
 
@@ -813,8 +888,12 @@ export function TelemetryChart({
         </g>
 
         {labels.map((label, i) => {
+          const edgePair =
+            i === 0 || i === last || index === 0 || index === last;
+          const minGap = edgePair ? 54 : 46;
           const shown =
-            i === index || (regular.has(i) && Math.abs(i - index) * slot >= 36);
+            i === index ||
+            (regular.has(i) && Math.abs(i - index) * slot >= minGap);
           return (
             <g key={label + i}>
               {shown && (
@@ -911,11 +990,15 @@ export function MicroMeter({
   title: string;
 }) {
   const lit = value === null ? 0 : Math.round(value / 10);
-  // The share's own colour (same steps as the gauge); a function that does not run here stays grey.
+  // Keep bar colour consistent with row status so a warning/critical row never flashes emerald green.
   const fill =
     status === "Off" || status === "Unknown" || value === null
       ? TONE.Off.fill
-      : gaugeColor(value);
+      : status === "Critical"
+        ? TONE.Critical.fill
+        : status === "Warning"
+          ? TONE.Warning.fill
+          : gaugeColor(value);
   return (
     <span className="inline-flex items-center gap-2" title={title}>
       <span aria-hidden="true" className="inline-flex items-center gap-[2.5px]">

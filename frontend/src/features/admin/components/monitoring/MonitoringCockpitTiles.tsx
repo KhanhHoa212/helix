@@ -25,10 +25,14 @@ import { Panel } from "@/features/admin/components/monitoring/MonitoringBlocks";
 import { useTranslation } from "@/shared/i18n";
 import { cn } from "@/shared/utils";
 
-export const monitorTile =
-  "rounded-2xl border border-line bg-white";
+export const monitorTile = "rounded-2xl border border-line bg-white";
 
-export type MonitoringTabKey = "overview" | "queues" | "security" | "server" | "assistant";
+export type MonitoringTabKey =
+  | "overview"
+  | "queues"
+  | "security"
+  | "server"
+  | "assistant";
 
 /** Interactive 24h Queue Throughput Recharts BarChart on Queues Tab. */
 export function QueueThroughputChart({
@@ -42,21 +46,29 @@ export function QueueThroughputChart({
 }) {
   const { t } = useTranslation("admin");
   const [hoveredKey, setHoveredKey] = useState<string | null>(null);
-  const [selectedKey, setSelectedKey] = useState<MonitoringQueueKey | null>(null);
+  const [selectedKey, setSelectedKey] = useState<MonitoringQueueKey | null>(
+    null,
+  );
 
-  const rows = (data?.queues ?? [])
-    .filter((q) => q.status !== "Off" && q.key !== "googleCalendar")
-    .map((q) => {
-      const denom = q.completed24h + q.failed24h;
-      const rate = denom > 0 ? `${Math.round((q.completed24h / denom) * 100)}%` : "—";
-      const fullName = t(`monitoring.queues.${q.key}.name`);
-      return {
-        ...q,
-        name: fullName,
-        shortLabel: fullName.split(" ").slice(0, 2).join(" "),
-        rate,
-      };
-    });
+  const activeQueues = (data?.queues ?? []).filter(
+    (q) => q.status !== "Off" && q.key !== "googleCalendar",
+  );
+  const rows = activeQueues.map((q) => {
+    const denom = q.completed24h + q.failed24h;
+    const rate =
+      denom > 0 ? `${Math.round((q.completed24h / denom) * 100)}%` : "—";
+    const fullName = t(`monitoring.queues.${q.key}.name`);
+    const shortLabel =
+      activeQueues.length <= 4 || fullName.length <= 20
+        ? fullName
+        : `${fullName.slice(0, 18).trimEnd()}…`;
+    return {
+      ...q,
+      name: fullName,
+      shortLabel,
+      rate,
+    };
+  });
 
   const activeKey = hoveredKey ?? selectedKey;
   const activeEntry = rows.find((r) => r.key === activeKey) ?? null;
@@ -64,7 +76,7 @@ export function QueueThroughputChart({
 
   return (
     <Panel
-      className={cn("rounded-[22px] border-[var(--blue-100)]", className)}
+      className={className}
       title={t("monitoring.workload.throughputTitle")}
       description={
         activeEntry
@@ -80,15 +92,24 @@ export function QueueThroughputChart({
       action={
         <div className="flex items-center gap-3 pt-1 text-xs text-ink-muted">
           <span className="inline-flex items-center gap-1.5">
-            <span aria-hidden="true" className="size-2.5 rounded-sm bg-brand-600" />
+            <span
+              aria-hidden="true"
+              className="size-2.5 rounded-sm bg-brand-600"
+            />
             {t("monitoring.columns.completed")}
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span aria-hidden="true" className="size-2.5 rounded-sm bg-amber-500" />
+            <span
+              aria-hidden="true"
+              className="size-2.5 rounded-sm bg-amber-500"
+            />
             {t("monitoring.columns.waiting")}
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span aria-hidden="true" className="size-2.5 rounded-sm bg-red-600" />
+            <span
+              aria-hidden="true"
+              className="size-2.5 rounded-sm bg-red-600"
+            />
             {t("monitoring.columns.failed")}
           </span>
         </div>
@@ -103,6 +124,10 @@ export function QueueThroughputChart({
               style={{ height: `${h}%` }}
             />
           ))}
+        </div>
+      ) : rows.length === 0 ? (
+        <div className="grid min-h-[13rem] place-items-center px-4 text-center text-sm text-ink-muted">
+          {t("monitoring.workersOffShort")}
         </div>
       ) : (
         <div>
@@ -121,7 +146,11 @@ export function QueueThroughputChart({
               >
                 <YAxis
                   hide
-                  domain={[0, (dataMax: number) => Math.max(10, Math.ceil(dataMax * 1.18))]}
+                  domain={[
+                    0,
+                    (dataMax: number) =>
+                      Math.max(10, Math.ceil(dataMax * 1.18)),
+                  ]}
                 />
                 <XAxis
                   dataKey="shortLabel"
@@ -142,7 +171,9 @@ export function QueueThroughputChart({
                   onClick={(_, idx) => {
                     const hit = rows[idx];
                     if (hit) {
-                      setSelectedKey((prev) => (prev === hit.key ? null : hit.key));
+                      setSelectedKey((prev) =>
+                        prev === hit.key ? null : hit.key,
+                      );
                     }
                   }}
                 >
@@ -156,7 +187,9 @@ export function QueueThroughputChart({
                     <Cell
                       key={`done-${entry.key}`}
                       fill="var(--chart-1)"
-                      fillOpacity={activeKey !== null && activeKey !== entry.key ? 0.35 : 1}
+                      fillOpacity={
+                        activeKey !== null && activeKey !== entry.key ? 0.35 : 1
+                      }
                     />
                   ))}
                 </Bar>
@@ -173,7 +206,9 @@ export function QueueThroughputChart({
                   onClick={(_, idx) => {
                     const hit = rows[idx];
                     if (hit) {
-                      setSelectedKey((prev) => (prev === hit.key ? null : hit.key));
+                      setSelectedKey((prev) =>
+                        prev === hit.key ? null : hit.key,
+                      );
                     }
                   }}
                 >
@@ -181,7 +216,9 @@ export function QueueThroughputChart({
                     <Cell
                       key={`wait-${entry.key}`}
                       fill="#f59e0b"
-                      fillOpacity={activeKey !== null && activeKey !== entry.key ? 0.35 : 1}
+                      fillOpacity={
+                        activeKey !== null && activeKey !== entry.key ? 0.35 : 1
+                      }
                     />
                   ))}
                 </Bar>
@@ -198,7 +235,9 @@ export function QueueThroughputChart({
                   onClick={(_, idx) => {
                     const hit = rows[idx];
                     if (hit) {
-                      setSelectedKey((prev) => (prev === hit.key ? null : hit.key));
+                      setSelectedKey((prev) =>
+                        prev === hit.key ? null : hit.key,
+                      );
                     }
                   }}
                 >
@@ -206,7 +245,9 @@ export function QueueThroughputChart({
                     <Cell
                       key={`fail-${entry.key}`}
                       fill="#dc2626"
-                      fillOpacity={activeKey !== null && activeKey !== entry.key ? 0.35 : 1}
+                      fillOpacity={
+                        activeKey !== null && activeKey !== entry.key ? 0.35 : 1
+                      }
                     />
                   ))}
                 </Bar>
@@ -226,17 +267,25 @@ export function QueueThroughputChart({
               {selectedEntry && (
                 <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-brand-100 bg-brand-50 px-3.5 py-2.5 text-xs">
                   <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-                    <span className="font-semibold text-ink">{selectedEntry.name}</span>
+                    <span className="font-semibold text-ink">
+                      {selectedEntry.name}
+                    </span>
                     <span className="tabular-nums text-ink-muted">
                       {t("monitoring.columns.completed")}:{" "}
-                      <strong className="text-ink">{selectedEntry.completed24h}</strong>
+                      <strong className="text-ink">
+                        {selectedEntry.completed24h}
+                      </strong>
                     </span>
                     <span className="tabular-nums text-ink-muted">
                       {t("monitoring.columns.waiting")}:{" "}
-                      <strong className="text-ink">{selectedEntry.waiting}</strong>
+                      <strong className="text-ink">
+                        {selectedEntry.waiting}
+                      </strong>
                     </span>
                     <span className="tabular-nums text-ink-muted">
-                      {t("monitoring.workload.throughputRate", { rate: selectedEntry.rate })}
+                      {t("monitoring.workload.throughputRate", {
+                        rate: selectedEntry.rate,
+                      })}
                     </span>
                   </div>
                   <div className="flex items-center gap-2">
@@ -307,7 +356,10 @@ export function SecurityCompareStrip({
         const Icon = row.icon;
         const todayVal = data?.security.today[row.key] ?? 0;
         const weekVal = data?.security.week[row.key] ?? 0;
-        const ratio = weekVal > 0 ? Math.min(100, Math.round((todayVal / weekVal) * 100)) : 0;
+        const ratio =
+          weekVal > 0
+            ? Math.min(100, Math.round((todayVal / weekVal) * 100))
+            : 0;
         const alertColor =
           row.tone === "danger" && todayVal > 0
             ? "text-red-700 bg-red-50"
@@ -356,7 +408,10 @@ export function SecurityCompareStrip({
 
             <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-slate-100">
               <div
-                className={cn("h-full rounded-full transition-all duration-300", barColor)}
+                className={cn(
+                  "h-full rounded-full transition-all duration-300",
+                  barColor,
+                )}
                 style={{ width: `${ratio}%` }}
               />
             </div>

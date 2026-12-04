@@ -24,6 +24,9 @@ public partial class ApplicationDbContext
 
     private const string HopeStudent = "u.role = 'student' AND u.status <> 'pending'";
 
+    /// <summary>Matches <see cref="Helix.Application.Features.HopeSchool.HopeSchoolClassAccess.VisibleClasses"/>.</summary>
+    private const string HopeVisibleClassFilter = "c.status <> 'archived' AND pr.status IN ('active', 'completed')";
+
     private static string AttendanceSql(string sessionFilter) => $"""
         SELECT 'attendance',
                count(*) FILTER (WHERE s.session_date = $6 AND s.session_date + s.end_time > $5)::int,
@@ -168,10 +171,12 @@ public partial class ApplicationDbContext
             FROM enrollments e
             JOIN users u ON u.user_id = e.student_id
             JOIN classes c ON c.class_id = e.class_id
+            JOIN courses co ON co.course_id = c.course_id
+            JOIN programs pr ON pr.program_id = co.program_id
             LEFT JOIN course_attendance_policies p ON p.course_id = c.course_id
             LEFT JOIN sessions s ON s.class_id = e.class_id AND s.status <> 'cancelled'
             LEFT JOIN attendance_records r ON r.session_id = s.session_id AND r.student_id = e.student_id
-            WHERE e.status = 'active' AND {studentFilter}
+            WHERE e.status = 'active' AND {HopeVisibleClassFilter} AND {studentFilter}
             GROUP BY e.student_id, e.class_id, p.max_absences
         ) x
         """;
@@ -181,17 +186,25 @@ public partial class ApplicationDbContext
                coalesce(sum(m.missed), 0)::int,
                count(*) FILTER (WHERE m.missed >= 3)::int,
                0,
-               (SELECT count(*) FROM submissions s JOIN users u ON u.user_id = s.student_id
-                WHERE s.submitted_at >= $3 AND {HopeStudent})::int,
+               (SELECT count(*) FROM submissions s
+                JOIN assignments a ON a.assignment_id = s.assignment_id
+                JOIN classes c ON c.class_id = a.class_id
+                JOIN courses co ON co.course_id = c.course_id
+                JOIN programs pr ON pr.program_id = co.program_id
+                JOIN users u ON u.user_id = s.student_id
+                WHERE s.submitted_at >= $3 AND {HopeVisibleClassFilter} AND {HopeStudent})::int,
                0,
                NULL::timestamptz
         FROM (
             SELECT e.student_id, count(*) AS missed
             FROM enrollments e
             JOIN users u ON u.user_id = e.student_id AND {HopeStudent}
+            JOIN classes c ON c.class_id = e.class_id
+            JOIN courses co ON co.course_id = c.course_id
+            JOIN programs pr ON pr.program_id = co.program_id
             JOIN assignments a ON a.class_id = e.class_id AND a.status IN ('published', 'past_due', 'closed')
                                AND a.deadline <= $1 AND a.deadline > $1 - interval '14 days'
-            WHERE e.status = 'active'
+            WHERE e.status = 'active' AND {HopeVisibleClassFilter}
               AND NOT EXISTS (SELECT 1 FROM submissions s WHERE s.assignment_id = a.assignment_id
                                 AND s.student_id = e.student_id AND s.status IN {Submitted})
             GROUP BY e.student_id

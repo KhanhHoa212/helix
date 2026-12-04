@@ -34,8 +34,21 @@ function useQueueText() {
   };
   /** Calendar counts connections, not waiting jobs; every other row counts work still to do. */
   const waiting = (queue: MonitoringQueue) =>
-    queue.key === "googleCalendar" ? "—" : queue.waiting.toLocaleString(i18n.language);
-  return { t, i18n, statusLabel, subline, waiting };
+    queue.key === "googleCalendar"
+      ? "—"
+      : queue.waiting.toLocaleString(i18n.language);
+  /** Queues that keep no 24-hour completion/failure counts show "—" rather than a zero that looks measured. */
+  const completed = (queue: MonitoringQueue) =>
+    queue.key === "sessionCleanup" ||
+    queue.key === "googleCalendar" ||
+    queue.key === "pronunciation"
+      ? "—"
+      : queue.completed24h.toLocaleString(i18n.language);
+  const failed = (queue: MonitoringQueue) =>
+    queue.key === "sessionCleanup" || queue.key === "pronunciation"
+      ? "—"
+      : queue.failed24h.toLocaleString(i18n.language);
+  return { t, i18n, statusLabel, subline, waiting, completed, failed };
 }
 
 /**
@@ -55,7 +68,8 @@ export function QueueList({
   selectedKey?: string | null;
   onSelectedKeyChange?: (key: string | null) => void;
 }) {
-  const { t, i18n, statusLabel, subline, waiting } = useQueueText();
+  const { t, i18n, statusLabel, subline, waiting, completed, failed } =
+    useQueueText();
   const [internalKey, setInternalKey] = useState<string | null>(null);
   const openKey = controlledKey !== undefined ? controlledKey : internalKey;
   const setOpenKey = (next: string | null) => {
@@ -66,7 +80,9 @@ export function QueueList({
   const open = allQueues?.find((q) => q.key === openKey) ?? null;
   const offCount = allQueues?.filter((q) => q.status === "Off").length ?? 0;
   const queues =
-    collapseOff && !showOff && offCount > 1 ? allQueues?.filter((q) => q.status !== "Off") : allQueues;
+    collapseOff && !showOff && offCount > 1
+      ? allQueues?.filter((q) => q.status !== "Off")
+      : allQueues;
   const offToggle =
     collapseOff && offCount > 1 ? (
       <button
@@ -113,16 +129,28 @@ export function QueueList({
               <th scope="col" className="px-5 py-2.5 font-medium">
                 {t("monitoring.columns.queue")}
               </th>
-              <th scope="col" className="w-24 px-3 py-2.5 text-right font-medium">
+              <th
+                scope="col"
+                className="w-24 px-3 py-2.5 text-right font-medium"
+              >
                 {t("monitoring.columns.completed")}
               </th>
-              <th scope="col" className="w-24 px-3 py-2.5 text-right font-medium">
+              <th
+                scope="col"
+                className="w-24 px-3 py-2.5 text-right font-medium"
+              >
                 {t("monitoring.columns.waiting")}
               </th>
-              <th scope="col" className="w-24 px-3 py-2.5 text-right font-medium">
+              <th
+                scope="col"
+                className="w-24 px-3 py-2.5 text-right font-medium"
+              >
                 {t("monitoring.columns.failed")}
               </th>
-              <th scope="col" className="w-28 px-3 py-2.5 text-right font-medium">
+              <th
+                scope="col"
+                className="w-28 px-3 py-2.5 text-right font-medium"
+              >
                 {t("monitoring.columns.oldest")}
               </th>
               <th scope="col" className="w-36 py-2.5 pl-3 pr-5 font-medium">
@@ -146,7 +174,10 @@ export function QueueList({
                         className={cn(
                           "grid size-9 shrink-0 place-items-center rounded-xl",
                           attention
-                            ? cn(STATUS_META[queue.status].soft, STATUS_META[queue.status].text)
+                            ? cn(
+                                STATUS_META[queue.status].soft,
+                                STATUS_META[queue.status].text,
+                              )
                             : "bg-slate-100 text-ink-muted",
                         )}
                       >
@@ -166,7 +197,9 @@ export function QueueList({
                         <p
                           className={cn(
                             "mt-0.5 truncate text-xs",
-                            attention ? STATUS_META[queue.status].text : "text-ink-subtle",
+                            attention
+                              ? STATUS_META[queue.status].text
+                              : "text-ink-subtle",
                           )}
                         >
                           {subline(queue)}
@@ -175,9 +208,7 @@ export function QueueList({
                     </div>
                   </td>
                   <td className="px-3 py-3 text-right tabular-nums text-brand-700 font-medium">
-                    {queue.key === "sessionCleanup" || queue.key === "googleCalendar"
-                      ? "—"
-                      : queue.completed24h.toLocaleString(i18n.language)}
+                    {completed(queue)}
                   </td>
                   <td className="px-3 py-3 text-right tabular-nums text-ink">
                     {waiting(queue)}
@@ -185,17 +216,22 @@ export function QueueList({
                   <td
                     className={cn(
                       "px-3 py-3 text-right tabular-nums",
-                      queue.failed24h > 0 ? "font-medium text-red-700" : "text-ink",
+                      queue.failed24h > 0
+                        ? "font-medium text-red-700"
+                        : "text-ink",
                     )}
                   >
-                    {queue.key === "sessionCleanup" ? "—" : queue.failed24h}
+                    {failed(queue)}
                   </td>
                   <td className="px-3 py-3 text-right tabular-nums text-ink-muted">
                     {formatAge(queue.oldestWaitingSeconds)}
                   </td>
                   <td className="py-3 pl-3 pr-5">
                     <div className="flex items-center justify-between gap-2">
-                      <StatusLabel status={queue.status} label={statusLabel(queue)} />
+                      <StatusLabel
+                        status={queue.status}
+                        label={statusLabel(queue)}
+                      />
                       <ChevronRight
                         size={16}
                         aria-hidden="true"
@@ -226,7 +262,10 @@ export function QueueList({
                   className={cn(
                     "grid size-9 shrink-0 place-items-center rounded-xl",
                     attention
-                      ? cn(STATUS_META[queue.status].soft, STATUS_META[queue.status].text)
+                      ? cn(
+                          STATUS_META[queue.status].soft,
+                          STATUS_META[queue.status].text,
+                        )
                       : "bg-slate-100 text-ink-muted",
                   )}
                 >
@@ -239,7 +278,9 @@ export function QueueList({
                   <span
                     className={cn(
                       "mt-0.5 block truncate text-xs",
-                      attention ? STATUS_META[queue.status].text : "text-ink-subtle",
+                      attention
+                        ? STATUS_META[queue.status].text
+                        : "text-ink-subtle",
                     )}
                   >
                     {subline(queue)}
@@ -257,7 +298,9 @@ export function QueueList({
         open={open !== null}
         onClose={() => setOpenKey(null)}
         title={open ? t(`monitoring.queues.${open.key}.name`) : ""}
-        description={open ? t(`monitoring.queues.${open.key}.description`) : undefined}
+        description={
+          open ? t(`monitoring.queues.${open.key}.description`) : undefined
+        }
       >
         {open && <QueueDetail queue={open} language={i18n.language} />}
       </Modal>
@@ -265,19 +308,27 @@ export function QueueList({
   );
 }
 
-function QueueDetail({ queue, language }: { queue: MonitoringQueue; language: string }) {
-  const { t, statusLabel, subline, waiting } = useQueueText();
+function QueueDetail({
+  queue,
+  language,
+}: {
+  queue: MonitoringQueue;
+  language: string;
+}) {
+  const { t, statusLabel, subline, waiting, completed, failed } =
+    useQueueText();
   const meta = STATUS_META[queue.status];
   const Icon = meta.icon;
-  /** Pronunciation scoring lives in memory and keeps no history: say "—" rather than a zero that looks measured. */
-  const noHistory = queue.key === "pronunciation";
   const rows: { label: string; value: string; tone?: string }[] = [
     {
       label:
         queue.key === "googleCalendar"
           ? t("monitoring.detail.connections")
           : t("monitoring.columns.waiting"),
-      value: queue.key === "googleCalendar" ? String(queue.waiting) : waiting(queue),
+      value:
+        queue.key === "googleCalendar"
+          ? queue.waiting.toLocaleString(language)
+          : waiting(queue),
     },
     {
       label: t("monitoring.detail.oldest"),
@@ -285,12 +336,12 @@ function QueueDetail({ queue, language }: { queue: MonitoringQueue; language: st
     },
     {
       label: t("monitoring.detail.failed"),
-      value: noHistory ? "—" : String(queue.failed24h),
+      value: failed(queue),
       tone: queue.failed24h > 0 ? "text-red-700" : undefined,
     },
     {
       label: t("monitoring.detail.completed"),
-      value: noHistory ? "—" : String(queue.completed24h),
+      value: completed(queue),
     },
   ];
   if (queue.lastFailureKind && queue.lastFailureAt)
@@ -301,18 +352,38 @@ function QueueDetail({ queue, language }: { queue: MonitoringQueue; language: st
 
   return (
     <div className="space-y-5">
-      <div className={cn("flex gap-3 rounded-2xl border p-4", meta.soft, meta.ring)}>
-        <Icon size={18} aria-hidden="true" className={cn("mt-0.5 shrink-0", meta.text)} />
+      <div
+        className={cn(
+          "flex gap-3 rounded-2xl border p-4",
+          meta.soft,
+          meta.ring,
+        )}
+      >
+        <Icon
+          size={18}
+          aria-hidden="true"
+          className={cn("mt-0.5 shrink-0", meta.text)}
+        />
         <div className="min-w-0">
-          <p className={cn("text-sm font-medium", meta.text)}>{statusLabel(queue)}</p>
+          <p className={cn("text-sm font-medium", meta.text)}>
+            {statusLabel(queue)}
+          </p>
           <p className="mt-0.5 text-sm text-ink-muted">{subline(queue)}</p>
         </div>
       </div>
       <dl className="divide-y divide-line rounded-2xl border border-line">
         {rows.map((row) => (
-          <div key={row.label} className="flex items-baseline justify-between gap-4 px-4 py-2.5">
+          <div
+            key={row.label}
+            className="flex items-baseline justify-between gap-4 px-4 py-2.5"
+          >
             <dt className="text-sm text-ink-muted">{row.label}</dt>
-            <dd className={cn("text-right text-sm font-medium tabular-nums text-ink", row.tone)}>
+            <dd
+              className={cn(
+                "text-right text-sm font-medium tabular-nums text-ink",
+                row.tone,
+              )}
+            >
               {row.value}
             </dd>
           </div>
@@ -320,13 +391,17 @@ function QueueDetail({ queue, language }: { queue: MonitoringQueue; language: st
       </dl>
       <div className="space-y-3 text-sm">
         <div>
-          <h3 className="font-medium text-ink">{t("monitoring.detail.threshold")}</h3>
+          <h3 className="font-medium text-ink">
+            {t("monitoring.detail.threshold")}
+          </h3>
           <p className="mt-1 text-pretty text-ink-muted">
             {t(`monitoring.queues.${queue.key}.threshold`)}
           </p>
         </div>
         <div>
-          <h3 className="font-medium text-ink">{t("monitoring.detail.action")}</h3>
+          <h3 className="font-medium text-ink">
+            {t("monitoring.detail.action")}
+          </h3>
           <p className="mt-1 text-pretty text-ink-muted">
             {queue.status === "Off"
               ? t("monitoring.detail.offAction")

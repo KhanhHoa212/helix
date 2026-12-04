@@ -2,11 +2,15 @@ import type { CSSProperties } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import {
+  BrainCircuit,
   ChevronRight,
+  Cpu,
+  Database,
   FileCheck2,
   KeyRound,
   LockKeyhole,
   MailWarning,
+  ServerCog,
   ShieldX,
   type LucideIcon,
 } from "lucide-react";
@@ -25,6 +29,15 @@ import {
   SignInChart,
 } from "@/features/admin/components/monitoring/MonitoringBlocks";
 import {
+  databaseReason,
+  serverReason,
+} from "@/features/admin/components/monitoring/ServerHealth";
+import {
+  aiReason,
+  workerName,
+  workerReason,
+} from "@/features/admin/components/monitoring/WorkerAndAiHealth";
+import {
   QUEUE_ICONS,
   STATUS_META,
   Skeleton,
@@ -32,7 +45,6 @@ import {
   formatAge,
   formatWhen,
   needsAttention,
-  secondsSince,
 } from "@/features/admin/components/monitoring/monitoringUi";
 import {
   AdminActivationTile,
@@ -100,12 +112,15 @@ export default function AdminDashboardPage() {
   const summary = summaryQuery.data;
   const monitoring = monitoringQuery.data;
 
-  const today = new Intl.DateTimeFormat(i18n.language.startsWith("vi") ? "vi-VN" : "en-GB", {
-    weekday: "long",
-    day: "numeric",
-    month: "long",
-    timeZone: "Asia/Ho_Chi_Minh",
-  }).format(new Date());
+  const today = new Intl.DateTimeFormat(
+    i18n.language.startsWith("vi") ? "vi-VN" : "en-GB",
+    {
+      weekday: "long",
+      day: "numeric",
+      month: "long",
+      timeZone: "Asia/Ho_Chi_Minh",
+    },
+  ).format(new Date());
 
   const todoCount = countAdminTodos(monitoring);
 
@@ -152,9 +167,10 @@ export default function AdminDashboardPage() {
     : [];
 
   let riseOrder = 0;
-  const riseStyle = (): CSSProperties => ({
-    "--i": riseOrder++,
-  } as CSSProperties);
+  const riseStyle = (): CSSProperties =>
+    ({
+      "--i": riseOrder++,
+    }) as CSSProperties;
 
   return (
     <>
@@ -168,7 +184,10 @@ export default function AdminDashboardPage() {
       <div className="mx-auto grid w-full max-w-[1760px] gap-4 pb-8">
         {/* 1. Surface Hero Bento Row: Command Hero (6) + Live Beacon (3) + Stacked Status Pills (3) */}
         <div className="grid grid-cols-1 gap-4 md:grid-cols-6 xl:grid-cols-12">
-          <div className="admin-rise min-w-0 md:col-span-6 xl:col-span-6" style={riseStyle()}>
+          <div
+            className="admin-rise min-w-0 md:col-span-6 xl:col-span-6"
+            style={riseStyle()}
+          >
             <AdminHeroTile
               todayLabel={today}
               userName={user?.fullName}
@@ -179,7 +198,10 @@ export default function AdminDashboardPage() {
             />
           </div>
 
-          <div className="admin-rise min-w-0 md:col-span-3 xl:col-span-3" style={riseStyle()}>
+          <div
+            className="admin-rise min-w-0 md:col-span-3 xl:col-span-3"
+            style={riseStyle()}
+          >
             <AdminSystemPulseTile
               monitoring={monitoring}
               summary={summary}
@@ -197,7 +219,9 @@ export default function AdminDashboardPage() {
             <AdminActivationTile
               summary={summary}
               activeByRole={monitoring?.people.activeByRole}
-              onSelectRole={(role) => navigate(`/admin/users?role=${encodeURIComponent(role)}`)}
+              onSelectRole={(role) =>
+                navigate(`/admin/users?role=${encodeURIComponent(role)}`)
+              }
             />
           </div>
         </div>
@@ -205,7 +229,10 @@ export default function AdminDashboardPage() {
         {/* 2. Visual Analytics Bento Row: 7-Day Sign-In Chart (7) + Interactive Role Mix Donut (5) */}
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
           <div className="admin-rise min-w-0 lg:col-span-7" style={riseStyle()}>
-            <SignInChart data={monitoring} className={cn(bentoPanelCls, "h-full")} />
+            <SignInChart
+              data={monitoring}
+              className={cn(bentoPanelCls, "h-full")}
+            />
           </div>
 
           <div className="admin-rise min-w-0 lg:col-span-5" style={riseStyle()}>
@@ -231,7 +258,11 @@ export default function AdminDashboardPage() {
 
         {/* 4. Action Center & Audit Feed Row: Waiting Todos (5) + Recent Activity (7) */}
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-          <div id="admin-todos" className="admin-rise min-w-0 lg:col-span-5" style={riseStyle()}>
+          <div
+            id="admin-todos"
+            className="admin-rise min-w-0 lg:col-span-5"
+            style={riseStyle()}
+          >
             <TodoPanel data={monitoring} />
           </div>
 
@@ -258,16 +289,60 @@ function TodoPanel({ data }: { data: SystemMonitoring | undefined }) {
   const { t } = useTranslation("admin");
   const todos: Todo[] = [];
   if (data) {
+    if (needsAttention(data.database.status))
+      todos.push({
+        key: "database",
+        icon: Database,
+        tone: data.database.status === "Critical" ? "danger" : "warning",
+        title: t("monitoring.database"),
+        detail:
+          databaseReason(data.database) ??
+          t(`monitoring.status.${data.database.status}`),
+        to: "/admin/monitoring?tab=server",
+      });
+    if (needsAttention(data.server.status))
+      todos.push({
+        key: "server",
+        icon: ServerCog,
+        tone: data.server.status === "Critical" ? "danger" : "warning",
+        title: t("monitoring.server.title"),
+        detail: serverReason(data),
+        to: "/admin/monitoring?tab=server",
+      });
+    if (needsAttention(data.ai.status))
+      todos.push({
+        key: "ai",
+        icon: BrainCircuit,
+        tone: data.ai.status === "Critical" ? "danger" : "warning",
+        title: t("monitoring.ai.title"),
+        detail: aiReason(data.ai),
+        to: "/admin/monitoring?tab=server",
+      });
+    for (const worker of [...data.workers]
+      .sort(bySeverity)
+      .filter((w) => needsAttention(w.status)))
+      todos.push({
+        key: `worker-${worker.key}`,
+        icon: Cpu,
+        tone: worker.status === "Critical" ? "danger" : "warning",
+        title: workerName(worker.key),
+        detail: workerReason(worker) ?? t(`monitoring.status.${worker.status}`),
+        to: "/admin/monitoring?tab=server",
+      });
     if (data.security.today.tokenReuse > 0)
       todos.push({
         key: "token",
         icon: ShieldX,
         tone: "danger",
-        title: t("home.todo.tokenReuse", { count: data.security.today.tokenReuse }),
+        title: t("home.todo.tokenReuse", {
+          count: data.security.today.tokenReuse,
+        }),
         detail: t("home.todo.tokenReuseDetail"),
         to: "/admin/audit?action=Auth.RefreshTokenReuse&datePreset=today",
       });
-    for (const queue of [...data.queues].sort(bySeverity).filter((q) => needsAttention(q.status)))
+    for (const queue of [...data.queues]
+      .sort(bySeverity)
+      .filter((q) => needsAttention(q.status)))
       todos.push({
         key: queue.key,
         icon: QUEUE_ICONS[queue.key],
@@ -279,21 +354,35 @@ function TodoPanel({ data }: { data: SystemMonitoring | undefined }) {
               age: formatAge(queue.oldestWaitingSeconds),
             })
           : t(`monitoring.status.${queue.status}`),
-        to: "/admin/monitoring",
+        to: "/admin/monitoring?tab=queues",
       });
-    if (data.people.pendingImportBatches > 0)
+    if (data.people.pendingImportBatches > 0) {
+      const oldestAge = data.people.oldestPendingImportAt
+        ? Math.max(
+            0,
+            Math.round(
+              (new Date(data.checkedAt).getTime() -
+                new Date(data.people.oldestPendingImportAt).getTime()) /
+                1000,
+            ),
+          )
+        : null;
       todos.push({
         key: "imports",
         icon: FileCheck2,
         tone: "warning",
-        title: t("home.todo.imports", { count: data.people.pendingImportBatches }),
-        detail: data.people.oldestPendingImportAt
-          ? t("home.todo.importsDetail", {
-              age: formatAge(secondsSince(data.people.oldestPendingImportAt)),
-            })
-          : t("home.todo.importsDetailNoAge"),
+        title: t("home.todo.imports", {
+          count: data.people.pendingImportBatches,
+        }),
+        detail:
+          oldestAge !== null
+            ? t("home.todo.importsDetail", {
+                age: formatAge(oldestAge),
+              })
+            : t("home.todo.importsDetailNoAge"),
         to: "/admin/import-reviews",
       });
+    }
     if (data.people.pendingAccounts > 0)
       todos.push({
         key: "pending",
@@ -317,7 +406,9 @@ function TodoPanel({ data }: { data: SystemMonitoring | undefined }) {
         key: "failed",
         icon: KeyRound,
         tone: "warning",
-        title: t("home.todo.loginFailed", { count: data.security.today.loginFailed }),
+        title: t("home.todo.loginFailed", {
+          count: data.security.today.loginFailed,
+        }),
         detail: t("home.todo.loginFailedDetail"),
         to: "/admin/audit?action=Auth.LoginFailed&datePreset=today",
       });
@@ -344,11 +435,15 @@ function TodoPanel({ data }: { data: SystemMonitoring | undefined }) {
         </div>
       ) : todos.length === 0 ? (
         <div className="flex h-full flex-col items-center justify-center px-4 py-8 text-center sm:px-5">
-          <span className="grid size-12 place-items-center rounded-2xl bg-[radial-gradient(circle_at_35%_30%,#fff,#e5f5ec_50%,#a7f3d0)] text-emerald-700 shadow-xs">
+          <span className="grid size-12 place-items-center rounded-2xl bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-200">
             <STATUS_META.Healthy.icon size={22} aria-hidden="true" />
           </span>
-          <p className="mt-3 text-sm font-semibold text-ink">{t("home.todo.emptyTitle")}</p>
-          <p className="mt-0.5 max-w-xs text-sm text-ink-muted">{t("home.todo.emptyBody")}</p>
+          <p className="mt-3 text-sm font-semibold text-ink">
+            {t("home.todo.emptyTitle")}
+          </p>
+          <p className="mt-0.5 max-w-xs text-sm text-ink-muted">
+            {t("home.todo.emptyBody")}
+          </p>
         </div>
       ) : (
         <ul className="px-2 sm:px-3">
@@ -373,8 +468,12 @@ function TodoPanel({ data }: { data: SystemMonitoring | undefined }) {
                     <Icon size={18} aria-hidden="true" />
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm font-semibold text-ink">{todo.title}</span>
-                    <span className="block truncate text-xs text-ink-subtle">{todo.detail}</span>
+                    <span className="block truncate text-sm font-semibold text-ink">
+                      {todo.title}
+                    </span>
+                    <span className="block truncate text-xs text-ink-subtle">
+                      {todo.detail}
+                    </span>
                   </span>
                   <ChevronRight
                     size={16}
@@ -409,7 +508,10 @@ function RecentActivity() {
   const query = useQuery({
     queryKey: ["admin", "audit", "recent-changes"],
     queryFn: ({ signal }) =>
-      auditApi.list({ pageNumber: 1, pageSize: 6, excludeSignIns: true }, { signal }),
+      auditApi.list(
+        { pageNumber: 1, pageSize: 6, excludeSignIns: true },
+        { signal },
+      ),
     staleTime: 30_000,
   });
   const logs = query.data?.items;
@@ -431,7 +533,9 @@ function RecentActivity() {
       }
     >
       {query.isError ? (
-        <p className="px-4 text-sm text-ink-muted sm:px-5">{t("home.activity.error")}</p>
+        <p className="px-4 text-sm text-ink-muted sm:px-5">
+          {t("home.activity.error")}
+        </p>
       ) : !logs ? (
         <div aria-busy="true" className="space-y-4 px-4 sm:px-5">
           {[0, 1, 2, 3].map((i) => (
@@ -445,19 +549,22 @@ function RecentActivity() {
           ))}
         </div>
       ) : logs.length === 0 ? (
-        <p className="px-4 py-6 text-center text-sm text-ink-muted sm:px-5">{t("home.activity.empty")}</p>
+        <p className="px-4 py-6 text-center text-sm text-ink-muted sm:px-5">
+          {t("home.activity.empty")}
+        </p>
       ) : (
         <ul className="px-2 sm:px-3">
           {logs.map((log: AuditLog) => {
             const actor = formatAuditActor(log.actorName, log.actorUserId);
             const target = resolveAuditTarget(log);
-            const entity = log.entityName || formatAuditEntity(log.entityType, log.entityId);
+            const entity =
+              log.entityName || formatAuditEntity(log.entityType, log.entityId);
             return (
               <li
                 key={log.id}
                 className="flex items-start gap-3 rounded-2xl px-2.5 py-2.5 transition-colors hover:bg-slate-50/90"
               >
-                <span className="grid size-9 shrink-0 place-items-center rounded-full bg-[radial-gradient(circle_at_35%_30%,#fff,#dceefd_55%,#93c5fd)] text-xs font-bold text-[var(--blue-900)]">
+                <span className="grid size-9 shrink-0 place-items-center rounded-full bg-brand-50 text-xs font-semibold text-brand-800 ring-1 ring-inset ring-brand-100">
                   {log.actorName ? initials(log.actorName) : "HX"}
                 </span>
                 <div className="min-w-0 flex-1">

@@ -6,8 +6,8 @@ import {
   FileSpreadsheet,
   FileWarning,
   FolderInput,
+  MessageSquareText,
   NotebookPen,
-  Sparkles,
   UserX,
   type LucideIcon,
 } from "lucide-react";
@@ -66,7 +66,7 @@ export const ROLE_CONFIG: Record<RoleMonitoringRole, RoleConfig> = {
         copy: "grading",
       },
       aiFeedback: {
-        icon: Sparkles,
+        icon: MessageSquareText,
         to: "/mentor/grading",
         facts: ["waiting", "attention", "failed", "done"],
         copy: "aiFeedback",
@@ -104,7 +104,7 @@ export const ROLE_CONFIG: Record<RoleMonitoringRole, RoleConfig> = {
         key: "aiFeedback",
         field: "attention",
         label: "toReview",
-        icon: Sparkles,
+        icon: MessageSquareText,
         tone: "brand",
       },
       {
@@ -143,7 +143,7 @@ export const ROLE_CONFIG: Record<RoleMonitoringRole, RoleConfig> = {
         copy: "grading",
       },
       aiFeedback: {
-        icon: Sparkles,
+        icon: MessageSquareText,
         to: "/coordinator/classes",
         facts: ["waiting", "attention", "failed", "done"],
         copy: "aiFeedback",

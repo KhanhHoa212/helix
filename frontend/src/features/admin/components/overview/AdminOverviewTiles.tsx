@@ -63,6 +63,14 @@ function useCountUp(target: number, durationMs = 450): number {
 export function countAdminTodos(data: SystemMonitoring | undefined): number {
   if (!data) return 0;
   let total = 0;
+  if (data.database.status === "Warning" || data.database.status === "Critical")
+    total += 1;
+  if (data.server.status === "Warning" || data.server.status === "Critical")
+    total += 1;
+  if (data.ai.status === "Warning" || data.ai.status === "Critical") total += 1;
+  total += data.workers.filter(
+    (w) => w.status === "Warning" || w.status === "Critical",
+  ).length;
   if (data.security.today.tokenReuse > 0) total += 1;
   total += data.queues.filter(
     (q) => q.status === "Warning" || q.status === "Critical",
@@ -108,7 +116,10 @@ export function AdminHeroTile({
   const headlineSummary = !monitoring
     ? t("home.hero.summaryLoading")
     : todoCount > 0
-      ? t("home.hero.summaryAttention", { count: todoCount, online: onlineCount })
+      ? t("home.hero.summaryAttention", {
+          count: todoCount,
+          online: onlineCount,
+        })
       : t("home.hero.summaryClear", { online: onlineCount });
 
   const quickLinks = [
@@ -130,7 +141,8 @@ export function AdminHeroTile({
   ];
 
   const pendingImports = monitoring?.people.pendingImportBatches ?? 0;
-  const pendingAccounts = summary?.pendingUsers ?? monitoring?.people.pendingAccounts ?? 0;
+  const pendingAccounts =
+    summary?.pendingUsers ?? monitoring?.people.pendingAccounts ?? 0;
   const activeAccounts = summary?.activeUsers ?? 0;
   const dbLatency = monitoring?.database.latencyMs;
 
@@ -311,7 +323,12 @@ export function AdminSystemPulseTile({
             {status === "Healthy" && (
               <span className="absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75 motion-safe:animate-ping" />
             )}
-            <span className={cn("relative inline-flex h-2.5 w-2.5 rounded-full", dotColor)} />
+            <span
+              className={cn(
+                "relative inline-flex h-2.5 w-2.5 rounded-full",
+                dotColor,
+              )}
+            />
           </span>
           <span className="truncate">{t("home.pulse.title")}</span>
         </p>
@@ -358,7 +375,9 @@ export function AdminSystemPulseTile({
               <dd className="m-0 min-w-0 flex-1 truncate font-medium">
                 {monitoring.database.latencyMs !== null &&
                 monitoring.database.status !== "Critical"
-                  ? t("home.pulse.dbLatency", { ms: monitoring.database.latencyMs })
+                  ? t("home.pulse.dbLatency", {
+                      ms: monitoring.database.latencyMs,
+                    })
                   : t("home.pulse.dbDown")}
               </dd>
             </div>
@@ -475,15 +494,31 @@ export function AdminAttentionTile({
 }
 
 const LADDER_ROLES = [
-  { role: "Student", countKey: "studentCount", labelKey: "dashboard.roleStudents" },
-  { role: "Mentor", countKey: "mentorCount", labelKey: "dashboard.roleMentors" },
-  { role: "Coordinator", countKey: "coordinatorCount", labelKey: "dashboard.roleCoordinators" },
+  {
+    role: "Student",
+    countKey: "studentCount",
+    labelKey: "dashboard.roleStudents",
+  },
+  {
+    role: "Mentor",
+    countKey: "mentorCount",
+    labelKey: "dashboard.roleMentors",
+  },
+  {
+    role: "Coordinator",
+    countKey: "coordinatorCount",
+    labelKey: "dashboard.roleCoordinators",
+  },
   {
     role: "HopeSchoolRepresentative",
     countKey: "hopeSchoolRepresentativeCount",
     labelKey: "dashboard.roleHopeSchoolReps",
   },
-  { role: "Admin", countKey: "adminCount", labelKey: "dashboard.roleAdministrators" },
+  {
+    role: "Admin",
+    countKey: "adminCount",
+    labelKey: "dashboard.roleAdministrators",
+  },
 ] as const;
 
 /** Bottom frosted blue card: account activation ratio + clickable 5-role shortcut bar. */

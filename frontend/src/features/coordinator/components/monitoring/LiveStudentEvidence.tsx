@@ -414,7 +414,126 @@ export function LiveStudentEvidence({
           </>
         }
       >
-        <table className={cn(tableBase, "min-w-[760px]")}>
+        {/* Mobile stacked list: student identity, attendance, absences, due work and inspect button fit inside 375px cleanly. */}
+        <div className="md:hidden">
+          {!page.items.length ? (
+            <p className="m-0 px-4 py-10 text-center text-sm text-ink-muted">
+              {t("monitoring:noStudentEvidence")}
+            </p>
+          ) : !rows.length ? (
+            <p className="m-0 px-4 py-10 text-center text-sm text-ink-muted">
+              {t("monitoring:noRowsOnPage")}
+            </p>
+          ) : (
+            <ul className="m-0 list-none divide-y divide-line p-0">
+              {rows.map((item) => {
+                const a = attendanceTotals(item.attendance);
+                const due = assignmentTotal(item.assignments);
+                const submitted = due - item.assignments.missing;
+                const attRate = whole(percentage(a.attended, a.recorded));
+                const subRate = whole(percentage(submitted, due));
+                return (
+                  <li
+                    key={`${item.studentId}-${item.classId}`}
+                    className="space-y-3 px-4 py-3.5 transition-colors active:bg-slate-50"
+                  >
+                    <div className="flex items-start justify-between gap-2.5">
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <span aria-hidden="true" className={rowIcon}>
+                          {initials(item.name)}
+                        </span>
+                        <div className="min-w-0">
+                          <p className="m-0 truncate text-[13px] font-semibold text-ink">
+                            {item.name}
+                          </p>
+                          <AcademicEntityLink
+                            to={links.classStudents(item.classId)}
+                            className="block truncate text-[11px] font-medium text-brand-700 hover:underline"
+                          >
+                            {t("monitoring:rosterNamed", {
+                              name: item.className,
+                            })}
+                          </AcademicEntityLink>
+                          <p className="m-0 truncate text-[11px] text-ink-subtle">
+                            {item.courseName} · {item.programName}
+                          </p>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        className={rowAction}
+                        onClick={(event) => open(item, event.currentTarget)}
+                      >
+                        {t("monitoring:inspect")}
+                      </button>
+                    </div>
+                    <dl className="m-0 grid grid-cols-2 gap-x-3 gap-y-2 rounded-xl bg-slate-50/80 px-3 py-2.5 text-xs">
+                      <div className="min-w-0">
+                        <dt className="text-[11px] text-ink-subtle">
+                          {t("monitoring:attendance")}
+                        </dt>
+                        <dd className="m-0 mt-0.5 tabular-nums text-ink">
+                          <strong className="font-semibold">
+                            {attRate === null ? "—" : `${attRate}%`}
+                          </strong>{" "}
+                          <span className="text-[11px] text-ink-subtle">
+                            {number(a.attended)}/{number(a.recorded)}
+                          </span>
+                        </dd>
+                      </div>
+                      <div className="min-w-0">
+                        <dt className="text-[11px] text-ink-subtle">
+                          {t("monitoring:dueWork")}
+                        </dt>
+                        <dd className="m-0 mt-0.5 tabular-nums text-ink">
+                          <strong className="font-semibold">
+                            {subRate === null ? "—" : `${subRate}%`}
+                          </strong>{" "}
+                          <span className="text-[11px] text-ink-subtle">
+                            {number(submitted)}/{number(due)}
+                          </span>
+                          {item.assignments.missing > 0 && (
+                            <span className="block text-[11px] font-semibold text-amber-700">
+                              {t("monitoring:missingCount", {
+                                count: item.assignments.missing,
+                              })}
+                            </span>
+                          )}
+                        </dd>
+                      </div>
+                      <div className="col-span-2 min-w-0 border-t border-line/70 pt-2">
+                        <dt className="sr-only">
+                          {t("monitoring:absentUnknown")}
+                        </dt>
+                        <dd className="m-0 text-xs tabular-nums">
+                          <span
+                            className={cn(
+                              item.attendance.absent > 0
+                                ? "font-semibold text-amber-700"
+                                : "text-ink-subtle",
+                            )}
+                          >
+                            {t("monitoring:absentCount", {
+                              count: item.attendance.absent,
+                            })}
+                          </span>
+                          <span className="text-ink-subtle"> · </span>
+                          <span className="text-ink-muted">
+                            {t("monitoring:unknownCount", {
+                              count: item.attendance.unrecorded,
+                            })}
+                          </span>
+                        </dd>
+                      </div>
+                    </dl>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+
+        <table className={cn(tableBase, "hidden min-w-[760px] md:table")}>
           <caption className="sr-only">
             {t("monitoring:notRiskCaption")}
           </caption>
@@ -483,34 +602,25 @@ export function LiveStudentEvidence({
                       />
                     </td>
                     <td className={tdBase}>
-                      <div className="flex flex-wrap gap-1.5">
+                      <p className="m-0 whitespace-nowrap text-xs tabular-nums">
                         <span
-                          className="inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold"
-                          style={
-                            item.attendance.absent
-                              ? {
-                                  background: TONE.Warning.bg,
-                                  color: TONE.Warning.fg,
-                                }
-                              : { background: TONE.Off.bg, color: TONE.Off.fg }
-                          }
+                          className={cn(
+                            item.attendance.absent > 0
+                              ? "font-semibold text-amber-700"
+                              : "text-ink-subtle",
+                          )}
                         >
                           {t("monitoring:absentCount", {
                             count: item.attendance.absent,
                           })}
                         </span>
-                        <span
-                          className="inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium"
-                          style={{
-                            background: TONE.Off.bg,
-                            color: TONE.Off.fg,
-                          }}
-                        >
+                        <span className="text-ink-subtle"> · </span>
+                        <span className="text-ink-muted">
                           {t("monitoring:unknownCount", {
                             count: item.attendance.unrecorded,
                           })}
                         </span>
-                      </div>
+                      </p>
                     </td>
                     <td className={tdBase}>
                       <MeterCell

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { AlertCircle, X } from "lucide-react";
 import { Button, Modal } from "@/components/ui";
@@ -30,7 +30,12 @@ export function AiSessionDetailModal({
 }: AiSessionDetailModalProps) {
   const { t, i18n } = useTranslation();
   const [isFixItOpen, setIsFixItOpen] = useState(false);
-  const { speak } = useAiSpeech();
+  const { speak, stop } = useAiSpeech();
+
+  // A closed dialog stays mounted: a line it was reading must not go on behind it.
+  useEffect(() => {
+    if (!open) stop();
+  }, [open, stop]);
 
   const {
     data: session,

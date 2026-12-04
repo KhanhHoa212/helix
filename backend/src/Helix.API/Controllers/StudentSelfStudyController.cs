@@ -1,4 +1,5 @@
 using Helix.Application.Common.Responses;
+using Helix.Application.Features.LearningCompanion.DailyPlan;
 using Helix.Application.Features.LearningCompanion.Recommendations;
 using Helix.Application.Features.SelfStudy;
 using Helix.Application.Features.SelfStudy.Commands;
@@ -27,6 +28,19 @@ public sealed class StudentSelfStudyController : ControllerBase
     [HttpGet("recommendations")]
     public async Task<ActionResult<StudentRecommendationsDto>> GetRecommendations(CancellationToken cancellationToken) =>
         Ok(await _sender.Send(new GetStudentRecommendationsQuery(), cancellationToken));
+
+    /// <summary>
+    /// Today's plan (Vietnam day): a few short steps and which are done. The first read of a day saves the plan. Not ready
+    /// until the daily plan table exists.
+    /// </summary>
+    [HttpGet("daily-plan")]
+    public async Task<ActionResult<DailyPlanDto>> GetDailyPlan(CancellationToken cancellationToken) =>
+        Ok(await _sender.Send(new GetDailyPlanQuery(), cancellationToken));
+
+    /// <summary>Chooses 5, 10 or 15 minutes a day; today's plan keeps the steps it has and gains or loses steps at the end.</summary>
+    [HttpPut("daily-goal")]
+    public async Task<ActionResult<DailyPlanDto>> SetDailyGoal([FromBody] SetDailyGoalCommand command, CancellationToken cancellationToken) =>
+        Ok(await _sender.Send(command, cancellationToken));
 
     // Practice sessions use only approved questions and grade on the server, so none of these calls an AI model.
 

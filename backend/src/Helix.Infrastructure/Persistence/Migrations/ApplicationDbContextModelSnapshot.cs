@@ -2221,6 +2221,54 @@ namespace Helix.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Helix.Domain.Entities.DailyStudyPlan", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityAlwaysColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<int>("GoalMinutes")
+                        .HasColumnType("integer")
+                        .HasColumnName("goal_minutes");
+
+                    b.Property<DateOnly>("PlanDate")
+                        .HasColumnType("date")
+                        .HasColumnName("plan_date");
+
+                    b.Property<string>("StepsJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("steps_json");
+
+                    b.Property<long>("StudentId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("student_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("StudentId", "PlanDate")
+                        .IsUnique()
+                        .HasDatabaseName("uq_daily_study_plans_student_date");
+
+                    b.ToTable("daily_study_plans", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_daily_study_plans_goal", "goal_minutes IN (5, 10, 15)");
+
+                            t.HasCheckConstraint("ck_daily_study_plans_steps_array", "jsonb_typeof(steps_json) = 'array'");
+                        });
+                });
+
             modelBuilder.Entity("Helix.Domain.Entities.DeliveryBlock", b =>
                 {
                     b.Property<long>("Id")
@@ -8370,6 +8418,15 @@ namespace Helix.Infrastructure.Persistence.Migrations
                     b.Navigation("Course");
 
                     b.Navigation("Updater");
+                });
+
+            modelBuilder.Entity("Helix.Domain.Entities.DailyStudyPlan", b =>
+                {
+                    b.HasOne("Helix.Domain.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("StudentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Helix.Domain.Entities.DeliveryBlock", b =>

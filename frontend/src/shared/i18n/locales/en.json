@@ -9465,6 +9465,36 @@
       "more": "History and more",
       "mistakes": "Review {{count}} mistakes"
     },
+    "plan": {
+      "label": "Today's plan",
+      "progress": "{{done}} of {{total}} done today",
+      "stepsLabel": "Steps of today's plan",
+      "stepDone": "done",
+      "stepTodo": "to do",
+      "continue": "Continue",
+      "doneTitle": "Today's plan is done!",
+      "doneBody": "Nice work. Practise a little more, or come back tomorrow for a new plan.",
+      "practiseMore": "Practise more",
+      "goalLabel": "Minutes a day",
+      "goalOption": "{{count}} min",
+      "goalOptionLabel": "{{count}} minutes a day",
+      "station": {
+        "next": "Next step: {{skill}}",
+        "mistakesFirst": "Look at your {{count}} mistakes first",
+        "allDoneTitle": "That is today's plan done!",
+        "allDoneBody": "Every step is finished. Practise more if you like, or come back tomorrow.",
+        "perfect": "No mistakes in this set, so the questions are folded away.",
+        "showQuestions": "Show the questions",
+        "hideQuestions": "Hide the questions",
+        "backToHub": "Back to Learning Hub"
+      }
+    },
+    "starting": {
+      "title": "Getting your {{skill}} set ready",
+      "hint": "Choosing questions at your level.",
+      "failedTitle": "The set did not start",
+      "retry": "Try again"
+    },
     "backToHub": "Back to Learning Hub",
     "backToSelfStudy": "Back to self-study",
     "backToSpeaking": "Back to speaking",

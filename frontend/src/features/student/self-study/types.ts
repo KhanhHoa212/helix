@@ -226,6 +226,32 @@ export interface StartSelfStudyInput {
   retryOfSessionId?: number;
 }
 
+/** The minutes a day a student can aim for; each step of the plan is about five of them. */
+export const DAILY_GOALS = [5, 10, 15] as const;
+export type DailyGoalMinutes = (typeof DAILY_GOALS)[number];
+
+export interface DailyPlanStep {
+  kind: "Practice" | "Warmup";
+  skill: SelfStudySkill;
+  detailTag?: string | null;
+  reason: SelfStudyRecommendationReason;
+  minutes: number;
+  done: boolean;
+}
+
+/** Today's plan (Vietnam day), fixed when it was first read. `ready` is false while the server cannot keep one. */
+export interface DailyPlan {
+  ready: boolean;
+  /** The Vietnam calendar day, YYYY-MM-DD. */
+  planDate: string;
+  goalMinutes: number;
+  steps: DailyPlanStep[];
+  doneCount: number;
+  completed: boolean;
+  /** The first step not done, or null when all are (or there are none). */
+  nextStepIndex: number | null;
+}
+
 /** A new question from another level (filling a session whose level ran out): practice, not scored. */
 export const isOffLevel = (item: SelfStudyItem) =>
   !item.isReview && !item.scored;

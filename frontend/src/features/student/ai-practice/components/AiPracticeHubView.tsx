@@ -21,6 +21,8 @@ import { useTranslation } from "@/shared/i18n";
 import { selfStudyApi } from "../../self-study/api/selfStudyApi";
 import type { SelfStudySkill } from "../../self-study/types";
 import { HubSelfStudySection } from "../../self-study/components/HubSelfStudySection";
+import { DailyPlanMission } from "../../self-study/components/DailyPlanMission";
+import { useDailyPlan } from "../../self-study/hooks/useDailyPlan";
 import { useStartSelfStudy } from "../../self-study/hooks/useStartSelfStudy";
 import { StudentProficiencyCard } from "../../placement/components/StudentProficiencyCard";
 import { isLevelConfirmed } from "../../proficiency/proficiencyModel";
@@ -174,12 +176,15 @@ export function AiPracticeHubView({
   const recommendationsQuery = useQuery({
     queryKey: ["self-study", "overview"],
     queryFn: () => selfStudyApi.getOverview(),
-    enabled: hasContext,
+    // Not held back until the student's context has arrived: the two reads are independent, and waiting would add the whole
+    // context request (and its database round trips) in front of this one.
     staleTime: 30000,
     retry: false,
   });
 
   const selfStudy = useStartSelfStudy();
+  // Today's plan: shown in the mission card once the server keeps one and nothing more urgent (a placement test) comes first.
+  const { plan } = useDailyPlan();
 
   // The hub has three mutually-exclusive context states: loading (nothing claimed yet), error (announced politely,
   // practice cards stay usable), and ready (the real student context).
@@ -234,6 +239,9 @@ export function AiPracticeHubView({
         title: t("studentHome:hub.nextStepFirstTitle"),
         body: t("studentHome:hub.nextStepFirstBody"),
       };
+
+  const showPlan =
+    plan !== null && plan.steps.length > 0 && topPlan?.target !== "placement";
 
   const nextStep = (() => {
     if (!topPlan) return fallbackNextStep;
@@ -406,41 +414,56 @@ export function AiPracticeHubView({
               ) : (
                 <>
                   {/* Upper Mission Area */}
-                  <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-                    <div className="min-w-0 flex-1 space-y-2">
-                      <div className="flex flex-wrap items-center gap-2.5">
-                        <span className="inline-flex items-center gap-1.5 rounded-full border border-sky-200 bg-sky-50 px-2.5 py-0.5 text-xs font-bold uppercase tracking-wider text-sky-900">
-                          <span
-                            className="size-2 rounded-full bg-amber-500 animate-pulse"
-                            aria-hidden
-                          />
-                          {t("studentHome:hub.nextStepLabel")}
-                        </span>
+                  {showPlan && plan ? (
+                    <DailyPlanMission
+                      plan={plan}
+                      isStarting={selfStudy.isStarting}
+                      onStartStep={(step) =>
+                        selfStudy.start({
+                          skill: step.skill,
+                          detailLabel: step.detailTag,
+                          reason: step.reason,
+                        })
+                      }
+                      onPracticeMore={() => navigate("/student/self-study")}
+                    />
+                  ) : (
+                    <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                      <div className="min-w-0 flex-1 space-y-2">
+                        <div className="flex flex-wrap items-center gap-2.5">
+                          <span className="inline-flex items-center gap-1.5 rounded-full border border-sky-200 bg-sky-50 px-2.5 py-0.5 text-xs font-bold uppercase tracking-wider text-sky-900">
+                            <span
+                              className="size-2 rounded-full bg-amber-500 animate-pulse"
+                              aria-hidden
+                            />
+                            {t("studentHome:hub.nextStepLabel")}
+                          </span>
+                        </div>
+
+                        <h2
+                          id="today-title"
+                          className="text-lg sm:text-xl font-extrabold tracking-tight text-[var(--blue-950)]"
+                        >
+                          {nextStep.title}
+                        </h2>
+                        <p className="text-xs sm:text-sm leading-relaxed text-ink-muted max-w-2xl">
+                          {nextStep.body}
+                        </p>
                       </div>
 
-                      <h2
-                        id="today-title"
-                        className="text-lg sm:text-xl font-extrabold tracking-tight text-[var(--blue-950)]"
-                      >
-                        {nextStep.title}
-                      </h2>
-                      <p className="text-xs sm:text-sm leading-relaxed text-ink-muted max-w-2xl">
-                        {nextStep.body}
-                      </p>
+                      <div className="flex shrink-0 items-center justify-end">
+                        <Button
+                          variant="primary"
+                          icon={ArrowRight}
+                          isLoading={selfStudy.isStarting}
+                          onClick={nextStep.open}
+                          className="rounded-xl px-6 py-2.5 font-bold cursor-pointer shadow-sm hover:shadow-md transition-all text-sm"
+                        >
+                          {t("studentHome:hub.start")}
+                        </Button>
+                      </div>
                     </div>
-
-                    <div className="flex shrink-0 items-center justify-end">
-                      <Button
-                        variant="primary"
-                        icon={ArrowRight}
-                        isLoading={selfStudy.isStarting}
-                        onClick={nextStep.open}
-                        className="rounded-xl px-6 py-2.5 font-bold cursor-pointer shadow-sm hover:shadow-md transition-all text-sm"
-                      >
-                        {t("studentHome:hub.start")}
-                      </Button>
-                    </div>
-                  </div>
+                  )}
 
                   {/* Integrated Weekly Momentum Strip */}
                   <div className="pt-4 border-t border-[var(--blue-100)] flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">

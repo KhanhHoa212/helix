@@ -197,8 +197,7 @@ public sealed class SendAiPracticeTurnCommandHandler
 
         var now = new DateTimeOffset(_clock.UtcNow, TimeSpan.Zero);
 
-        var isLanguageBridge = string.Equals(evaluation.Feedback?.DetectedLanguage, "vi", StringComparison.OrdinalIgnoreCase) ||
-                               string.Equals(evaluation.Feedback?.DetectedLanguage, "mixed", StringComparison.OrdinalIgnoreCase);
+        var isLanguageBridge = AiCallPlan.IsLanguageBridge(evaluation.Feedback);
 
         var isNoSpeech = !isLanguageBridge &&
                          (string.IsNullOrWhiteSpace(evaluation.StudentTranscript) ||

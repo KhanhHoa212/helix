@@ -19,9 +19,7 @@ public static partial class PronunciationFeedbackMerger
 
     public static bool ShouldAssess(GeminiRoleplayEvaluationResult evaluation)
     {
-        var language = evaluation.Feedback?.DetectedLanguage;
-        if (string.Equals(language, "vi", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(language, "mixed", StringComparison.OrdinalIgnoreCase))
+        if (AiCallPlan.IsLanguageBridge(evaluation.Feedback))
             return false;
 
         // Part of the transcript is a guess ("a y place" for "eight white plates"): scoring the audio
@@ -87,7 +85,10 @@ public static partial class PronunciationFeedbackMerger
                 ToScore(gop.CompletenessScore),
                 Math.Round(gop.SpeechRateSps, 2),
                 Math.Round(gop.DurationSeconds, 2),
-                gop.TargetText)
+                gop.TargetText,
+                Reliability: gop.Reliability is PronunciationReliability.Reliable or PronunciationReliability.Uncertain
+                    ? gop.Reliability
+                    : PronunciationReliability.Unverified)
         };
     }
 

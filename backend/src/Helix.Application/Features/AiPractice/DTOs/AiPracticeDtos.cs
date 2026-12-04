@@ -65,7 +65,19 @@ public sealed record AiPronunciationScoresDto(
     double SpeechRateSps,
     double DurationSeconds,
     string ReferenceText,
-    string Source = "gop");
+    string Source = "gop",
+    // What pronunciation-service's quality gate said (PronunciationReliability). Unverified = the gate did not judge this result
+    // (switched off, an older service, a result with no reference transcript): it counts exactly as before.
+    string Reliability = PronunciationReliability.Unverified);
+
+/// <summary>Verdict of pronunciation-service's quality gate on one scored recording.</summary>
+public static class PronunciationReliability
+{
+    public const string Unverified = "unverified";
+    public const string Reliable = "reliable";
+    /// <summary>The recording does not fit the transcript it was scored against: shown on its own card, never counted in the session scores.</summary>
+    public const string Uncertain = "uncertain";
+}
 
 /// <summary>
 /// Feedback on one learner turn: Gemini's grammar note and better sentence, plus the measured word /
@@ -115,7 +127,10 @@ public sealed record PronunciationAssessmentResult(
     double CompletenessScore,
     double SpeechRateSps,
     double DurationSeconds,
-    IReadOnlyList<PronunciationWordResult> Words);
+    IReadOnlyList<PronunciationWordResult> Words,
+    string Reliability = PronunciationReliability.Unverified,
+    // What the gate would say even while it is not enforced (telemetry): "reliable", "uncertain" or null when it did not run.
+    string? GateVerdict = null);
 
 public sealed record AiConversationTurnDto(
     string Id,

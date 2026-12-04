@@ -1,4 +1,10 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { cn } from "@/shared/utils/cn";
 
 /** The few methods of the YouTube IFrame API player this page uses. */
@@ -7,8 +13,10 @@ interface YtPlayer {
   pauseVideo(): void;
   seekTo(seconds: number, allowSeekAhead: boolean): void;
   getCurrentTime(): number;
+  getDuration?(): number;
   getPlayerState(): number;
   getPlaybackRate?(): number;
+  setPlaybackRate?(rate: number): void;
   destroy(): void;
   /** Undocumented but long-stable: unloading "captions" hides the subtitles and the CC button. */
   loadModule?(name: string): void;
@@ -160,6 +168,11 @@ export function useYoutubeClip(
             playsinline: 1,
             cc_load_policy: 0,
             iv_load_policy: 3,
+            // The page draws its own controls inside the picture (<VideoControls/>), so the timeline can carry
+            // the question markers. YouTube's bar lives inside its iframe and cannot be drawn on.
+            controls: 0,
+            disablekb: 1,
+            fs: 0,
           },
           events: {
             onReady: () => {
@@ -241,20 +254,144 @@ export function useYoutubeClip(
     clipEndRef.current = endSeconds;
   };
 
-  return { setHost, ready, failed, pause, playFrom, playClip, setCaptions };
+  /** Where the video is now. Zero until the player is ready (its methods do not exist before that). */
+  const getTime = useCallback(() => {
+    try {
+      return playerRef.current?.getCurrentTime?.() ?? 0;
+    } catch {
+      return 0;
+    }
+  }, []);
+
+  /** How long the video is. Zero until YouTube has told the player. */
+  const getDuration = useCallback(() => {
+    try {
+      return playerRef.current?.getDuration?.() ?? 0;
+    } catch {
+      return 0;
+    }
+  }, []);
+
+  /** Whether the video is playing right now. */
+  const isPlaying = useCallback(() => {
+    try {
+      return playerRef.current?.getPlayerState?.() === PLAYING;
+    } catch {
+      return false;
+    }
+  }, []);
+
+  /** Carries on from where the video is, keeping the pause planned for the next question. */
+  const resume = () => {
+    playerRef.current?.playVideo();
+  };
+
+  const getRate = useCallback(() => {
+    try {
+      return playerRef.current?.getPlaybackRate?.() || 1;
+    } catch {
+      return 1;
+    }
+  }, []);
+
+  const setRate = (rate: number) => {
+    // The pause for a question is timed from the speed, so a stop already planned is planned again.
+    cancelStop();
+    playerRef.current?.setPlaybackRate?.(rate);
+  };
+
+  return {
+    setHost,
+    ready,
+    failed,
+    pause,
+    resume,
+    playFrom,
+    playClip,
+    setCaptions,
+    setRate,
+    getRate,
+    getTime,
+    getDuration,
+    isPlaying,
+  };
 }
 
 export type YoutubeClip = ReturnType<typeof useYoutubeClip>;
 
-/** The video. Its controls live in <ClipDock/>, so a phone can pin only the picture. */
+/**
+ * The video's clock for parts of the page that follow it (the controls, the live script). It looks at the player a
+ * few times a second in this component only, so the rest of the page does not redraw with every tick.
+ */
+export function useClipClock(
+  {
+    ready,
+    getTime,
+    getDuration,
+    isPlaying,
+    getRate,
+  }: Pick<
+    YoutubeClip,
+    "ready" | "getTime" | "getDuration" | "isPlaying" | "getRate"
+  >,
+  everyMs = 200,
+) {
+  const [clock, setClock] = useState({
+    time: 0,
+    duration: 0,
+    playing: false,
+    rate: 1,
+  });
+  useEffect(() => {
+    if (!ready) return;
+    const read = () => {
+      const time = getTime();
+      const duration = getDuration();
+      const playing = isPlaying();
+      const rate = getRate();
+      setClock((previous) =>
+        Math.abs(previous.time - time) < 0.04 &&
+        previous.duration === duration &&
+        previous.playing === playing &&
+        previous.rate === rate
+          ? previous
+          : { time, duration, playing, rate },
+      );
+    };
+    read();
+    const timer = window.setInterval(read, everyMs);
+    return () => window.clearInterval(timer);
+  }, [ready, getTime, getDuration, isPlaying, getRate, everyMs]);
+  return clock;
+}
+
+/**
+ * The video, with the page's own controls drawn over its bottom edge (`controls`). A press on the picture itself
+ * plays or pauses it (`onToggle`); the iframe underneath never gets the click, so YouTube's own end screens and
+ * overlays cannot be used to jump around the video.
+ */
 export function YoutubeClipPlayer({
   player: { setHost, failed },
+  onToggle,
+  controls,
 }: {
   player: YoutubeClip;
+  onToggle?: () => void;
+  controls?: ReactNode;
 }) {
   return (
-    <div className="relative aspect-video w-full overflow-hidden rounded-2xl bg-black shadow-md ring-1 ring-black/10">
+    <div className="group/player relative aspect-video w-full overflow-hidden rounded-2xl bg-black shadow-md ring-1 ring-black/10">
       <div ref={setHost} className="size-full [&_iframe]:size-full" />
+      {onToggle && (
+        <button
+          type="button"
+          onClick={onToggle}
+          aria-label="Play or pause the video"
+          className="absolute inset-0 cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white/70"
+        />
+      )}
+      {/* The controls place themselves over the bottom edge (see <VideoControls/>), like YouTube's own. */}
+      {controls}
       {failed && (
         <p className="absolute inset-0 grid place-items-center p-6 text-center text-sm text-white">
           The video could not be loaded. Check your connection and open it

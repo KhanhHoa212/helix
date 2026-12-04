@@ -76,6 +76,8 @@ export interface AuditLogParams extends PaginationParams {
   from?: string;
   to?: string;
   searchTerm?: string;
+  /** Leave out successful and failed sign-ins (the overview feed shows changes only). */
+  excludeSignIns?: boolean;
 }
 
 export const USER_ROLES: UserRole[] = [
@@ -201,6 +203,7 @@ export type AuditAction =
   | "Class.MentorRemoved"
   | "Class.SessionsGenerated"
   | "Class.TimetableRebuilt"
+  | "ClassAssistant.ConversationDeleted"
   | "Session.Created"
   | "Session.Rescheduled"
   | "Session.Cancelled"
@@ -282,6 +285,7 @@ export const AUDIT_ACTION_GROUPS: AuditActionGroup[] = [
       "Class.MentorRemoved",
       "Class.SessionsGenerated",
       "Class.TimetableRebuilt",
+      "ClassAssistant.ConversationDeleted",
       "Enrollment.Transferred",
       "Enrollment.Dropped",
     ],

@@ -15,6 +15,18 @@ export interface AccountProfile {
   /** False for students: their name comes from the Hope School import. */
   canEditFullName: boolean;
   createdAt: string;
+  uiTheme?: string | null;
+  navLayout?: string | null;
+}
+
+export interface AccountPreferences {
+  uiTheme: string | null;
+  navLayout: string | null;
+}
+
+export interface UpdateAccountPreferencesInput {
+  uiTheme?: string | null;
+  navLayout?: string | null;
 }
 
 export interface UpdateAccountInput {

@@ -4,6 +4,7 @@ import {
   ArrowRight,
   Check,
   Headphones,
+  MessagesSquare,
   Mic,
   Sparkles,
   Volume2,
@@ -12,6 +13,7 @@ import { Button } from "@/components/ui";
 import { cn } from "@/shared/utils/cn";
 import { useTranslation } from "@/shared/i18n";
 import { getScenarioPersona, type ScenarioPersona } from "../data/scenarios";
+import { isFreeChat as isFreeChatId, scenarioDisplayTitle } from "../data/freeChat";
 import { formatMistakeTag } from "../utils/formatMistake";
 import { WORD_STYLE, colourLine, isWeak } from "../utils/wordColour";
 import { WordDetail } from "./ColouredWords";
@@ -240,6 +242,59 @@ interface ReportBodyProps {
   fixItCount?: number;
   onStartFixIt?: () => void;
   onPracticeMistakes?: () => void;
+  /** A free chat: no score, goals or level, so the score card gives way to a friendly recap. */
+  isFreeChat?: boolean;
+}
+
+/** The free chat's replacement for the score card: nothing is graded, so it shows how much was talked and what is left to polish. */
+function FreeChatRecap({
+  turns,
+  userTurns,
+  toPolish,
+}: {
+  turns: AiConversationTurn[];
+  userTurns: number;
+  toPolish: number;
+}) {
+  const { t } = useTranslation();
+  const times = turns
+    .map((turn) => Date.parse(turn.createdAt))
+    .filter((time) => Number.isFinite(time));
+  const minutes =
+    times.length > 1
+      ? Math.max(1, Math.round((Math.max(...times) - Math.min(...times)) / 60000))
+      : 1;
+  const tiles = [
+    { label: t("studentHome:freeChat.recapTurns", "Things you said"), value: userTurns },
+    { label: t("studentHome:freeChat.recapMinutes", "Minutes talking"), value: minutes },
+    { label: t("studentHome:freeChat.recapPolish", "To polish"), value: toPolish },
+  ];
+  return (
+    <section className="rounded-2xl border border-line bg-gradient-to-br from-white via-sky-50/30 to-white p-5 shadow-sm">
+      <div className="flex items-center gap-2.5">
+        <span className="grid size-9 place-items-center rounded-xl bg-sky-100 text-sky-700">
+          <MessagesSquare size={18} aria-hidden />
+        </span>
+        <p className="text-sm font-bold text-ink">
+          {t("studentHome:freeChat.recapNoScore", "A relaxed chat: no score this time")}
+        </p>
+      </div>
+      <dl className="mt-4 grid grid-cols-3 gap-2.5">
+        {tiles.map((tile) => (
+          <div key={tile.label} className="rounded-xl bg-white px-3 py-2.5 text-center ring-1 ring-line">
+            <dd className="text-2xl font-extrabold tabular-nums text-ink">{tile.value}</dd>
+            <dt className="mt-0.5 text-[11px] font-semibold leading-tight text-ink-muted">{tile.label}</dt>
+          </div>
+        ))}
+      </dl>
+      <p className="mt-3 text-[11px] leading-snug text-slate-500">
+        {t(
+          "studentHome:freeChat.recapNote",
+          "Free chats are not scored and do not change your speaking level. Mistakes found here are saved so you can practise them later.",
+        )}
+      </p>
+    </section>
+  );
 }
 
 export function AiSessionReportBody({
@@ -253,6 +308,7 @@ export function AiSessionReportBody({
   fixItCount = 0,
   onStartFixIt,
   onPracticeMistakes,
+  isFreeChat = false,
 }: ReportBodyProps) {
   const { t } = useTranslation();
   const [tab, setTab] = useState<"focus" | "conversation">("focus");
@@ -309,11 +365,16 @@ export function AiSessionReportBody({
           {title}
         </h1>
         <p className="mt-1 text-[15px] text-ink-muted">
-          {t("studentHome:report.callReportWith", {
-            name: persona.name,
-            role: persona.role,
-            defaultValue: `Call report · with ${persona.name}, ${persona.role}`,
-          })}
+          {isFreeChat
+            ? t("studentHome:freeChat.recapWith", {
+                name: persona.name,
+                defaultValue: `Chat recap · with ${persona.name}`,
+              })
+            : t("studentHome:report.callReportWith", {
+                name: persona.name,
+                role: persona.role,
+                defaultValue: `Call report · with ${persona.name}, ${persona.role}`,
+              })}
           {level ? ` · ${level}` : ""}
           {dateLabel ? ` · ${dateLabel}` : ""} · {userTurns}{" "}
           {userTurns === 1
@@ -330,6 +391,9 @@ export function AiSessionReportBody({
       <div className="grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-[minmax(0,1fr)_372px] lg:items-start">
         {/* The column on the right (wide screens); on phones its parts stack above the tabs. */}
         <aside className="contents lg:sticky lg:top-5 lg:grid lg:grid-cols-[minmax(0,1fr)] lg:gap-5">
+          {isFreeChat ? (
+            <FreeChatRecap turns={turns} userTurns={userTurns} toPolish={mistakesCount} />
+          ) : (
           <section className="rounded-2xl border border-line bg-gradient-to-br from-white via-sky-50/30 to-white p-5 shadow-sm">
             <div className="flex flex-col sm:flex-row items-center gap-6">
               <ScoreRing score={summary.overallScore} />
@@ -368,12 +432,31 @@ export function AiSessionReportBody({
                 grammar (sentences that needed no fix) 30%, goals 20%.
               </p>
             )}
+            {summary.levelProgress && !summary.isAbandoned && (
+              <p
+                className="mt-3 rounded-xl bg-brand-50 px-3 py-2 text-[12px] font-semibold leading-snug text-brand-800"
+                data-level-progress
+              >
+                {summary.levelProgress.promoted
+                  ? t("studentHome:report.levelUp", {
+                      level: summary.levelProgress.level,
+                      defaultValue: `Your estimated speaking level is now ${summary.levelProgress.level}.`,
+                    })
+                  : t("studentHome:report.levelProgress", {
+                      level: summary.levelProgress.level,
+                      count: summary.levelProgress.validSessions,
+                      average: summary.levelProgress.averageScore ?? 0,
+                      defaultValue: `Speaking ${summary.levelProgress.level}: ${summary.levelProgress.validSessions}/3 valid calls, average ${summary.levelProgress.averageScore ?? 0}/75 needed (none under 60).`,
+                    })}
+              </p>
+            )}
             {goals.length > 0 && (
               <div className="mt-4 hidden border-t border-line/70 pt-4 lg:block">
                 <GoalList goals={goals} />
               </div>
             )}
           </section>
+          )}
 
           <div
             role="tablist"
@@ -760,7 +843,7 @@ export function AiSessionReportView({
   fixItCount = 0,
   onStartFixIt,
 }: AiSessionReportViewProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const persona = getScenarioPersona(scenario);
 
   if (summary.isAbandoned) {
@@ -821,8 +904,14 @@ export function AiSessionReportView({
           summary={summary}
           turns={turns}
           persona={persona}
-          title={scenario?.title || session?.scenarioTitle || "Your call"}
-          level={scenario?.cefrLevel || session?.cefrLevel}
+          title={
+            scenario?.title ||
+            (session
+              ? scenarioDisplayTitle(session.scenarioId, session.scenarioTitle, i18n.language.startsWith("vi"))
+              : "Your call")
+          }
+          level={session?.cefrLevel}
+          isFreeChat={isFreeChatId(session?.scenarioId ?? scenario?.id)}
           onSpeak={onSpeak}
           fixItCount={fixItCount}
           onStartFixIt={onStartFixIt}

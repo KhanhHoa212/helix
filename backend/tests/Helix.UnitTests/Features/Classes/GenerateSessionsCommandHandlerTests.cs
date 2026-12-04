@@ -67,6 +67,26 @@ public class GenerateSessionsCommandHandlerTests
     }
 
     [Fact]
+    public async Task Handle_WhenTimetableSlotInvalidAndLegacyInputMismatched_ReportsTimetableFirst()
+    {
+        var f = new Fixture();
+        // The school published a catalog that does not contain the class's saved slots...
+        f.Db.SetupGet(c => c.TimetableConfigurations).Returns(MockDbSetFactory.Create(new List<TimetableConfiguration>
+        {
+            new() { Slots = [new TimetableSlot(1, new TimeOnly(7, 0), new TimeOnly(9, 0))] }
+        }).Object);
+        // ...and an old caller also sends a period that differs from the saved one.
+        var command = f.Command() with { StartDate = f.Item.StartDate!.Value.AddDays(1) };
+
+        var error = await Assert.ThrowsAsync<ConflictException>(() => f.Generate(command));
+
+        // The timetable check has always run before the legacy-input check.
+        Assert.Contains("school-wide configuration", error.Message);
+        Assert.DoesNotContain("saved delivery period", error.Message);
+        f.NoWrite();
+    }
+
+    [Fact]
     public async Task Handle_MatchingLegacySlots_StillUsesTheSavedSchedule()
     {
         var f = new Fixture();

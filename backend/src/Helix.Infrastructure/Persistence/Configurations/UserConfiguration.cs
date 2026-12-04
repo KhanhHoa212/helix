@@ -13,6 +13,8 @@ public class UserConfiguration : IEntityTypeConfiguration<User>
         {
             table.HasCheckConstraint("ck_users_role", "role IN ('admin', 'coordinator', 'mentor', 'student', 'hope_school_representative')");
             table.HasCheckConstraint("ck_users_status", "status IN ('active', 'inactive', 'pending')");
+            table.HasCheckConstraint("ck_users_ui_theme", "ui_theme IS NULL OR ui_theme IN ('light', 'paper', 'dusk', 'lagoon')");
+            table.HasCheckConstraint("ck_users_nav_layout", "nav_layout IS NULL OR nav_layout IN ('header', 'sidebar')");
         });
 
         builder.HasKey(u => u.Id);
@@ -62,6 +64,14 @@ public class UserConfiguration : IEntityTypeConfiguration<User>
         builder.Property(u => u.AvatarUrl)
             .HasColumnName("avatar_url")
             .HasMaxLength(500);
+
+        builder.Property(u => u.UiTheme)
+            .HasColumnName("ui_theme")
+            .HasMaxLength(24);
+
+        builder.Property(u => u.NavLayout)
+            .HasColumnName("nav_layout")
+            .HasMaxLength(16);
 
         builder.Property(u => u.ActivationToken)
             .HasColumnName("activation_token")

@@ -52,6 +52,7 @@ internal static class AuditActionLabels
         ["Class.MentorRemoved"] = "Hủy phân công giảng viên",
         ["Class.SessionsGenerated"] = "Tạo buổi học theo lịch",
         ["Class.TimetableRebuilt"] = "Tạo lại thời khóa biểu lớp",
+        ["ClassAssistant.ConversationDeleted"] = "Xóa cuộc trò chuyện với trợ lý AI",
         ["Enrollment.Transferred"] = "Chuyển lớp cho học viên",
         ["Enrollment.Dropped"] = "Rút học viên khỏi lớp",
         ["StudentImport.Reviewed"] = "Duyệt danh sách học viên",
@@ -109,6 +110,7 @@ internal static class AuditActionLabels
         ["Assessment"] = "Bài kiểm tra",
         ["BulkImportRequest"] = "Yêu cầu nhập học viên",
         ["Student"] = "Học viên",
+        ["AssistantConversation"] = "Cuộc trò chuyện với trợ lý AI",
     };
 
     /// <summary>Returns the Vietnamese label, or the raw action code when none is registered.</summary>

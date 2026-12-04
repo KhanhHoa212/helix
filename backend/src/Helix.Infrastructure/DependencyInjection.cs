@@ -120,6 +120,16 @@ public static class DependencyInjection
             .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false, ConnectTimeout = TimeSpan.FromSeconds(10) });
         services.AddScoped<IGoogleCalendarService, GoogleCalendarService>();
         if (calendarOptions.Available) services.AddHostedService<GoogleCalendarWorker>();
+        services.AddSingleton<IBackgroundWorkState, BackgroundWorkState>();
+        services.AddSingleton<ServerRuntimeState>();
+        services.AddSingleton<IServerRuntimeState>(provider => provider.GetRequiredService<ServerRuntimeState>());
+        services.AddSingleton<WorkerHeartbeat>();
+        services.AddSingleton<IWorkerHealth>(provider => provider.GetRequiredService<WorkerHeartbeat>());
+        services.AddSingleton<AiProviderTraffic>();
+        services.AddSingleton<IAiProviderTraffic>(provider => provider.GetRequiredService<AiProviderTraffic>());
+        // Every HttpClient gets the handler; it counts only calls to Gemini and passes the rest straight through.
+        services.AddTransient<AiProviderTrafficHandler>();
+        services.ConfigureHttpClientDefaults(builder => builder.AddHttpMessageHandler<AiProviderTrafficHandler>());
 
         // Services
         services.AddScoped<IIdentityService, IdentityService>();
@@ -129,6 +139,7 @@ public static class DependencyInjection
         services.AddSingleton<IAppUrlService, AppUrlService>();
         services.AddTransient<Microsoft.AspNetCore.Authentication.IClaimsTransformation, RoleClaimsTransformation>();
         services.Configure<GeminiOptions>(configuration.GetSection(GeminiOptions.SectionName));
+        services.Configure<AssistantOptions>(configuration.GetSection(AssistantOptions.SectionName));
         services.AddScoped<ICatalogDocumentReader, CatalogDocumentReader>();
         // Text AI (catalog, placement, assignment feedback) runs on Gemini; see AiTextProviderRegistration.
         AiTextProviderRegistration.Add(services);
@@ -232,6 +243,7 @@ public static class DependencyInjection
             services.AddHostedService<AssignmentFileDeletionWorker>();
             services.AddHostedService<AttendanceFinalizationWorker>();
             services.AddHostedService<RefreshTokenCleanupWorker>();
+            services.AddHostedService<AssistantConversationRetentionWorker>();
             services.AddHostedService<ScheduledAssignmentWorker>();
             services.AddHostedService<AttendanceExportWorker>();
             services.AddHostedService<SubmissionAiFeedbackWorker>();

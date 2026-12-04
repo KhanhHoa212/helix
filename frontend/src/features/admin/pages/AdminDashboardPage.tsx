@@ -1,244 +1,601 @@
+import type { CSSProperties } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
 import {
-  Activity,
-  ArrowRight,
-  CheckCircle2,
-  Clock3,
-  FileSpreadsheet,
-  ShieldCheck,
-  UserCog,
-  UserPlus,
-  Users,
+  BrainCircuit,
+  ChevronRight,
+  Cpu,
+  Database,
+  FileCheck2,
+  KeyRound,
+  LockKeyhole,
+  MailWarning,
+  ServerCog,
+  ShieldX,
+  type LucideIcon,
 } from "lucide-react";
-import { useNavigate } from "react-router-dom";
-import RoleDashboardHero from "@/components/common/RoleDashboardHero";
-import { Button, MetricStrip, Section } from "@/components/ui";
-import { useTranslation } from "@/shared/i18n";
+import { useAuth } from "@/features/auth/AuthContext";
+import type { AuditLog } from "@/features/admin/types";
+import type { SystemMonitoring } from "@/features/admin/api/systemMonitoringApi";
 import { useUserSummary } from "@/features/admin/hooks/useUsers";
+import { auditApi } from "@/features/admin/api/auditApi";
+import { useSystemMonitoring } from "@/features/admin/hooks/useSystemMonitoring";
+import {
+  MonitoringDonutCard,
+  type DonutSegment,
+} from "@/features/admin/components/monitoring/MonitoringDonutCard";
+import {
+  Panel,
+  SignInChart,
+} from "@/features/admin/components/monitoring/MonitoringBlocks";
+import {
+  databaseReason,
+  serverReason,
+} from "@/features/admin/components/monitoring/ServerHealth";
+import {
+  aiReason,
+  workerName,
+  workerReason,
+} from "@/features/admin/components/monitoring/WorkerAndAiHealth";
+import {
+  QUEUE_ICONS,
+  STATUS_META,
+  Skeleton,
+  bySeverity,
+  formatAge,
+  formatWhen,
+  needsAttention,
+} from "@/features/admin/components/monitoring/monitoringUi";
+import {
+  AdminActivationTile,
+  AdminAttentionTile,
+  AdminHeroTile,
+  AdminSystemPulseTile,
+  countAdminTodos,
+} from "@/features/admin/components/overview/AdminOverviewTiles";
+import {
+  formatAuditAction,
+  formatAuditActor,
+  formatAuditEntity,
+} from "@/features/admin/utils/auditDisplay";
+import { resolveAuditTarget } from "@/features/admin/utils/auditTarget";
+import ClassAssistantStatsCard from "@/features/admin/components/ClassAssistantStatsCard";
+import { useTranslation } from "@/shared/i18n";
+import { cn } from "@/shared/utils";
 
-function formatCount(value: number | undefined): string {
-  return typeof value === "number" ? `${value}` : "…";
-}
+const ROLE_MIX_META = [
+  {
+    role: "Student",
+    count: "studentCount",
+    label: "dashboard.roleStudents",
+    color: "#0d79c7",
+  },
+  {
+    role: "Mentor",
+    count: "mentorCount",
+    label: "dashboard.roleMentors",
+    color: "#1392ec",
+  },
+  {
+    role: "Coordinator",
+    count: "coordinatorCount",
+    label: "dashboard.roleCoordinators",
+    color: "#f3703f",
+  },
+  {
+    role: "HopeSchoolRepresentative",
+    count: "hopeSchoolRepresentativeCount",
+    label: "dashboard.roleHopeSchoolReps",
+    color: "#16a34a",
+  },
+  {
+    role: "Admin",
+    count: "adminCount",
+    label: "dashboard.roleAdministrators",
+    color: "var(--chart-admin)",
+  },
+] as const;
 
+const bentoPanelCls = "rounded-[22px] border-[var(--blue-100)]";
+
+/**
+ * The admin's front door: Student-inspired bento visual cadence reimagined for system governance —
+ * dynamic command hero, live online beacon, interactive role mix donut, 7-day sign-in analytics,
+ * waiting action checklist, and live audit trail.
+ */
 export default function AdminDashboardPage() {
+  const { t, i18n } = useTranslation("admin");
+  const { user } = useAuth();
   const navigate = useNavigate();
-  const { t } = useTranslation("admin");
-
-  // One HTTP request + one GROUP BY query feeds every counter below.
   const summaryQuery = useUserSummary();
+  const monitoringQuery = useSystemMonitoring();
   const summary = summaryQuery.data;
+  const monitoring = monitoringQuery.data;
 
-  const totalUsers = summary?.totalUsers;
-  const activeUsers = summary?.activeUsers;
-  const pendingUsers = summary?.pendingUsers;
-  const inactiveUsers = summary?.inactiveUsers;
-  const activeNote =
-    typeof totalUsers === "number" &&
-    totalUsers > 0 &&
-    typeof activeUsers === "number"
-      ? t("dashboard.enabledPercent", {
-          percent: ((activeUsers / totalUsers) * 100).toFixed(1),
-        })
-      : t("dashboard.liveFromServer");
+  const today = new Intl.DateTimeFormat(
+    i18n.language.startsWith("vi") ? "vi-VN" : "en-GB",
+    {
+      weekday: "long",
+      day: "numeric",
+      month: "long",
+      timeZone: "Asia/Ho_Chi_Minh",
+    },
+  ).format(new Date());
 
-  const priorities = [
-    {
-      icon: ShieldCheck,
-      title: t("dashboard.priorityAccessTitle"),
-      detail: t("dashboard.priorityAccessDesc"),
-      label: t("dashboard.priorityAccessLabel"),
-    },
-    {
-      icon: UserCog,
-      title: t("dashboard.prioritySetupTitle"),
-      detail: t("dashboard.prioritySetupDesc"),
-      label: t("dashboard.prioritySetupLabel"),
-    },
-    {
-      icon: CheckCircle2,
-      title: t("dashboard.priorityAuditTitle"),
-      detail: t("dashboard.priorityAuditDesc"),
-      label: t("dashboard.priorityAuditLabel"),
-    },
-  ];
+  const todoCount = countAdminTodos(monitoring);
 
-  const liveRoleMix = [
-    { label: t("dashboard.roleStudents"), value: summary?.studentCount },
-    { label: t("dashboard.roleMentors"), value: summary?.mentorCount },
-    {
-      label: t("dashboard.roleCoordinators"),
-      value: summary?.coordinatorCount,
-    },
-    {
-      label: t("dashboard.roleHopeSchoolReps"),
-      value: summary?.hopeSchoolRepresentativeCount,
-    },
-    { label: t("dashboard.roleAdministrators"), value: summary?.adminCount },
-  ];
-  const roleMax = Math.max(
-    1,
-    ...liveRoleMix.map((item) =>
-      typeof item.value === "number" ? item.value : 0,
-    ),
-  );
+  const jumpToTodos = () => {
+    const el = document.getElementById("admin-todos");
+    if (el) {
+      el.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    } else if ((monitoring?.people.pendingImportBatches ?? 0) > 0) {
+      navigate("/admin/import-reviews");
+    } else {
+      navigate("/admin/monitoring");
+    }
+  };
+
+  const roleSegments: DonutSegment[] = summary
+    ? ROLE_MIX_META.map((row) => {
+        const count = summary[row.count];
+        const online = monitoring?.people.activeByRole?.[row.role] ?? 0;
+        const roleLabel = t(row.label);
+        const onlineLabel =
+          online > 0
+            ? t("home.roles.online", { count: online })
+            : t("home.roles.offline");
+        return {
+          key: row.role,
+          label: roleLabel,
+          value: count,
+          color: row.color,
+          hint: onlineLabel,
+          detailItems: [
+            {
+              id: `${row.role}-total`,
+              label: roleLabel,
+              sublabel: onlineLabel,
+              value: t("home.roles.accountsUnit", { count }),
+              tone: online > 0 ? "success" : "neutral",
+              to: `/admin/users?role=${encodeURIComponent(row.role)}`,
+            },
+          ],
+          actionLabel: t("home.roles.openRoleList", { role: roleLabel }),
+          actionTo: `/admin/users?role=${encodeURIComponent(row.role)}`,
+        };
+      })
+    : [];
+
+  let riseOrder = 0;
+  const riseStyle = (): CSSProperties =>
+    ({
+      "--i": riseOrder++,
+    }) as CSSProperties;
 
   return (
-    <div className="grid gap-5">
-      <RoleDashboardHero
-        role="admin"
-        eyebrow={t("dashboard.eyebrow")}
-        title={<>{t("dashboard.title")}</>}
-        accent={t("dashboard.accent")}
-        description={t("dashboard.description")}
-        image="/assets/roles/admin-dashboard.jpg"
-        imageAlt={t("dashboard.imageAlt")}
-        meta={[
-          { icon: Activity, label: t("dashboard.monitoring") },
-          { icon: Users, label: t("dashboard.fiveRoles") },
-          { icon: Clock3, label: t("dashboard.dailyAudit") },
-        ]}
-        actions={
-          <>
-            <Button
-              icon={UserPlus}
-              onClick={() => navigate("/admin/users?create=true")}
-            >
-              {t("dashboard.createUser")}
-            </Button>
-            <Button
-              variant="light"
-              icon={FileSpreadsheet}
-              onClick={() => navigate("/admin/users/import")}
-            >
-              {t("dashboard.importStudents")}
-            </Button>
-            <Button
-              variant="light"
-              icon={Users}
-              onClick={() => navigate("/admin/users")}
-            >
-              {t("dashboard.manageUsers")}
-            </Button>
-          </>
+    <>
+      <style>{`
+        @media (prefers-reduced-motion:no-preference){
+          .admin-rise{animation:admin-rise .55s cubic-bezier(.2,.8,.3,1) both;animation-delay:calc(var(--i) * 65ms)}
         }
-        status={{
-          short: "HX",
-          title: t("dashboard.helixAdmin"),
-          detail: t("dashboard.identityWorkspace"),
-          state: t("dashboard.ready"),
-        }}
-      />
+        @keyframes admin-rise{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+      `}</style>
 
-      <MetricStrip
-        items={[
-          {
-            label: t("dashboard.totalUsers"),
-            value: formatCount(totalUsers),
-            note: t("dashboard.acrossRoles"),
-          },
-          {
-            label: t("dashboard.activeAccounts"),
-            value: formatCount(activeUsers),
-            note: activeNote,
-          },
-          {
-            label: t("dashboard.awaitingReview"),
-            value: formatCount(pendingUsers),
-            note: t("dashboard.needsAttention"),
-            tone: "warning",
-          },
-          {
-            label: t("dashboard.restricted"),
-            value: formatCount(inactiveUsers),
-            note: t("dashboard.lockedOrDisabled"),
-          },
-        ]}
-      />
-
-      {summaryQuery.error ? (
-        <div
-          className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-line bg-white px-4 py-3 text-xs text-ink-muted shadow-sm"
-          role="alert"
-        >
-          <span>{t("dashboard.liveCountersUnavailable")}</span>
-          <Button
-            size="sm"
-            variant="ghost"
-            onClick={() => void summaryQuery.refetch()}
+      <div className="mx-auto grid w-full max-w-[1760px] gap-4 pb-8">
+        {/* 1. Surface Hero Bento Row: Command Hero (6) + Live Beacon (3) + Stacked Status Pills (3) */}
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-6 xl:grid-cols-12">
+          <div
+            className="admin-rise min-w-0 md:col-span-6 xl:col-span-6"
+            style={riseStyle()}
           >
-            {t("dashboard.retry")}
-          </Button>
+            <AdminHeroTile
+              todayLabel={today}
+              userName={user?.fullName}
+              summary={summary}
+              monitoring={monitoring}
+              todoCount={todoCount}
+              onNavigate={navigate}
+            />
+          </div>
+
+          <div
+            className="admin-rise min-w-0 md:col-span-3 xl:col-span-3"
+            style={riseStyle()}
+          >
+            <AdminSystemPulseTile
+              monitoring={monitoring}
+              summary={summary}
+              isFetching={monitoringQuery.isFetching}
+              onOpenMonitoring={() => navigate("/admin/monitoring")}
+              onJumpToTodos={jumpToTodos}
+            />
+          </div>
+
+          <div
+            className="admin-rise grid min-w-0 gap-4 md:col-span-3 xl:col-span-3"
+            style={riseStyle()}
+          >
+            <AdminAttentionTile todoCount={todoCount} onClick={jumpToTodos} />
+            <AdminActivationTile
+              summary={summary}
+              activeByRole={monitoring?.people.activeByRole}
+              onSelectRole={(role) =>
+                navigate(`/admin/users?role=${encodeURIComponent(role)}`)
+              }
+            />
+          </div>
         </div>
-      ) : null}
 
-      <div className="grid grid-cols-[minmax(0,1.4fr)_minmax(300px,0.6fr)] gap-5 max-lg:grid-cols-1">
-        <Section
-          title={t("dashboard.todayPriorities")}
-          description={t("dashboard.todayPrioritiesDesc")}
-          actions={
-            <Button variant="ghost" onClick={() => navigate("/admin/audit")}>
-              {t("dashboard.openAuditLog")} <ArrowRight size={16} />
-            </Button>
-          }
-        >
-          <div className="grid gap-2">
-            {priorities.map(({ icon: Icon, title, detail, label }, index) => (
-              <button
-                key={title}
-                type="button"
-                onClick={() =>
-                  navigate(index === 2 ? "/admin/audit" : "/admin/users")
-                }
-                className="group grid min-h-[76px] grid-cols-[44px_minmax(0,1fr)_auto] items-center gap-3 rounded-md border border-line bg-white px-4 py-3 text-left transition hover:border-brand-600 hover:bg-brand-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 max-sm:grid-cols-[40px_minmax(0,1fr)]"
-              >
-                <span className="grid h-11 w-11 place-items-center rounded-md bg-brand-50 text-brand-700 group-hover:bg-white max-sm:h-10 max-sm:w-10">
-                  <Icon size={19} aria-hidden="true" />
-                </span>
-                <span className="grid min-w-0 gap-1">
-                  <strong className="text-sm text-ink">{title}</strong>
-                  <small className="text-xs leading-5 text-ink-muted">
-                    {detail}
-                  </small>
-                </span>
-                <span className="rounded-full bg-surface-muted px-3 py-1 text-[10px] font-bold uppercase tracking-wide text-ink-muted max-sm:col-start-2 max-sm:w-fit">
-                  {label}
-                </span>
-              </button>
-            ))}
+        {/* 2. Visual Analytics Bento Row: 7-Day Sign-In Chart (7) + Interactive Role Mix Donut (5) */}
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+          <div className="admin-rise min-w-0 lg:col-span-7" style={riseStyle()}>
+            <SignInChart
+              data={monitoring}
+              className={cn(bentoPanelCls, "h-full")}
+            />
           </div>
-        </Section>
 
-        <Section
-          title={t("dashboard.accountMix")}
-          description={t("dashboard.accountMixDesc")}
-        >
-          <div className="grid gap-5">
-            {liveRoleMix.map((item) => {
-              const width =
-                typeof item.value === "number" && roleMax > 0
-                  ? Math.max(8, Math.round((item.value / roleMax) * 100))
-                  : 8;
-              return (
-                <div className="grid gap-2" key={item.label}>
-                  <div className="flex items-center justify-between gap-3 text-xs">
-                    <span className="font-semibold text-ink-muted">
-                      {item.label}
-                    </span>
-                    <strong className="text-ink">
-                      {formatCount(item.value)}
-                    </strong>
-                  </div>
-                  <div className="h-2 overflow-hidden rounded-full bg-brand-50">
-                    <span
-                      className="block h-full rounded-full bg-gradient-to-r from-brand-700 to-brand-600"
-                      style={{ width: `${width}%` }}
-                    />
-                  </div>
-                </div>
-              );
-            })}
+          <div className="admin-rise min-w-0 lg:col-span-5" style={riseStyle()}>
+            <MonitoringDonutCard
+              title={t("dashboard.accountMix")}
+              description={t("home.roles.description")}
+              totalLabel={t("home.roles.totalLabel")}
+              segments={roleSegments}
+              loading={summaryQuery.isLoading && !summary}
+              emptyTitle={t("dashboard.accountMix")}
+              emptyBody={t("home.roles.description")}
+              closeLabel={t("home.roles.closeDetail")}
+              inspectHint={t("home.roles.inspectHint")}
+              className={cn(bentoPanelCls, "h-full")}
+            />
           </div>
-        </Section>
+        </div>
+
+        {/* 3. Academic AI assistant, last 30 days; each tile opens its monitoring tab */}
+        <div className="admin-rise min-w-0" style={riseStyle()}>
+          <ClassAssistantStatsCard />
+        </div>
+
+        {/* 4. Action Center & Audit Feed Row: Waiting Todos (5) + Recent Activity (7) */}
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+          <div
+            id="admin-todos"
+            className="admin-rise min-w-0 lg:col-span-5"
+            style={riseStyle()}
+          >
+            <TodoPanel data={monitoring} />
+          </div>
+
+          <div className="admin-rise min-w-0 lg:col-span-7" style={riseStyle()}>
+            <RecentActivity />
+          </div>
+        </div>
       </div>
-    </div>
+    </>
+  );
+}
+
+interface Todo {
+  key: string;
+  icon: LucideIcon;
+  tone: "warning" | "danger" | "neutral";
+  title: string;
+  detail: string;
+  to: string;
+}
+
+/** What is waiting for an administrator right now. Empty means nothing to do, and says so. */
+function TodoPanel({ data }: { data: SystemMonitoring | undefined }) {
+  const { t } = useTranslation("admin");
+  const todos: Todo[] = [];
+  if (data) {
+    if (needsAttention(data.database.status))
+      todos.push({
+        key: "database",
+        icon: Database,
+        tone: data.database.status === "Critical" ? "danger" : "warning",
+        title: t("monitoring.database"),
+        detail:
+          databaseReason(data.database) ??
+          t(`monitoring.status.${data.database.status}`),
+        to: "/admin/monitoring?tab=server",
+      });
+    if (needsAttention(data.server.status))
+      todos.push({
+        key: "server",
+        icon: ServerCog,
+        tone: data.server.status === "Critical" ? "danger" : "warning",
+        title: t("monitoring.server.title"),
+        detail: serverReason(data),
+        to: "/admin/monitoring?tab=server",
+      });
+    if (needsAttention(data.ai.status))
+      todos.push({
+        key: "ai",
+        icon: BrainCircuit,
+        tone: data.ai.status === "Critical" ? "danger" : "warning",
+        title: t("monitoring.ai.title"),
+        detail: aiReason(data.ai),
+        to: "/admin/monitoring?tab=server",
+      });
+    for (const worker of [...data.workers]
+      .sort(bySeverity)
+      .filter((w) => needsAttention(w.status)))
+      todos.push({
+        key: `worker-${worker.key}`,
+        icon: Cpu,
+        tone: worker.status === "Critical" ? "danger" : "warning",
+        title: workerName(worker.key),
+        detail: workerReason(worker) ?? t(`monitoring.status.${worker.status}`),
+        to: "/admin/monitoring?tab=server",
+      });
+    if (data.security.today.tokenReuse > 0)
+      todos.push({
+        key: "token",
+        icon: ShieldX,
+        tone: "danger",
+        title: t("home.todo.tokenReuse", {
+          count: data.security.today.tokenReuse,
+        }),
+        detail: t("home.todo.tokenReuseDetail"),
+        to: "/admin/audit?action=Auth.RefreshTokenReuse&datePreset=today",
+      });
+    for (const queue of [...data.queues]
+      .sort(bySeverity)
+      .filter((q) => needsAttention(q.status)))
+      todos.push({
+        key: queue.key,
+        icon: QUEUE_ICONS[queue.key],
+        tone: queue.status === "Critical" ? "danger" : "warning",
+        title: t(`monitoring.queues.${queue.key}.name`),
+        detail: queue.reason
+          ? t(`monitoring.reasons.${queue.reason}`, {
+              count: queue.attention,
+              age: formatAge(queue.oldestWaitingSeconds),
+            })
+          : t(`monitoring.status.${queue.status}`),
+        to: "/admin/monitoring?tab=queues",
+      });
+    if (data.people.pendingImportBatches > 0) {
+      const oldestAge = data.people.oldestPendingImportAt
+        ? Math.max(
+            0,
+            Math.round(
+              (new Date(data.checkedAt).getTime() -
+                new Date(data.people.oldestPendingImportAt).getTime()) /
+                1000,
+            ),
+          )
+        : null;
+      todos.push({
+        key: "imports",
+        icon: FileCheck2,
+        tone: "warning",
+        title: t("home.todo.imports", {
+          count: data.people.pendingImportBatches,
+        }),
+        detail:
+          oldestAge !== null
+            ? t("home.todo.importsDetail", {
+                age: formatAge(oldestAge),
+              })
+            : t("home.todo.importsDetailNoAge"),
+        to: "/admin/import-reviews",
+      });
+    }
+    if (data.people.pendingAccounts > 0)
+      todos.push({
+        key: "pending",
+        icon: MailWarning,
+        tone: "neutral",
+        title: t("home.todo.pending", { count: data.people.pendingAccounts }),
+        detail: t("home.todo.pendingDetail"),
+        to: "/admin/users?status=Pending",
+      });
+    if (data.people.lockedAccounts > 0)
+      todos.push({
+        key: "locked",
+        icon: LockKeyhole,
+        tone: "warning",
+        title: t("home.todo.locked", { count: data.people.lockedAccounts }),
+        detail: t("home.todo.lockedDetail"),
+        to: "/admin/audit?action=Auth.AccountLocked&datePreset=7days",
+      });
+    if (data.security.today.loginFailed >= 10)
+      todos.push({
+        key: "failed",
+        icon: KeyRound,
+        tone: "warning",
+        title: t("home.todo.loginFailed", {
+          count: data.security.today.loginFailed,
+        }),
+        detail: t("home.todo.loginFailedDetail"),
+        to: "/admin/audit?action=Auth.LoginFailed&datePreset=today",
+      });
+  }
+
+  return (
+    <Panel
+      flush
+      className={cn(bentoPanelCls, "h-full")}
+      title={t("home.todo.title")}
+      description={t("home.todo.description")}
+    >
+      {!data ? (
+        <div aria-busy="true" className="space-y-4 px-4 sm:px-5">
+          {[0, 1, 2].map((i) => (
+            <div key={i} className="flex items-center gap-3">
+              <Skeleton className="size-10 rounded-xl" />
+              <div className="flex-1 space-y-2">
+                <Skeleton className={cn("h-3", i === 1 ? "w-1/2" : "w-2/3")} />
+                <Skeleton className="h-3 w-1/3" />
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : todos.length === 0 ? (
+        <div className="flex h-full flex-col items-center justify-center px-4 py-8 text-center sm:px-5">
+          <span className="grid size-12 place-items-center rounded-2xl bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-200">
+            <STATUS_META.Healthy.icon size={22} aria-hidden="true" />
+          </span>
+          <p className="mt-3 text-sm font-semibold text-ink">
+            {t("home.todo.emptyTitle")}
+          </p>
+          <p className="mt-0.5 max-w-xs text-sm text-ink-muted">
+            {t("home.todo.emptyBody")}
+          </p>
+        </div>
+      ) : (
+        <ul className="px-2 sm:px-3">
+          {todos.slice(0, 6).map((todo) => {
+            const Icon = todo.icon;
+            return (
+              <li key={todo.key}>
+                <Link
+                  to={todo.to}
+                  className="group flex items-center gap-3 rounded-2xl px-2.5 py-2.5 transition-colors hover:bg-[var(--blue-50)]/70"
+                >
+                  <span
+                    className={cn(
+                      "grid size-10 shrink-0 place-items-center rounded-xl transition-transform duration-150 group-hover:scale-105 motion-reduce:transition-none",
+                      todo.tone === "danger"
+                        ? "bg-red-50 text-red-700"
+                        : todo.tone === "warning"
+                          ? "bg-[var(--orange-100)] text-[var(--orange-700)]"
+                          : "bg-[var(--blue-50)] text-[var(--blue-700)]",
+                    )}
+                  >
+                    <Icon size={18} aria-hidden="true" />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-semibold text-ink">
+                      {todo.title}
+                    </span>
+                    <span className="block truncate text-xs text-ink-subtle">
+                      {todo.detail}
+                    </span>
+                  </span>
+                  <ChevronRight
+                    size={16}
+                    aria-hidden="true"
+                    className="shrink-0 text-ink-subtle transition-transform group-hover:translate-x-0.5 group-hover:text-brand-700"
+                  />
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </Panel>
+  );
+}
+
+function lowerFirst(text: string) {
+  return text.charAt(0).toLocaleLowerCase() + text.slice(1);
+}
+
+function initials(name: string) {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return "HX";
+  const first = parts.length > 1 ? parts[parts.length - 2][0] : "";
+  return (first + parts[parts.length - 1][0]).toUpperCase();
+}
+
+/** Who changed what, newest first: one sentence per change, the changed record is a link when it has a page. */
+function RecentActivity() {
+  const { t, i18n } = useTranslation("admin");
+  // Sign-ins already have their own chart; the feed is for changes people made.
+  const query = useQuery({
+    queryKey: ["admin", "audit", "recent-changes"],
+    queryFn: ({ signal }) =>
+      auditApi.list(
+        { pageNumber: 1, pageSize: 6, excludeSignIns: true },
+        { signal },
+      ),
+    staleTime: 30_000,
+  });
+  const logs = query.data?.items;
+
+  return (
+    <Panel
+      flush
+      className={cn(bentoPanelCls, "h-full")}
+      title={t("home.activity.title")}
+      description={t("home.activity.description")}
+      action={
+        <Link
+          to="/admin/audit"
+          className="inline-flex h-8 items-center gap-1 rounded-xl bg-[var(--blue-50)] px-3 text-xs font-semibold text-[var(--blue-800)] transition-colors hover:bg-[var(--blue-100)]"
+        >
+          <span>{t("home.activity.viewAll")}</span>
+          <ChevronRight size={13} aria-hidden="true" />
+        </Link>
+      }
+    >
+      {query.isError ? (
+        <p className="px-4 text-sm text-ink-muted sm:px-5">
+          {t("home.activity.error")}
+        </p>
+      ) : !logs ? (
+        <div aria-busy="true" className="space-y-4 px-4 sm:px-5">
+          {[0, 1, 2, 3].map((i) => (
+            <div key={i} className="flex items-center gap-3">
+              <Skeleton className="size-9 rounded-full" />
+              <div className="flex-1 space-y-2">
+                <Skeleton className={cn("h-3", i % 2 ? "w-1/2" : "w-3/4")} />
+                <Skeleton className="h-3 w-1/4" />
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : logs.length === 0 ? (
+        <p className="px-4 py-6 text-center text-sm text-ink-muted sm:px-5">
+          {t("home.activity.empty")}
+        </p>
+      ) : (
+        <ul className="px-2 sm:px-3">
+          {logs.map((log: AuditLog) => {
+            const actor = formatAuditActor(log.actorName, log.actorUserId);
+            const target = resolveAuditTarget(log);
+            const entity =
+              log.entityName || formatAuditEntity(log.entityType, log.entityId);
+            return (
+              <li
+                key={log.id}
+                className="flex items-start gap-3 rounded-2xl px-2.5 py-2.5 transition-colors hover:bg-slate-50/90"
+              >
+                <span className="grid size-9 shrink-0 place-items-center rounded-full bg-brand-50 text-xs font-semibold text-brand-800 ring-1 ring-inset ring-brand-100">
+                  {log.actorName ? initials(log.actorName) : "HX"}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="line-clamp-2 text-sm text-ink-muted">
+                    <span className="font-semibold text-ink">{actor}</span>{" "}
+                    <span>{lowerFirst(formatAuditAction(log.action))}</span>
+                    {entity !== "—" && (
+                      <>
+                        {" · "}
+                        {target?.kind === "route" ? (
+                          <Link
+                            to={target.to}
+                            className="font-medium text-brand-700 hover:underline"
+                          >
+                            {entity}
+                          </Link>
+                        ) : (
+                          <span className="font-medium text-ink">{entity}</span>
+                        )}
+                      </>
+                    )}
+                  </p>
+                  <p className="mt-0.5 text-xs text-ink-subtle">
+                    {formatWhen(log.createdAt, i18n.language)}
+                  </p>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </Panel>
   );
 }

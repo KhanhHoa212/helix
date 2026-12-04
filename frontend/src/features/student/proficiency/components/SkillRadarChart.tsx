@@ -187,7 +187,7 @@ export function SkillRadarChart({
                   y={labelY}
                   textAnchor="middle"
                   dominantBaseline="central"
-                  stroke={isOcean ? "#0c4a7a" : "#ffffff"}
+                  stroke={isOcean ? "#0c4a7a" : "var(--surface)"}
                   strokeWidth={3.5}
                   paintOrder="stroke"
                   className={cn(

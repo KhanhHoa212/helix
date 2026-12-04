@@ -179,7 +179,7 @@ export function VocabTestRunner({
         <form
           onSubmit={check}
           className={cn(
-            "vocab-rise rounded-3xl bg-white p-5 shadow-sm ring-1 ring-slate-100 sm:p-7",
+            "vocab-rise rounded-[22px] border border-[var(--blue-100)] bg-white p-5 shadow-[0_1px_2px_rgb(8,46,79,0.04),0_10px_30px_rgb(8,46,79,0.05)] sm:p-7",
             feedback && !feedback.correct && "vocab-shake",
           )}
           key={question.id}
@@ -262,7 +262,7 @@ export function VocabTestRunner({
       {feedback && (
         <div
           className={cn(
-            "vocab-rise sticky bottom-3 z-10 flex flex-col gap-3 rounded-3xl p-4 shadow-xl max-md:bottom-[calc(65px+env(safe-area-inset-bottom)+8px)] sm:flex-row sm:items-center sm:justify-between",
+            "vocab-rise sticky bottom-3 z-10 flex flex-col gap-3 rounded-[22px] p-4 shadow-xl max-md:bottom-[calc(65px+env(safe-area-inset-bottom)+8px)] sm:flex-row sm:items-center sm:justify-between",
             feedback.correct
               ? "bg-emerald-100 text-emerald-900"
               : "bg-rose-100 text-rose-900",
@@ -345,7 +345,7 @@ function QuestionPrompt({
           <button
             type="button"
             onClick={() => speak(question.speak ?? "")}
-            className="grid h-20 w-20 place-items-center rounded-3xl bg-sky-500 text-white shadow-[0_6px_0_#0369a1] active:translate-y-1 active:shadow-none"
+            className="grid h-20 w-20 place-items-center rounded-[22px] bg-brand-600 text-white shadow-[0_6px_0_#0c4a7a] transition hover:bg-brand-500 active:translate-y-1 active:shadow-none"
             aria-label={t("listen")}
           >
             <Headphones className="h-9 w-9" />
@@ -463,7 +463,7 @@ export function VocabResult({
 
   return (
     <section className="vocab-pop space-y-5">
-      <div className="relative overflow-hidden rounded-3xl bg-gradient-to-b from-brand-50 to-white p-6 text-center shadow-sm ring-1 ring-brand-100">
+      <div className="relative overflow-hidden rounded-[22px] border border-[var(--blue-100)] bg-gradient-to-b from-brand-50 to-white p-6 text-center shadow-[0_1px_2px_rgb(8,46,79,0.04),0_10px_30px_rgb(8,46,79,0.05)]">
         <VocabPhin
           text={line}
           mood={result.passed ? "excited" : "worried"}
@@ -485,7 +485,7 @@ export function VocabResult({
             </p>
             <p className="max-w-xs text-sm text-slate-600">{coinNote}</p>
             {result.doneForToday && (
-              <p className="text-sm font-bold text-indigo-600">
+              <p className="text-sm font-bold text-brand-700">
                 {t("lockedTomorrow")}
               </p>
             )}
@@ -493,7 +493,7 @@ export function VocabResult({
         </div>
       </div>
 
-      <div className="rounded-3xl bg-white p-5 shadow-sm ring-1 ring-slate-100">
+      <div className="rounded-[22px] border border-[var(--blue-100)] bg-white p-5 shadow-[0_1px_2px_rgb(8,46,79,0.04),0_10px_30px_rgb(8,46,79,0.05)]">
         <h3 className="mb-3 font-black text-brand-950">{t("reviewTitle")}</h3>
         <ul className="grid gap-2 sm:grid-cols-2">
           {result.review.map((item) => (

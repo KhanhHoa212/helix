@@ -219,7 +219,8 @@ public class ListeningQuizTests
         bool signedIn = true,
         bool failToRemember = false,
         string studentLevel = "B1",
-        bool inLibrary = true)
+        bool inLibrary = true,
+        Random? random = null)
     {
         // By default the reviewer approves every question it is shown.
         review ??= qs => qs.Select(q => new ListeningQuestionReview(q.Id, true, "ok")).ToList();
@@ -244,7 +245,7 @@ public class ListeningQuizTests
         var ai = new Mock<IListeningQuizWriter>();
         ai.Setup(a => a.GenerateAsync(
                 It.IsAny<string>(), It.IsAny<IReadOnlyList<TranscriptSentenceDto>>(), It.IsAny<int>(), It.IsAny<string>(),
-                It.IsAny<IReadOnlyList<string>>(), It.IsAny<CancellationToken>()))
+                It.IsAny<ListeningDifficultyMix>(), It.IsAny<IReadOnlyList<string>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(generated);
         ai.Setup(a => a.ReviewAsync(
                 It.IsAny<string>(), It.IsAny<IReadOnlyList<TranscriptSentenceDto>>(),
@@ -261,7 +262,7 @@ public class ListeningQuizTests
 
         return new Setup(
             new GetListeningQuizQueryHandler(
-                context.Object, sender.Object, ai.Object, library.Object, Keys, clock.Object, user.Object),
+                context.Object, sender.Object, ai.Object, library.Object, Keys, clock.Object, user.Object, random),
             ai, sender, opened);
     }
 
@@ -274,8 +275,8 @@ public class ListeningQuizTests
 
         Assert.Equal("A2", quiz.CefrLevel);
         setup.Ai.Verify(a => a.GenerateAsync(
-            It.IsAny<string>(), It.IsAny<IReadOnlyList<TranscriptSentenceDto>>(), It.IsAny<int>(), "A2", It.IsAny<IReadOnlyList<string>>(),
-            It.IsAny<CancellationToken>()));
+            It.IsAny<string>(), It.IsAny<IReadOnlyList<TranscriptSentenceDto>>(), It.IsAny<int>(), "A2", It.IsAny<ListeningDifficultyMix>(),
+            It.IsAny<IReadOnlyList<string>>(), It.IsAny<CancellationToken>()));
         setup.Ai.Verify(a => a.ReviewAsync(
             It.IsAny<string>(), It.IsAny<IReadOnlyList<TranscriptSentenceDto>>(),
             It.IsAny<IReadOnlyList<ListeningQuizQuestionDto>>(), "A2", It.IsAny<CancellationToken>()));
@@ -291,7 +292,7 @@ public class ListeningQuizTests
 
         setup.Ai.Verify(a => a.GenerateAsync(
             It.IsAny<string>(), It.IsAny<IReadOnlyList<TranscriptSentenceDto>>(), It.IsAny<int>(), It.IsAny<string>(),
-            It.IsAny<IReadOnlyList<string>>(), It.IsAny<CancellationToken>()), Times.Exactly(2));
+            It.IsAny<ListeningDifficultyMix>(), It.IsAny<IReadOnlyList<string>>(), It.IsAny<CancellationToken>()), Times.Exactly(2));
     }
 
     [Fact]
@@ -305,7 +306,7 @@ public class ListeningQuizTests
 
         setup.Ai.Verify(a => a.GenerateAsync(
             It.IsAny<string>(), It.IsAny<IReadOnlyList<TranscriptSentenceDto>>(), It.IsAny<int>(), It.IsAny<string>(),
-            It.Is<IReadOnlyList<string>>(q => q.SequenceEqual(new[] { "Old question one?", "Old question two?" })),
+            It.IsAny<ListeningDifficultyMix>(), It.Is<IReadOnlyList<string>>(q => q.SequenceEqual(new[] { "Old question one?", "Old question two?" })),
             It.IsAny<CancellationToken>()));
     }
 
@@ -514,10 +515,125 @@ public class ListeningQuizTests
 
         await setup.Handler.Handle(new GetListeningQuizQuery(VideoId), CancellationToken.None);
 
-        // 49 s of video -> 3 questions needed, 6 asked for.
-        setup.Ai.Verify(a => a.GenerateAsync(
-            It.IsAny<string>(), It.IsAny<IReadOnlyList<TranscriptSentenceDto>>(), 6, It.IsAny<string>(), It.IsAny<IReadOnlyList<string>>(),
-            It.IsAny<CancellationToken>()));
+        // 49 s of video at B1 -> 3 or 4 questions needed (the level moves the count), always 3 more asked for.
+        var asked = Assert.Single(setup.Ai.Invocations, i => i.Method.Name == nameof(IListeningQuizWriter.GenerateAsync));
+        var candidates = (int)asked.Arguments[2];
+        Assert.Contains(candidates, new[] { 6, 7 });
+        Assert.Equal(candidates, ((ListeningDifficultyMix)asked.Arguments[4]).Total);
+    }
+
+    [Fact]
+    public async Task Handle_PassesTheDrawnDifficultyMixToTheAi()
+    {
+        var setup = Create(GoodQuestions, studentLevel: "C1", random: new Random(7));
+
+        await setup.Handler.Handle(new GetListeningQuizQuery(VideoId), CancellationToken.None);
+
+        var asked = Assert.Single(setup.Ai.Invocations, i => i.Method.Name == nameof(IListeningQuizWriter.GenerateAsync));
+        var mix = (ListeningDifficultyMix)asked.Arguments[4];
+        Assert.Equal((int)asked.Arguments[2], mix.Total);
+        Assert.True(mix.Hard >= mix.Easy, "an advanced student gets mostly harder questions");
+    }
+
+    [Fact]
+    public void Plan_CountFollowsTheVideoLengthAndMovesWithTheLevel()
+    {
+        for (var seed = 0; seed < 200; seed++)
+        {
+            // 5 minutes of video -> 6 by length alone.
+            var beginner = ListeningQuizPlanner.Create("A2", 300, new Random(seed));
+            var intermediate = ListeningQuizPlanner.Create("B1", 300, new Random(seed));
+            var advanced = ListeningQuizPlanner.Create("C1", 300, new Random(seed));
+
+            Assert.InRange(beginner.QuestionCount, 3, 5);        // capped: beginners tire sooner
+            Assert.InRange(intermediate.QuestionCount, 5, 7);
+            Assert.InRange(advanced.QuestionCount, 6, 7);
+            Assert.All(new[] { beginner, intermediate, advanced }, p =>
+            {
+                Assert.Equal(p.QuestionCount + 3, p.CandidateCount);
+                Assert.Equal(p.CandidateCount, p.Mix.Total);
+            });
+        }
+    }
+
+    [Fact]
+    public void Plan_NeverGoesBelowTheMinimumOrAboveTheMaximum()
+    {
+        for (var seed = 0; seed < 200; seed++)
+        {
+            Assert.Equal(ListeningQuizRules.MinQuestions, ListeningQuizPlanner.Create("A1", 20, new Random(seed)).QuestionCount);
+            Assert.Equal(ListeningQuizRules.MaxQuestions, ListeningQuizPlanner.Create("C2", 3600, new Random(seed)).QuestionCount);
+        }
+    }
+
+    [Fact]
+    public void Plan_IsRandomButTheSameForTheSameSeed()
+    {
+        var first = ListeningQuizPlanner.Create("B1", 300, new Random(3));
+        var again = ListeningQuizPlanner.Create("B1", 300, new Random(3));
+        var differentPlans = Enumerable.Range(0, 50).Select(s => ListeningQuizPlanner.Create("B1", 300, new Random(s))).Distinct().Count();
+
+        Assert.Equal(first, again);
+        Assert.True(differentPlans > 1, "the plan must vary between starts");
+    }
+
+    [Fact]
+    public void Plan_DifficultyShiftsFromEasyToHardAsTheLevelRises()
+    {
+        static (double Easy, double Hard) Share(string level)
+        {
+            var mixes = Enumerable.Range(0, 2000).Select(s => ListeningQuizPlanner.Create(level, 300, new Random(s)).Mix).ToList();
+            var total = (double)mixes.Sum(m => m.Total);
+            return (mixes.Sum(m => m.Easy) / total, mixes.Sum(m => m.Hard) / total);
+        }
+
+        var a2 = Share("A2");
+        var b1 = Share("B1");
+        var b2 = Share("B2");
+        var c1 = Share("C1");
+
+        Assert.True(a2.Easy > b1.Easy && b1.Easy > b2.Easy && b2.Easy > c1.Easy);
+        Assert.True(a2.Hard < b1.Hard && b1.Hard < b2.Hard && b2.Hard < c1.Hard);
+        Assert.True(a2.Easy > 0.5, "a beginner's quiz is mostly easy");
+        Assert.True(c1.Hard > 0.4, "an advanced student's quiz is mostly hard");
+    }
+
+    [Fact]
+    public void Level_IsTheListeningSkillLevelNotTheOverallOne()
+    {
+        var student = StudentAt("C1") with
+        {
+            PlacementLevel = "C1",
+            SkillLevels =
+            [
+                new("Speaking", "C1", null, "Solid", 0.9m, 1m, "SpeakingAssessment", null),
+                new("Listening", "B1", null, "Developing", 0.5m, 0.6m, "Placement", null)
+            ]
+        };
+
+        Assert.Equal("B1", ListeningLevel.For(student));
+    }
+
+    [Fact]
+    public void Level_TheLedgersListeningLevelBeatsThePlacementTestsListeningPart()
+    {
+        var placement = new AdaptivePlacementResult(1, 10, DateTimeOffset.UnixEpoch, "Completed", "Done", "Estimated", "B1",
+            null, null, "v1", [new PlacementSkillEvidence(2, "Listening", 8, 6, 8, "B2", [])]);
+        var student = StudentAt("A2") with
+        {
+            PlacementEvidence = placement,
+            SkillLevels = [new("Listening", "C1", null, "Solid", 0.9m, 1m, "MentorGrade", null)]
+        };
+
+        Assert.Equal("C1", ListeningLevel.For(student));
+    }
+
+    [Fact]
+    public void Level_AListeningSkillWithoutALevelFallsBackToTheOverallLevel()
+    {
+        var student = StudentAt("B2") with { SkillLevels = [new("Listening", null, null, "NoData", null, 0m, null, null)] };
+
+        Assert.Equal("B2", ListeningLevel.For(student));
     }
 
     [Fact]

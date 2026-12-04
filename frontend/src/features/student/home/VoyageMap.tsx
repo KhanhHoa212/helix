@@ -210,7 +210,7 @@ export function VoyageMap({
   return (
     <section
       aria-labelledby="voyage-title"
-      className="relative overflow-hidden rounded-[22px] border border-[var(--blue-100)] bg-[linear-gradient(180deg,#fff,#f6fbff)] shadow-[0_1px_2px_rgb(8,46,79,0.04),0_10px_30px_rgb(8,46,79,0.05)]"
+      className="relative overflow-hidden rounded-[22px] border border-[var(--blue-100)] [background:var(--voyage-surface)] shadow-[var(--shadow-card)]"
     >
       <style>{`
         .voyage-scroll{scrollbar-width:none}
@@ -335,14 +335,14 @@ export function VoyageMap({
           <div
             aria-hidden="true"
             className={cn(
-              "pointer-events-none absolute inset-y-0 left-0 z-[5] w-16 bg-gradient-to-r from-white to-transparent transition-opacity",
+              "pointer-events-none absolute inset-y-0 left-0 z-[5] w-16 [background:linear-gradient(90deg,var(--surface)_18%,transparent)] transition-opacity",
               edges.start ? "opacity-100" : "opacity-0",
             )}
           />
           <div
             aria-hidden="true"
             className={cn(
-              "pointer-events-none absolute inset-y-0 right-0 z-[5] w-16 bg-gradient-to-l from-white to-transparent transition-opacity",
+              "pointer-events-none absolute inset-y-0 right-0 z-[5] w-16 [background:linear-gradient(270deg,var(--surface)_18%,transparent)] transition-opacity",
               edges.end ? "opacity-100" : "opacity-0",
             )}
           />
@@ -371,7 +371,7 @@ export function VoyageMap({
                 <path
                   d={curveThrough(points)}
                   fill="none"
-                  stroke="var(--blue-100)"
+                  stroke="var(--line-dark)"
                   strokeWidth="5"
                   strokeLinecap="round"
                   strokeDasharray="1 11"
@@ -434,7 +434,7 @@ export function VoyageMap({
                     }}
                   >
                     {state === "current" && (
-                      <span className="absolute bottom-full left-1/2 mb-2.5 -translate-x-1/2 whitespace-nowrap rounded-lg bg-[var(--blue-950)] px-2.5 py-1 text-center text-[11px] font-medium leading-tight text-white shadow-lg">
+                      <span className="absolute bottom-full left-1/2 mb-2.5 -translate-x-1/2 whitespace-nowrap rounded-lg bg-[var(--blue-950)] px-2.5 py-1 text-center text-[11px] font-medium leading-tight text-white shadow-lg ring-1 ring-white/15">
                         {live
                           ? t("liveNow")
                           : t("journeyUpNext", {
@@ -465,13 +465,13 @@ export function VoyageMap({
                       className={cn(
                         "relative grid place-items-center rounded-full font-bold tabular-nums transition-transform duration-200 hover:-translate-y-1 hover:scale-105 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--blue-700)]",
                         state === "done" &&
-                          "bg-[radial-gradient(circle_at_35%_30%,#fff,#dceefd_45%,#7fc6f7)] text-[var(--blue-800)] shadow-[0_3px_0_var(--blue-300)]",
+                          "[background:var(--pearl-bg)] text-[var(--pearl-fg)] shadow-[0_3px_0_var(--blue-300)]",
                         state === "current" &&
                           "bg-[var(--orange-500)] text-lg text-white shadow-[0_4px_0_var(--orange-700)]",
                         state === "next" &&
                           (isLast
-                            ? "bg-[var(--orange-100)] text-[var(--orange-700)] shadow-[0_3px_0_#ffd9c7]"
-                            : "bg-white text-sm text-[var(--blue-600)] shadow-[0_3px_0_var(--blue-100)] ring-2 ring-inset ring-[var(--blue-100)]"),
+                            ? "bg-[var(--orange-100)] text-[var(--orange-700)] shadow-[0_3px_0_var(--orange-shadow)]"
+                            : "bg-surface text-sm text-[var(--blue-700)] shadow-[0_3px_0_var(--blue-100)] ring-2 ring-inset ring-[var(--blue-200)]"),
                       )}
                       style={{ width: size, height: size }}
                     >

@@ -300,6 +300,30 @@ public interface IApplicationDbContext
     Task<int> MarkAllNotificationsAsReadAsync(long userId, CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Reads every number of the admin monitoring page in one read-only statement: queue counts, sign-in security
+    /// events, accounts waiting for action and recent job failures (classified codes only, never raw error text).
+    /// </summary>
+    Task<Features.SystemMonitoring.SystemMonitoringSnapshot> ReadSystemMonitoringAsync(
+        DateTimeOffset now, DateTimeOffset todayStart, DateTimeOffset weekStart, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Reads the counts of every function a non-admin role watches on its task monitoring page in one read-only
+    /// statement, limited to that account's own data (see <see cref="Features.RoleMonitoring.RoleMonitoringScope"/>).
+    /// </summary>
+    Task<IReadOnlyList<Features.RoleMonitoring.RoleMonitoringCounts>> ReadRoleMonitoringAsync(
+        Features.RoleMonitoring.RoleMonitoringScope scope, long userId, DateTimeOffset now,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Reads the two daily counts of every trend the role sees over the last <paramref name="days"/> Vietnam days in one
+    /// read-only statement, inside the same data limits as <see cref="ReadRoleMonitoringAsync"/>. Only days with
+    /// activity come back.
+    /// </summary>
+    Task<IReadOnlyList<Features.RoleMonitoring.RoleMonitoringTrendCounts>> ReadRoleMonitoringTrendAsync(
+        Features.RoleMonitoring.RoleMonitoringScope scope, long userId, DateTimeOffset now, int days,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Changes the thumbs vote of one assistant answer from <paramref name="previous"/> to <paramref name="rating"/> and moves
     /// the thumbs counters of its conversation by the difference (never below 0), in one transaction. The conversation row's
     /// <c>updated_at</c> is NOT touched: it is the version the chat turns and confirm buttons check, and a vote must not

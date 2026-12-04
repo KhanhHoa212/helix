@@ -82,6 +82,21 @@
     "language": {
       "choose": "Choose language"
     },
+    "appearance": {
+      "label": "Appearance & layout",
+      "themeTitle": "Theme",
+      "layoutTitle": "Navigation layout",
+      "themes": {
+        "light": "Light",
+        "paper": "Warm Paper",
+        "dusk": "Ocean Dusk",
+        "lagoon": "Biolume Reef"
+      },
+      "layouts": {
+        "header": "Top bar",
+        "sidebar": "Sidebar"
+      }
+    },
     "actions": {
       "cancel": "Cancel",
       "more": "More actions",
@@ -669,7 +684,6 @@
     "importStudents": "Import students",
     "systemAudit": "System & Audit",
     "auditTrail": "Audit trail",
-    "aiAssistantReport": "AI assistant report",
     "importReviews": "Import reviews",
     "systemSchedule": "System schedule",
     "systemSettings": "System settings",
@@ -728,7 +742,6 @@
     "usersDescription": "Manage accounts, roles, and status",
     "bulkImportDescription": "Bulk import student accounts from Excel",
     "auditDescription": "Security and account event logs",
-    "aiAssistantReportDescription": "Usage, quality and errors of the academic assistant",
     "importReviewsDescription": "System-wide data import review requests",
     "scheduleDescription": "Global timetable and room assignments",
     "settingsDescription": "Global configurations and parameters",
@@ -775,7 +788,10 @@
     "vocabGame": "TOEIC vocabulary",
     "learningHub": "Learning hub",
     "hopeReports": "Reports",
-    "hopeClasses": "Classes"
+    "hopeClasses": "Classes",
+    "systemMonitoring": "System monitoring",
+    "monitoringDescription": "Server health, queues and security",
+    "taskMonitoring": "Task monitoring"
   },
   "auth": {
     "signIn": "Sign in",
@@ -1521,7 +1537,6 @@
       "noDated": "No dated sessions yet",
       "noFutureHelp": "Open Sessions to review running sessions, history and sessions still awaiting a status update.",
       "noDatedHelp": "Complete the class configuration or add an individual session to establish the timetable.",
-      "openContent": "Open timetable & teaching content",
       "after": "After that",
       "progress": "Delivery progress",
       "progressRatio": "{{done}} / {{total}} sessions completed",
@@ -1533,7 +1548,18 @@
       "reviewStudents": "Review students",
       "draftPreparation": "Program in draft · preparation",
       "configured": " configured",
-      "notConfigured": " not configured"
+      "notConfigured": " not configured",
+      "roomReady": "Online · link ready",
+      "roomMissing": "Online · no link yet",
+      "classFacts": "Class facts",
+      "periodLabel": "Teaching period",
+      "mentorLabel": "Class mentor",
+      "sessionsLabel": "Sessions",
+      "sessionsValue": "{{done}} / {{total}} sessions completed",
+      "onlineRoom": "Online class",
+      "allSessions": "See all sessions",
+      "roomLinkReady": "Link ready",
+      "roomLinkMissing": "No link yet"
     },
     "classSessions": {
       "none": "No sessions yet",
@@ -1859,11 +1885,6 @@
       "workspace": "Loading class workspace",
       "directory": "Loading class directory",
       "sessions": "Loading sessions"
-    },
-    "classUpcoming": {
-      "none": "No upcoming sessions",
-      "hint": "Upcoming sessions will appear here after the class schedule is generated.",
-      "title": "Upcoming sessions"
     },
     "classContent": {
       "popupBlocked": "Allow pop-ups to open this material.",
@@ -2906,21 +2927,11 @@
   "monitoring": {
     "title": "Monitoring",
     "intro": "Compare delivery and learning signals. Inspect evidence before acting.",
-    "demoOn": "Demo data is on.",
-    "liveHeading": "Live operations and learning evidence.",
     "backOverview": "Back to Overview →",
     "views": "Monitoring views",
-    "demo": "Demo data",
-    "sampleScope": "Sample analytics scope",
-    "sampleProgram": "Sample program",
-    "sampleCourse": "Sample course",
-    "allSamplePrograms": "All sample programs",
-    "allSampleCourses": "All sample courses",
-    "sampleDesign": "Illustrative Risk & Class Health design — sample only",
-    "sampleLimit": "Support labels and health scores are illustrative, not diagnoses or confirmed thresholds. No outreach or intervention is saved.",
-    "footer": "Live and sample data are shown separately. Missing attendance records are not absences. Manage delivery in class Settings; review sessions and student lists in their workspaces. Risk scoring and intervention tracking are not available here.",
+    "footer": "Attendance not yet recorded does not mean absence. Manage how classes run under Setup; see sessions and review student lists in their own areas. This page does not score risk or track interventions yet.",
     "liveScopeAria": "Live monitoring scope",
-    "liveScope": "Live scope",
+    "liveScope": "Data scope",
     "periodAria": "Live analytics period",
     "last4": "Last 4 weeks",
     "last8": "Last 8 weeks",
@@ -2941,11 +2952,11 @@
     "capacitySetup": "Class capacity & setup",
     "capacitySetupHelp": "Upcoming / In progress classes under Active courses and Active programs. Rates use enrollment seats, not people.",
     "noOperational": "No operational classes in this scope.",
-    "noMentor": "No mentor assigned",
+    "noMentor": "Unassigned",
     "ready": "Ready",
-    "assignMentor": "Assign mentor →",
-    "setPeriod": "Set period →",
-    "configureSchedule": "Configure schedule →",
+    "assignMentor": "Mentor",
+    "setPeriod": "Period",
+    "configureSchedule": "Schedule",
     "sessionStatus": "Session status",
     "sessionStatusHelp": "Stored status of all sessions in this cohort. Upcoming is a status, not necessarily a future date.",
     "sessions": "sessions",
@@ -3011,19 +3022,12 @@
     "evidence": "Evidence",
     "inspect": "Inspect",
     "studentLimit": "Only students with retained attendance or due-work opportunities appear. A student may appear in multiple classes. Missing enrollment history and unknown attendance are not converted into absence, missing work or risk scores.",
-    "demoTag": "Demo",
-    "liveTag": "Live",
-    "sampleTag": "Sample",
     "loadingLive": "Loading live data",
     "liveFailed": "Live data could not be loaded. No sample replacement is shown.",
     "retryLive": "Retry live data",
     "closeEvidence": "Close evidence panel",
     "liveEvidenceLimit": "Read-only recorded evidence. No risk diagnosis, notification, grade or intervention is saved.",
-    "sampleEvidenceLimit": "Design preview only. These fictional records are not linked to real accounts. No notification, grade or intervention is saved.",
     "notEnough": "Not enough data",
-    "refreshingLive": "Refreshing live data…",
-    "refreshLive": "Refresh live data",
-    "demoSnapshot": "Fictional demo snapshot · not live",
     "noTimestamp": "Live timestamp unavailable",
     "tabOperations": "Operations",
     "tabLearning": "Learning",
@@ -3031,9 +3035,6 @@
     "operationsIntro": "Delivery setup, capacity and teaching load",
     "learningIntro": "Attendance, submitted work and grading queues",
     "studentsIntro": "Evidence for learner support and class health",
-    "demoExplanation": "Every figure below is fictional and for UX review only. Program/course scope filters are not applied; period and paging still work.",
-    "liveExplanation": "Risk labels and Class Health remain illustrative samples; no live risk score or intervention workflow is introduced.",
-    "sampleScopeSummary": "{{count, number}} fictional classes · {{from}} – {{to}}. Sample filters do not affect live evidence.",
     "chooseProgram": "Choose live program",
     "searchAriaProgram": "Search live programs",
     "searchProgram": "Search programs…",
@@ -3072,7 +3073,6 @@
     "rosterNamed": "{{name}} roster",
     "absentCount": "{{count, number}} absent",
     "missingCount": "{{count, number}} missing",
-    "demoEvidence": "Demo evidence for UX review, not a diagnosis.",
     "recordedEvidence": "Recorded evidence for the selected period, not a diagnosis.",
     "attendanceFacts": "Attendance: present / late / absent / excused",
     "unrecordedFacts": "Unrecorded attendance",
@@ -3156,8 +3156,6 @@
       "evidence2": "2 missing assignments · 1 submitted late",
       "evidence3": "6 unrecorded attendance opportunities in class"
     },
-    "demoLearningEligibility": "Demo data: fictional counts generated for UX review. Live evidence only includes ended sessions with retained attendance and due assignments.",
-    "demoStudentsEligibility": "Demo data: fictional learners, not linked to real accounts. Unknown attendance is never converted into absence or risk.",
     "sampleContextByLevel": {
       "Class": "Sample class · {{context}}",
       "Course": "Sample course · {{count, number}} classes",
@@ -3172,7 +3170,117 @@
     "withoutPeriod_one": "{{count, number}} class without a period",
     "withoutPeriod_other": "{{count, number}} classes without a period",
     "withoutSessions_one": "{{count, number}} class without non-cancelled sessions",
-    "withoutSessions_other": "{{count, number}} classes without non-cancelled sessions"
+    "withoutSessions_other": "{{count, number}} classes without non-cancelled sessions",
+    "workspaceTitle": "Monitoring",
+    "tabTasks": "Work",
+    "openGrading": "Open grading",
+    "footerMentor": "Only the classes you teach are counted. Attendance not yet recorded does not mean absence; open a class to take attendance, grade work or see its students.",
+    "updatedAt": "Updated {{time}}",
+    "summaryLabel": "In short:",
+    "filterBy": "Filter: {{label}}",
+    "clearFilterOf": "Clear filter {{label}}",
+    "clear": "Clear filter",
+    "noRowsOnPage": "No row on this page matches the filter.",
+    "filterPage": "Filter the class table on this page",
+    "showClassTable": "Show these classes in the table below",
+    "actions": "Actions",
+    "opsHealth": "Class readiness",
+    "uniqueStudents": "Distinct students",
+    "upcomingSessions": "Upcoming sessions",
+    "scheduleGaugeCaption": "{{done}}/{{total}} classes scheduled",
+    "inProgressClasses": "Classes in progress",
+    "seatsOfCapacity": "{{seats}}/{{capacity}} seats",
+    "seatUse": "Seats used",
+    "draftClasses": "Classes in draft programs",
+    "cancelledSessions": "Cancelled sessions",
+    "mentorAssignedPill": "{{done}}/{{total}} classes have a mentor",
+    "classShareHeader": "Share of running classes",
+    "mentorLoadSummary": "{{done}} of {{total}} running classes have a mentor; {{missing}} do not.",
+    "capacitySetupCount": "Seats and class setup ({{count, number}})",
+    "gapFilter": {
+      "withoutMentor": "No mentor",
+      "withoutPeriod": "No study period",
+      "withoutSessions": "No sessions"
+    },
+    "setupTabs": "Filter classes by setup",
+    "setupTab": {
+      "all": "All",
+      "needsSetup": "Needs setup",
+      "ready": "Ready"
+    },
+    "seatsColumn": "Seats",
+    "sessionsColumn": "Upcoming sessions",
+    "setupColumn": "Setup",
+    "sessionsOfTotal": "of {{total}} sessions",
+    "noSessions": "No sessions yet",
+    "learningHealth": "Learning at a glance",
+    "periodRange": "{{from}} – {{to}}",
+    "attendedLabel": "Present or late",
+    "absentOrExcused": "Absent or excused",
+    "recordingHelp": "Attendance of finished sessions: recorded against not yet recorded. Not recorded is never counted as absent.",
+    "attendanceInsight": "Over {{weeks}} weeks: {{attended}} present or late, {{absent}} absent, {{excused}} excused.",
+    "recordingInsight": "{{recorded}}/{{expected}} attendance records of finished sessions are in; {{unrecorded}} not yet recorded are not counted as absent.",
+    "assignmentInsight": "{{submitted}}/{{due}} due submissions handed in; {{awaiting}} to grade, {{unreleased}} not released, {{returned}} returned.",
+    "weeklyTrend": "Last {{count}} weeks",
+    "trendViews": "Chart data",
+    "flow": {
+      "attendance": "Attendance",
+      "recording": "Recording",
+      "assignments": "Assignments"
+    },
+    "weeklyChartAria": "{{count}}-week chart: {{a}} and {{b}}",
+    "classLearningCount": "Learning evidence by class ({{count, number}})",
+    "classTabs": "Filter classes",
+    "classTab": {
+      "all": "All",
+      "followUp": "Open work",
+      "upToDate": "Up to date"
+    },
+    "openClass": "Open class",
+    "openClassNamed": "Open class {{name}}",
+    "donutFilterHint": "Click a part of the chart to filter the class table on this page.",
+    "dueAssignments": "due submissions",
+    "noDueShort": "No work due yet",
+    "mentorQueueSentence": "You have {{awaiting}} submissions to grade and {{unreleased}} graded but not released.",
+    "pageEvidence": "Evidence on this page",
+    "fact": {
+      "absent": "Absences",
+      "missing": "Work not handed in",
+      "unrecorded": "Not recorded"
+    },
+    "filterStudentsHint": "Filter the student table on this page",
+    "studentsOnPage": "Students on this page",
+    "period": "Period",
+    "evidenceGroups": "Grouped by evidence",
+    "evidenceGroupsHelp": "Rows on this page split by recorded absences and work not handed in. This is not a risk rating.",
+    "group": {
+      "both": "Absences and missing work",
+      "absentOnly": "Absences only",
+      "missingOnly": "Missing work only",
+      "neither": "No absence or missing work"
+    },
+    "rowsOnPage": "rows on this page",
+    "noRowsShort": "No rows yet",
+    "topOfPage": "Top of this page",
+    "sortNote": "Sorted by absences, then by work not handed in.",
+    "noAbsenceOrMissing": "No absence or missing work on this page.",
+    "studentLearningCount": "Student learning evidence ({{count, number}})",
+    "studentTabs": "Filter students",
+    "studentTab": {
+      "all": "All",
+      "followUp": "Absences or missing work",
+      "rest": "Others"
+    },
+    "openEnrollment": "Open enrollment",
+    "openSessions": "Open the session schedule",
+    "mentorClassesNamed": "See the classes of {{name}}",
+    "viewClasses": "See classes",
+    "setupHint": "Click a tile to open the classes missing that setup. Classes without sessions ignore cancelled sessions.",
+    "attendedShort": "{{attended}}/{{recorded}} present",
+    "footerHope": "Only Hope School students in the classes you can open are counted. Attendance not yet recorded does not mean absence; open a class to see each student's results.",
+    "hopeQueueSentence": "Hope School students have {{awaiting}} submissions waiting for a mentor to grade and {{unreleased}} graded but not released.",
+    "queueByClass": "Classes with the most work waiting",
+    "queueByClassHelp": "Classes on this page, work due in the chosen period."
   },
   "assessments": {
     "eyebrow": "Proficiency Assessment",
@@ -7709,6 +7817,993 @@
       "unavailableDesc": "No configuration mutation endpoint is currently provided.",
       "scheduleUnavailableTitle": "System schedule is unavailable",
       "scheduleUnavailableDesc": "No administrator session-query endpoint is currently provided."
+    },
+    "monitoring": {
+      "title": "System monitoring",
+      "description": "Database health, background queues and unusual sign-in activity, kept up to date.",
+      "loading": "Reading system status",
+      "database": "Database",
+      "queuesTitle": "Background queues",
+      "queuesDescription": "Work the system does behind the scenes. Open a row for its thresholds and what to do.",
+      "pronunciationOn": "Pronunciation scoring is on. Its queue lives in server memory, so it starts from zero after a restart.",
+      "pronunciationOff": "Pronunciation scoring is off",
+      "workersOn": "Background workers are running on this server",
+      "workersOffShort": "Background workers are off on this server",
+      "status": {
+        "Healthy": "Healthy",
+        "Warning": "Needs attention",
+        "Critical": "Incident",
+        "Off": "Off",
+        "Unknown": "Unknown"
+      },
+      "age": {
+        "seconds_one": "{{count}} second",
+        "seconds_other": "{{count}} seconds",
+        "minutes_one": "{{count}} minute",
+        "minutes_other": "{{count}} minutes",
+        "hours_one": "{{count}} hour",
+        "hours_other": "{{count}} hours",
+        "days_one": "{{count}} day",
+        "days_other": "{{count}} days"
+      },
+      "when": {
+        "yesterday": "Yesterday {{time}}"
+      },
+      "strip": {
+        "label": "Overall status",
+        "healthy": "All systems are running normally",
+        "warning_one": "{{count}} item needs attention",
+        "warning_other": "{{count}} items need attention",
+        "critical_one": "{{count}} incident needs action now",
+        "critical_other": "{{count}} incidents need action now",
+        "criticalAndWarning_one": "{{count}} incident needs action now · {{warnings}} more need attention",
+        "criticalAndWarning_other": "{{count}} incidents need action now · {{warnings}} more need attention",
+        "unknown": "System status could not be read",
+        "detail": "Database answers in {{ms}} ms · {{people}} people signed in",
+        "databaseDown": "The database could not be read",
+        "workersOff": "Background workers are off on this server (development), so the queues show numbers for reference only.",
+        "updated": "Updated {{time}}",
+        "stale": "Connection lost · numbers from {{time}}",
+        "open": "Open monitoring"
+      },
+      "refresh": {
+        "label": "Auto refresh",
+        "off": "Off",
+        "30": "30 seconds",
+        "60": "1 minute",
+        "300": "5 minutes",
+        "now": "Refresh",
+        "shortOff": "Off",
+        "short30": "30s",
+        "short60": "60s",
+        "short300": "5m"
+      },
+      "metrics": {
+        "database": "Database response",
+        "databaseOk": "Within the 800 ms limit",
+        "databaseSlow": "▲ Over the 800 ms limit",
+        "databaseDown": "The database could not be read",
+        "waiting": "Jobs waiting",
+        "queuesAttention_one": "{{count}} queue needs attention",
+        "queuesAttention_other": "{{count}} queues need attention",
+        "queuesOk_one": "Across {{count}} queue, all fine",
+        "queuesOk_other": "Across {{count}} queues, all fine",
+        "failed": "Failures in 24 hours",
+        "latestFailure": "Latest: {{kind}}",
+        "noFailures": "No failures",
+        "people": "People signed in",
+        "nobody": "Nobody signed in",
+        "seeQueues": "See the Queues tab"
+      },
+      "columns": {
+        "queue": "Queue",
+        "waiting": "Waiting",
+        "failed": "Failed 24h",
+        "oldest": "Oldest wait",
+        "status": "Status",
+        "completed": "Done 24h"
+      },
+      "reasons": {
+        "stuck": "A job has waited {{age}}; the worker may have stopped",
+        "slow": "The oldest job has waited {{age}}",
+        "stalled_one": "{{count}} job stuck while processing",
+        "stalled_other": "{{count}} jobs stuck while processing",
+        "failed_one": "{{count}} failure in the last 24 hours",
+        "failed_other": "{{count}} failures in the last 24 hours",
+        "overdue_one": "{{count}} job past its time",
+        "overdue_other": "{{count}} jobs past their time",
+        "needsReconnect_one": "{{count}} account must reconnect",
+        "needsReconnect_other": "{{count}} accounts must reconnect",
+        "backlog_one": "{{count}} expired session not cleaned up",
+        "backlog_other": "{{count}} expired sessions not cleaned up",
+        "workersOff": "Not running on this server",
+        "paused": "The pronunciation service is paused after repeated failures",
+        "busy_one": "{{count}} recording waiting to be scored",
+        "busy_other": "{{count}} recordings waiting to be scored"
+      },
+      "queues": {
+        "email": {
+          "name": "System email",
+          "short": "Account activation, password reset, notices",
+          "description": "Sends activation, password reset and notice emails over SMTP. Undelivered emails are retried automatically.",
+          "threshold": "Needs attention when an email failed in the last 24 hours. An incident when an email has waited more than 15 minutes.",
+          "action": "Check the SMTP settings (host, account, app password) on Azure. People who never got their activation email can be sent a new one from Users."
+        },
+        "aiFeedback": {
+          "name": "AI submission feedback",
+          "short": "Scores and comments on students' writing",
+          "description": "Asks the AI to score and comment on written submissions. Mentors approve the feedback before students see it.",
+          "threshold": "Needs attention when a submission has waited more than 10 minutes, a job is stuck, or one failed in 24 hours. An incident after 30 minutes or 5 failures in 24 hours.",
+          "action": "Check the AI provider's API key and quota. Once fixed, mentors can ask the AI to evaluate the submission again."
+        },
+        "scheduledAssignments": {
+          "name": "Scheduled assignments",
+          "short": "Publishes assignments at their scheduled time",
+          "description": "Publishes assignments mentors scheduled for later. The worker checks every 15 seconds.",
+          "threshold": "Needs attention when an assignment is still unpublished 5 minutes after its time. An incident after 30 minutes.",
+          "action": "The worker may have stopped: restart the app on Azure. Mentors can still publish the assignment by hand."
+        },
+        "attendanceExport": {
+          "name": "Attendance export",
+          "short": "Builds attendance files on request",
+          "description": "Builds attendance files requested by mentors and coordinators.",
+          "threshold": "Needs attention when a request has waited more than 5 minutes or one failed in 24 hours. An incident when a file has been processing for over 10 minutes.",
+          "action": "Export again. If it keeps failing, check the connection to R2 storage."
+        },
+        "catalogImport": {
+          "name": "Question bank import",
+          "short": "Reads documents and drafts questions with AI",
+          "description": "Reads documents coordinators upload and drafts questions for the question bank with AI.",
+          "threshold": "Needs attention when an import has waited more than 15 minutes or one failed in 24 hours. An incident after 3 failures in 24 hours.",
+          "action": "An import that waits this long was usually abandoned: ask the coordinator to run it again. Repeated AI errors mean checking the API key and quota."
+        },
+        "googleCalendar": {
+          "name": "Google Calendar sync",
+          "short": "Puts the timetable in people's Google Calendar",
+          "connected_one": "{{count}} account connected",
+          "connected_other": "{{count}} accounts connected",
+          "description": "Syncs sessions to the Google Calendar of everyone who linked an account.",
+          "threshold": "Needs attention when an account must reconnect or its last sync failed. An incident when an account is more than 15 minutes overdue.",
+          "action": "The person reconnects under Profile, Google Calendar. If many accounts are overdue at once, check the Google OAuth settings."
+        },
+        "fileCleanup": {
+          "name": "Attachment cleanup",
+          "short": "Removes files of deleted assignments",
+          "description": "Deletes files of removed assignments from R2 storage and reconciles orphaned files.",
+          "threshold": "Needs attention when a file is 10 minutes past its deletion time or reconciliation failed in 24 hours. An incident at 20 overdue files.",
+          "action": "Check permissions and the connection to R2 storage."
+        },
+        "sessionCleanup": {
+          "name": "Sign-in session cleanup",
+          "short": "Removes expired sessions every hour",
+          "description": "Deletes expired sign-in sessions so the session table stays small. Runs every hour.",
+          "threshold": "Needs attention when more than 1,000 sessions expired over a day ago are still there. An incident above 10,000.",
+          "action": "The worker may have stopped: restart the app on Azure."
+        },
+        "pronunciation": {
+          "name": "Pronunciation scoring",
+          "short": "Scores pronunciation in AI speaking turns",
+          "description": "Sends students' voice recordings to the pronunciation scoring service. The queue lives in server memory and holds up to 200 recordings.",
+          "threshold": "Needs attention when the service is paused or 50 recordings are waiting. An incident at 150 waiting, because the queue is nearly full and new recordings will be skipped.",
+          "action": "Check that the pronunciation scoring service is running. While it is paused, AI Speaking still works but its reports come without pronunciation scores."
+        }
+      },
+      "detail": {
+        "connections": "Connected accounts",
+        "completed": "Completed in 24 hours",
+        "failed": "Failed in 24 hours",
+        "oldest": "Oldest waiting job",
+        "lastFailure": "Latest failure",
+        "threshold": "Alert thresholds",
+        "action": "What to do",
+        "offAction": "The worker does not run on this server (usually a development machine). The numbers still come from the shared database for reference; the main server on Azure processes the queues."
+      },
+      "security": {
+        "title": "Security signals",
+        "description": "From the audit log. A wrong password is only logged once it locks the account (5 in a row).",
+        "range": "Time range",
+        "today": "Today",
+        "week": "7 days",
+        "openAudit": "View in audit log",
+        "rows": {
+          "loginFailed": "Refused sign-ins",
+          "accountLocked": "Accounts locked",
+          "tokenReuse": "Reused sessions",
+          "passwordReset": "Password resets"
+        },
+        "wrongPassword": {
+          "label": "Wrong passwords right now",
+          "detail_one": "{{count}} wrong attempt in a row in 24 hours, not locked",
+          "detail_other": "{{count}} wrong attempts in a row in 24 hours, not locked",
+          "none": "No account had a wrong password in 24 hours"
+        }
+      },
+      "failures": {
+        "title": "Recent failures",
+        "description": "Background jobs that failed in the last 7 days",
+        "emptyTitle": "No failures",
+        "emptyBody": "Every background job succeeded in the last 7 days."
+      },
+      "chart": {
+        "title": "Sign-ins, last 7 days",
+        "description": "Successful and failed, per day",
+        "summary": "{{total}} successful, {{failed}} failed",
+        "succeeded": "Successful",
+        "failed": "Failed",
+        "today": "Today",
+        "aria": "Sign-ins over the last 7 days: {{total}} successful, {{failed}} failed",
+        "hoverDay": "{{day}}: {{ok}} ok · {{fail}} failed ({{rate}}%)",
+        "successRate": "Success rate: {{rate}}%",
+        "closeDetail": "Close detail"
+      },
+      "failureKinds": {
+        "Expired": "Link expired before sending",
+        "Timeout": "Timed out",
+        "SmtpAuth": "SMTP refused the sign-in",
+        "SmtpConnection": "Could not reach SMTP",
+        "SmtpRejected": "SMTP refused the message",
+        "GenerationFailed": "AI could not write feedback",
+        "Reconnect": "Must reconnect",
+        "ConsentRequired": "Permission needed again",
+        "GoogleUnavailable": "Google did not answer",
+        "CATALOG_AI_INVALID_OUTPUT": "AI returned a malformed result",
+        "CATALOG_AI_INCOMPLETE_OUTPUT": "AI returned an incomplete result",
+        "CATALOG_AI_UNAVAILABLE": "AI temporarily unavailable",
+        "CATALOG_AI_RATE_LIMITED": "AI rate limit reached",
+        "CATALOG_AI_QUOTA_EXHAUSTED": "AI quota used up",
+        "CATALOG_AI_GENERATION_TIMEOUT": "AI took too long",
+        "CATALOG_AI_REQUEST_FAILED": "AI request failed",
+        "CATALOG_AI_NOT_CONFIGURED": "AI not configured",
+        "CATALOG_AI_MODEL_UNAVAILABLE": "AI model unavailable",
+        "Unknown": "Unknown error"
+      },
+      "roles": {
+        "Student": "Students",
+        "Mentor": "Mentors",
+        "Coordinator": "Coordinators",
+        "HopeSchoolRepresentative": "Hope School",
+        "Admin": "Admins"
+      },
+      "tabs": {
+        "label": "Monitoring sections",
+        "overview": "Overview",
+        "queues": "Queues",
+        "security": "Security",
+        "server": "Server",
+        "assistant": "AI assistant"
+      },
+      "attention": {
+        "title": "Needs attention",
+        "description": "Only what needs a look",
+        "security": "{{failed}} refused sign-ins, {{reuse}} reused sessions today",
+        "emptyTitle": "Nothing needs attention",
+        "emptyBody": "The server, every queue and every security signal are within their limits."
+      },
+      "queuesOff_one": "{{count}} queue is off on this server",
+      "queuesOff_other": "{{count}} queues are off on this server",
+      "showOff": "Show",
+      "hideOff": "Hide",
+      "donuts": {
+        "inspectHint": "Click for details",
+        "close": "Clear selection",
+        "queuesTitle": "Queue status",
+        "queuesDesc": "Queues that are fine, need a look or are off",
+        "queuesTotal": "Queues",
+        "queuesWaiting": "{{count}} waiting",
+        "openQueuesTab": "Open queues table",
+        "rolesTitle": "Active users",
+        "rolesDesc": "Accounts in each role",
+        "rolesTotal": "Accounts",
+        "roleOther": "Other roles",
+        "openUsers": "Open user directory",
+        "lockedAccounts": "Locked accounts",
+        "pendingAccounts": "Pending accounts",
+        "securityTitle": "Security alerts",
+        "securityDesc": "Refused sign-ins, locked accounts and reused sessions in 7 days",
+        "securityTotal": "Alerts",
+        "securityEmpty": "No security events",
+        "securityEmptyBody": "No refused sign-ins, locked accounts or reused sessions in the last 7 days.",
+        "todayCount": "Today",
+        "weekCount": "Last 7 days"
+      },
+      "hero": {
+        "eyebrow": "System monitoring",
+        "verdictHealthy": "Everything is running normally",
+        "verdictUnknown": "Could not read the system status",
+        "subtitle": "See at a glance how fast the database answers, background work in the last 24 hours, connected services and security alerts. The numbers refresh on their own.",
+        "topologyLabel": "Main parts of the system",
+        "nodeDb": "Database",
+        "nodeWorkers": "Background work",
+        "nodeCalendar": "Calendar",
+        "nodeSpeech": "Speech AI",
+        "nodeSecurity": "Security",
+        "on": "Enabled",
+        "off": "Disabled",
+        "configured": "Configured",
+        "notConfigured": "Not set",
+        "securityClean": "Clean",
+        "securityEvents_one": "{{count}} alert",
+        "securityEvents_other": "{{count}} alerts",
+        "verdictWarning_one": "{{count}} part of the system needs a look",
+        "verdictWarning_other": "{{count}} parts of the system need a look",
+        "verdictCritical_one": "{{count}} part of the system has a problem",
+        "verdictCritical_other": "{{count}} parts of the system have a problem",
+        "calendarLinked_one": "{{count}} linked",
+        "calendarLinked_other": "{{count}} linked",
+        "workersOffHere": "Off here"
+      },
+      "gauge": {
+        "title": "Background work, 24h",
+        "successRate": "Success rate",
+        "completedUnit": "jobs done",
+        "waitingLabel": "Waiting",
+        "failedLabel": "Failed 24h",
+        "oldestLabel": "Oldest wait",
+        "openQueues": "See all queues"
+      },
+      "peopleCard": {
+        "onlineUnit": "signed in",
+        "lockedChip": "Locked: {{count}}",
+        "pendingChip": "Waiting approval: {{count}}",
+        "importsChip": "Lists to review: {{count}}"
+      },
+      "workload": {
+        "title": "Work per queue",
+        "description": "Jobs done, waiting and failed in the last 24 hours",
+        "completedShort": "{{count}} done",
+        "waitingShort": "{{count}} wait",
+        "failedShort": "{{count}} fail",
+        "throughputTitle": "Queues compared over 24 hours",
+        "throughputDesc": "Click a queue to see its numbers and alert limits",
+        "throughputAria": "Chart of jobs per queue over 24 hours",
+        "throughputHover": "{{name}}: {{done}} done · {{wait}} waiting · {{fail}} failed ({{rate}} succeeded)",
+        "throughputRate": "Success rate: {{rate}}",
+        "inspectQueue": "Inspect queue"
+      },
+      "securityCompare": {
+        "todayLabel": "Today",
+        "weekLabel": "7 days: {{count}}",
+        "openFilter": "Filter log"
+      },
+      "server": {
+        "requestsLabel": "API requests · last {{minutes}} minutes",
+        "errorsLabel": "Server errors (5xx)",
+        "slowLabel": "Slower than 3 seconds",
+        "rateLimitedLabel": "Refused for too many requests (429)",
+        "noRequests": "No requests yet",
+        "errorsNone": "No errors",
+        "errorsWarn": "Needs attention from 3 errors",
+        "slowShare": "{{percent}}% of requests",
+        "rateLimitedNote": "Needs attention from 30",
+        "title": "API server",
+        "description": "Counted in the memory of the server that answered, since it started.",
+        "version": "Version",
+        "commit": "Commit",
+        "commitUnknown": "The build did not record a commit",
+        "environment": "Environment",
+        "startedAt": "Started",
+        "uptime": "Running for {{age}}",
+        "errorsSinceStart": "5xx errors since start",
+        "lastError": "Latest: {{when}}",
+        "reasons": {
+          "errors_one": "{{count}} server error in the last {{minutes}} minutes",
+          "errors_other": "{{count}} server errors in the last {{minutes}} minutes",
+          "slow_one": "{{count}} request slower than 3 seconds in the last {{minutes}} minutes",
+          "slow_other": "{{count}} requests slower than 3 seconds in the last {{minutes}} minutes",
+          "rateLimited_one": "{{count}} request refused for sending too many",
+          "rateLimited_other": "{{count}} requests refused for sending too many",
+          "healthy": "No server errors in the last {{minutes}} minutes"
+        },
+        "routesTitle": "Endpoints with the most errors",
+        "routesDescription": "In the last {{minutes}} minutes. Open Log Stream on Azure for the error details.",
+        "routesEmpty": "No endpoint failed in the last {{minutes}} minutes",
+        "routeCount_one": "{{count}} error",
+        "routeCount_other": "{{count}} errors",
+        "threshold": "Needs attention at 3 5xx errors, 30% slow requests or 30 refused requests in 15 minutes. An incident at 20 errors, or when errors reach 10% of requests.",
+        "databaseTitle": "Database",
+        "databaseDescription": "Read straight from PostgreSQL on every refresh.",
+        "latency": "Response time",
+        "latencyNote": "Needs attention above 800 ms",
+        "size": "Size",
+        "sizeOf": "{{used}} / {{limit}}",
+        "sizeNoLimit": "No plan size limit is set",
+        "connections": "Open connections",
+        "connectionsOf": "{{used}} / {{limit}}",
+        "percentUsed": "{{percent}}% used",
+        "databaseUnavailable": "The database could not be read",
+        "databaseThreshold": "Size and connections: needs attention from 70%, an incident from 90% of the limit. Connections count every client of the server, the pooler included.",
+        "dbReasons": {
+          "slow": "Answers slower than 800 ms",
+          "size": "{{percent}}% of the plan's size is used",
+          "connections": "{{percent}}% of the allowed connections are in use"
+        }
+      },
+      "workers": {
+        "title": "Background workers",
+        "description": "Whether each worker is alive, when it last finished a round, and whether it keeps failing.",
+        "names": {
+          "email": "Email delivery",
+          "aiFeedback": "AI feedback on submissions",
+          "scheduledAssignments": "Scheduled assignments",
+          "attendanceExport": "Attendance file export",
+          "attendanceFinalization": "Attendance finalization",
+          "fileCleanup": "Assignment file cleanup",
+          "sessionCleanup": "Sign-in session cleanup",
+          "googleCalendar": "Google Calendar sync",
+          "pronunciation": "Pronunciation scoring",
+          "assistantRetention": "Assistant chat cleanup"
+        },
+        "reasons": {
+          "stopped": "Stopped for good; restart the server",
+          "stoppedWith": "Stopped by {{type}}; restart the server",
+          "silent": "No round finished in {{age}}",
+          "failing_one": "Failed {{count}} round in a row",
+          "failing_other": "Failed {{count}} rounds in a row"
+        },
+        "lastLoop": "Last round finished {{age}} ago",
+        "noLoopYet": "No round finished since start",
+        "every": "Every {{age}}",
+        "onDemand": "Runs when there is work",
+        "lastFailure": "Last failure: {{type}} at {{when}}",
+        "noneRunning": "This server runs no workers.",
+        "offList_one": "{{count}} worker does not run on this server: {{names}}",
+        "offList_other": "{{count}} workers do not run on this server: {{names}}",
+        "threshold": "An incident when a worker stopped, or stayed silent for 3 rounds (at least 15 minutes). Needs attention after 3 failed rounds in a row. Pronunciation scoring only runs when there is work, so silence does not count."
+      },
+      "ai": {
+        "title": "Gemini",
+        "description": "This server's calls to Gemini in the last {{minutes}} minutes, retries included.",
+        "reasons": {
+          "down_one": "{{count}} call in a row failed; AI feedback is not working",
+          "down_other": "{{count}} calls in a row failed; AI feedback is not working",
+          "auth": "Gemini refuses the API key (401/403)",
+          "quota_one": "Rate limited {{count}} time in the last {{minutes}} minutes",
+          "quota_other": "Rate limited {{count}} times in the last {{minutes}} minutes",
+          "failing_one": "{{count}} failed call in the last {{minutes}} minutes",
+          "failing_other": "{{count}} failed calls in the last {{minutes}} minutes",
+          "noCalls": "No call since the server started",
+          "notConfigured": "No API key is set, so the AI features are off",
+          "healthy": "Every call in the last {{minutes}} minutes went fine"
+        },
+        "actions": {
+          "down": "Check Log Stream on Azure and the Google AI status page. Submissions are kept and get their feedback once Gemini answers again.",
+          "auth": "Check Gemini:ApiKey in the Azure configuration: the key may be revoked, expired or from another project.",
+          "quota": "Check the limits in Google AI Studio; if calls are limited often, upgrade the plan or make fewer calls.",
+          "failing": "Usually temporary. If it lasts, open Log Stream to see the kind of error."
+        },
+        "calls": "Calls",
+        "failures": "Failures",
+        "average": "Average time",
+        "kinds": {
+          "quota": "Out of quota (429)",
+          "auth": "Bad API key (401/403)",
+          "unavailable": "Gemini error (5xx)",
+          "timeout": "No answer",
+          "rejected": "Request refused (4xx)"
+        },
+        "models": "Models called",
+        "modelCalls_one": "{{count}} call · {{failed}} failed",
+        "modelCalls_other": "{{count}} calls · {{failed}} failed",
+        "sinceStart": "Since start: {{calls}} calls, {{failures}} failures",
+        "lastSuccess": "last success {{when}}",
+        "lastFailure": "last failure {{kind}} at {{when}}",
+        "threshold": "An incident after 5 failed calls in a row or when the API key is refused. Needs attention when rate limited, or at 3 failures in an hour. The numbers live in memory, so they start from zero after a restart."
+      },
+      "bento": {
+        "health": "Health",
+        "updatedEvery": "{{time}} · Refreshes every {{every}}",
+        "updatedManual": "{{time}} · No auto refresh",
+        "pill": "{{pct}}% healthy · {{verdict}}",
+        "pillLoading": "Checking",
+        "loadFailed": "Could not load the monitoring numbers",
+        "gaugeCaption": "{{healthy}} of {{total}} items healthy",
+        "gaugeNone": "Nothing running to measure",
+        "gaugeLabel": "Health {{value}}%, {{caption}}",
+        "kpiFilter": "Click to filter the table by this status",
+        "summary": "In short:",
+        "chartHint": "Hover, tap or use the arrow keys to read each day.",
+        "tableTitle": "Monitored items ({{count}})",
+        "tabsLabel": "Filter by status",
+        "tabs": {
+          "all": "All",
+          "attention": "Needs attention",
+          "healthy": "Healthy"
+        },
+        "filter": "Filter: {{label}}",
+        "clear": "Clear filter",
+        "clearFilter": "Clear filter {{label}}",
+        "open": "Open",
+        "openItem": "Open {{name}}",
+        "noRows": "Nothing matches this filter.",
+        "donutHint": "Hover to preview, click to filter the table.",
+        "admin": {
+          "gaugeCaption": "{{healthy}} of {{total}} parts healthy",
+          "mini": {
+            "database": "Database response",
+            "errors": "API errors, {{minutes}} min",
+            "waiting": "Jobs waiting",
+            "open": "Click to open the detail tab"
+          },
+          "specs": {
+            "version": "Version",
+            "environment": "Environment",
+            "uptime": "Running for",
+            "users": "Active people"
+          },
+          "trend": {
+            "title": "Sign-ins, {{days}} days",
+            "first": "Succeeded",
+            "second": "Failed",
+            "compare": "Failure rate",
+            "aria": "{{days}}-day sign-in chart: succeeded and failed",
+            "summary": "In the last {{days}} days there were {{ok}} successful sign-ins and {{failed}} failed ones. {{accounts}} accounts have wrong passwords in a row now and {{locked}} are locked."
+          },
+          "names": {
+            "server": "API server",
+            "database": "Database",
+            "ai": "Gemini AI",
+            "workers": "Background jobs",
+            "queues": "Queues",
+            "security": "Sign-in and security"
+          },
+          "figures": {
+            "server": "Requests, {{minutes}} min",
+            "database": "Response time",
+            "ai": "Calls, {{minutes}} min",
+            "workers": "Running normally",
+            "queues": "Jobs waiting",
+            "security": "Accounts failing in a row"
+          },
+          "meters": {
+            "server": "{{value}}% of requests without a server error in the last {{minutes}} minutes",
+            "database": "{{value}}% of the plan's storage free",
+            "ai": "{{value}}% of Gemini calls succeeded",
+            "workers": "{{value}}% of background jobs running normally",
+            "queues": "{{value}}% of jobs finished in 24 hours without failing",
+            "security": "{{value}}% of today's sign-ins succeeded",
+            "none": "Not enough data yet"
+          },
+          "sentences": {
+            "databaseOk": "Responds in {{ms}} ms, storage and connections within limits",
+            "workersOk": "Every background job runs normally",
+            "workersOff": "Background jobs are off on this server",
+            "workersSomeOff": "{{running}} background jobs running, {{off}} off on this server",
+            "queuesOk": "Every queue runs normally",
+            "queuesFlagged_one": "{{count}} queue needs attention: {{names}}",
+            "queuesFlagged_other": "{{count}} queues need attention: {{names}}",
+            "security": "Today {{failed}} wrong passwords, {{locked}} account locks"
+          },
+          "columns": {
+            "item": "Part",
+            "stability": "Stability",
+            "status": "Status",
+            "figure": "Figure",
+            "action": "Open the detail tab"
+          },
+          "donutTitle": "Parts watched",
+          "donutCenter": "parts watched",
+          "donutEmpty": "Nothing watched yet",
+          "priorityTitle": "Handle first",
+          "priorityEmpty": "Nothing needs handling.",
+          "openTab": "Open the {{name}} tab"
+        }
+      }
+    },
+    "home": {
+      "title": "Overview",
+      "metrics": {
+        "acrossRoles": "Across 5 roles",
+        "activeShare": "{{percent}}% of all · {{inactive}} inactive",
+        "pending": "Awaiting activation",
+        "pendingNote": "No password set yet",
+        "pendingNone": "No accounts waiting",
+        "online": "Signed in now",
+        "onlineNote": "With a valid session"
+      },
+      "todo": {
+        "title": "Needs your action",
+        "description": "What is waiting for an administrator",
+        "tokenReuse_one": "{{count}} reused session today",
+        "tokenReuse_other": "{{count}} reused sessions today",
+        "tokenReuseDetail": "A sign-in session may have been stolen",
+        "imports_one": "{{count}} student list awaiting review",
+        "imports_other": "{{count}} student lists awaiting review",
+        "importsDetail": "The oldest has waited {{age}}",
+        "importsDetailNoAge": "Sent by Hope School",
+        "pending_one": "{{count}} account not activated",
+        "pending_other": "{{count}} accounts not activated",
+        "pendingDetail": "Resend the activation email if needed",
+        "locked_one": "{{count}} account temporarily locked",
+        "locked_other": "{{count}} accounts temporarily locked",
+        "lockedDetail": "After repeated failed sign-ins",
+        "loginFailed_one": "{{count}} refused sign-in today",
+        "loginFailed_other": "{{count}} refused sign-ins today",
+        "loginFailedDetail": "More than usual",
+        "emptyTitle": "Nothing needs your action",
+        "emptyBody": "The system is healthy and no account or list is waiting."
+      },
+      "activity": {
+        "title": "Recent activity",
+        "description": "Latest changes in the audit log",
+        "viewAll": "View all",
+        "error": "The audit log could not be loaded. Reload the page.",
+        "empty": "No activity yet."
+      },
+      "roles": {
+        "description": "Accounts, and how many are signed in",
+        "online_one": "{{count}} signed in now",
+        "online_other": "{{count}} signed in now",
+        "offline": "Nobody signed in",
+        "totalLabel": "Total accounts",
+        "accountsUnit": "{{count}} accounts",
+        "openRoleList": "Open {{role}} list",
+        "inspectHint": "Click for details",
+        "closeDetail": "Close details"
+      },
+      "hero": {
+        "eyebrow": "{{date}} · HELIX Administration",
+        "greetingMorning": "Good morning, ",
+        "greetingAfternoon": "Good afternoon, ",
+        "greetingEvening": "Good evening, ",
+        "fallbackName": "Administrator",
+        "summaryAttention_one": "{{count}} item to check and {{online}} people signed in.",
+        "summaryAttention_other": "{{count}} items to check and {{online}} people signed in.",
+        "summaryClear": "Everything is running normally; {{online}} people signed in.",
+        "summaryLoading": "Loading account and system numbers…",
+        "opsTitle": "What to check today",
+        "stepImports": "Imports",
+        "stepImportsWait_one": "{{count}} waiting",
+        "stepImportsWait_other": "{{count}} waiting",
+        "stepImportsClear": "Clear",
+        "stepAccounts": "Accounts",
+        "stepAccountsPending": "{{count}} pending",
+        "stepAccountsActive": "{{count}} activated",
+        "stepHealth": "Infra",
+        "stepAudit": "Audit",
+        "stepAuditHint": "History"
+      },
+      "pulse": {
+        "title": "Signed in",
+        "unit": "people",
+        "dbLabel": "Database",
+        "dbLatency": "Database: {{ms}} ms",
+        "dbDown": "Unavailable",
+        "activeAccounts": "{{active}}/{{total}} accounts activated",
+        "checkedAt": "Checked at {{time}}",
+        "openMonitoring": "Open monitoring",
+        "viewAlerts": "Inspect alerts"
+      },
+      "attention": {
+        "label": "Items waiting",
+        "clearTitle": "All clear",
+        "clearSub": "Every queue is healthy & clean",
+        "pendingSub": "Click to inspect action items"
+      },
+      "activation": {
+        "title": "Activation rate",
+        "ladderLabel": "Quick filter by role",
+        "roleShort": {
+          "Student": "ST",
+          "Mentor": "MN",
+          "Coordinator": "CO",
+          "HopeSchoolRepresentative": "HS",
+          "Admin": "AD"
+        },
+        "roleTip": "{{role}}: {{count}} accounts ({{online}} signed in)"
+      }
+    },
+    "taskMonitoring": {
+      "nodesLabel": "Functions",
+      "listTitle": "Status of each function",
+      "listDescription": "Click a row to open the page where you handle it.",
+      "attentionDescription": "The most serious first, with where to handle it.",
+      "workersOff": "Background work is off on this server",
+      "tileNotes": {
+        "none": "Nothing waiting"
+      },
+      "tiles": {
+        "notTaken": "Sessions without attendance",
+        "toGrade": "Work to grade",
+        "toReview": "AI feedback to review",
+        "scheduled": "Scheduled assignments",
+        "listsToReview": "Lists to review",
+        "aiResultsToReview": "AI results to review",
+        "gradingLate": "Grading over 3 days",
+        "listsWaiting": "Lists waiting",
+        "overLimit": "Over the absence limit",
+        "atLimit": "At the absence limit",
+        "missedWork": "Missed in 14 days"
+      },
+      "eyebrow": {
+        "coordinator": "Task monitoring · Coordinator",
+        "mentor": "Task monitoring · Mentor",
+        "student": "Task monitoring · Student",
+        "hopeSchool": "Task monitoring · Hope School"
+      },
+      "subtitle": {
+        "coordinator": "Lists to review, AI question bank jobs, attendance, grading and scheduled assignments across every class.",
+        "mentor": "The work of the classes you teach: attendance, grading, AI feedback, scheduled assignments, exports and Google Calendar.",
+        "hopeSchool": "The student lists you sent, students near the absence limit and students missing work."
+      },
+      "attentionEmpty": {
+        "coordinator": "No list, job or class needs you right now.",
+        "mentor": "Nothing is waiting in your classes.",
+        "student": "Nothing is overdue and you are within every absence limit.",
+        "hopeSchool": "No list or student needs attention."
+      },
+      "thresholds": {
+        "coordinator": "Needs attention when a list waits over 2 days (an incident after 7), an AI result waits for review in the last 7 days, an ended session has no attendance, work waits over 3 days for a grade, or 3 AI feedbacks fail in 24 hours. A late or failed scheduled assignment is an incident.",
+        "mentor": "Needs attention when an ended session has no attendance, work waits over 3 days for a grade, or AI feedback fails or waits over 2 days for review. A late or failed scheduled assignment, or an export running over 10 minutes, is an incident.",
+        "hopeSchool": "Needs attention when a list is rejected or waits over 2 days, a student reaches the absence limit, or misses 3 assignments in 14 days. Going over the absence limit is an incident."
+      },
+      "verdict": {
+        "unknown": "Loading your functions",
+        "healthy": "Everything is running fine",
+        "warning_one": "{{count}} function needs attention",
+        "warning_other": "{{count}} functions need attention",
+        "critical_one": "{{count}} function has an incident",
+        "critical_other": "{{count}} functions have an incident"
+      },
+      "items": {
+        "attendance": {
+          "name": "Attendance",
+          "healthy": "Every session that ended in the last 7 days has attendance",
+          "at": "Earliest missed session: {{when}}",
+          "action": "Open to catch up on attendance",
+          "facts": {
+            "waiting": "Left today",
+            "attention": "Not taken",
+            "done": "Taken"
+          },
+          "reasons": {
+            "notTaken_one": "{{count}} session ended without attendance; the system marked everyone absent",
+            "notTaken_other": "{{count}} sessions ended without attendance; the system marked everyone absent",
+            "notFinalized_one": "{{count}} session ended over an hour ago and is still open",
+            "notFinalized_other": "{{count}} sessions ended over an hour ago and are still open"
+          }
+        },
+        "grading": {
+          "name": "Grading",
+          "healthy": "No work has waited over 3 days for a grade",
+          "at": "The oldest waiting work was sent {{age}} ago",
+          "action": "Open grading",
+          "facts": {
+            "waiting": "To grade",
+            "attention": "Over 3 days",
+            "done": "Graded, 7 days"
+          },
+          "reasons": {
+            "gradingLate_one": "{{count}} submission has waited over 3 days",
+            "gradingLate_other": "{{count}} submissions have waited over 3 days"
+          }
+        },
+        "aiFeedback": {
+          "name": "AI feedback",
+          "healthy": "AI feedback is running normally",
+          "at": "The oldest feedback waiting for review was made {{age}} ago",
+          "action": "Open to review or grade by hand",
+          "facts": {
+            "waiting": "Generating",
+            "attention": "To review",
+            "failed": "Failed, 24 h",
+            "done": "Made, 24 h"
+          },
+          "reasons": {
+            "stuck_one": "{{count}} submission has been generating for over 15 minutes",
+            "stuck_other": "{{count}} submissions have been generating for over 15 minutes",
+            "failed_one": "{{count}} submission got no AI feedback in the last 24 hours; grade it by hand",
+            "failed_other": "{{count}} submissions got no AI feedback in the last 24 hours; grade them by hand",
+            "reviewLate_one": "{{count}} feedback waits for review; the oldest is over 2 days old",
+            "reviewLate_other": "{{count}} feedbacks wait for review; the oldest is over 2 days old"
+          }
+        },
+        "scheduledAssignments": {
+          "name": "Scheduled assignments",
+          "healthy": "Scheduled assignments go out on time",
+          "at": "Next one goes out: {{when}}",
+          "action": "Open assignments",
+          "facts": {
+            "waiting": "Scheduled",
+            "attention": "Late",
+            "failed": "Failed",
+            "done": "Sent, 24 h"
+          },
+          "reasons": {
+            "scheduleFailed_one": "{{count}} scheduled assignment failed to go out; publish it again",
+            "scheduleFailed_other": "{{count}} scheduled assignments failed to go out; publish them again",
+            "overdue_one": "{{count}} assignment is over 5 minutes past its time and still unpublished",
+            "overdue_other": "{{count}} assignments are over 5 minutes past their time and still unpublished"
+          }
+        },
+        "attendanceExports": {
+          "name": "Attendance exports",
+          "healthy": "Every file you asked for was exported",
+          "at": "The oldest request was sent {{age}} ago",
+          "action": "Open the class to export again",
+          "facts": {
+            "waiting": "In progress",
+            "failed": "Failed, 24 h",
+            "done": "Ready, 24 h"
+          },
+          "reasons": {
+            "stuck_one": "{{count}} file has been exporting for over 10 minutes",
+            "stuck_other": "{{count}} files have been exporting for over 10 minutes",
+            "failed_one": "{{count}} export failed in the last 24 hours",
+            "failed_other": "{{count}} exports failed in the last 24 hours"
+          }
+        },
+        "googleCalendar": {
+          "name": "Google Calendar",
+          "healthy": "Your calendar is syncing normally",
+          "at": "Last sync: {{when}}",
+          "action": "Open your profile to reconnect",
+          "reasons": {
+            "notConfigured": "Google Calendar is not set up on this server",
+            "notConnected": "You have not connected Google Calendar",
+            "reconnect": "Google revoked access; connect again",
+            "syncError": "The last sync failed; it will retry",
+            "syncLate": "Your calendar is over 10 minutes behind"
+          }
+        },
+        "importReviews": {
+          "name": "Student list reviews",
+          "healthy": "No list has waited over 2 days",
+          "at": "The oldest list was sent {{age}} ago",
+          "action": "Open list reviews",
+          "facts": {
+            "waiting": "To review",
+            "attention": "Over 2 days",
+            "done": "Reviewed, 7 days"
+          },
+          "reasons": {
+            "waitingLong_one": "{{count}} Hope School list has waited over 2 days",
+            "waitingLong_other": "{{count}} Hope School lists have waited over 2 days"
+          }
+        },
+        "questionBank": {
+          "name": "AI question bank",
+          "healthy": "Question jobs are running normally",
+          "at": "The oldest job was made {{age}} ago",
+          "action": "Open the question bank",
+          "facts": {
+            "waiting": "Running",
+            "attention": "To review",
+            "failed": "Failed, 24 h",
+            "done": "Done, 24 h"
+          },
+          "reasons": {
+            "stuck_one": "{{count}} job ran out of time without finishing",
+            "stuck_other": "{{count}} jobs ran out of time without finishing",
+            "failed_one": "{{count}} job failed in the last 24 hours",
+            "failed_other": "{{count}} jobs failed in the last 24 hours",
+            "review_one": "{{count}} AI result is waiting for your review",
+            "review_other": "{{count}} AI results are waiting for your review"
+          }
+        },
+        "studentLists": {
+          "name": "Lists sent",
+          "healthy": "Every list you sent has been handled",
+          "at": "The oldest waiting list was sent {{age}} ago",
+          "action": "Open list history",
+          "facts": {
+            "waiting": "Waiting",
+            "failed": "Rejected, 7 days",
+            "done": "Approved, 7 days"
+          },
+          "reasons": {
+            "rejected_one": "{{count}} list was rejected in the last 7 days; fix it and send it again",
+            "rejected_other": "{{count}} lists were rejected in the last 7 days; fix them and send them again",
+            "waitingLong_one": "{{count}} list has waited over 2 days for the coordinator",
+            "waitingLong_other": "{{count}} lists have waited over 2 days for the coordinator"
+          }
+        },
+        "attendanceRisk": {
+          "name": "Students near the absence limit",
+          "healthy": "No student is at the absence limit",
+          "at": "Latest absence: {{when}}",
+          "action": "Open students",
+          "facts": {
+            "waiting": "Enrolled",
+            "attention": "At the limit",
+            "failed": "Over the limit"
+          },
+          "reasons": {
+            "overLimit_one": "{{count}} student-class pair is over the absence limit",
+            "overLimit_other": "{{count}} student-class pairs are over the absence limit",
+            "atLimit_one": "{{count}} student-class pair is at the limit; one more absence goes over",
+            "atLimit_other": "{{count}} student-class pairs are at the limit; one more absence goes over"
+          }
+        },
+        "missedWork": {
+          "name": "Missed work",
+          "healthy": "No student missed 3 or more assignments in 14 days",
+          "action": "Open students",
+          "facts": {
+            "waiting": "Missed, 14 days",
+            "attention": "Students missing 3+",
+            "done": "Sent, 7 days"
+          },
+          "reasons": {
+            "manyMissed_one": "{{count}} student missed 3 or more assignments in the last 14 days",
+            "manyMissed_other": "{{count}} students missed 3 or more assignments in the last 14 days"
+          }
+        }
+      },
+      "bento": {
+        "specs": {
+          "items": "Items watched",
+          "itemsValue_one": "{{count}} item",
+          "itemsValue_other": "{{count}} items",
+          "workers": "Background jobs",
+          "workersOn": "Running",
+          "workersOff": "Off on this server",
+          "calendar": "Google Calendar",
+          "calendarState": {
+            "connected": "Connected",
+            "notConnected": "Not connected",
+            "notConfigured": "Not set up",
+            "reconnect": "Reconnect needed",
+            "syncError": "Sync failed",
+            "syncLate": "Sync late",
+            "unknown": "Unknown"
+          },
+          "students": "Students enrolled",
+          "studentsValue_one": "{{count}} student",
+          "studentsValue_other": "{{count}} students",
+          "todaySessions": "Sessions left today",
+          "todaySessionsValue_one": "{{count}} session",
+          "todaySessionsValue_other": "{{count}} sessions",
+          "recentSubmissions": "Submissions in 7 days",
+          "recentSubmissionsValue_one": "{{count}} submission",
+          "recentSubmissionsValue_other": "{{count}} submissions"
+        },
+        "columns": {
+          "item": "Item",
+          "progress": "Done",
+          "status": "Status",
+          "count": "Count",
+          "action": "Open the page that handles it"
+        },
+        "progressTitle": "{{done}} of {{total}} done",
+        "progressNone": "Nothing to measure yet",
+        "donutTitle": "To-dos by item",
+        "donutCenter": "to-dos",
+        "donutEmpty": "Nothing waiting",
+        "trendTitle": "Last {{days}} days",
+        "flowsLabel": "Choose what the chart shows",
+        "chartAria": "{{days}}-day chart: {{a}} and {{b}}",
+        "noActivity": "No activity in the last {{days}} days.",
+        "flows": {
+          "grading": {
+            "label": "Grading",
+            "first": "New submissions",
+            "second": "First grades",
+            "compare": "Difference",
+            "summary": "In the last {{days}} days there were {{first}} new submissions and {{second}} first grades. {{waiting}} submissions are waiting for a grade now."
+          },
+          "attendance": {
+            "label": "Attendance",
+            "first": "Sessions taught",
+            "second": "Attendance taken",
+            "compare": "Not taken",
+            "summary": "In the last {{days}} days {{first}} sessions ended and mentors took attendance in {{second}}."
+          },
+          "hopeAttendance": {
+            "label": "Attendance",
+            "first": "Present",
+            "second": "Absent",
+            "compare": "Present rate",
+            "summary": "In the last {{days}} days there were {{first}} present marks and {{second}} absences, a {{rate}}% present rate."
+          },
+          "submissions": {
+            "label": "Submissions",
+            "first": "Submitted",
+            "second": "Missed deadlines",
+            "summary": "In the last {{days}} days students submitted {{first}} times and {{second}} deadlines passed without a submission."
+          }
+        },
+        "priorityTitle": "Handle first"
+      }
     }
   },
   "attendanceSheet": {
@@ -9653,25 +10748,21 @@
     "stats": {
       "title": "Academic AI assistant · last {{days}} days",
       "conversations": "Conversations",
-      "classesCreated": "Classes created by the assistant",
-      "programsCreated": "Programs created by the assistant",
-      "coursesCreated": "Courses created by the assistant",
-      "completionRate": "Creation success rate",
-      "averageResponse": "Average response time",
       "seconds": "{{value}} s",
-      "aiErrors": "AI errors",
-      "tokens": "Tokens in / out",
-      "positiveRate": "Positive ratings (👍)",
       "noValue": "—",
-      "viewReport": "View detailed report"
+      "viewReport": "View detailed report",
+      "createdBreakdown": "Created {{programs}} programs, {{courses}} courses, {{classes}} classes",
+      "averageResponseNote": "Average response: {{value}}",
+      "errorsAction": "See what failed",
+      "errorsNone": "No failed answers",
+      "tokensNote": "Tokens in / out: {{input}} / {{output}}",
+      "loadError": "Couldn't load the assistant numbers"
     },
     "report": {
-      "eyebrow": "AI assistant",
       "title": "Academic assistant report",
       "description": "Usage, answer quality and errors of the AI assistant. Aggregate numbers only, never any chat content.",
       "periodLabel": "Period",
       "periodOption": "{{days}} days",
-      "periodSummary": "Last {{days}} days, since {{date}}",
       "deltaUp": "Up {{value}} from the previous period",
       "deltaDown": "Down {{value}} from the previous period",
       "deltaSame": "Unchanged from the previous period",
@@ -9680,7 +10771,6 @@
       "metricsNone": "No turn-level data has been recorded yet.",
       "trend": {
         "title": "Daily trend",
-        "description": "By Vietnam local day. Records created are programs, courses and classes.",
         "chartLabel": "Chart of conversations, records created and AI errors per day",
         "conversations": "New conversations",
         "records": "Records created",
@@ -9693,13 +10783,8 @@
       "models": {
         "title": "By model and prompt version",
         "description": "Response time counts successful turns only. P95: 95% of turns are faster than this.",
-        "path": "Path",
-        "model": "Model",
-        "promptVersion": "Prompt version",
         "turns": "Turns",
         "successRate": "Success",
-        "averageLatency": "Avg response",
-        "p95Latency": "P95 response",
         "tokens": "Tokens in / out",
         "averageSteps": "Avg steps",
         "fallbacks": "Fallback model",
@@ -9710,15 +10795,16 @@
           "Interpreter": "Interpreter",
           "InterpreterFallback": "Interpreter fallback"
         },
-        "unknown": "Unknown"
+        "unknown": "Unknown",
+        "tokensTotal": "Tokens in / out: {{input}} / {{output}}",
+        "flow": "Flow and model",
+        "prompt": "prompt {{version}}",
+        "response": "Response",
+        "p95": "P95: {{value}}",
+        "tokensIn": "{{value}} in",
+        "tokensOut": "{{value}} out"
       },
       "errors": {
-        "title": "Errors by type",
-        "code": "Error code",
-        "label": "Cause",
-        "count": "Turns",
-        "empty": "No failed turns",
-        "emptyDescription": "There were no AI errors in this period.",
         "labels": {
           "ASSISTANT_AI_TIMEOUT": "AI was slow or overloaded",
           "ASSISTANT_AI_FAILED": "AI error",
@@ -9730,24 +10816,63 @@
         "title": "By user",
         "description": "Counts only, never any chat content.",
         "user": "User",
-        "role": "Role",
         "conversations": "Conversations",
-        "programs": "Programs",
-        "courses": "Courses",
-        "classes": "Classes",
         "turns": "Turns",
-        "errors": "Errors",
         "thumbsUp": "Positive",
         "thumbsDown": "Negative",
         "lastUsed": "Last used",
         "empty": "Nobody has used the assistant",
         "emptyDescription": "There were no conversations in this period.",
-        "unknownUser": "(account no longer exists)"
+        "unknownUser": "(account no longer exists)",
+        "created": "Created",
+        "createdBreakdown": "{{programs}} programs, {{courses}} courses, {{classes}} classes",
+        "failed_one": "{{count}} failed",
+        "failed_other": "{{count}} failed",
+        "noFailed": "No failures",
+        "rating": "Rating",
+        "ago": "{{age}} ago"
       },
       "roles": {
         "Admin": "Administrator",
         "Coordinator": "Coordinator"
-      }
+      },
+      "periodCompare": "Last {{days}} days, from {{date}}. Changes compare with the {{days}} days before.",
+      "activity": {
+        "label": "Choose what the chart shows",
+        "conversations": "Conversations",
+        "records": "Records created",
+        "turns": "Answers",
+        "programs": "Programs",
+        "courses": "Courses",
+        "classes": "Classes",
+        "succeeded": "Succeeded",
+        "failedLabel": "Failed",
+        "failed_one": "{{count}} failed",
+        "failed_other": "{{count}} failed",
+        "noFailed": "No failures",
+        "hints": {
+          "conversations": "New conversations per day, Vietnam time.",
+          "records": "Programs, courses and classes created through the assistant per day.",
+          "turns": "Every answer the assistant gave, split into succeeded and failed."
+        }
+      },
+      "quality": {
+        "title": "Answer quality",
+        "description": "Measured over this period's conversations and answers.",
+        "completion": "Created something",
+        "completionHint": "Share of conversations that created at least one program, course or class.",
+        "satisfaction": "Satisfaction",
+        "satisfactionHint": "{{up}} thumbs up, {{down}} thumbs down.",
+        "noRatings": "No ratings in this period.",
+        "response": "Average response",
+        "responseHint": "Successful answers only.",
+        "errors": "Failed AI answers",
+        "noErrors": "No failures in this period."
+      },
+      "loadError": "Couldn't load the assistant report",
+      "usersLoadError": "Couldn't load the people list",
+      "loadErrorHint": "The server didn't return the numbers. Try again in a minute.",
+      "retry": "Try again"
     }
   }
 }

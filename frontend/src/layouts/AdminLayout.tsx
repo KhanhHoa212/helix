@@ -3,8 +3,8 @@ import { useTranslation } from "@/shared/i18n";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
+  Activity,
   Bell,
-  Bot,
   BookOpen,
   CalendarDays,
   ChevronDown,
@@ -27,6 +27,7 @@ import {
 } from "lucide-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import BrandLogo from "@/components/common/BrandLogo";
+import AppearanceSelector from "@/components/common/AppearanceSelector";
 import FullscreenToggle from "@/components/common/FullscreenToggle";
 import LanguageSelector from "@/components/common/LanguageSelector";
 import { notificationsApi } from "@/features/notifications/api/notificationsApi";
@@ -112,16 +113,16 @@ function buildAdminNavigation(t: TFunction<"navigation">): {
         label: t("systemAudit"),
         items: [
           {
+            to: "/admin/monitoring",
+            label: t("systemMonitoring"),
+            icon: Activity,
+            description: t("monitoringDescription"),
+          },
+          {
             to: "/admin/audit",
             label: t("auditTrail"),
             icon: ScrollText,
             description: t("auditDescription"),
-          },
-          {
-            to: "/admin/ai-assistant",
-            label: t("aiAssistantReport"),
-            icon: Bot,
-            description: t("aiAssistantReportDescription"),
           },
           {
             to: "/admin/import-reviews",
@@ -200,7 +201,7 @@ function SidebarNav({
         <span
           aria-hidden="true"
           className={cn(
-            "absolute bottom-1.5 left-0 top-1.5 w-[3px] rounded-full bg-brand-600 transition-opacity motion-reduce:transition-none",
+            "sidebar-active-rail absolute bottom-1.5 left-0 top-1.5 w-[3px] rounded-full bg-brand-600 transition-opacity motion-reduce:transition-none",
             active ? "opacity-100" : "opacity-0",
           )}
         />
@@ -417,13 +418,13 @@ export default function AdminLayout({
       {/* Desktop sidebar */}
       <aside
         className={cn(
-          "sticky top-0 z-[61] hidden h-dvh shrink-0 self-start flex-col border-r border-line bg-white text-ink transition-[width] duration-200 motion-reduce:transition-none lg:flex",
+          "sidebar-shell sticky top-0 z-[61] hidden h-dvh shrink-0 self-start flex-col border-r border-line bg-white text-ink transition-[width] duration-200 motion-reduce:transition-none lg:flex",
           collapsed ? "w-[68px]" : "w-[248px]",
         )}
       >
         <div
           className={cn(
-            "flex h-[52px] shrink-0 items-center gap-2 border-b border-line/70 px-3",
+            "flex h-[52px] shrink-0 items-center gap-2 border-b border-line px-3",
             collapsed && "justify-center px-0",
           )}
         >
@@ -459,7 +460,7 @@ export default function AdminLayout({
             collapsed={collapsed}
           />
         </nav>
-        <div className="shrink-0 border-t border-line/70 p-2">
+        <div className="shrink-0 border-t border-line p-2">
           <button
             type="button"
             onClick={toggleCollapsed}
@@ -503,11 +504,11 @@ export default function AdminLayout({
           aria-modal="true"
           aria-label={t("adminSidebar")}
           className={cn(
-            "absolute inset-y-0 left-0 flex w-[280px] max-w-[85vw] flex-col bg-white shadow-xl transition-transform duration-200 motion-reduce:transition-none",
+            "sidebar-shell absolute inset-y-0 left-0 flex w-[280px] max-w-[85vw] flex-col border-r border-line bg-white shadow-xl transition-transform duration-200 motion-reduce:transition-none",
             mobileOpen ? "translate-x-0" : "-translate-x-full",
           )}
         >
-          <div className="flex h-[52px] shrink-0 items-center justify-between gap-2 border-b border-line/70 px-3">
+          <div className="flex h-[52px] shrink-0 items-center justify-between gap-2 border-b border-line px-3">
             <button
               type="button"
               className="flex items-center border-0 bg-transparent p-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
@@ -539,7 +540,7 @@ export default function AdminLayout({
               collapsed={false}
               onNavigate={() => setMobileOpen(false)}
             />
-            <div className="mt-3 space-y-0.5 border-t border-line/70 pt-3">
+            <div className="mt-3 space-y-0.5 border-t border-line pt-3">
               <Link
                 to="/notifications"
                 onClick={() => setMobileOpen(false)}
@@ -707,6 +708,7 @@ export default function AdminLayout({
                 )}
               </div>
 
+              <AppearanceSelector defaultNavLayout="sidebar" />
               <FullscreenToggle />
               <LanguageSelector />
 

@@ -47,9 +47,11 @@ interface AuthContextValue {
   loginWithGoogle: (credential: string) => Promise<AuthUser>;
   loginWithCredentials: (email: string, password: string) => Promise<AuthUser>;
   logout: () => Promise<void>;
-  /** Refresh the displayed name/avatar after the user edits their own profile. */
+  /** Refresh the displayed name/avatar/preferences after the user edits their own account. */
   updateUserProfile: (
-    patch: Partial<Pick<AuthUser, "fullName" | "avatarUrl">>,
+    patch: Partial<
+      Pick<AuthUser, "fullName" | "avatarUrl" | "uiTheme" | "navLayout">
+    >,
   ) => void;
   getDefaultRouteForRole: typeof getDefaultRouteForRole;
 }
@@ -66,9 +68,7 @@ const roleRoutes: Record<UserRole, string> = {
 
 const sharedRouteRoots = new Set(["/profile", "/notifications"]);
 
-const dismissibleStorageKeys = [
-  "helix_placement_remind_dismissed",
-];
+const dismissibleStorageKeys = ["helix_placement_remind_dismissed"];
 
 export function getDefaultRouteForRole(role?: UserRole | null): string {
   return role ? roleRoutes[role] : "/unauthorized";
@@ -408,7 +408,11 @@ export function AuthProvider({
   }, [applyUser, queryClient]);
 
   const updateUserProfile = useCallback(
-    (patch: Partial<Pick<AuthUser, "fullName" | "avatarUrl">>) => {
+    (
+      patch: Partial<
+        Pick<AuthUser, "fullName" | "avatarUrl" | "uiTheme" | "navLayout">
+      >,
+    ) => {
       const current = userRef.current;
       if (!current) return;
       applyUser({ ...current, ...patch });

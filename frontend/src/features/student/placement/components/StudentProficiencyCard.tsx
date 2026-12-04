@@ -5,13 +5,13 @@ import {
   ArrowRight,
   BookText,
   Clock,
+  Compass,
   ExternalLink,
   GraduationCap,
   Headphones,
   History,
   Languages,
   RotateCcw,
-  Sparkles,
   SpellCheck,
   type LucideIcon,
 } from "lucide-react";
@@ -579,7 +579,7 @@ export function StudentProficiencyCard({
               onClick={() => setConfirmStart(true)}
               isLoading={startMutation.isPending}
             >
-              <Sparkles size={14} />
+              <Compass size={14} aria-hidden />
               {t("assessments:adaptive.startTestButton")}
             </Button>
           </div>

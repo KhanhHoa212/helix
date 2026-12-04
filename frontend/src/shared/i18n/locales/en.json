@@ -4717,6 +4717,7 @@
         "ceilingRetakeBody": "You have mastered your current practice ceiling in {{skill}}. Retake the placement test to unlock higher levels.",
         "ceilingRetakeCta": "Retake test to unlock higher levels",
         "practisingTag": "Practising {{level}}",
+        "assessedLevelLabel": "Assessed level",
         "assessedAndPractising": "Assessed {{measured}} · Practising {{practice}}",
         "practiceProgressTitle": "Self-study practice progress",
         "priorityToday": "Priority today",
@@ -4726,6 +4727,17 @@
         "measuredOn": "Latest test on {{date}}",
         "basedOn_one": "based on {{count}} test",
         "basedOn_other": "based on {{count}} tests",
+        "trustChip_one": "Based on {{count}} test",
+        "trustChip_other": "Based on {{count}} tests",
+        "goalsChip": "Goals",
+        "goalsDrawerClose": "Close goals",
+        "nextTargetShort": "Next: {{level}}",
+        "planThenLabel": "Up next:",
+        "matrixViewDetails": "Details",
+        "matrixViewRadar": "7-skill map",
+        "historyToggleOpen": "View table",
+        "historyToggleClose": "Hide table",
+        "historyLatestCompact": "Latest: {{date}}",
         "overall": "Overall",
         "overallHelp": "The overall level is the average of your measured skills. It describes your whole profile, not each skill.",
         "canDoTitle": "Practical capability",
@@ -4843,6 +4855,11 @@
           "goalsLabel": "Learning goals",
           "noSkills": "No skill chosen yet.",
           "noGoals": "No goals yet.",
+          "emptyTitle": "Personalize your learning path",
+          "emptyBody": "Choose your focus skills and goals so HELIX prioritizes the right practice for you.",
+          "setupAction": "Set up goals",
+          "addSkills": "Choose skills",
+          "addGoals": "Add goals",
           "skillsQuestion": "Which skills do you want to focus on?",
           "goalsQuestion": "What do you want English for?",
           "customLabel": "Additional personal goals (optional)",
@@ -4886,7 +4903,9 @@
             "band": "{{skill}} at {{level}} questions: {{correct}}/{{total}} right",
             "speaking": "Repeated in speaking practice: {{pattern}}"
           },
-          "picksIdle": "This is what the system picked from your results; the AI review appears here when it is ready."
+          "picksIdle": "This is what the system picked from your results; the AI review appears here when it is ready.",
+          "expand": "Read full review",
+          "collapse": "Hide details"
         },
         "review": {
           "verdict": {
@@ -4899,6 +4918,7 @@
           "workOn": "To work on",
           "nextGoal": "Next goal",
           "basisTitle": "What this is based on",
+          "basisCollapsedHint": "View question breakdown by level",
           "band": "{{level}} questions: {{correct}}/{{total}} right",
           "strongTopics": "Done well: {{topics}}",
           "weakTopics": "Often wrong: {{topics}}",
@@ -4908,7 +4928,17 @@
           "hideAllBasis": "Hide evidence",
           "strongest": "Strength: {{skill}}",
           "priority": "Priority: {{skill}}",
-          "practice": "Practise"
+          "practice": "Practise",
+          "readMore": "Show more",
+          "readLess": "Show less"
+        },
+        "radar": {
+          "title": "7-skill shape",
+          "ariaLabel": "7-skill CEFR proficiency radar chart",
+          "measured": "Assessed",
+          "practising": "Practising",
+          "unmeasured": "Not measured",
+          "clickHint": "Click a skill to inspect"
         }
       },
       "noSkillsData": "No skill data yet. Complete the placement test to unlock your skill breakdown.",
@@ -9686,6 +9716,8 @@
       "filterCorrect": "Correct ({{count}})",
       "filterSkipped": "Skipped ({{count}})",
       "showAllQuestions": "Show all ({{count}} questions)",
+      "showExplanation": "Explanation",
+      "hideExplanation": "Hide",
       "yourAnswer": "You chose: {{answer}}",
       "rightAnswer": "Answer: {{answer}}",
       "nextTitle": "Keep practising",

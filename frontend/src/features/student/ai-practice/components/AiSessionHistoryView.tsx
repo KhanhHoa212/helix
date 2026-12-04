@@ -1,12 +1,13 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Compass } from "lucide-react";
+import { Compass, MessagesSquare } from "lucide-react";
 import Pagination from "@/components/common/Pagination";
 import { Button } from "@/components/ui";
 import { useTranslation } from "@/shared/i18n";
 import { cn } from "@/shared/utils/cn";
 import { aiPracticeApi } from "../api/aiPracticeApi";
-import { DEFAULT_SCENARIOS, getLocalizedScenario } from "../data/scenarios";
+import { getLocalizedScenario } from "../data/scenarios";
+import { findScenario, isFreeChat, scenarioDisplayTitle } from "../data/freeChat";
 import { AiSessionDetailModal } from "./AiSessionDetailModal";
 import type {
   StudentAiPracticeSessionSummary,
@@ -122,7 +123,7 @@ function SessionRow({
 }) {
   const { t, i18n } = useTranslation();
   const isVi = i18n.language.startsWith("vi");
-  const rawPreset = DEFAULT_SCENARIOS.find((s) => s.id === session.scenarioId);
+  const rawPreset = findScenario(session.scenarioId);
   const preset = rawPreset ? getLocalizedScenario(rawPreset, isVi) : undefined;
   const time = new Date(session.createdAt).toLocaleTimeString(undefined, {
     hour: "numeric",
@@ -143,6 +144,13 @@ function SessionRow({
           alt=""
           className="size-12 shrink-0 rounded-xl object-cover"
         />
+      ) : isFreeChat(session.scenarioId) ? (
+        <span
+          aria-hidden
+          className="grid size-12 shrink-0 place-items-center rounded-xl bg-sky-100 text-sky-700"
+        >
+          <MessagesSquare size={22} />
+        </span>
       ) : (
         <span
           aria-hidden
@@ -250,7 +258,7 @@ export function AiSessionHistoryView({
   canContinue,
   onStartNewSession,
 }: AiSessionHistoryViewProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [page, setPage] = useState(1);
   const [statusFilter, setStatusFilter] = useState<string>("All");
   const [selectedSessionId, setSelectedSessionId] = useState<number | null>(
@@ -426,7 +434,13 @@ export function AiSessionHistoryView({
               {t(
                 "studentHome:history.practiseMistakesDesc",
                 "Turn the mistakes from your call “{{title}}” into short exercises.",
-                { title: latestCompleted.scenarioTitle },
+                {
+                  title: scenarioDisplayTitle(
+                    latestCompleted.scenarioId,
+                    latestCompleted.scenarioTitle,
+                    i18n.language.startsWith("vi"),
+                  ),
+                },
               )}
             </p>
             <Button

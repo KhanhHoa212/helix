@@ -31,10 +31,11 @@ public class AuditLogsController : BaseApiController
         [FromQuery] int pageNumber = 1,
         [FromQuery] int pageSize = 20,
         [FromQuery] string? searchTerm = null,
+        [FromQuery] bool excludeSignIns = false,
         CancellationToken cancellationToken = default)
     {
         var result = await _mediator.Send(
-            new GetAuditLogsQuery(actorUserId, action, entityType, from, to, pageNumber, pageSize, searchTerm),
+            new GetAuditLogsQuery(actorUserId, action, entityType, from, to, pageNumber, pageSize, searchTerm, excludeSignIns),
             cancellationToken);
 
         return Ok(result);

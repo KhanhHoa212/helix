@@ -27,6 +27,8 @@ interface TurnInput {
   text?: string;
   audioBlob?: Blob;
   fileName?: string;
+  /** A suggestion or nudge was on screen when the learner spoke: the turn is not judged for grammar. */
+  usedHint?: boolean;
 }
 
 /** What a streamed turn knows before its feedback is ready. */
@@ -43,6 +45,7 @@ type TurnStreamEvent =
 function buildTurnForm(input: TurnInput): FormData {
   const form = new FormData();
   if (input.text) form.append("Text", input.text);
+  if (input.usedHint) form.append("UsedHint", "true");
   if (input.audioBlob) {
     const fileName =
       input.fileName ||
@@ -56,8 +59,6 @@ export interface StartAiPracticeSessionInput {
   scenarioId: string;
   scenarioTitle?: string;
   aiRole?: string;
-  cefrLevel?: string;
-  targetSkillName?: string;
   openingPrompt?: string;
   suggestedStarters?: string[];
   forceNew?: boolean;

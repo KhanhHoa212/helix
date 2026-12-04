@@ -132,6 +132,8 @@ if (app.Environment.IsDevelopment() && app.Configuration.GetValue("Database:Init
 }
 
 // Middleware pipeline
+// Outside the exception handler and the rate limiter, so the monitoring page counts their 500s and 429s too.
+app.UseMiddleware<RequestHealthMiddleware>();
 app.UseMiddleware<ExceptionHandlingMiddleware>();
 
 if (app.Environment.IsDevelopment())

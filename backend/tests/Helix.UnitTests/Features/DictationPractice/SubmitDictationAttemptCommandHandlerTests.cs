@@ -372,4 +372,90 @@ public class SubmitDictationAttemptCommandHandlerTests
                 [new SubmitDictationItemInput(1, "test")]),
             CancellationToken.None));
     }
+
+    [Fact]
+    public async Task Handle_UnpaidPreAdoptionAttemptEarlierToday_DoesNotBlockPostAdoptionCoins()
+    {
+        var deck = new PracticeDeck
+        {
+            Id = 8,
+            Slug = "daily-pre-adopt",
+            Title = "Pre-Adoption",
+            Source = "System",
+            IsPublished = true,
+            Items =
+            [
+                new PracticeItem { Id = 31, DeckId = 8, OrderIndex = 1, EnglishText = "Hello world.", VietnameseMeaning = "Xin chào." },
+                new PracticeItem { Id = 32, DeckId = 8, OrderIndex = 2, EnglishText = "Good morning.", VietnameseMeaning = "Chào buổi sáng." }
+            ]
+        };
+
+        var priorUnpaid = new DictationGameAttempt
+        {
+            Id = 501,
+            StudentId = 10,
+            DeckId = 8,
+            GameMode = "ListenAndType",
+            PlayStyle = "Challenge",
+            BlankStrategy = "QuickFill",
+            TotalItems = 2,
+            CorrectItems = 2,
+            AccuracyPercent = 100,
+            CompletedAt = new DateTimeOffset(2026, 11, 24, 2, 0, 0, TimeSpan.Zero)
+        };
+
+        var dolphin = new StudentDolphin { Id = 55, StudentId = 10, CoinBalance = 0, CoinsEarnedTotal = 0 };
+        var coinEntries = new List<DolphinCoinEntry>();
+        var coinDbSet = coinEntries.BuildMockDbSet();
+        coinDbSet.Setup(x => x.Add(It.IsAny<DolphinCoinEntry>())).Callback<DolphinCoinEntry>(coinEntries.Add);
+
+        var attempts = new List<DictationGameAttempt> { priorUnpaid };
+        var attemptsDbSet = attempts.BuildMockDbSet();
+        attemptsDbSet.Setup(x => x.Add(It.IsAny<DictationGameAttempt>()))
+            .Callback<DictationGameAttempt>(a =>
+            {
+                a.Id = 502;
+                attempts.Add(a);
+            });
+
+        var context = new Mock<IApplicationDbContext>();
+        context.Setup(x => x.PracticeDecks).Returns(new List<PracticeDeck> { deck }.BuildMockDbSet().Object);
+        context.Setup(x => x.DictationGameAttempts).Returns(attemptsDbSet.Object);
+        context.Setup(x => x.StudentDolphins).Returns(new List<StudentDolphin> { dolphin }.BuildMockDbSet().Object);
+        context.Setup(x => x.DolphinCoinEntries).Returns(coinDbSet.Object);
+        context.Setup(x => x.ExecuteDolphinPondAsync(
+                It.IsAny<long>(),
+                It.IsAny<Func<CancellationToken, Task>>(),
+                It.IsAny<CancellationToken>()))
+            .Returns((long _, Func<CancellationToken, Task> op, CancellationToken ct) => op(ct));
+        context.Setup(x => x.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
+
+        var currentUser = new Mock<ICurrentUserService>();
+        currentUser.Setup(x => x.IsAuthenticated).Returns(true);
+        currentUser.Setup(x => x.UserId).Returns("10");
+
+        var clock = new Mock<IDateTimeService>();
+        clock.Setup(x => x.UtcNow).Returns(new DateTime(2026, 11, 24, 3, 0, 0, DateTimeKind.Utc));
+
+        var handler = new SubmitDictationAttemptCommandHandler(context.Object, currentUser.Object, clock.Object);
+        var result = await handler.Handle(
+            new SubmitDictationAttemptCommand(
+                DeckId: 8,
+                GameMode: "MeaningRecall",
+                PlayStyle: "Challenge",
+                BlankStrategy: "QuickFill",
+                DurationSeconds: 15,
+                HintsUsedCount: 0,
+                HeartsRemaining: 5,
+                IsCompleted: true,
+                Items:
+                [
+                    new SubmitDictationItemInput(31, "Hello world."),
+                    new SubmitDictationItemInput(32, "Good morning.")
+                ]),
+            CancellationToken.None);
+
+        Assert.Equal(40, result.CoinsEarned);
+        Assert.Equal(40, dolphin.CoinBalance);
+    }
 }

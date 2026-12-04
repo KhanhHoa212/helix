@@ -11,6 +11,7 @@ import { ListeningQuizWorkspace } from "../components/listening/ListeningQuizWor
 import { ListeningLobbyView } from "../components/listening/ListeningLobbyView";
 import type { ListeningAnswer } from "../components/listening/listeningProgress";
 import { useAiRoleplaySession } from "../hooks/useAiRoleplaySession";
+import { isFreeChat } from "../data/freeChat";
 import type {
   PracticeCategory,
   StudentAiContextSummary,
@@ -32,6 +33,8 @@ export default function AiPracticePage() {
     "category",
   ) as PracticeCategory | null;
   const requestedCategory = searchParams.get("category");
+  // The speaking lobby opens on the free speaking tab when asked (leaving a free speaking conversation returns there).
+  const lobbyTab = searchParams.get("tab") === "free" ? "free" : undefined;
 
   // The listening quiz the student opened, and where they stopped last time when they continue one.
   const [listeningQuiz, setListeningQuiz] = useState<{
@@ -93,8 +96,12 @@ export default function AiPracticePage() {
   };
 
   const handleExitToSpeakingHub = () => {
+    // Someone who just left a free speaking conversation comes back to its tab, not the topic list.
+    const wasFreeChat = isFreeChat(selectedScenario?.id);
     clearSession();
-    setSearchParams(new URLSearchParams({ category: "roleplay" }));
+    const next = new URLSearchParams({ category: "roleplay" });
+    if (wasFreeChat) next.set("tab", "free");
+    setSearchParams(next);
   };
 
   // Category 1: AI Speaking (Roleplay Workspace)
@@ -112,6 +119,7 @@ export default function AiPracticePage() {
         sessionError={sessionError}
         onStartSession={startSession}
         onSendTurn={sendTurn}
+        lobbyTab={lobbyTab}
         onResetSession={resetSession}
         onCompleteSession={completeSession}
         onClearSummary={clearSessionSummary}

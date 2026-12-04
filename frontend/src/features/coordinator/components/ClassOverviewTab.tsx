@@ -1,17 +1,21 @@
+import type { ReactNode } from "react";
 import { classClosureMessage } from "@/features/coordinator/utils/classMessages";
 import { useTranslation } from "@/shared/i18n";
 import {
   ArrowRight,
   CalendarCheck,
   CalendarClock,
+  CalendarDays,
   CheckCircle2,
   Circle,
+  Clock,
   ExternalLink,
   Users,
   Video,
+  type LucideIcon,
 } from "lucide-react";
-import { Button } from "@/components/ui";
-import UpcomingSessions from "@/features/coordinator/components/UpcomingSessions";
+import { Button, StatusBadge } from "@/components/ui";
+import { getLanguage, getLocale } from "@/shared/i18n";
 import { getClassWorkspaceState } from "@/features/coordinator/utils/classWorkspaceState";
 import type { ClassDetail } from "@/features/coordinator/types";
 import { formatDate } from "@/shared/utils/date";
@@ -117,9 +121,9 @@ export default function ClassOverviewTab({
 
   if (state.closed)
     return (
-      <div className="space-y-5 p-4 sm:p-6">
+      <div className="space-y-4 p-4 sm:p-6">
         <section
-          className="rounded-xl border border-line bg-white p-5 sm:p-6"
+          className="rounded-2xl border border-line/70 bg-white p-5 sm:p-6"
           aria-label={t("academic:classOverview.historyAria")}
         >
           <div className="flex flex-wrap items-start justify-between gap-4">
@@ -189,10 +193,10 @@ export default function ClassOverviewTab({
     );
 
   return (
-    <div className="space-y-5 p-4 sm:p-6">
+    <div className="space-y-4 p-4 sm:p-6">
       {state.context === "preparation" && (
         <section
-          className="overflow-hidden rounded-xl border border-brand-100 bg-white"
+          className="overflow-hidden rounded-2xl border border-line/70 bg-white"
           aria-label={t("academic:classOverview.preparationAria")}
         >
           <div className="flex flex-wrap items-start justify-between gap-4 bg-brand-50/60 p-5">
@@ -270,7 +274,7 @@ export default function ClassOverviewTab({
         state.context === "delivery" &&
         (!state.hasSessions || !state.hasPeriod) && (
           <section
-            className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4"
+            className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4"
             aria-label={t("academic:classOverview.needsReview")}
           >
             <div>
@@ -302,155 +306,345 @@ export default function ClassOverviewTab({
         )}
       <div
         className={cn(
-          "grid items-start gap-5",
-          showTimetable &&
-            "min-[1200px]:grid-cols-[minmax(0,1.5fr)_minmax(250px,1fr)]",
+          "grid items-start gap-4",
+          showTimetable && "lg:grid-cols-[280px_minmax(0,1fr)]",
         )}
       >
         {showTimetable && (
-          <section
-            className="min-w-0 rounded-xl border border-line bg-white p-5"
-            aria-label={t("academic:classOverview.next")}
+          <aside
+            className="min-w-0 rounded-2xl border border-line/70 bg-white p-4"
+            aria-label={t("academic:classOverview.progress")}
           >
-            <h2 className="flex items-center gap-2 text-sm font-bold text-brand-950">
-              <CalendarClock size={17} className="text-brand-600" />
-              {t("academic:classOverview.next")}
+            <h2 className="text-sm font-semibold text-ink">
+              {t("academic:classOverview.progress")}
             </h2>
-            {next ? (
-              <div className="mt-4">
-                <p className="text-lg font-bold text-brand-950">
-                  {formatDate(next.sessionDate, "dddd, DD MMMM YYYY")}
-                </p>
-                <p className="mt-1 text-sm text-ink-muted">
-                  {next.startTime.slice(0, 5)}–{next.endTime.slice(0, 5)}
-                  {t("academic:classOverview.vietnamTime")}
-                </p>
-                {next.title && (
-                  <p className="mt-3 break-words text-sm font-semibold text-ink">
-                    {next.title}
-                  </p>
-                )}
-                <div className="mt-3 flex flex-wrap gap-x-2 text-sm">
-                  <span className="text-ink-muted">
-                    {t("academic:classOverview.instructor")}
-                  </span>
-                  <span className="font-medium text-ink">
-                    {next.mentorName ||
-                      t("academic:classOverview.mentorUnavailable")}
-                  </span>
-                </div>
-                {next.meetingLink && (
-                  <a
-                    href={next.meetingLink}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="mt-3 inline-flex min-h-9 items-center gap-1.5 text-sm font-semibold text-brand-700 hover:underline"
-                  >
-                    <Video size={14} />
-                    {t("academic:classOverview.openRoom")}{" "}
-                    <ExternalLink size={12} />
-                  </a>
-                )}
-              </div>
-            ) : (
-              <div className="mt-4 rounded-lg bg-surface-muted px-4 py-5">
-                <h3 className="text-sm font-semibold text-ink">
-                  {state.hasSessions
-                    ? t("academic:classOverview.noFuture")
-                    : t("academic:classOverview.noDated")}
-                </h3>
-                <p className="mt-1 text-xs leading-relaxed text-ink-muted">
-                  {state.hasSessions
-                    ? t("academic:classOverview.noFutureHelp")
-                    : t("academic:classOverview.noDatedHelp")}
-                </p>
-              </div>
-            )}
-            <button
-              type="button"
-              className="mt-4 inline-flex min-h-9 items-center gap-2 text-sm font-semibold text-brand-700 hover:underline"
-              onClick={onSwitchToSessions}
-            >
-              {t("academic:classOverview.openContent")}
-              <ArrowRight size={14} />
-            </button>
-            {upcoming.length > 1 && (
-              <div className="mt-4 border-t border-line pt-4">
-                <h3 className="mb-3 text-xs font-semibold text-ink-muted">
-                  {t("academic:classOverview.after")}
-                </h3>
-                <UpcomingSessions sessions={upcoming.slice(1)} limit={2} />
-              </div>
-            )}
-          </section>
-        )}
-        <div className="min-w-0 space-y-5">
-          {state.context === "delivery" && (
-            <section
-              className="rounded-xl border border-line bg-white p-5"
-              aria-label={t("academic:classOverview.progress")}
-            >
-              <h2 className="text-sm font-bold text-brand-950">
-                {t("academic:classOverview.progress")}
-              </h2>
-              <p className="mt-4 text-2xl font-bold text-brand-950">
+            <div className="mt-2 flex items-baseline justify-between gap-2 text-xs text-ink-muted">
+              <span>
                 {t("academic:classOverview.progressRatio", {
                   done: classDetail.completedSessionsCount,
                   total: classDetail.nonCancelledSessionsCount,
                 })}
-              </p>
+              </span>
               {progress !== null && (
-                <div
-                  role="progressbar"
-                  aria-label={t("academic:classOverview.completionAria")}
-                  aria-valuemin={0}
-                  aria-valuemax={100}
-                  aria-valuenow={progress}
-                  className="mt-3 h-1.5 overflow-hidden rounded-full bg-line"
-                >
-                  <div
-                    className="h-full rounded-full bg-brand-600"
-                    style={{ width: `${progress}%` }}
-                  />
+                <span className="tabular-nums">{progress}%</span>
+              )}
+            </div>
+            <div
+              role="progressbar"
+              aria-label={t("academic:classOverview.completionAria")}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={progress ?? 0}
+              className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-slate-100"
+            >
+              <div
+                className="h-full rounded-full bg-brand-600"
+                style={{ width: `${progress ?? 0}%` }}
+              />
+            </div>
+            <p className="mt-2 text-[11px] leading-relaxed text-ink-subtle">
+              {t("academic:classOverview.progressHint")}
+            </p>
+            {upcoming.length > 1 && (
+              <div className="mt-4 border-t border-line pt-3">
+                <h3 className="mb-1 text-xs font-semibold text-ink-muted">
+                  {t("academic:classOverview.after")}
+                </h3>
+                <ol className="m-0 list-none p-0">
+                  {upcoming.slice(1, 5).map((session) => (
+                    <li
+                      key={session.id}
+                      className="flex items-center gap-3 rounded-lg py-2"
+                    >
+                      <Circle
+                        size={18}
+                        className="shrink-0 text-ink-subtle"
+                        aria-hidden="true"
+                      />
+                      <span className="min-w-0">
+                        <span className="block truncate text-xs font-semibold text-ink">
+                          {sessionDay(session.sessionDate, {
+                            weekday: "short",
+                            day: "numeric",
+                            month: "short",
+                          })}
+                        </span>
+                        <span className="block truncate text-[11px] text-ink-muted">
+                          {session.startTime.slice(0, 5)}–
+                          {session.endTime.slice(0, 5)}
+                          {session.mentorName ? ` · ${session.mentorName}` : ""}
+                        </span>
+                      </span>
+                    </li>
+                  ))}
+                </ol>
+              </div>
+            )}
+            <button
+              type="button"
+              className="mt-3 inline-flex min-h-9 w-full items-center justify-center gap-2 rounded-lg border border-line bg-white px-3 text-xs font-medium text-ink transition-colors hover:border-brand-600 hover:bg-brand-600 hover:text-white"
+              onClick={onSwitchToSessions}
+            >
+              {t("academic:classOverview.allSessions")}
+              <ArrowRight size={14} />
+            </button>
+          </aside>
+        )}
+
+        <div className="min-w-0 space-y-4">
+          {showTimetable && (
+            <section
+              className="min-w-0 overflow-hidden rounded-2xl border border-line/70 bg-white"
+              aria-label={t("academic:classOverview.next")}
+            >
+              {next ? (
+                <div className="flex flex-wrap items-start justify-between gap-4 px-4 pt-4">
+                  <div className="flex min-w-[15rem] flex-1 items-start gap-3">
+                    <div
+                      aria-hidden="true"
+                      className="flex h-12 w-11 shrink-0 flex-col items-center justify-center rounded-xl bg-brand-50 text-brand-800"
+                    >
+                      <strong className="text-2xl font-semibold leading-7">
+                        {Number(next.sessionDate.slice(8, 10))}
+                      </strong>
+                      <span className="text-xs font-medium">
+                        {badgeMonth(next.sessionDate)}
+                      </span>
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="mb-1 flex flex-wrap items-center gap-x-3 gap-y-1">
+                        <span className="text-xs font-medium text-ink-muted">
+                          {t("academic:classOverview.next")}
+                        </span>
+                        <StatusBadge status={next.status} />
+                      </div>
+                      <h2 className="break-words text-lg font-semibold text-ink">
+                        {next.title ||
+                          sessionDay(next.sessionDate, {
+                            weekday: "long",
+                            day: "numeric",
+                            month: "long",
+                          })}
+                      </h2>
+                      <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-muted">
+                        <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                          <Clock className="size-4" />
+                          {next.startTime.slice(0, 5)}–
+                          {next.endTime.slice(0, 5)}
+                          {t("academic:classOverview.vietnamTime")}
+                        </span>
+                        <span className="inline-flex min-w-0 items-center gap-1.5">
+                          <Users className="size-3.5 shrink-0" />
+                          {next.mentorName ||
+                            t("academic:classOverview.mentorUnavailable")}
+                        </span>
+                        <span className="inline-flex items-center gap-1.5">
+                          <Video className="size-3.5 shrink-0" />
+                          {next.meetingLink
+                            ? t("academic:classOverview.roomReady")
+                            : t("academic:classOverview.roomMissing")}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                  <Button
+                    size="sm"
+                    icon={ArrowRight}
+                    onClick={onSwitchToSessions}
+                  >
+                    {t("academic:classOverview.openSessions")}
+                  </Button>
+                </div>
+              ) : (
+                <div className="px-4 pt-4">
+                  <h2 className="flex items-center gap-2 text-sm font-semibold text-ink">
+                    <CalendarClock size={16} className="text-brand-600" />
+                    {t("academic:classOverview.next")}
+                  </h2>
+                  <div className="mt-3 rounded-xl bg-slate-50 px-4 py-4">
+                    <h3 className="text-sm font-semibold text-ink">
+                      {state.hasSessions
+                        ? t("academic:classOverview.noFuture")
+                        : t("academic:classOverview.noDated")}
+                    </h3>
+                    <p className="mt-1 text-xs leading-relaxed text-ink-muted">
+                      {state.hasSessions
+                        ? t("academic:classOverview.noFutureHelp")
+                        : t("academic:classOverview.noDatedHelp")}
+                    </p>
+                  </div>
                 </div>
               )}
-              <p className="mt-3 text-xs leading-relaxed text-ink-muted">
-                {t("academic:classOverview.progressHint")}
+              <div className="mt-4 border-t border-line px-4 py-4">
+                <h3 className="mb-3 text-sm font-semibold text-ink">
+                  {t("academic:classOverview.classFacts")}
+                </h3>
+                <div className="grid gap-3 sm:grid-cols-2 min-[1600px]:grid-cols-4">
+                  <FactTile
+                    icon={CalendarDays}
+                    label={t("academic:classOverview.periodLabel")}
+                    value={
+                      classDetail.startDate && classDetail.endDate
+                        ? `${formatDate(classDetail.startDate, "DD/MM/YYYY")} – ${formatDate(classDetail.endDate, "DD/MM/YYYY")}`
+                        : t("academic:classWorkspace.periodMissing")
+                    }
+                  />
+                  <FactTile
+                    icon={Users}
+                    label={t("academic:classOverview.mentorLabel")}
+                    value={
+                      classDetail.mentor?.fullName ||
+                      t("academic:classOverview.mentorUnavailable")
+                    }
+                  />
+                  <FactTile
+                    icon={CalendarCheck}
+                    label={t("academic:classOverview.sessionsLabel")}
+                    value={t("academic:classOverview.sessionsValue", {
+                      done: classDetail.completedSessionsCount,
+                      total: classDetail.nonCancelledSessionsCount,
+                    })}
+                  />
+                  <FactTile
+                    icon={Video}
+                    label={t("academic:classOverview.onlineRoom")}
+                    value={
+                      next?.meetingLink
+                        ? t("academic:classOverview.roomLinkReady")
+                        : t("academic:classOverview.roomLinkMissing")
+                    }
+                    action={
+                      next?.meetingLink ? (
+                        <a
+                          href={next.meetingLink}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="mt-1 inline-flex items-center gap-1 text-xs font-semibold text-brand-700 hover:underline"
+                        >
+                          {t("academic:classOverview.openRoom")}
+                          <ExternalLink size={12} />
+                        </a>
+                      ) : null
+                    }
+                  />
+                </div>
+                <div className="mt-3">
+                  <div className="rounded-xl border border-line p-4">
+                    <div className="flex items-start justify-between gap-3">
+                      <h4 className="flex items-center gap-2 text-sm font-semibold text-ink">
+                        <Users size={16} className="text-ink-muted" />
+                        {t("academic:classOverview.roster")}
+                      </h4>
+                      {onSwitchToStudents && (
+                        <button
+                          type="button"
+                          onClick={onSwitchToStudents}
+                          className="inline-flex min-h-8 shrink-0 items-center gap-1.5 rounded-lg border border-line px-2.5 text-xs font-medium text-ink hover:bg-slate-50"
+                        >
+                          {t("academic:classOverview.reviewStudents")}
+                          <ArrowRight size={12} />
+                        </button>
+                      )}
+                    </div>
+                    <div className="mt-2 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                      <p className="m-0 text-sm text-ink">
+                        <strong className="text-lg font-semibold">
+                          {classDetail.activeEnrollmentsCount}
+                        </strong>{" "}
+                        / {classDetail.capacity} {t("academic:fields.seats")}
+                      </p>
+                      <p className="m-0 text-xs leading-relaxed text-ink-muted">
+                        {classDetail.activeEnrollmentsCount === 0
+                          ? t("academic:classOverview.noEnrollments")
+                          : t("academic:classOverview.rosterHelp")}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </section>
+          )}
+          {!showTimetable && (
+            <section
+              className="rounded-2xl border border-line/70 bg-white p-4"
+              aria-label={t("academic:classOverview.roster")}
+            >
+              <div className="flex items-start justify-between gap-3">
+                <h2 className="flex items-center gap-2 text-sm font-semibold text-ink">
+                  <Users size={16} className="text-ink-muted" />
+                  {t("academic:classOverview.roster")}
+                </h2>
+                {onSwitchToStudents && (
+                  <button
+                    type="button"
+                    onClick={onSwitchToStudents}
+                    className="inline-flex min-h-8 shrink-0 items-center gap-1.5 rounded-lg border border-line px-2.5 text-xs font-medium text-ink hover:bg-slate-50"
+                  >
+                    {t("academic:classOverview.reviewStudents")}
+                    <ArrowRight size={12} />
+                  </button>
+                )}
+              </div>
+              <p className="mt-2 text-sm text-ink">
+                <strong className="text-lg font-semibold">
+                  {classDetail.activeEnrollmentsCount}
+                </strong>{" "}
+                / {classDetail.capacity} {t("academic:fields.seats")}
+              </p>
+              <p className="mt-1 text-xs leading-relaxed text-ink-muted">
+                {classDetail.activeEnrollmentsCount === 0
+                  ? t("academic:classOverview.noEnrollments")
+                  : t("academic:classOverview.rosterHelp")}
               </p>
             </section>
           )}
-          <section
-            className="rounded-xl border border-line bg-white p-5"
-            aria-label={t("academic:classOverview.roster")}
-          >
-            <h2 className="flex items-center gap-2 text-sm font-bold text-brand-950">
-              <Users size={16} className="text-brand-600" />
-              {t("academic:classOverview.roster")}
-            </h2>
-            <p className="mt-3 text-sm text-ink">
-              <strong className="text-xl text-brand-950">
-                {classDetail.activeEnrollmentsCount}
-              </strong>{" "}
-              / {classDetail.capacity} {t("academic:fields.seats")}
-            </p>
-            <p className="mt-2 text-xs leading-relaxed text-ink-muted">
-              {classDetail.activeEnrollmentsCount === 0
-                ? t("academic:classOverview.noEnrollments")
-                : t("academic:classOverview.rosterHelp")}
-            </p>
-            {onSwitchToStudents && (
-              <button
-                type="button"
-                onClick={onSwitchToStudents}
-                className="mt-3 inline-flex min-h-9 items-center gap-2 text-sm font-semibold text-brand-700 hover:underline"
-              >
-                {t("academic:classOverview.reviewStudents")}
-                <ArrowRight size={14} />
-              </button>
-            )}
-          </section>
         </div>
       </div>
     </div>
   );
+}
+
+/** A labelled fact in a light tile, as on the session overview of the class workspaces. */
+function FactTile({
+  icon: Icon,
+  label,
+  value,
+  action,
+}: {
+  icon: LucideIcon;
+  label: string;
+  value: string;
+  action?: ReactNode;
+}) {
+  return (
+    <div className="flex min-w-0 items-start gap-3 rounded-xl border border-line bg-slate-50/60 px-4 py-3">
+      <Icon
+        size={16}
+        className="mt-0.5 shrink-0 text-ink-muted"
+        aria-hidden="true"
+      />
+      <div className="min-w-0">
+        <p className="m-0 text-xs text-ink-muted">{label}</p>
+        <p className="m-0 mt-0.5 break-words text-sm font-semibold text-ink">
+          {value}
+        </p>
+        {action}
+      </div>
+    </div>
+  );
+}
+
+/** A session date in the words of the class workspaces, e.g. "Tuesday, December 8" (session dates carry no time zone). */
+function sessionDay(date: string, options: Intl.DateTimeFormatOptions) {
+  return new Date(`${date}T00:00:00Z`).toLocaleDateString(getLocale(), {
+    ...options,
+    timeZone: "UTC",
+  });
+}
+
+/** Month under the day in the date badge: "T12" in Vietnamese, "DEC" in English, as in the class workspaces. */
+function badgeMonth(date: string) {
+  return getLanguage() === "vi"
+    ? `T${Number(date.slice(5, 7))}`
+    : sessionDay(date, { month: "short" }).toUpperCase();
 }

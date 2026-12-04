@@ -18,7 +18,8 @@ public sealed class PronunciationScoringWorker(
     PronunciationScoringQueue queue,
     IServiceScopeFactory scopes,
     IOptions<PronunciationServiceOptions> options,
-    ILogger<PronunciationScoringWorker> logger) : BackgroundService
+    ILogger<PronunciationScoringWorker> logger,
+    WorkerHeartbeat? heartbeat = null) : BackgroundService
 {
     protected override Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -35,6 +36,7 @@ public sealed class PronunciationScoringWorker(
                 try
                 {
                     await ProcessAsync(job, stoppingToken);
+                    heartbeat?.Completed(WorkerHeartbeat.Pronunciation);
                 }
                 catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
                 {
@@ -42,6 +44,7 @@ public sealed class PronunciationScoringWorker(
                 }
                 catch (Exception exception)
                 {
+                    heartbeat?.Failed(WorkerHeartbeat.Pronunciation, exception);
                     logger.LogError(exception, "Pronunciation scoring failed for turn {TurnId}.", job.TurnId);
                 }
                 finally
@@ -67,7 +70,8 @@ public sealed class PronunciationScoringWorker(
             job.FileName,
             job.ContentType,
             job.ReferenceText,
-            stoppingToken);
+            stoppingToken,
+            referenceIsTranscript: true);
         if (assessment is null)
             return;
 
@@ -76,12 +80,14 @@ public sealed class PronunciationScoringWorker(
         var applied = await sender.Send(new ApplyPronunciationScoreCommand(job.TurnId, assessment), stoppingToken);
 
         logger.LogInformation(
-            "Pronunciation scored for turn {TurnId} (session {SessionId}): overall {Score}, gop={GopMs}ms, total={TotalMs}ms, applied={Applied}.",
+            "Pronunciation scored for turn {TurnId} (session {SessionId}): overall {Score}, gop={GopMs}ms, total={TotalMs}ms, applied={Applied}, gate={Gate}/{Verdict}.",
             job.TurnId,
             job.SessionId,
             Math.Round(assessment.OverallScore),
             scoredMs,
             stopwatch.ElapsedMilliseconds,
-            applied);
+            applied,
+            assessment.Reliability,
+            assessment.GateVerdict ?? "-");
     }
 }

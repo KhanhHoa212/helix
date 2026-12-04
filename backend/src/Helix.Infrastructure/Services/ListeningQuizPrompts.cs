@@ -1,3 +1,5 @@
+using Helix.Application.Features.AiPractice.Common;
+
 namespace Helix.Infrastructure.Services;
 
 /// <summary>Instructions for writing and reviewing listening comprehension questions from a video transcript.</summary>
@@ -36,6 +38,20 @@ internal static class ListeningQuizPrompts
             to rule out. Use natural B2-C1 English; about one quarter true_false.
             """
     };
+
+    /// <summary>
+    /// The difficulty mix drawn for this quiz. Difficulty is relative to the student's level, so "hard" for a beginner is still
+    /// beginner English, just a step beyond the plainest fact.
+    /// </summary>
+    internal static string DifficultySection(ListeningDifficultyMix mix) => $"""
+        Difficulty mix: of the {mix.Total} questions, write {mix.Easy} easy, {mix.Medium} medium and {mix.Hard} hard (write none of a kind whose number is 0).
+        Difficulty is relative to the student level above, never beyond it in vocabulary:
+        - easy: one fact or idea the speaker states plainly in a single sentence;
+        - medium: a reason, result or example, said in one or two sentences, with a plausible wrong option;
+        - hard: needs the student to connect two or three consecutive sentences or catch a detail, with wrong options that are
+          close misunderstandings; still fully answered by the evidence sentences, never a trick.
+        Mix the difficulties in random order along the video; do not put the easy ones first.
+        """;
 
     internal const string GeneratePrompt = """
         You write listening comprehension questions for a Vietnamese learner of English about a YouTube video. You get
@@ -96,7 +112,8 @@ internal static class ListeningQuizPrompts
         3. It checks something that matters for understanding the video, not trivia.
         4. It cannot be answered by common sense or general knowledge without listening.
         5. It is clear, not a trick, does not contain its own answer, and its wording suits the student level below
-           (a beginner must be able to read it; an advanced student should not find it trivially easy).
+           (a beginner must be able to read it). The quiz deliberately mixes easy, medium and hard questions around the
+           level, so do not reject a question only because it is somewhat easier or harder than the level.
         6. The question and all its options are written in English (reject any that are in Vietnamese).
 
         Answer with one JSON object and nothing else, one item per question in the same order:

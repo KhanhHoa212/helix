@@ -34,6 +34,8 @@ export interface StudentAiContextSummary {
    * state yet, so every level is unknown (not a failure).
    */
   skillLevels?: StudentSkillLevel[] | null;
+  /** The estimated level the student's next speaking call is held at (A1 until they have moved up). Read from the learning ledger. */
+  speakingLevel?: CefrLevel;
 }
 
 /** One skill of the student: the level measured for it (null when none) and how much to trust it. Mirrors StudentSkillLevelDto. */
@@ -76,8 +78,6 @@ export interface AiScenarioPreset {
   titleVi?: string;
   descriptionVi?: string;
   goalCategory: string;
-  targetSkill: string;
-  cefrLevel: CefrLevel;
   aiRole: string;
   characterName?: string;
   avatarUrl?: string;
@@ -98,7 +98,6 @@ export interface StudentAiPracticeSessionSummary {
   scenarioTitle: string;
   aiRole: string;
   cefrLevel: CefrLevel;
-  targetSkillName: string;
   status: "Active" | "Completed" | "Abandoned";
   overallScore?: number | null;
   turnsCount: number;
@@ -116,7 +115,6 @@ export interface StudentAiPracticeSessionDetail {
   scenarioTitle: string;
   aiRole: string;
   cefrLevel: CefrLevel;
-  targetSkillName: string;
   status: "Active" | "Completed" | "Abandoned";
   overallScore?: number | null;
   createdAt: string;
@@ -150,6 +148,8 @@ export interface AiPronunciationScores {
   durationSeconds: number;
   referenceText: string;
   source: "gop";
+  /** "uncertain": the recording does not fit its transcript, so these scores are shown but not counted. Anything else counts. */
+  reliability?: "unverified" | "reliable" | "uncertain";
 }
 
 export interface AiTurnFeedback {
@@ -187,7 +187,6 @@ export interface AiPracticeSession {
   scenarioId: string;
   scenarioTitle: string;
   cefrLevel: CefrLevel;
-  targetSkillName: string;
   status?: "Active" | "Completed" | "Abandoned";
   overallScore?: number | null;
   completedAt?: string | null;
@@ -280,6 +279,16 @@ export interface AiSessionSummary {
   /** Measured (GOP) pronunciation over the whole session; absent if no turn was scored. */
   pronunciation?: AiSessionPronunciation | null;
   objectives?: AiObjective[] | null;
+  /** Where this call left the student's speaking level. Absent on reports from before levels were tracked. */
+  levelProgress?: SpeakingLevelProgress | null;
+}
+
+/** Mirrors SpeakingLevelProgressDto: moving up takes 3 valid calls at the level averaging 75+, none under 60. */
+export interface SpeakingLevelProgress {
+  level: CefrLevel;
+  promoted: boolean;
+  validSessions: number;
+  averageScore: number | null;
 }
 
 export interface AiWeakSound {

@@ -106,6 +106,35 @@ public class GeminiPersonalizationServiceTests
     }
 
     [Fact]
+    public async Task EvaluateAndReplyTurnAsync_KnowsHowToHandleStuckAndInappropriateTalk_AndTellsAStuckStudentApart()
+    {
+        var jsonResponse = """
+        {"candidates":[{"content":{"parts":[{"text":"{\"studentTranscript\":\"Hello\",\"feedback\":{\"detectedLanguage\":\"en\"},\"aiReplyText\":\"Hi!\",\"suggestedReplies\":[\"Hi\"]}"}]}}]}
+        """;
+        string? body = null;
+        var handler = new TestHttpMessageHandler(req =>
+        {
+            body = req.Content!.ReadAsStringAsync().GetAwaiter().GetResult();
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(jsonResponse, Encoding.UTF8, "application/json") };
+        });
+        var options = Options.Create(new GeminiOptions { ApiKey = "test-key", Model = "gemini-2.5-flash" });
+        var service = new GeminiPersonalizationService(new HttpClient(handler), options, NullLogger<GeminiPersonalizationService>.Instance);
+
+        await service.EvaluateAndReplyTurnAsync(SampleContext with { StuckTurns = 3 }, "Hello", null, null);
+
+        Assert.Contains("SUGGESTED REPLIES", body!);
+        Assert.Contains("different directions", body!);
+        Assert.Contains("feedback.inappropriate", body!);
+        Assert.Contains("stuck", body!);
+        Assert.Contains("3 turns in a row", body!);
+        Assert.Contains("\"inappropriate\"", body!);
+
+        body = null;
+        await service.EvaluateAndReplyTurnAsync(SampleContext, "Hello", null, null);
+        Assert.DoesNotContain("turns in a row", body!);
+    }
+
+    [Fact]
     public async Task EvaluateAndReplyTurnAsync_UnclearPhrase_DropsAnyGuessedCorrectedSentence()
     {
         var jsonResponse = """

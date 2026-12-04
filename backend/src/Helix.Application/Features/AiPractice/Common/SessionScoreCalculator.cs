@@ -75,7 +75,7 @@ public static partial class SessionScoreCalculator
     /// </summary>
     private static bool CountsForGrammar(string content, AiTurnFeedbackDto? feedback)
     {
-        if (feedback is null || string.Equals(content, AiCallPlan.NoSpeechTranscript, StringComparison.Ordinal))
+        if (feedback is null || feedback.Inappropriate || feedback.UsedHint || string.Equals(content, AiCallPlan.NoSpeechTranscript, StringComparison.Ordinal))
             return false;
         if (!string.IsNullOrWhiteSpace(feedback.DetectedLanguage) &&
             !string.Equals(feedback.DetectedLanguage, "en", StringComparison.OrdinalIgnoreCase))

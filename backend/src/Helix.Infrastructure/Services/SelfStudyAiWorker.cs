@@ -86,7 +86,7 @@ public sealed class DisabledSelfStudyAiQueue : ISelfStudyAiQueue
 /// for it (the shared session pooler is small).
 /// </summary>
 public sealed class SelfStudyAiWorker(SelfStudyAiQueue queue, IServiceScopeFactory scopes, SelfStudyAiPolicy policy,
-    ILogger<SelfStudyAiWorker> logger) : BackgroundService
+    ILogger<SelfStudyAiWorker> logger, WorkerHeartbeat? heartbeat = null) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -109,12 +109,14 @@ public sealed class SelfStudyAiWorker(SelfStudyAiQueue queue, IServiceScopeFacto
                     }
                     else if (work is { StudentId: { } studentId, Skill: { } skill })
                         await sender.Send(new CheckSelfStudyAiCommand(studentId, skill, work.QuestionCount), stoppingToken);
+                    heartbeat?.Completed(WorkerHeartbeat.SelfStudyAi);
                 }
                 catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
                 catch (Exception exception)
                 {
                     logger.LogError(exception, "Self-study AI work for job {JobId} / student {StudentId} could not run.",
                         work.JobId, work.StudentId);
+                    heartbeat?.Failed(WorkerHeartbeat.SelfStudyAi, exception);
                 }
             }
         }

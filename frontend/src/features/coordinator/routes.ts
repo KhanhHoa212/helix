@@ -39,7 +39,7 @@ export const coordinatorRoutes = {
   ...buildAcademicRoutes("/coordinator"),
   overview: "/coordinator",
   monitoring: "/coordinator/monitoring",
-  monitoringTab: (tab: "operations" | "learning" | "students") =>
+  monitoringTab: (tab: "tasks" | "operations" | "learning" | "students") =>
     `/coordinator/monitoring/${tab}`,
   sessions: "/coordinator/sessions",
 } as const;

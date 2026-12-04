@@ -92,6 +92,9 @@ for (const file of [...sourceFiles, ...documentationFiles]) {
             // are written fresh per start and never saved on the server, and grading uses the server's answer key.
             relative ===
               "features/student/ai-practice/components/listening/listeningProgress.ts" ||
+            // Whether the student keeps the video script following along or hidden is a per-device UI preference.
+            relative ===
+              "features/student/ai-practice/components/listening/listeningScript.ts" ||
             // How many self-study questions this student likes per session: a per-device preference, read with a default
             // when missing. The server validates the size on every start.
             relative === "features/student/self-study/sessionSize.ts")

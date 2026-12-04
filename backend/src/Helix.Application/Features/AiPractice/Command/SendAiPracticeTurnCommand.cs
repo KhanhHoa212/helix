@@ -21,6 +21,7 @@ public sealed record SendAiPracticeTurnCommand(
     string? AudioFileName,
     string? AudioContentType,
     long? AudioFileSize,
+    bool UsedHint = false,
     // Set by the streaming endpoint: runs as soon as the reply text is ready, before the feedback
     // and the database write, so the client can start speaking it.
     Func<AiTurnPreviewDto, CancellationToken, Task>? OnReplyReady = null) : IRequest<IReadOnlyList<AiConversationTurnDto>>;
@@ -151,13 +152,14 @@ public sealed class SendAiPracticeTurnCommandHandler
 
         // The whole call (a call is at most a few dozen short messages): with only the last few turns
         // the partner forgot what the student had already told it and asked again.
+        var isFreeChat = FreeChat.Is(session.ScenarioId);
         var recentHistory = session.Turns
-            .TakeLast(AiCallPlan.MaxHistoryMessages)
+            .TakeLast(isFreeChat ? FreeChat.MaxHistoryMessages : AiCallPlan.MaxHistoryMessages)
             .Select(t => (t.Role, t.Content))
             .ToList();
 
         var promptContext = new AiRoleplayPromptContext(
-            CefrLevel: studentContext.EffectiveCefrLevel,
+            CefrLevel: session.CefrLevel,
             ScenarioTitle: session.ScenarioTitle,
             AiRole: session.AiRole,
             WeakSkillName: studentContext.WeakestSkill?.Name ?? "Speaking",
@@ -167,9 +169,12 @@ public sealed class SendAiPracticeTurnCommandHandler
             Objectives: AiCallPlan.ToDtos(objectives),
             TurnsLeftAfterThis: session.MaxUserTurns > 0 ? Math.Max(0, session.MaxUserTurns - userTurnsBefore - 1) : null,
             CloseWhenGoalsDone: !session.IsExtended,
-            IsGuided: AiCallPlan.IsGuided(studentContext.EffectiveCefrLevel, session.CefrLevel),
+            IsGuided: AiCallPlan.IsGuided(session.CefrLevel),
             CurrentTurn: userTurnsBefore + 1,
-            Persona: ScenarioPersonas.Find(session.ScenarioId));
+            Persona: ScenarioPersonas.Find(session.ScenarioId),
+            StuckTurns: AiCallPlan.StuckTurns(session.Turns),
+            IsFreeChat: isFreeChat,
+            MemoryNotes: studentContext.MemoryNotes);
 
         // Upload to storage concurrently while Gemini evaluates turn
         long geminiMs = 0;
@@ -190,11 +195,12 @@ public sealed class SendAiPracticeTurnCommandHandler
         }
 
         var evaluation = await evaluationTask;
+        // A hint on screen means the sentence may have been read out: it is kept, but not judged for grammar.
+        if (request.UsedHint && evaluation.Feedback is { } hinted) evaluation = evaluation with { Feedback = hinted with { UsedHint = true } };
 
         var now = new DateTimeOffset(_clock.UtcNow, TimeSpan.Zero);
 
-        var isLanguageBridge = string.Equals(evaluation.Feedback?.DetectedLanguage, "vi", StringComparison.OrdinalIgnoreCase) ||
-                               string.Equals(evaluation.Feedback?.DetectedLanguage, "mixed", StringComparison.OrdinalIgnoreCase);
+        var isLanguageBridge = AiCallPlan.IsLanguageBridge(evaluation.Feedback);
 
         var isNoSpeech = !isLanguageBridge &&
                          (string.IsNullOrWhiteSpace(evaluation.StudentTranscript) ||

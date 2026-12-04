@@ -10,15 +10,26 @@ using Microsoft.Extensions.Logging;
 
 namespace Helix.Infrastructure.Services;
 
-public sealed class AttendanceExportWorker(IServiceScopeFactory scopes, ILogger<AttendanceExportWorker> logger) : BackgroundService
+public sealed class AttendanceExportWorker(
+    IServiceScopeFactory scopes,
+    ILogger<AttendanceExportWorker> logger,
+    WorkerHeartbeat? heartbeat = null) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         while (!stoppingToken.IsCancellationRequested)
         {
-            try { await ProcessNextAsync(stoppingToken); }
+            try
+            {
+                await ProcessNextAsync(stoppingToken);
+                heartbeat?.Completed(WorkerHeartbeat.AttendanceExport);
+            }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
-            catch (Exception e) { logger.LogError(e, "Attendance export worker iteration failed."); }
+            catch (Exception e)
+            {
+                heartbeat?.Failed(WorkerHeartbeat.AttendanceExport, e);
+                logger.LogError(e, "Attendance export worker iteration failed.");
+            }
             try { await Task.Delay(TimeSpan.FromSeconds(3), stoppingToken); }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
         }

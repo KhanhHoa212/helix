@@ -7,6 +7,7 @@ import { useVoiceRecorder } from "../hooks/useVoiceRecorder";
 import { useAiSpeech } from "../hooks/useAiSpeech";
 import { NOISY_ROOM_FLOOR, silenceMsForLevel } from "../hooks/voiceActivity";
 import { getLocalizedScenario, getScenarioPersona } from "../data/scenarios";
+import { NUDGE_PHRASES, nudgeStage, youCouldSay } from "../utils/nudge";
 import { AiSpeakingHeader } from "./AiSpeakingHeader";
 import {
   AiVoiceCallView,
@@ -17,7 +18,7 @@ import {
 import { FixItView } from "./FixItView";
 import { CallTranscriptDrawer } from "./CallTranscriptDrawer";
 import { AiSessionReportView } from "./AiSessionReportView";
-import { AiTopicLobby } from "./AiTopicLobby";
+import { AiTopicLobby, type LobbyTab } from "./AiTopicLobby";
 import { AiContextPopover } from "./AiContextPopover";
 import type {
   AiCallState,
@@ -47,7 +48,10 @@ interface AiRoleplayWorkspaceProps {
     audioBlob?: Blob;
     fileName?: string;
     text?: string;
+    usedHint?: boolean;
   }) => Promise<void>;
+  /** The lobby's first tab when no call is open (the free chat tab when the learner came for it). */
+  lobbyTab?: LobbyTab;
   onResetSession: () => Promise<void>;
   onCompleteSession?: () => Promise<unknown>;
   onClearSummary?: () => void;
@@ -113,6 +117,7 @@ export function AiRoleplayWorkspace({
   sessionError,
   onStartSession,
   onSendTurn,
+  lobbyTab,
   onResetSession,
   onCompleteSession,
   onNavigateToWorkout,
@@ -145,17 +150,11 @@ export function AiRoleplayWorkspace({
   const fixItItems = fixItQuery.data ?? [];
   const infoButtonRef = useRef<HTMLButtonElement>(null);
 
-  const isElementary =
-    context?.effectiveCefrLevel === "A1" ||
-    context?.effectiveCefrLevel === "A2";
-  const cefrLevel =
-    selectedScenario?.cefrLevel ||
-    session?.cefrLevel ||
-    context?.effectiveCefrLevel;
-  // Same rule as the server: A1 learners, or any A1 scenario, get beginner help.
-  const isGuided =
-    context?.effectiveCefrLevel === "A1" ||
-    (selectedScenario?.cefrLevel ?? session?.cefrLevel) === "A1";
+  // The call is held at the student's speaking level: the one the call started at, else the level the next call will start at.
+  const cefrLevel = session?.cefrLevel || context?.speakingLevel;
+  const isElementary = cefrLevel === "A1" || cefrLevel === "A2";
+  // Same rule as the server: only a call held at A1 gets beginner help.
+  const isGuided = cefrLevel === "A1";
   const persona = getScenarioPersona(selectedScenario);
 
   // Call preferences (remembered per browser)
@@ -174,6 +173,10 @@ export function AiRoleplayWorkspace({
   );
   const [isPaused, setIsPaused] = useState(false);
   const [hintText, setHintText] = useState<string | null>(null);
+  // A suggestion was on screen during this turn: the turn is sent with it, and is then not judged for grammar.
+  const hintUsedRef = useRef(false);
+  // Nudges already given for the learner's current turn (keyed by the length of the conversation).
+  const nudgeRef = useRef({ turn: -1, stage: 0 });
   const [noisyDismissed, setNoisyDismissed] = useState(false);
   const [tapIdleSeconds, setTapIdleSeconds] = useState(0);
 
@@ -191,8 +194,9 @@ export function AiRoleplayWorkspace({
   } = useAiSpeech();
 
   const speak = useCallback(
-    (text: string) =>
+    (text: string, expressive = false) =>
       speakAiVoice(text, {
+        expressive,
         voiceName: selectedScenario?.voiceName,
         cefrLevel,
         isElementary,
@@ -229,7 +233,7 @@ export function AiRoleplayWorkspace({
       lastSpokenTurnIdRef.current !== latestTurn.id
     ) {
       lastSpokenTurnIdRef.current = latestTurn.id;
-      speak(latestTurn.content);
+      speak(latestTurn.content, true);
     }
   }, [session, autoSpeechEnabled, turns, speak]);
 
@@ -253,7 +257,9 @@ export function AiRoleplayWorkspace({
     clearError: clearRecorderError,
   } = useVoiceRecorder({
     onSend: async ({ audioBlob, fileName }) => {
-      await onSendTurn({ audioBlob, fileName });
+      const usedHint = hintUsedRef.current;
+      hintUsedRef.current = false;
+      await onSendTurn({ audioBlob, fileName, usedHint });
     },
     // Matches pronunciation-service MAX_AUDIO_SECONDS: a longer turn could not be scored.
     maxDurationSeconds: 60,
@@ -311,6 +317,7 @@ export function AiRoleplayWorkspace({
   useEffect(() => {
     if (!session || sessionSummary || !autoSpeechEnabled) return;
     warmFillers(voiceOptions);
+    warmFillers(voiceOptions, NUDGE_PHRASES);
   }, [session, sessionSummary, autoSpeechEnabled, voiceOptions, warmFillers]);
 
   // A streamed reply was already given; the call only waits for it to be saved.
@@ -521,6 +528,54 @@ export function AiRoleplayWorkspace({
     : (selectedScenario?.suggestedStarters ?? []);
   const canHint = callStatus === "yourTurn" && suggestions.length > 0;
 
+  // From the first nudge on, the first suggestion is on screen by itself (tap mode only, see the nudge effect below).
+  const firstSuggestion = suggestions[0];
+  const nudgeHint =
+    mode === "tap" && callStatus === "yourTurn" && nudgeStage(tapIdleSeconds, isGuided) >= 1
+      ? (firstSuggestion ?? null)
+      : null;
+  const shownHint = hintText ?? nudgeHint;
+
+  // A suggestion on screen means the sentence may be read out: the turn is sent with that flag.
+  useEffect(() => {
+    if (shownHint) hintUsedRef.current = true;
+  }, [shownHint]);
+
+  // A learner who does not know what to say gets two gentle nudges, never more: first something kind and a suggestion on
+  // screen, then the suggestion read out. They are not turns (nothing is saved or scored) and the mic or a tap cuts them off.
+  // Tap mode only: with hands-free on, the open mic could hear the partner.
+  useEffect(() => {
+    if (nudgeRef.current.turn !== turns.length) nudgeRef.current = { turn: turns.length, stage: 0 };
+    if (
+      mode !== "tap" ||
+      callStatus !== "yourTurn" ||
+      !callStarted ||
+      isOverlayOpen ||
+      recorderError ||
+      document.hidden
+    )
+      return;
+    const stage = nudgeStage(tapIdleSeconds, isGuided);
+    if (stage <= nudgeRef.current.stage) return;
+    nudgeRef.current.stage = stage;
+    if (!autoSpeechEnabled) return;
+    if (stage === 1) playFiller(voiceOptions, NUDGE_PHRASES);
+    else if (firstSuggestion) playFiller(voiceOptions, [youCouldSay(firstSuggestion)]);
+  }, [
+    turns.length,
+    mode,
+    callStatus,
+    callStarted,
+    isOverlayOpen,
+    recorderError,
+    tapIdleSeconds,
+    isGuided,
+    firstSuggestion,
+    autoSpeechEnabled,
+    playFiller,
+    voiceOptions,
+  ]);
+
   // History panel: once the learner's line is in the list the wait is on the
   // AI's reply; before that (recording still uploading) it is on the learner.
   const transcriptPending: "user" | "ai" | null =
@@ -575,11 +630,21 @@ export function AiRoleplayWorkspace({
           ? waitingSeconds
           : 0
         : tapIdleSeconds;
+    // The suggestions go in different directions; "Another idea" steps through them.
+    const hintIndex = shownHint ? Math.max(0, suggestions.indexOf(shownHint)) : 0;
     const hintVi =
-      isGuided && fromAi ? lastTurn!.suggestedRepliesVi?.[0] : null;
+      isGuided && fromAi ? lastTurn!.suggestedRepliesVi?.[hintIndex] : null;
     const hintAfter = isGuided ? GUIDED_HINT_AFTER_SECONDS : HINT_AFTER_SECONDS;
-    if (hintText) {
-      helper = { text: `“${hintText}”`, speakText: hintText, textVi: hintVi };
+    if (shownHint) {
+      helper = {
+        text: `“${shownHint}”`,
+        speakText: shownHint,
+        textVi: hintVi,
+        ...(suggestions.length > 1 && {
+          onNext: () => setHintText(suggestions[(hintIndex + 1) % suggestions.length]),
+          nextLabel: `${hintIndex + 1}/${suggestions.length}`,
+        }),
+      };
     } else if (waited >= hintAfter && suggestions.length > 0) {
       helper = {
         text: "Not sure what to say?",
@@ -656,7 +721,7 @@ export function AiRoleplayWorkspace({
     return (
       <div className="relative flex h-full flex-col overflow-hidden bg-canvas">
         <AiSpeakingHeader
-          cefrLevel={context?.effectiveCefrLevel}
+          cefrLevel={context?.speakingLevel}
           hasActiveSession={false}
           onBackToHub={onBackToHub}
           onToggleContext={() => setIsContextOpen((v) => !v)}
@@ -673,6 +738,7 @@ export function AiRoleplayWorkspace({
 
         <main className="flex-1 min-h-0 overflow-y-auto">
           <AiTopicLobby
+            initialTab={lobbyTab}
             context={context}
             isLoadingSession={isLoadingSession}
             errorMessage={sessionError}

@@ -4,7 +4,9 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Helix.Application.Contracts.Services;
+using Helix.Domain.Enums;
 using Helix.Infrastructure.Options;
+using Helix.Infrastructure.Services.AiUsage;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
@@ -18,8 +20,11 @@ public sealed partial class GeminiClassAssistantReplyWriter(
     HttpClient client,
     IOptions<GeminiOptions> gemini,
     IOptions<AssistantOptions> assistant,
-    ILogger<GeminiClassAssistantReplyWriter>? logger = null) : IClassAssistantReplyWriter
+    ILogger<GeminiClassAssistantReplyWriter>? logger = null,
+    IAiUsageTracker? usageTracker = null) : IClassAssistantReplyWriter
 {
+    private readonly IAiUsageTracker _usage = usageTracker ?? NullAiUsageTracker.Instance;
+
     public static readonly TimeSpan Timeout = TimeSpan.FromSeconds(8);
 
     [GeneratedRegex("[\u00C0-\u1EF9]")]
@@ -36,7 +41,11 @@ public sealed partial class GeminiClassAssistantReplyWriter(
     public bool IsConfigured => !string.IsNullOrWhiteSpace(gemini.Value.ApiKey)
         && GeminiClassAssistantInterpreter.Models(gemini.Value, assistant.Value).Count > 0;
 
-    public async Task<AssistantReplyWriteResult> WriteReplyAsync(AssistantReplyWriterContext context, CancellationToken ct)
+    public Task<AssistantReplyWriteResult> WriteReplyAsync(AssistantReplyWriterContext context, CancellationToken ct) =>
+        _usage.TrackAsync(AiFeature.AcademicAssistant, ct, () => WriteReplyCoreAsync(context, ct),
+            result => result.Text is null);
+
+    private async Task<AssistantReplyWriteResult> WriteReplyCoreAsync(AssistantReplyWriterContext context, CancellationToken ct)
     {
         var config = gemini.Value;
         var settings = assistant.Value;

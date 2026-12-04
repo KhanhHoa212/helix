@@ -419,6 +419,48 @@ public class ClassAssistantDraftEvaluatorTests
     }
 
     [Fact]
+    public async Task EvaluateAsync_WhenFirstSessionInPast_OffersDateFixWithoutMentorChoices()
+    {
+        var clock = Mock.Of<IDateTimeService>(c => c.UtcNow == new DateTime(2026, 12, 2, 13, 0, 0, DateTimeKind.Utc));
+        var users = Enumerable.Range(1, 3).Select(i => NewMentor(i, $"Mentor {i}")).ToList();
+        var evaluator = Build(StandardCourse(out _), users: users, clock: clock);
+        var draft = Complete() with
+        {
+            StartDate = new DateOnly(2026, 12, 2),
+            EndDate = new DateOnly(2026, 12, 31),
+            Slots = [Slot(DayOfWeek.Wednesday, "19:00", "21:00")],
+            MentorDeferred = false
+        };
+
+        var result = await evaluator.EvaluateAsync(draft, "vi", default);
+
+        Assert.Contains(result.Issues, i => i.Code == DraftIssueCodes.SessionsInPast && i.Blocking);
+        Assert.Contains(result.Choices, c => c.Field == "applyDates");
+        Assert.DoesNotContain(result.Choices, c => c.Field == "mentor" || c.Field == "mentorLater");
+        Assert.False(result.AskMentor);
+    }
+
+    [Fact]
+    public async Task EvaluateAsync_WhenNoSessionFallsInPeriod_DoesNotOfferMentorChoices()
+    {
+        var users = Enumerable.Range(1, 3).Select(i => NewMentor(i, $"Mentor {i}")).ToList();
+        var evaluator = Build(StandardCourse(out _), users: users);
+        var draft = Complete() with
+        {
+            StartDate = Dec1,
+            EndDate = Dec1,
+            Slots = [Slot(DayOfWeek.Monday, "19:00", "21:00")],
+            MentorDeferred = false
+        };
+
+        var result = await evaluator.EvaluateAsync(draft, "vi", default);
+
+        Assert.Contains(result.Issues, i => i.Code == DraftIssueCodes.NoSessionsInPeriod && i.Blocking);
+        Assert.DoesNotContain(result.Choices, c => c.Field == "mentor" || c.Field == "mentorLater");
+        Assert.False(result.AskMentor);
+    }
+
+    [Fact]
     public async Task EvaluateAsync_WhenProgramHasNoDates_ReturnsProgramDatesMissing()
     {
         var program = NewProgram(1, "Hope 2026", dates: false);

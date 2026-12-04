@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { CircleAlert, CircleCheck, TriangleAlert } from "lucide-react";
 import type { MonitoringStatus } from "@/features/admin/api/systemMonitoringApi";
 import { Segmented } from "@/features/admin/components/monitoring/MonitoringBlocks";
-import { LoadFailed } from "@/features/admin/components/monitoring/AssistantReportTab";
+import { LoadFailed } from "@/features/admin/components/monitoring/LoadFailed";
 import {
   ArcGauge,
   BentoHeader,

@@ -1,4 +1,6 @@
 using Helix.Application.Contracts.Services;
+using Helix.Domain.Enums;
+using Helix.Infrastructure.Services.AiUsage;
 using Helix.Infrastructure.Options;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
@@ -13,28 +15,37 @@ internal static class AiTextProviderRegistration
     internal static void Add(IServiceCollection services)
     {
         services.AddHttpClient<IExerciseQuestionExtractor, GeminiExerciseQuestionExtractor>((sp, client) =>
-            client.Timeout = GenerationTimeout(sp.GetRequiredService<IOptions<GeminiOptions>>().Value));
+            client.Timeout = GenerationTimeout(sp.GetRequiredService<IOptions<GeminiOptions>>().Value))
+            .AddAiUsageHandler(AiFeature.ExerciseExtraction, readGeminiUsage: true);
         services.AddHttpClient<ICatalogQuestionGenerator, GeminiCatalogQuestionGenerator>((sp, client) =>
             // Generating several questions takes longer than a quality check, so it has its own budget.
-            client.Timeout = GenerationTimeout(sp.GetRequiredService<IOptions<GeminiOptions>>().Value));
+            client.Timeout = GenerationTimeout(sp.GetRequiredService<IOptions<GeminiOptions>>().Value))
+            .AddAiUsageHandler(AiFeature.CatalogGeneration, readGeminiUsage: true);
         services.AddHttpClient<ICatalogQuestionCompleter, GeminiCatalogQuestionCompleter>((sp, client) =>
             // Completing missing answers and explanations shares the generation timeout budget.
-            client.Timeout = GenerationTimeout(sp.GetRequiredService<IOptions<GeminiOptions>>().Value));
+            client.Timeout = GenerationTimeout(sp.GetRequiredService<IOptions<GeminiOptions>>().Value))
+            .AddAiUsageHandler(AiFeature.CatalogCompletion, readGeminiUsage: true);
         services.AddHttpClient<IPlacementFeedbackGenerator, GeminiPlacementFeedbackGenerator>((sp, client) =>
-            client.Timeout = RequestTimeout(sp.GetRequiredService<IOptions<GeminiOptions>>().Value));
+            client.Timeout = RequestTimeout(sp.GetRequiredService<IOptions<GeminiOptions>>().Value))
+            .AddAiUsageHandler(AiFeature.PlacementFeedback, readGeminiUsage: true);
         // The proficiency review limits each model attempt itself (GeminiOptions.ProficiencyTimeoutSeconds) and may ask a fallback
         // model after the first, so the client only bounds the two attempts together.
         services.AddHttpClient<IProficiencySummaryGenerator, GeminiProficiencySummaryGenerator>(client =>
-            client.Timeout = TimeSpan.FromSeconds(180));
+            client.Timeout = TimeSpan.FromSeconds(180))
+            .AddAiUsageHandler(AiFeature.ProficiencySummary, readGeminiUsage: true);
         services.AddHttpClient<ICatalogAiReviewer, GeminiCatalogReviewer>((sp, client) =>
-            client.Timeout = TimeSpan.FromSeconds(sp.GetRequiredService<IOptions<GeminiOptions>>().Value.TimeoutSeconds));
+            client.Timeout = TimeSpan.FromSeconds(sp.GetRequiredService<IOptions<GeminiOptions>>().Value.TimeoutSeconds))
+            .AddAiUsageHandler(AiFeature.CatalogReview, readGeminiUsage: true);
         // The class creation assistant reads one chat message into draft fields; its attempts share one budget of its own.
         services.AddHttpClient<IClassAssistantInterpreter, GeminiClassAssistantInterpreter>((sp, client) =>
-            client.Timeout = GeminiClassAssistantInterpreter.Budget(sp.GetRequiredService<IOptions<AssistantOptions>>().Value));
+            client.Timeout = GeminiClassAssistantInterpreter.Budget(sp.GetRequiredService<IOptions<AssistantOptions>>().Value))
+            .AddAiUsageHandler(AiFeature.AcademicAssistant, readGeminiUsage: true);
         services.AddHttpClient<IClassAssistantReplyWriter, GeminiClassAssistantReplyWriter>(client =>
-            client.Timeout = GeminiClassAssistantReplyWriter.Timeout);
+            client.Timeout = GeminiClassAssistantReplyWriter.Timeout)
+            .AddAiUsageHandler(AiFeature.AcademicAssistant, readGeminiUsage: true);
         services.AddHttpClient<IClassAssistantAgent, GeminiClassAssistantAgent>((sp, client) =>
-            client.Timeout = GeminiClassAssistantAgent.Budget(sp.GetRequiredService<IOptions<AssistantOptions>>().Value));
+            client.Timeout = GeminiClassAssistantAgent.Budget(sp.GetRequiredService<IOptions<AssistantOptions>>().Value))
+            .AddAiUsageHandler(AiFeature.AcademicAssistant, readGeminiUsage: true);
         // The Gemini AI Practice client also implements assignment feedback (FeedbackModel / FeedbackApiKey).
         services.AddTransient<IAiFeedbackService>(sp =>
             (GeminiPersonalizationService)sp.GetRequiredService<IAiPersonalizationService>());
@@ -48,7 +59,8 @@ internal static class AiTextProviderRegistration
     /// <summary>Listening practice: questions written from each curated video's transcript.</summary>
     internal static void AddListening(IServiceCollection services) =>
         services.AddHttpClient<IListeningQuizWriter, GeminiListeningQuizWriter>((sp, client) =>
-            client.Timeout = RequestTimeout(sp.GetRequiredService<IOptions<GeminiOptions>>().Value));
+            client.Timeout = RequestTimeout(sp.GetRequiredService<IOptions<GeminiOptions>>().Value))
+            .AddAiUsageHandler(AiFeature.ListeningQuiz, readGeminiUsage: true);
 
     private static TimeSpan RequestTimeout(GeminiOptions options) =>
         TimeSpan.FromSeconds(Math.Clamp(options.TimeoutSeconds, 10, 180));

@@ -80,6 +80,15 @@ const AuditLogPage = lazy(() => import("@/features/admin/pages/AuditLogPage"));
 const SystemMonitoringPage = lazy(
   () => import("@/features/admin/pages/SystemMonitoringPage"),
 );
+const AdminAcademicAssistantReportPage = lazy(
+  () => import("@/features/admin/pages/AdminAcademicAssistantReportPage"),
+);
+const AdminAiReportsPage = lazy(
+  () => import("@/features/admin/pages/AdminAiReportsPage"),
+);
+const AdminAiFeatureReportPage = lazy(
+  () => import("@/features/admin/pages/AdminAiFeatureReportPage"),
+);
 const CoordinatorDashboardPage = lazy(
   () => import("@/features/coordinator/pages/CoordinatorDashboardPage"),
 );
@@ -328,12 +337,30 @@ const Guarded = ({
   </ProtectedRoute>
 );
 
-/** The assistant report is a tab of the monitoring page now; old links keep their period and page. */
+/** The assistant report lives at `/admin/ai-reports/academic-assistant`; old links keep their period and page. */
 const AdminAssistantReportRedirect = () => {
   const [params] = useSearchParams();
   const next = new URLSearchParams(params);
-  next.set("tab", "assistant");
-  return <Navigate to={`/admin/monitoring?${next.toString()}`} replace />;
+  next.delete("tab");
+  const query = next.toString();
+  return (
+    <Navigate
+      to={`/admin/ai-reports/academic-assistant${query ? `?${query}` : ""}`}
+      replace
+    />
+  );
+};
+
+/** The monitoring page lost its assistant tab: `?tab=assistant` links go to the AI reports area. */
+const AdminMonitoringRoute = () => {
+  const [params] = useSearchParams();
+  if (params.get("tab") === "assistant")
+    return <AdminAssistantReportRedirect />;
+  return (
+    <Guarded allow={roles.admin} view="admin-monitoring">
+      <SystemMonitoringPage />
+    </Guarded>
+  );
 };
 
 /** `<Navigate>` does not interpolate `:id`, so legacy batch links resolve the param here. */
@@ -592,14 +619,7 @@ function AppRoutes() {
           </Guarded>
         }
       />
-      <Route
-        path="/admin/monitoring"
-        element={
-          <Guarded allow={roles.admin} view="admin-monitoring">
-            <SystemMonitoringPage />
-          </Guarded>
-        }
-      />
+      <Route path="/admin/monitoring" element={<AdminMonitoringRoute />} />
       <Route
         path="/admin/audit"
         element={
@@ -611,6 +631,30 @@ function AppRoutes() {
       <Route
         path="/admin/ai-assistant"
         element={<AdminAssistantReportRedirect />}
+      />
+      <Route
+        path="/admin/ai-reports"
+        element={
+          <Guarded allow={roles.admin} view="admin-ai-reports">
+            <AdminAiReportsPage />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/admin/ai-reports/academic-assistant"
+        element={
+          <Guarded allow={roles.admin} view="admin-ai-assistant">
+            <AdminAcademicAssistantReportPage />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/admin/ai-reports/:feature"
+        element={
+          <Guarded allow={roles.admin} view="admin-ai-feature-report">
+            <AdminAiFeatureReportPage />
+          </Guarded>
+        }
       />
       <Route
         path="/coordinator"

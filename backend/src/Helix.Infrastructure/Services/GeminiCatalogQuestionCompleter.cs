@@ -2,13 +2,17 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Helix.Application.Contracts.Services;
+using Helix.Domain.Enums;
 using Helix.Infrastructure.Options;
+using Helix.Infrastructure.Services.AiUsage;
 using Microsoft.Extensions.Options;
 
 namespace Helix.Infrastructure.Services;
 
-public sealed class GeminiCatalogQuestionCompleter(HttpClient client, IOptions<GeminiOptions> options) : ICatalogQuestionCompleter
+public sealed class GeminiCatalogQuestionCompleter(HttpClient client, IOptions<GeminiOptions> options,
+    IAiUsageTracker? usageTracker = null) : ICatalogQuestionCompleter
 {
+    private readonly IAiUsageTracker _usage = usageTracker ?? NullAiUsageTracker.Instance;
     public const string Version = CatalogCompleterContent.Version;
     private const int MaxOutputTokens = 32000;
 
@@ -64,7 +68,11 @@ public sealed class GeminiCatalogQuestionCompleter(HttpClient client, IOptions<G
     /// An unreadable or cut-off answer is asked for once more on the same model; a model that is out of quota, unknown or
     /// still overloaded hands the batch to the next fallback model, so one bad answer does not fail the whole completion.
     /// </summary>
-    public async Task<CatalogCompletionResult> CompleteAsync(CatalogCompletionRequest request, CancellationToken ct)
+    public Task<CatalogCompletionResult> CompleteAsync(CatalogCompletionRequest request, CancellationToken ct) =>
+        _usage.TrackAsync(AiFeature.CatalogCompletion, ct, () => CompleteCoreAsync(request, ct),
+            result => result.ErrorCode is not null, result => result.ErrorCode);
+
+    private async Task<CatalogCompletionResult> CompleteCoreAsync(CatalogCompletionRequest request, CancellationToken ct)
     {
         var config = options.Value;
         if (request.Items.Count == 0) return new(config.Model, Version, []);

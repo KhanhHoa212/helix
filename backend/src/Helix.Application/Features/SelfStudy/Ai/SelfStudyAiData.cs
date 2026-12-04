@@ -29,33 +29,38 @@ public static class SelfStudyAiData
     public static async Task<List<BankQuestion>> ServableDraftsAsync(IApplicationDbContext db, IReadOnlyCollection<int> areaIds,
         CancellationToken cancellationToken)
     {
-        var versions = await Drafts(db, areaIds)
+        // One statement (one round trip) instead of three: each draft comes with its options, the fingerprints of its passed gate
+        // records and its knowledge point. Nothing is cached, so a report or an edit still stops a draft at once.
+        var rows = await Drafts(db, areaIds)
             .Where(q => db.QuestionSetItems.Count(i => i.QuestionVersionId == q.Id && i.SetVersion.DeletedAt == null &&
                                                        i.SetVersion.ReviewStatus == "Draft" && i.SetVersion.StimulusVersionId == null) == 1)
             .Where(q => !db.SelfStudyQuestionReports.Any(r => r.QuestionVersionId == q.Id && r.Status == SelfStudyReportStatuses.Open))
             .Where(q => db.ContentQualityChecks.Any(c => c.QuestionVersionId == q.Id && c.PolicyVersion == SelfStudyAiNames.GatePolicy &&
                                                          c.ExecutionStatus == "Succeeded"))
-            .Include(q => q.Options)
+            .Select(q => new
+            {
+                Version = q,
+                Options = q.Options.ToList(),
+                Passed = db.ContentQualityChecks
+                    .Where(c => c.QuestionVersionId == q.Id && c.PolicyVersion == SelfStudyAiNames.GatePolicy &&
+                                c.ExecutionStatus == "Succeeded")
+                    .Select(c => c.ContentFingerprint).ToList(),
+                Label = db.QuestionDetailLabels.Where(l => l.QuestionId == q.QuestionId)
+                    .Select(l => new { l.LabelKey, l.Label }).FirstOrDefault(),
+            })
             .ToListAsync(cancellationToken);
-        if (versions.Count == 0) return [];
 
-        var ids = versions.Select(v => v.Id).ToList();
-        var passed = (await db.ContentQualityChecks.AsNoTracking()
-                .Where(c => c.QuestionVersionId != null && ids.Contains(c.QuestionVersionId.Value) &&
-                            c.PolicyVersion == SelfStudyAiNames.GatePolicy && c.ExecutionStatus == "Succeeded")
-                .Select(c => new { QuestionVersionId = c.QuestionVersionId!.Value, c.ContentFingerprint })
-                .ToListAsync(cancellationToken))
-            .ToLookup(c => c.QuestionVersionId, c => c.ContentFingerprint);
-        var questionIds = versions.Select(v => v.QuestionId).ToList();
-        var labels = await db.QuestionDetailLabels.AsNoTracking().Where(l => questionIds.Contains(l.QuestionId))
-            .ToDictionaryAsync(l => l.QuestionId, cancellationToken);
-
-        return versions
-            .Where(v => passed[v.Id].Contains(QuestionContentPolicy.DraftFingerprint(v), StringComparer.Ordinal))
-            .Select(v => labels.TryGetValue(v.QuestionId, out var label)
-                ? new BankQuestion(v.Id, v.FamilyId, v.TargetCefr, label.LabelKey, label.Label, IsDraft: true)
-                : new BankQuestion(v.Id, v.FamilyId, v.TargetCefr, null, null, IsDraft: true))
-            .ToList();
+        var servable = new List<BankQuestion>();
+        foreach (var row in rows)
+        {
+            var version = row.Version;
+            version.Options = row.Options; // the fingerprint reads the options as the draft has them now
+            if (!row.Passed.Contains(QuestionContentPolicy.DraftFingerprint(version), StringComparer.Ordinal)) continue;
+            servable.Add(row.Label is { } label
+                ? new BankQuestion(version.Id, version.FamilyId, version.TargetCefr, label.LabelKey, label.Label, IsDraft: true)
+                : new BankQuestion(version.Id, version.FamilyId, version.TargetCefr, null, null, IsDraft: true));
+        }
+        return servable;
     }
 
     /// <summary>Everything <see cref="SelfStudyAiPlanner"/> needs besides the unseen count.</summary>

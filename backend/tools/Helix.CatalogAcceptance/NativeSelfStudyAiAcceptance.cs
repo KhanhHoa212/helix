@@ -195,7 +195,11 @@ internal static class NativeSelfStudyAiAcceptance
 
             List<BankQuestion> Servable() => Ask(async db => await SelfStudyAiData.ServableDraftsAsync(db,
                 await SelfStudyAiData.AreaIdsAsync(db, "Grammar", default), default)).GetAwaiter().GetResult();
-            Require(Servable().Count == 3, "The three saved drafts must be servable.");
+            counter.Statements = 0;
+            var servableNow = Servable();
+            Require(servableNow.Count == 3, "The three saved drafts must be servable.");
+            Require(counter.Statements == 2, $"Reading the servable drafts must be one statement (plus the skill areas), it was {counter.Statements - 1}.");
+            Console.WriteLine($"MEASURE: servable drafts read in {counter.Statements - 1} statement");
 
             // 4. The next session: every new question at the level (the approved one left and the drafts, mixed), then review. It
             // says more are coming.

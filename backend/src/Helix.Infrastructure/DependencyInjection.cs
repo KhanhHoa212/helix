@@ -181,6 +181,8 @@ public static class DependencyInjection
         AiTextProviderRegistration.AddListening(services);
         // Self-study AI questions: off unless SelfStudyAi:Enabled is true.
         SelfStudyAiRegistration.Add(services, configuration);
+        // Reads that every start of a set needs are kept warm in the background (see SelfStudyBankWarmer).
+        if (configuration.GetValue("SelfStudy:BankWarmer:Enabled", true)) services.AddHostedService<SelfStudyBankWarmer>();
         // Adaptive placement retake cooldown: defaults to 5 days; set AdaptivePlacement:RetakeCooldownDays=0 in local dev if needed.
         var retakeCooldownDays = Math.Max(0,
             configuration.GetValue<int?>("AdaptivePlacement:RetakeCooldownDays")

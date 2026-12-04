@@ -59,6 +59,37 @@ public sealed class AnswerSelfStudyItemCommandHandler : IRequestHandler<AnswerSe
         SelfStudySession? session = null;
         SelfStudyItem? item = null;
         var finished = false;
+
+        // The usual answer (not the one that ends the set) is read and written without the transaction and the per-student lock:
+        // two statements and two round trips (about 85 ms each on the shared database) instead of six. The write is one statement
+        // that only changes the session when it is still as it was read, so a second tab, or a second tap, that got there first
+        // makes it report "no" and the answer is taken again below, under the lock, as before.
+        var read = await _context.SelfStudySessions.AsNoTracking().Include(s => s.Items)
+            .FirstOrDefaultAsync(s => s.Id == request.SessionId && s.StudentId == studentId, cancellationToken)
+            ?? throw new NotFoundException("Practice session not found.");
+        var readItem = read.Items.FirstOrDefault(i => i.Id == request.ItemId)
+            ?? throw new NotFoundException("This question is not part of the practice session.");
+        var readQuestion = SelfStudySnapshots.Question(readItem.SnapshotJson);
+        var readChosen = Chosen(request.SelectedKeys, readQuestion);
+        if (readItem.AnsweredAt is not null)
+        {
+            if (SelfStudySnapshots.Keys(readItem.SelectedKeysJson)?.ToHashSet(StringComparer.Ordinal).SetEquals(readChosen) != true)
+                throw new ConflictException("This question was already answered.", SelfStudyCodes.AlreadyAnswered);
+            return await ResultAsync(studentId, read, readItem, cancellationToken);
+        }
+        if (read.Status != SelfStudyStatuses.InProgress)
+            throw new ConflictException("This practice session has ended.", SelfStudyCodes.SessionClosed);
+
+        var endsTheSet = read.Items.All(i => i.Id == readItem.Id || i.AnsweredAt is not null);
+        if (!endsTheSet)
+        {
+            var previousUpdatedAt = read.UpdatedAt;
+            Apply(read, readItem, readChosen, readQuestion, now);
+            if (await _context.RecordSelfStudyAnswerAsync(studentId, read.Id, readItem.Id, readItem.SelectedKeysJson!,
+                    readItem.IsCorrect == true, previousUpdatedAt, now, cancellationToken))
+                return await ResultAsync(studentId, read, readItem, cancellationToken);
+        }
+
         await _context.ExecuteSelfStudyAsync(studentId, async token =>
         {
             session = await _context.SelfStudySessions.Include(s => s.Items)
@@ -78,11 +109,7 @@ public sealed class AnswerSelfStudyItemCommandHandler : IRequestHandler<AnswerSe
             if (session.Status != SelfStudyStatuses.InProgress)
                 throw new ConflictException("This practice session has ended.", SelfStudyCodes.SessionClosed);
 
-            item.SelectedKeysJson = SelfStudySnapshots.Write(chosen);
-            item.IsCorrect = chosen.ToHashSet(StringComparer.Ordinal).SetEquals(question.CorrectKeys);
-            item.AnsweredAt = now;
-            if (item.IsCorrect == true) session.CorrectCount++;
-            session.UpdatedAt = now;
+            Apply(session, item, chosen, question, now);
 
             if (session.Items.All(i => i.AnsweredAt is not null))
             {
@@ -100,10 +127,25 @@ public sealed class AnswerSelfStudyItemCommandHandler : IRequestHandler<AnswerSe
             SelfStudyAiTrigger.RequestCheck(_ai, _aiQueue, studentId, session!.Skill, session.QuestionCount);
         }
 
-        var reported = await SelfStudyViews.ReportedAsync(_context, studentId, [item!.QuestionVersionId], cancellationToken);
+        return await ResultAsync(studentId, session!, item!, cancellationToken);
+    }
+
+    private static void Apply(SelfStudySession session, SelfStudyItem item, List<string> chosen, QuestionSnapshot question, DateTimeOffset now)
+    {
+        item.SelectedKeysJson = SelfStudySnapshots.Write(chosen);
+        item.IsCorrect = chosen.ToHashSet(StringComparer.Ordinal).SetEquals(question.CorrectKeys);
+        item.AnsweredAt = now;
+        if (item.IsCorrect == true) session.CorrectCount++;
+        session.UpdatedAt = now;
+    }
+
+    private async Task<SelfStudyAnswerResultDto> ResultAsync(long studentId, SelfStudySession session, SelfStudyItem item,
+        CancellationToken cancellationToken)
+    {
+        var reported = await SelfStudyViews.ReportedAmongReviewAsync(_context, studentId, [item], cancellationToken);
         return new SelfStudyAnswerResultDto(
-            SelfStudyViews.Item(item, reported.Contains(item.QuestionVersionId), session!.PracticeLevel),
-            session!.Status, session.Items.Count(i => i.AnsweredAt is not null), session.CorrectCount, session.EndedAt);
+            SelfStudyViews.Item(item, reported.Contains(item.QuestionVersionId), session.PracticeLevel),
+            session.Status, session.Items.Count(i => i.AnsweredAt is not null), session.CorrectCount, session.EndedAt);
     }
 
     /// <summary>The chosen keys in the order the question shows them; refused when they are not an answer to this question.</summary>

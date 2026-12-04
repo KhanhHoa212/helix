@@ -83,7 +83,8 @@ public static class RecommendationInputReader
         var cooling = retakeAt > now;
 
         var targetIds = TargetSkillIds(own?.TargetSkills);
-        var areas = await db.SkillAreas.AsNoTracking().Select(area => new { area.Id, area.Name }).ToListAsync(cancellationToken);
+        var areas = (await SelfStudyBankReads.SkillAreasAsync(db, bankCache, cancellationToken))
+            .Select(area => new { area.Id, area.Name }).ToList();
         var targets = areas.Where(area => targetIds.Contains(area.Id))
             .SelectMany(area => CompanionSkills.FromSkillArea(area.Name)).Select(share => share.Skill).Distinct().ToList();
 

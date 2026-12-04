@@ -4,6 +4,7 @@ using Helix.Application.Common.Exceptions;
 using Helix.Application.Contracts.Services;
 using Helix.Application.Features.AiPractice.Queries.GetStudentAiContext;
 using Helix.Application.Features.LearningCompanion;
+using Helix.Application.Features.LearningCompanion.DailyPlan;
 using Helix.Application.Features.LearningCompanion.Recommendations;
 using Helix.Application.Features.SelfStudy;
 using Helix.Application.Features.SelfStudy.Commands;
@@ -25,14 +26,42 @@ using Npgsql;
 /// </summary>
 internal static class NativeSelfStudyAcceptance
 {
-    private sealed class Counter { public int Statements { get; set; } }
+    /// <summary>The round trip to the shared database that the timings assume (measured 80 to 120 ms).</summary>
+    private static readonly int RoundTripMs = int.TryParse(Environment.GetEnvironmentVariable("HELIX_SIM_RTT_MS"), out var rtt) ? rtt : 85;
+
+    private sealed class Counter
+    {
+        public int Statements { get; set; }
+        public int Transactions { get; set; }
+        /// <summary>Wait before every statement, BEGIN and COMMIT: the round trip to the remote database, which a local one does not have.</summary>
+        public int DelayMs { get; set; }
+        public Task Wait() => DelayMs > 0 ? Task.Delay(DelayMs) : Task.CompletedTask;
+        /// <summary>When set, the text of every statement, so a measurement can say what it paid for.</summary>
+        public List<string>? Log { get; set; }
+        /// <summary>What a request costs against a remote database: each statement is a trip, and so are BEGIN and COMMIT.</summary>
+        public int RoundTrips => Statements + 2 * Transactions;
+    }
+
+    private sealed class TransactionCounter(Counter counter) : DbTransactionInterceptor
+    {
+        public override async ValueTask<InterceptionResult<DbTransaction>> TransactionStartingAsync(DbConnection c, TransactionStartingEventData e, InterceptionResult<DbTransaction> r, CancellationToken ct = default)
+        { counter.Transactions++; await counter.Wait(); return r; }
+        public override async ValueTask<InterceptionResult> TransactionCommittingAsync(DbTransaction t, TransactionEventData e, InterceptionResult r, CancellationToken ct = default)
+        { await counter.Wait(); return r; }
+    }
 
     private sealed class StatementCounter(Counter counter) : DbCommandInterceptor
     {
-        public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand c, CommandEventData e, InterceptionResult<DbDataReader> r, CancellationToken ct = default)
-        { counter.Statements++; return ValueTask.FromResult(r); }
-        public override ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(DbCommand c, CommandEventData e, InterceptionResult<int> r, CancellationToken ct = default)
-        { counter.Statements++; return ValueTask.FromResult(r); }
+        public override async ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand c, CommandEventData e, InterceptionResult<DbDataReader> r, CancellationToken ct = default)
+        { counter.Statements++; counter.Log?.Add(c.CommandText); await counter.Wait(); return r; }
+        public override async ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(DbCommand c, CommandEventData e, InterceptionResult<int> r, CancellationToken ct = default)
+        { counter.Statements++; counter.Log?.Add(c.CommandText); await counter.Wait(); return r; }
+    }
+
+    private static string Short(string sql)
+    {
+        var one = string.Join(' ', sql.Split(['\n', '\r', ' '], StringSplitOptions.RemoveEmptyEntries));
+        return one.Length <= 160 ? one : one[..160] + "...";
     }
 
     private sealed class SignedIn(long id) : ICurrentUserService
@@ -55,7 +84,7 @@ internal static class NativeSelfStudyAcceptance
         var connection = new NpgsqlConnectionStringBuilder(admin.ConnectionString) { Database = name }.ConnectionString;
         var counter = new Counter();
         ApplicationDbContext Open() => new(new DbContextOptionsBuilder<ApplicationDbContext>()
-            .UseNpgsql(connection).AddInterceptors(new StatementCounter(counter)).Options);
+            .UseNpgsql(connection).AddInterceptors(new StatementCounter(counter), new TransactionCounter(counter)).Options);
         try
         {
             await using var cn = new NpgsqlConnection(connection);
@@ -133,12 +162,26 @@ internal static class NativeSelfStudyAcceptance
                 await using var db = Open();
                 return await request(db, new SignedIn(who));
             }
+            // The wall-clock time of one request when every trip to the database costs RoundTripMs, as the shared database does.
+            var times = new Dictionary<string, long>();
+            async Task<T> Timed<T>(string name, Func<Task<T>> run)
+            {
+                counter.DelayMs = RoundTripMs;
+                var watch = System.Diagnostics.Stopwatch.StartNew();
+                try { return await run(); }
+                finally { times[name] = watch.ElapsedMilliseconds; counter.DelayMs = 0; }
+            }
             Task<SelfStudySessionDto> Start(string skill, string? focus = null) => Ask(studentId, (db, user) =>
                 new StartSelfStudySessionCommandHandler(db, user, new Clock()).Handle(new(skill, focus, null), default));
 
             counter.Statements = 0;
-            var first = await Start("Grammar", "articles");
+            counter.Transactions = 0;
+            counter.Log = [];
+            var first = await Timed("start", () => Start("Grammar", "articles"));
             var startStatements = counter.Statements;
+            var startTrips = counter.RoundTrips;
+            foreach (var sql in counter.Log) Console.WriteLine("  start: " + Short(sql));
+            counter.Log = null;
             Require(first.Items.Count == 5 && first.Items.All(i => i.Answer is null && i.Label is null && !i.IsReview), "A first session must be five new questions without answers.");
             Require(first.FocusLabel == "Articles", "The knowledge point the session was asked to practise must be named.");
             Require((await Start("Grammar")).Id == first.Id, "Starting again made a second open session.");
@@ -169,6 +212,7 @@ internal static class NativeSelfStudyAcceptance
             SelfStudyAnswerResultDto answered = null!;
             var answerStatements = 0;
             var lastStatements = 0;
+            int answerTrips = 0, lastTrips = 0;
             string[] Choose(long itemId) => keys[itemId].Articles
                 ? [new[] { "a", "b", "c" }.First(k => !keys[itemId].Right.Contains(k))]
                 : [.. keys[itemId].Right];
@@ -177,9 +221,16 @@ internal static class NativeSelfStudyAcceptance
             foreach (var (item, index) in first.Items.Select((item, index) => (item, index)))
             {
                 counter.Statements = 0;
-                answered = await Answer(first.Id, item.Id, Choose(item.Id));
-                if (index == 0) answerStatements = counter.Statements;
-                if (index == 4) lastStatements = counter.Statements;
+                counter.Transactions = 0;
+                counter.Log = index is 0 or 4 ? [] : null;
+                answered = index is 0 or 4
+                    ? await Timed(index == 0 ? "answer" : "last answer", () => Answer(first.Id, item.Id, Choose(item.Id)))
+                    : await Answer(first.Id, item.Id, Choose(item.Id));
+                if (counter.Log is not null)
+                    foreach (var sql in counter.Log) Console.WriteLine($"  answer {index + 1}: " + Short(sql));
+                counter.Log = null;
+                if (index == 0) { answerStatements = counter.Statements; answerTrips = counter.RoundTrips; }
+                if (index == 4) { lastStatements = counter.Statements; lastTrips = counter.RoundTrips; }
             }
             Require(answered.Status == SelfStudyStatuses.Completed && answered.CorrectCount == 2, "The last answer must finish the session with two right answers.");
             await Answer(first.Id, first.Items[4].Id, Choose(first.Items[4].Id));
@@ -197,8 +248,29 @@ internal static class NativeSelfStudyAcceptance
             Require(second.Items.Count == 5 && second.Items.Count(i => !i.IsReview) == 4, "Unseen questions must come first, then review.");
 
             counter.Statements = 0;
-            var recommendations = await Ask(studentId, (db, user) => new GetStudentRecommendationsQueryHandler(db, user, new Clock()).Handle(new(), default));
+            counter.Transactions = 0;
+            var recommendations = await Timed("what to do today", () => Ask(studentId, (db, user) => new GetStudentRecommendationsQueryHandler(db, user, new Clock()).Handle(new(), default)));
             var recommendationStatements = counter.Statements;
+            var recommendationTrips = counter.RoundTrips;
+
+            // Today's plan: the first read of a day saves it, every other read only looks. The table probe is a one-time cost per process.
+            await using (var warm = Open()) await warm.HasDailyPlanSchemaAsync();
+            async Task<(int Statements, int Trips, DailyPlanDto Plan)> Plan(string name, Func<ApplicationDbContext, ICurrentUserService, Task<DailyPlanDto>> request)
+            {
+                counter.Statements = 0;
+                counter.Transactions = 0;
+                var plan = await Timed(name, () => Ask(studentId, request));
+                return (counter.Statements, counter.RoundTrips, plan);
+            }
+            var firstPlan = await Plan("plan, first read", (db, user) => new DailyPlanHandler(db, user, new Clock()).Handle(new GetDailyPlanQuery(), default));
+            var laterPlan = await Plan("plan, later read", (db, user) => new DailyPlanHandler(db, user, new Clock()).Handle(new GetDailyPlanQuery(), default));
+            var goalPlan = await Plan("plan, goal change", (db, user) => new DailyPlanHandler(db, user, new Clock()).Handle(new SetDailyGoalCommand(15), default));
+            Require(firstPlan.Plan is { Ready: true } && firstPlan.Plan.Steps.Count == 2, "The first read of the day must make a two-step plan.");
+            Require(laterPlan.Plan.Steps.Select(x => x.Skill).SequenceEqual(firstPlan.Plan.Steps.Select(x => x.Skill)), "A later read changed the day's plan.");
+            Require(goalPlan.Plan is { GoalMinutes: 15 } && goalPlan.Plan.Steps.Count == 3, "A goal of 15 minutes must give three steps.");
+            Require(Convert.ToInt64(await Scalar(cn, $"SELECT count(*) FROM daily_study_plans WHERE student_id={studentId}")) == 1, "A day must have one stored plan.");
+            Require(laterPlan.Statements <= 3, $"Reading a plan already made costs {laterPlan.Statements} statements; the budget is 3.");
+            Require(laterPlan.Trips <= 3, $"Reading a plan already made costs {laterPlan.Trips} round trips; the budget is 3.");
             Require(recommendations.SessionsReady && recommendations.Skills.Single(s => s.Skill == "Grammar").OpenSessionId == second.Id
                     && recommendations.Skills.Single(s => s.Skill == "Reading").OpenSessionId == race[0].Id, "The open sessions were not offered to continue.");
             await using (var db = Open())
@@ -248,6 +320,125 @@ internal static class NativeSelfStudyAcceptance
             await using (var db = Open())
                 retryKeys = (await db.SelfStudyItems.AsNoTracking().Where(i => i.SessionId == retry.Id).ToListAsync())
                     .ToDictionary(i => i.Id, i => SelfStudySnapshots.Question(i.SnapshotJson).CorrectKeys);
+            // The one-statement session write, checked field by field against what the entity held: odd text (quotes, backslashes,
+            // Vietnamese, emoji, JSON inside text), nulls, a review item, and a passage; refused for a second open session of the skill;
+            // and all or nothing when a row is refused.
+            {
+                List<SelfStudyItem> basis;
+                await using (var db = Open())
+                    basis = await db.SelfStudyItems.AsNoTracking().Where(i => i.SessionId == first.Id).OrderBy(i => i.Position).Take(3).ToListAsync();
+                const string odd = "He said \"no\" \\ \u00e0 \u1ec1 \ud83d\ude00 {\"x\":1} 'q'";
+                var stamp = new DateTimeOffset(2026, 12, 4, 3, 4, 5, TimeSpan.Zero).AddTicks(1230);
+                SelfStudySession Made(string skill, int firstPosition = 1) => new()
+                {
+                    StudentId = otherId,
+                    Skill = skill,
+                    PracticeLevel = "A2",
+                    FocusLabelKey = "articles",
+                    ReasonCode = SelfStudyReasons.StudentChoice,
+                    PassageJson = SelfStudySnapshots.Write(new PassageSnapshot("T \"q\"", odd)),
+                    Status = SelfStudyStatuses.InProgress,
+                    QuestionCount = 3,
+                    CreatedAt = stamp,
+                    UpdatedAt = stamp,
+                    Items = [.. basis.Select((b, i) => new SelfStudyItem
+                    {
+                        Position = i == 0 ? firstPosition : i + 1,
+                        QuestionVersionId = b.QuestionVersionId,
+                        FamilyId = b.FamilyId,
+                        Source = SelfStudySources.Approved,
+                        IsReview = i == 1,
+                        DetailLabel = i == 0 ? "Articles \"a\" \u00e0" : null,
+                        DetailLabelKey = i == 0 ? "articles" : null,
+                        SnapshotJson = SelfStudySnapshots.Write(SelfStudySnapshots.Question(b.SnapshotJson) with { Prompt = odd }),
+                    })],
+                };
+                static bool SameJson(string? a, string? b) =>
+                    a is null ? b is null : b is not null && System.Text.Json.Nodes.JsonNode.DeepEquals(System.Text.Json.Nodes.JsonNode.Parse(a), System.Text.Json.Nodes.JsonNode.Parse(b));
+
+                var made = Made("Grammar");
+                bool inserted;
+                counter.Statements = 0;
+                counter.Transactions = 0;
+                await using (var db = Open()) inserted = await db.InsertSelfStudySessionAsync(made);
+                Console.WriteLine($"MEASURE: session write round trips: {counter.RoundTrips}");
+                Require(inserted && counter.RoundTrips == 1, $"The session write must be one round trip, it was {counter.RoundTrips}.");
+                Require(made.Id > 0 && made.Items.All(i => i.Id > 0 && i.SessionId == made.Id) && made.Items.Select(i => i.Id).Distinct().Count() == 3,
+                    "The write did not give the session and its items their ids.");
+                SelfStudySession stored;
+                await using (var db = Open())
+                    stored = await db.SelfStudySessions.AsNoTracking().Include(x => x.Items).SingleAsync(x => x.Id == made.Id);
+                Require((stored.StudentId, stored.Skill, stored.PracticeLevel, stored.FocusLabelKey, stored.ReasonCode, stored.Status, stored.QuestionCount, stored.CorrectCount)
+                        == (made.StudentId, made.Skill, made.PracticeLevel, made.FocusLabelKey, made.ReasonCode, made.Status, made.QuestionCount, 0)
+                    && stored.CreatedAt == made.CreatedAt.ToUniversalTime().AddTicks(-made.CreatedAt.Ticks % 10) && stored.EndedAt is null && SameJson(stored.PassageJson, made.PassageJson),
+                    "The session was not stored as it was built.");
+                foreach (var item in made.Items)
+                {
+                    var row = stored.Items.Single(i => i.Id == item.Id);
+                    Require((row.Position, row.QuestionVersionId, row.FamilyId, row.Source, row.IsReview, row.DetailLabel, row.DetailLabelKey)
+                            == (item.Position, item.QuestionVersionId, item.FamilyId, item.Source, item.IsReview, item.DetailLabel, item.DetailLabelKey)
+                        && SameJson(row.SnapshotJson, item.SnapshotJson) && row.AnsweredAt is null && row.IsCorrect is null && row.SelectedKeysJson is null,
+                        $"Item {item.Position} was not stored as it was built.");
+                }
+                Require(SelfStudySnapshots.Question(stored.Items.First().SnapshotJson).Prompt == odd, "The odd text did not survive.");
+
+                // A second open session of the skill is refused, and leaves exactly one behind.
+                await using (var db = Open()) inserted = await db.InsertSelfStudySessionAsync(Made("Grammar"));
+                Require(!inserted && Convert.ToInt32(await Scalar(cn, $"SELECT count(*) FROM self_study_sessions WHERE student_id={otherId} AND skill='Grammar' AND status='InProgress'")) == 1
+                    && Convert.ToInt32(await Scalar(cn, $"SELECT count(*) FROM self_study_items i JOIN self_study_sessions s ON s.id=i.session_id WHERE s.student_id={otherId} AND s.skill='Grammar'")) == 3,
+                    "A second open session of the skill was written, or left items behind.");
+
+                // All or nothing: a row the table refuses (position 0) or a family that does not exist leaves no session behind.
+                var refused = false;
+                try { await using var db = Open(); await db.InsertSelfStudySessionAsync(Made("Vocabulary", firstPosition: 0)); }
+                catch (Exception e) when (e is not InvalidOperationException { Message: "no refusal" }) { refused = true; }
+                Require(refused && Convert.ToInt32(await Scalar(cn, $"SELECT count(*) FROM self_study_sessions WHERE student_id={otherId} AND skill='Vocabulary'")) == 0,
+                    "A refused item left a session behind.");
+                refused = false;
+                try { await using var db = Open(); var bad = Made("Vocabulary"); bad.Items.Last().FamilyId = 999_999_999; await db.InsertSelfStudySessionAsync(bad); }
+                catch (Exception e) when (e is not InvalidOperationException { Message: "no refusal" }) { refused = true; }
+                Require(refused && Convert.ToInt32(await Scalar(cn, $"SELECT count(*) FROM self_study_sessions WHERE student_id={otherId} AND skill='Vocabulary'")) == 0,
+                    "An item with an unknown family left a session behind.");
+            }
+
+            // Many taps at once on a skill with nothing open: one session, every tap gets it, and it holds all its items once.
+            {
+                var taps = await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => Ask(otherId, (db, user) =>
+                    new StartSelfStudySessionCommandHandler(db, user, new Clock()).Handle(new("Reading", null, null), default))));
+                Require(taps.Select(t => t.Id).Distinct().Count() == 1, "Eight taps at once made more than one session.");
+                Require(Convert.ToInt32(await Scalar(cn, $"SELECT count(*) FROM self_study_sessions WHERE student_id={otherId} AND skill='Reading' AND status='InProgress'")) == 1
+                    && Convert.ToInt32(await Scalar(cn, $"SELECT count(*) FROM self_study_items WHERE session_id={taps[0].Id}")) == taps[0].Items.Count
+                    && taps.All(t => t.Items.Select(i => i.Id).SequenceEqual(taps[0].Items.Select(i => i.Id))),
+                    "The taps did not end with one whole session.");
+                Console.WriteLine($"MEASURE: eight taps at once gave one session ({taps[0].Id}) with {taps[0].Items.Count} items");
+            }
+
+            // The one-statement answer write: refused when the session moved on since it was read, written once when it did not.
+            {
+                var target = retry.Items[0];
+                var targetKeys = SelfStudySnapshots.Write(retryKeys[target.Id]);
+                var readAt = new DateTimeOffset(DateTime.SpecifyKind((DateTime)(await Scalar(cn, $"SELECT updated_at FROM self_study_sessions WHERE id={retry.Id}"))!, DateTimeKind.Utc));
+                var wrote = false;
+                await using (var db = Open())
+                    wrote = await db.RecordSelfStudyAnswerAsync(studentId, retry.Id, target.Id, targetKeys, true, readAt.AddSeconds(-1), DateTimeOffset.UtcNow);
+                Require(!wrote && Convert.ToInt32(await Scalar(cn, $"SELECT count(*) FROM self_study_items WHERE id={target.Id} AND answered_at IS NOT NULL")) == 0,
+                    "A write against a session that has moved on must change nothing.");
+                await using (var db = Open())
+                    wrote = await db.RecordSelfStudyAnswerAsync(otherId, retry.Id, target.Id, targetKeys, true, readAt, DateTimeOffset.UtcNow);
+                Require(!wrote, "Another student must not be able to write an answer to the session.");
+                counter.Statements = 0;
+                counter.Transactions = 0;
+                await using (var db = Open())
+                    wrote = await db.RecordSelfStudyAnswerAsync(studentId, retry.Id, target.Id, targetKeys, true, readAt, DateTimeOffset.UtcNow);
+                Require(wrote && counter.RoundTrips == 1, $"The answer write must be one round trip, it was {counter.RoundTrips}.");
+                Require(Convert.ToString(await Scalar(cn, $"SELECT i.is_correct::text || ',' || (i.selected_keys_json IS NOT NULL)::text || ',' || (i.answered_at IS NOT NULL)::text || ',' || s.correct_count FROM self_study_items i JOIN self_study_sessions s ON s.id=i.session_id WHERE i.id={target.Id}"))
+                        == "true,true,true,1", "The answer and the count must be written together.");
+                var movedAt = new DateTimeOffset(DateTime.SpecifyKind((DateTime)(await Scalar(cn, $"SELECT updated_at FROM self_study_sessions WHERE id={retry.Id}"))!, DateTimeKind.Utc));
+                await using (var db = Open())
+                    wrote = await db.RecordSelfStudyAnswerAsync(studentId, retry.Id, target.Id, targetKeys, true, movedAt, DateTimeOffset.UtcNow);
+                Require(!wrote, "An answered question must not be written twice.");
+                Require(Convert.ToInt32(await Scalar(cn, $"SELECT correct_count FROM self_study_sessions WHERE id={retry.Id}")) == 1, "A refused write changed the count.");
+            }
             foreach (var item in retry.Items) answered = await Answer(retry.Id, item.Id, [.. retryKeys[item.Id]]);
             Require(answered.Status == SelfStudyStatuses.Completed, "Answering every mistake must finish the retry.");
             var retryResult = await Ask(studentId, (db, user) => new SelfStudyQueryHandler(db, user).Handle(new GetSelfStudySessionQuery(retry.Id), default));
@@ -256,7 +447,17 @@ internal static class NativeSelfStudyAcceptance
                     == "Provisional,Engagement", "A retry may only record the study day, never a score.");
 
             // 5. What the tables themselves refuse.
-            var open = (await Start("Grammar")).Id;
+            // Starting as the API does it: the bank, its set counts and the skill areas are already in this process's cache.
+            await Ask(studentId, async (db, _) => { await cache.QuestionsAsync(db, grammarIds, default); await cache.SetCountsBySkillAreaAsync(db, default); await cache.SkillAreasAsync(db, default); return true; });
+            counter.Statements = 0;
+            counter.Transactions = 0;
+            counter.Log = [];
+            var open = (await Timed("start, bank cached", () => Ask(studentId, (db, user) =>
+                new StartSelfStudySessionCommandHandler(db, user, new Clock(), bankCache: cache).Handle(new("Grammar", null, null), default)))).Id;
+            var cachedStartStatements = counter.Statements;
+            var cachedStartTrips = counter.RoundTrips;
+            foreach (var sql in counter.Log) Console.WriteLine("  start (cached): " + Short(sql));
+            counter.Log = null;
             await MustFail(cn, $"INSERT INTO self_study_sessions(student_id,skill,practice_level,reason_code,status,question_count,created_at,updated_at) VALUES({studentId},'Grammar','A1','StudentChoice','InProgress',1,now(),now())", "uq_self_study_sessions_open");
             await MustFail(cn, $"UPDATE self_study_sessions SET status='Completed' WHERE id={open}", "ck_self_study_sessions_ended");
             await MustFail(cn, $"UPDATE self_study_sessions SET correct_count=99 WHERE id={open}", "ck_self_study_sessions_counts");
@@ -280,6 +481,19 @@ internal static class NativeSelfStudyAcceptance
                 "A session was still in progress after leaving.");
 
             Console.WriteLine($"MEASURE: self-study statements: start {startStatements}, answer {answerStatements}, last answer {lastStatements} (with the skill state), what to do today {recommendationStatements}");
+            Console.WriteLine($"MEASURE: self-study round trips (statements + BEGIN/COMMIT): start {startTrips}, answer {answerTrips}, last answer {lastTrips}, what to do today {recommendationTrips}");
+            // Budgets, in round trips (statements + BEGIN + COMMIT), so a change that makes these chatty again fails here and not as a
+            // slow screen. At 85 ms a trip: start 1.0 s, answer 0.5 s, the plan 0.3 s once made and 0.7 s when it is made.
+            Require(cachedStartTrips <= 7, $"Starting a session costs {cachedStartTrips} round trips; the budget is 7.");
+            Require(startTrips <= 8, $"Starting a session without the cache costs {startTrips} round trips; the budget is 8.");
+            Require(answerTrips <= 3, $"One answer costs {answerTrips} round trips; the budget is 3 (the account check, the read and the one-statement write).");
+            Require(lastTrips <= 13, $"The last answer costs {lastTrips} round trips; the budget is 13 (one more read than before to tell it ends the set, in return for three fewer on every other answer).");
+            Require(recommendationTrips <= 6, $"What to do today costs {recommendationTrips} round trips; the budget is 6.");
+            Require(firstPlan.Trips <= 9, $"The first read of a day's plan costs {firstPlan.Trips} round trips; the budget is 9.");
+            Require(goalPlan.Trips <= 9, $"Changing the daily goal costs {goalPlan.Trips} round trips; the budget is 9.");
+            Console.WriteLine($"MEASURE: start with the bank cached, as the API runs it: {cachedStartStatements} statements, {cachedStartTrips} round trips");
+            Console.WriteLine($"MEASURE: time with {RoundTripMs} ms per database trip: " + string.Join(", ", times.Select(t => $"{t.Key} {t.Value} ms")));
+            Console.WriteLine($"MEASURE: daily plan round trips: first read of the day {firstPlan.Trips} ({firstPlan.Statements} statements), later reads {laterPlan.Trips} ({laterPlan.Statements}), goal change {goalPlan.Trips} ({goalPlan.Statements})");
             Console.WriteLine("PASS: self-study on PostgreSQL 17: unavailable before the migration; real queries for start, answer, history, recommendations and streak; one open session under concurrent taps; one provisional ledger row per finished session; report once; table rules; answer keys closed to the browser role.");
         }
         finally

@@ -15,11 +15,11 @@ import {
 import type { SystemMonitoring } from "@/features/admin/api/systemMonitoringApi";
 import type { UserSummary } from "@/features/admin/types";
 import {
+  attentionNames,
   formatClock,
   Skeleton,
   STATUS_META,
 } from "@/features/admin/components/monitoring/monitoringUi";
-import { attentionNames } from "@/features/admin/components/monitoring/SystemStatusStrip";
 import { useTranslation } from "@/shared/i18n";
 import { cn } from "@/shared/utils";
 import { vietnamHour } from "@/shared/utils/vietnamTime";

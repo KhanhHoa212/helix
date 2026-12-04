@@ -19,6 +19,7 @@ import { i18n } from "@/shared/i18n/config";
 import type {
   MonitoringQueueKey,
   MonitoringStatus,
+  SystemMonitoring,
 } from "@/features/admin/api/systemMonitoringApi";
 import { cn } from "@/shared/utils";
 
@@ -96,6 +97,44 @@ export function bySeverity<T extends { status: MonitoringStatus }>(a: T, b: T) {
 
 export function needsAttention(status: MonitoringStatus) {
   return status === "Warning" || status === "Critical";
+}
+
+/** The parts that need a look, worst first, in words the admin knows. */
+export function attentionNames(data: SystemMonitoring) {
+  const t = (key: string) => tr(`admin:${key}`);
+  const names: { status: SystemMonitoring["overall"]; name: string }[] = [];
+  if (needsAttention(data.database.status))
+    names.push({
+      status: data.database.status,
+      name: t("monitoring.database"),
+    });
+  if (needsAttention(data.server.status))
+    names.push({
+      status: data.server.status,
+      name: t("monitoring.server.title"),
+    });
+  for (const worker of data.workers)
+    if (needsAttention(worker.status))
+      names.push({
+        status: worker.status,
+        name: t(`monitoring.workers.names.${worker.key}`),
+      });
+  if (needsAttention(data.ai.status))
+    names.push({ status: data.ai.status, name: t("monitoring.ai.title") });
+  for (const queue of data.queues)
+    if (needsAttention(queue.status))
+      names.push({
+        status: queue.status,
+        name: t(`monitoring.queues.${queue.key}.name`),
+      });
+  if (needsAttention(data.security.status))
+    names.push({
+      status: data.security.status,
+      name: t("monitoring.security.title"),
+    });
+  return names.sort((a, b) =>
+    a.status === b.status ? 0 : a.status === "Critical" ? -1 : 1,
+  );
 }
 
 /** Small status label: dot + words. Used in tables and rows where the icon would be noise. */

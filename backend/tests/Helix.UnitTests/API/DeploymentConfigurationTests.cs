@@ -104,7 +104,9 @@ public class DeploymentConfigurationTests
         // Pronunciation scoring follows PronunciationService:Enabled instead (see the test below).
         var workers = provider.GetServices<IHostedService>()
             .Where(service => service.GetType().Namespace == typeof(AssignmentFileDeletionWorker).Namespace
-                && service is not PronunciationScoringWorker).ToArray();
+                && service is not PronunciationScoringWorker
+                // The self-study bank cache warmer is a read-side helper, not a job: it runs whatever the job switch says.
+                && service.GetType().Name != "SelfStudyBankWarmer").ToArray();
         Type[] enabledWorkers = [typeof(AssignmentFileDeletionWorker),
             typeof(AttendanceFinalizationWorker), typeof(ScheduledAssignmentWorker), typeof(AttendanceExportWorker), typeof(SubmissionAiFeedbackWorker), typeof(OutboxEmailProcessor),
             typeof(RefreshTokenCleanupWorker), typeof(AssistantConversationRetentionWorker)];
@@ -149,9 +151,13 @@ public class DeploymentConfigurationTests
         using var provider = services.BuildServiceProvider();
         var workers = provider.GetServices<IHostedService>().ToArray();
         Assert.Equal(featureEnabled && calendarWorker, workers.Any(worker => worker is GoogleCalendarWorker));
-        // Pronunciation scoring runs whatever BackgroundJobs says (students wait for it), so it is not one of the switched jobs.
+        // Pronunciation scoring runs whatever BackgroundJobs says (students wait for it), and so does the AI usage writer
+        // (part of the API, like the scoring queue), so neither is one of the switched jobs.
         if (!backgroundJobs) Assert.All(workers.Where(worker => worker.GetType().Assembly == typeof(GoogleCalendarWorker).Assembly
-                && worker is not PronunciationScoringWorker),
+                && worker is not PronunciationScoringWorker
+                // The self-study bank cache warmer is a read-side helper, not a job: it runs whatever the job switch says.
+                && worker.GetType().Name != "SelfStudyBankWarmer"
+                && worker is not Helix.Infrastructure.Services.AiUsage.AiUsageWriter),
             worker => Assert.IsType<GoogleCalendarWorker>(worker));
     }
 

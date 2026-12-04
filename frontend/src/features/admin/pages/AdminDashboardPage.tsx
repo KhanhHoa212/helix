@@ -257,7 +257,7 @@ export default function AdminDashboardPage() {
         </div>
 
         {/* 4. Action Center & Audit Feed Row: Waiting Todos (5) + Recent Activity (7) */}
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-12 lg:items-start">
           <div
             id="admin-todos"
             className="admin-rise min-w-0 lg:col-span-5"
@@ -417,7 +417,7 @@ function TodoPanel({ data }: { data: SystemMonitoring | undefined }) {
   return (
     <Panel
       flush
-      className={cn(bentoPanelCls, "h-full")}
+      className={bentoPanelCls}
       title={t("home.todo.title")}
       description={t("home.todo.description")}
     >
@@ -509,7 +509,7 @@ function RecentActivity() {
     queryKey: ["admin", "audit", "recent-changes"],
     queryFn: ({ signal }) =>
       auditApi.list(
-        { pageNumber: 1, pageSize: 6, excludeSignIns: true },
+        { pageNumber: 1, pageSize: 5, excludeSignIns: true },
         { signal },
       ),
     staleTime: 30_000,
@@ -519,7 +519,7 @@ function RecentActivity() {
   return (
     <Panel
       flush
-      className={cn(bentoPanelCls, "h-full")}
+      className={bentoPanelCls}
       title={t("home.activity.title")}
       description={t("home.activity.description")}
       action={

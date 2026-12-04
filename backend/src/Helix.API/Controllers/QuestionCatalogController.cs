@@ -54,6 +54,12 @@ public sealed class QuestionCatalogController(IMediator mediator) : BaseApiContr
     public Task<CatalogQuestionDetailLabelResult> UpdateDetailLabel(BankType bankType,long questionId,UpdateDetailLabelBody body,CancellationToken ct)
         =>mediator.Send(new UpdateQuestionDetailLabelCommand(bankType,questionId,body.DetailLabel),ct);
 
+    public sealed record ResolvedReports(int Resolved);
+    /// <summary>Closes the open self-study reports of one question version.</summary>
+    [HttpPost("{bankType}/questions/{questionVersionId:long}/student-reports/resolve")]
+    public async Task<ResolvedReports> ResolveStudentReports(BankType bankType,long questionVersionId,CancellationToken ct)
+        =>new(await mediator.Send(new ResolveStudentReportsCommand(bankType,questionVersionId),ct));
+
     [HttpPost("{bankType}/sets")]
     public Task<CatalogMutationResult> SaveSet(BankType bankType,CatalogSetInput body,CancellationToken ct)
         =>mediator.Send(new SaveCatalogSetCommand(body with{BankType=bankType}),ct);

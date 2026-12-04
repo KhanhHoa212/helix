@@ -33,7 +33,8 @@ public sealed class SendClassAssistantMessageCommandHandler(
     IClassAssistantReplyWriter? replyWriter = null,
     IClassAssistantAgent? agent = null,
     ILogger<SendClassAssistantMessageCommandHandler>? logger = null,
-    IAssistantTurnProgress? progress = null) : IRequestHandler<SendClassAssistantMessageCommand, ClassAssistantTurnDto>
+    IAssistantTurnProgress? progress = null,
+    IAiOperationTracker? usageTracker = null) : IRequestHandler<SendClassAssistantMessageCommand, ClassAssistantTurnDto>
 {
     private const string ChangedMessage = "The conversation changed elsewhere. Reload and try again.";
     private const string CompletedMessage = "This conversation has ended.";
@@ -121,6 +122,8 @@ public sealed class SendClassAssistantMessageCommandHandler(
         AssistantMessage reply;
         DateTimeOffset repliedAt;
         AssistantTurnMetric metric;
+        // One AI operation per answered turn: the agent, the interpreter fallback and the reply writer join it.
+        using var operation = usageTracker?.Begin(AiFeature.AcademicAssistant, cancellationToken);
         if (useAgent)
         {
             var agentHistory = await RecentAgentMessagesAsync(conversation.Id, userMessage, language, cancellationToken);
@@ -215,6 +218,11 @@ public sealed class SendClassAssistantMessageCommandHandler(
                 conversation, userMessage, current, language, today, catalog,
                 AssistantTurnPath.Interpreter, null, null, cancellationToken);
         }
+
+        // Closed before the save, so a database failure is not counted as an AI failure.
+        if (metric.Succeeded) operation?.Succeeded();
+        else operation?.Failed(metric.ErrorCode);
+        operation?.Dispose();
 
         await ReportAsync(AssistantProgressStep.Saving, cancellationToken);
         context.AssistantMessages.Add(reply);

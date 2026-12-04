@@ -75,7 +75,7 @@ export function WelcomePhin({
   return (
     <aside
       aria-label={t("welcomeLabel")}
-      className="corner-phin pointer-events-none fixed bottom-[5.25rem] right-3 z-30 flex max-w-[calc(100vw-1.5rem)] flex-col items-end justify-end gap-3 md:bottom-4 md:right-4 md:flex-row md:items-end md:gap-4"
+      className="corner-phin pointer-events-none fixed bottom-[5.25rem] right-3 z-30 flex !w-auto max-w-[calc(100vw-1.5rem)] flex-col items-end justify-end gap-3 md:bottom-4 md:right-4 md:flex-row md:items-end md:gap-4"
     >
       <style>{`
         @media (prefers-reduced-motion:no-preference){

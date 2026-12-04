@@ -78,8 +78,28 @@ internal static class CatalogReader
                 .GroupBy(l => l.QuestionId)
                 .ToDictionary(g => g.Key, g => g.First().Label);
 
+        // Self-study facts. Guarded like the other optional sets: a test double or an older database may not have them.
+        // Only the self-study bank holds self-study questions and reports, and only AI questions come from a self-study job.
+        var practice = bank.Type == Domain.Enums.BankType.Practice;
+        var jobIds = practice
+            ? questions.Where(q => q.OriginKind == "AI" && q.ContentJobId != null).Select(q => q.ContentJobId!.Value).Distinct().ToArray()
+            : [];
+        var selfStudyJobs = jobIds.Length == 0 || db.ContentJobs is null
+            ? new HashSet<long>()
+            : (await db.ContentJobs.AsNoTracking().Where(j => jobIds.Contains(j.Id) && j.Kind == SelfStudy.Ai.SelfStudyAiNames.JobKind)
+                .Select(j => j.Id).ToArrayAsync(ct)).ToHashSet();
+        var reports = !practice || db.SelfStudyQuestionReports is null
+            ? []
+            : await db.SelfStudyQuestionReports.AsNoTracking()
+                .Where(r => allQuestionIds.Contains(r.QuestionVersionId) && r.Status == SelfStudy.SelfStudyReportStatuses.Open)
+                .OrderByDescending(r => r.CreatedAt).ThenByDescending(r => r.Id)
+                .Select(r => new { r.QuestionVersionId, Dto = new CatalogStudentReportDto(r.Id, r.Reason, r.Note, r.CreatedAt) })
+                .ToArrayAsync(ct);
+        var reportsByVersion = reports.ToLookup(r => r.QuestionVersionId, r => r.Dto);
+
         CatalogQuestionDto Map(QuestionContentVersion q)
         {
+            var selfStudy = q.ContentJobId is long job && selfStudyJobs.Contains(job);
             var skill = skills.GetValueOrDefault(q.SkillAreaId) ?? "";
             var review = reviews.FirstOrDefault(r => r.QuestionVersionId == q.Id);
             var segment = q.SourceSegmentId is long sid ? segments.GetValueOrDefault(sid) : null;
@@ -97,9 +117,12 @@ internal static class CatalogReader
                 Options=q.Options.OrderBy(o => o.DisplayOrder).Select(o => new CatalogOptionDto(o.Id,o.OptionKey,o.Content,o.DisplayOrder,o.IsCorrect)).ToArray(),
                 Explanation=Deserialize<CatalogExplanation>(q.ExplanationJson) ?? new(""),
                 ContentHash=q.ContentHash, SealedAt=q.SealedAt, CreatedByUserId=q.CreatedBy,
-                CreatedByName=names.GetValueOrDefault(q.CreatedBy) ?? "", ReviewedByUserId=review?.ReviewerId,
+                // A self-study question records the student who caused it; that name is not for the coordinator's screen.
+                CreatedByName=selfStudy ? "" : names.GetValueOrDefault(q.CreatedBy) ?? "", ReviewedByUserId=review?.ReviewerId,
                 ReviewedByName=review is not null ? names.GetValueOrDefault(review.ReviewerId) : null,
-                ReviewNotes=review?.Comment, UpdatedAt=q.UpdatedAt
+                ReviewNotes=review?.Comment, UpdatedAt=q.UpdatedAt,
+                SelfStudyGenerated=selfStudy,
+                StudentReports=reportsByVersion[q.Id].Take(20).ToArray()
             };
         }
         var mappedQuestions = questions.ToDictionary(q => q.Id, Map);

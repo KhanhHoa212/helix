@@ -41,6 +41,20 @@ export type CatalogOriginKind =
   | "Import"
   | "LegacyReconstructed";
 
+/** The directory's origin filter: a stored origin, or one of two self-study views that sit beside them. */
+export type CatalogOriginFilter =
+  | CatalogOriginKind
+  | "SelfStudyAi"
+  | "Reported";
+
+/** A student's report of a question from self-study, without who sent it. */
+export interface CatalogStudentReportDto {
+  id: number;
+  reason: "WrongAnswer" | "Ambiguous" | "BadExplanation" | "Typo" | "Other";
+  note: string | null;
+  createdAt: string;
+}
+
 export type StimulusKind = "Reading" | "Listening";
 
 export interface CatalogDetailLabelCountDto {
@@ -160,6 +174,10 @@ export interface CatalogQuestionVersionDto {
   reviewNotes: string | null;
   updatedAt: string;
   linterIssues: QuestionLinterIssueDto[];
+  /** Written by the AI for self-study; shown as "made by the system". */
+  selfStudyGenerated?: boolean;
+  /** Open self-study reports, newest first. */
+  studentReports?: CatalogStudentReportDto[];
 }
 
 export interface CatalogQuestionSetVersionDto {
@@ -329,5 +347,10 @@ export interface FastApproveResultDto {
   skippedCount: number;
   sealedTimestampUtc: string;
   targetEligibility: CatalogEligibilityStatus;
-  failures?: Array<{ entryId: string; code: string }>;
+  /** Entries left as drafts, with why; `blockers` names the findings when the code is CATALOG_REVIEW_BLOCKED. */
+  failures?: Array<{
+    entryId: string;
+    code: string;
+    blockers?: Array<{ code: string; evidence?: string | null }>;
+  }>;
 }

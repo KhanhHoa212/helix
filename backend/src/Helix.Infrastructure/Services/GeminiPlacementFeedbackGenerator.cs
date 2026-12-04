@@ -2,15 +2,24 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Helix.Application.Contracts.Services;
 using Helix.Application.Features.AdaptivePlacement;
+using Helix.Domain.Enums;
 using Helix.Infrastructure.Options;
+using Helix.Infrastructure.Services.AiUsage;
 using Microsoft.Extensions.Options;
 
 namespace Helix.Infrastructure.Services;
 
-public sealed class GeminiPlacementFeedbackGenerator(HttpClient client, IOptions<GeminiOptions> options) : IPlacementFeedbackGenerator
+public sealed class GeminiPlacementFeedbackGenerator(HttpClient client, IOptions<GeminiOptions> options,
+    IAiUsageTracker? usageTracker = null) : IPlacementFeedbackGenerator
 {
+    private readonly IAiUsageTracker _usage = usageTracker ?? NullAiUsageTracker.Instance;
     private static readonly JsonSerializerOptions Json = PlacementFeedbackPrompt.Json;
-    public async Task<PlacementFeedbackGeneration> GenerateAsync(AdaptivePlacementResult result,
+    public Task<PlacementFeedbackGeneration> GenerateAsync(AdaptivePlacementResult result,
+        IReadOnlyList<PlacementReviewItem> questions, string language, CancellationToken ct) =>
+        _usage.TrackAsync(AiFeature.PlacementFeedback, ct, () => GenerateCoreAsync(result, questions, language, ct),
+            generation => generation.Content is null, generation => generation.ErrorCode);
+
+    private async Task<PlacementFeedbackGeneration> GenerateCoreAsync(AdaptivePlacementResult result,
         IReadOnlyList<PlacementReviewItem> questions, string language, CancellationToken ct)
     {
         var config = options.Value;

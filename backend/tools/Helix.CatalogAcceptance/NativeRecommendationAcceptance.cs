@@ -13,9 +13,10 @@ using Npgsql;
 /// </summary>
 internal static class NativeRecommendationAcceptance
 {
-    /// <summary>Statements one read may cost: the student, the skill state, the latest result, an open test, the profile, the skill areas
-    /// and the self-study bank. Each is about 80 ms against the remote database.</summary>
-    private const int StatementBudget = 8;
+    /// <summary>Statements one read may cost: the student, the skill state, the latest result, an open test, the profile, the skill areas,
+    /// the self-study bank, the answers per knowledge point and the sessions, plus the one-time check that the self-study tables exist.
+    /// Each is about 80 ms against the remote database.</summary>
+    private const int StatementBudget = 10;
 
     private sealed class Counter { public List<string> Statements { get; } = []; public int Transactions { get; set; } }
 

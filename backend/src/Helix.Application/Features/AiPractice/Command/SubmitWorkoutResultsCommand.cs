@@ -66,7 +66,8 @@ public sealed class SubmitWorkoutResultsCommandHandler
                 var mistake = learningPayload.RecordedMistakes
                     .FirstOrDefault(m => string.Equals(m.Id, item.MistakeId, StringComparison.OrdinalIgnoreCase));
 
-                if (mistake is null) continue;
+                // A multiple-choice answer says nothing about how a sound is pronounced: only the spoken drill may change it.
+                if (mistake is null || MistakeMastery.IsSound(mistake)) continue;
 
                 if (MistakeMastery.Apply(mistake, item.IsCorrect, now) && !string.IsNullOrWhiteSpace(mistake.GrammarRuleTag))
                 {

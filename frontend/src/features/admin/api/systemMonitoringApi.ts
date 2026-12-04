@@ -97,7 +97,10 @@ export type MonitoringWorkerKey =
   | "sessionCleanup"
   | "googleCalendar"
   | "pronunciation"
-  | "assistantRetention";
+  | "assistantRetention"
+  | "selfStudyAi"
+  | "selfStudyBankWarmer"
+  | "aiUsage";
 
 /** One background worker of the server that answered. */
 export interface MonitoringWorker {

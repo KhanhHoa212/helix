@@ -2,7 +2,9 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Helix.Application.Contracts.Services;
 using Helix.Application.Features.ProficiencySummary;
+using Helix.Domain.Enums;
 using Helix.Infrastructure.Options;
+using Helix.Infrastructure.Services.AiUsage;
 using Microsoft.Extensions.Options;
 
 namespace Helix.Infrastructure.Services;
@@ -15,9 +17,15 @@ namespace Helix.Infrastructure.Services;
 /// thinking level and a second model when the first one cannot answer. A wrong answer from the first model is not sent to the second:
 /// the handler asks again instead.
 /// </summary>
-public sealed class GeminiProficiencySummaryGenerator(HttpClient client, IOptions<GeminiOptions> options) : IProficiencySummaryGenerator
+public sealed class GeminiProficiencySummaryGenerator(HttpClient client, IOptions<GeminiOptions> options,
+    IAiUsageTracker? usageTracker = null) : IProficiencySummaryGenerator
 {
-    public async Task<ProficiencySummaryGeneration> GenerateAsync(ProficiencyEvidence evidence, string language, CancellationToken ct)
+    private readonly IAiUsageTracker _usage = usageTracker ?? NullAiUsageTracker.Instance;
+    public Task<ProficiencySummaryGeneration> GenerateAsync(ProficiencyEvidence evidence, string language, CancellationToken ct) =>
+        _usage.TrackAsync(AiFeature.ProficiencySummary, ct, () => GenerateCoreAsync(evidence, language, ct),
+            generation => generation.Content is null, generation => generation.ErrorCode);
+
+    private async Task<ProficiencySummaryGeneration> GenerateCoreAsync(ProficiencyEvidence evidence, string language, CancellationToken ct)
     {
         var config = options.Value;
         if (string.IsNullOrWhiteSpace(config.ApiKey)) return new(config.ProficiencyModel, null, "PROFICIENCY_AI_NOT_CONFIGURED");

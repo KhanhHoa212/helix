@@ -53,7 +53,7 @@ export default function TodayClassesWidget() {
   const upcoming = Boolean(data && !data.isToday && rows.length > 0);
 
   return (
-    <section className="flex h-full flex-col rounded-xl border border-line bg-white shadow-sm">
+    <section className="flex flex-col rounded-xl border border-line bg-white shadow-sm">
       <div className="border-b border-line px-5 py-4">
         <h2 className="flex items-center gap-2 text-base font-bold text-ink">
           <CalendarDays size={18} className="text-brand-700" />

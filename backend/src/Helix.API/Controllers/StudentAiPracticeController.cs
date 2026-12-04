@@ -1,6 +1,5 @@
 using Helix.Application.Features.AiPractice.Commands.CompleteAiPracticeSession;
 using Helix.Application.Features.AiPractice.Commands.ExtendAiPracticeSession;
-using Helix.Application.Features.AiPractice.Commands.GenerateAiSkillWorkout;
 using Helix.Application.Features.AiPractice.Commands.GenerateMistakeWorkout;
 using Helix.Application.Features.AiPractice.Commands.SendAiPracticeTurn;
 using Helix.Application.Features.AiPractice.Commands.StartAiPracticeSession;
@@ -277,16 +276,8 @@ public sealed class StudentAiPracticeController : ControllerBase
         return Ok(result);
     }
 
-    [HttpPost("workout")]
-    public async Task<IActionResult> GenerateWorkout(
-        [FromBody] GenerateAiSkillWorkoutCommand command,
-        CancellationToken cancellationToken)
-    {
-        var result = await _sender.Send(command, cancellationToken);
-        return Ok(result);
-    }
-
     [HttpPost("workout/mistakes")]
+    [EnableRateLimiting(RateLimitingPolicies.AiGeneration)]
     public async Task<IActionResult> GenerateMistakeWorkout(
         [FromBody] GenerateMistakeWorkoutRequest? request,
         CancellationToken cancellationToken)

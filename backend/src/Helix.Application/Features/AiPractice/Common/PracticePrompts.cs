@@ -5,27 +5,13 @@ using Helix.Application.Features.LearningCompanion;
 namespace Helix.Application.Features.AiPractice.Common;
 
 /// <summary>
-/// What the two practice-question generators ask the model. Pure text: nothing here calls the provider. Lines end with a line feed
+/// What the practice-question generator asks the model. Pure text: nothing here calls the provider. Lines end with a line feed
 /// on every machine.
 /// </summary>
 public static class PracticePrompts
 {
     /// <summary>The skills a mistake workout is about: the rules the student's recorded mistakes belong to are grammar and vocabulary.</summary>
     private static readonly IReadOnlyList<string> MistakeWorkoutSkills = [CompanionSkills.Grammar, CompanionSkills.Vocabulary];
-
-    /// <summary>The system prompt of a practice set about one skill ("Grammar", or a combined area such as "Grammar &amp; Vocabulary").</summary>
-    public static string SkillWorkout(StudentAiContextSummaryDto context, string targetSkillName) => Lf($"""
-        You are an English assessment designer for Hope School (HELIX platform).
-        Create 5 single-choice practice questions tailored to this student:
-        {LevelSection(context, TargetSkillsOf(targetSkillName))}
-        - Target Weak Skill: {targetSkillName}
-        - Student Interests/Goals: {string.Join(", ", context.LearningGoals)}
-        - Recurring Mistakes to target: {string.Join("; ", context.ActiveWeaknesses)}
-
-        Rules:
-        - Each question must have 4 options with IDs "A", "B", "C", "D" and 1 correct answer in 'acceptedAnswers'.
-        - 'explanation' must be written in clear, encouraging English explaining why the answer is correct.
-        """);
 
     /// <summary>The system prompt of a practice set built from the student's recorded mistakes.</summary>
     public static string MistakeWorkout(StudentAiContextSummaryDto context, string mode, IReadOnlyList<AiRecordedMistakeItem> targetMistakes)
@@ -46,7 +32,7 @@ public static class PracticePrompts
             {LevelSection(context, MistakeWorkoutSkills)}
             - Practice Mode: {mode} ({modeInstruction})
             - Target Mistakes to address:
-            {(targetMistakes.Count > 0 ? string.Join("\n", mistakesContext) : "No previous mistakes recorded yet. Target general weaknesses: " + string.Join("; ", context.ActiveWeaknesses))}
+            {(targetMistakes.Count > 0 ? string.Join("\n", mistakesContext) : "No previous mistakes recorded yet. Target general weaknesses: " + TextWeaknesses(context))}
 
             Rules:
             1. Return exactly 5 questions.
@@ -62,10 +48,6 @@ public static class PracticePrompts
                - explanation: a warm, clear explanation of why the correct option is right.
             """);
     }
-
-    /// <summary>The companion skills a skill-area name stands for ("Grammar &amp; Vocabulary" is two). A name it does not know is none.</summary>
-    public static IReadOnlyList<string> TargetSkillsOf(string skillAreaName) =>
-        CompanionSkills.FromSkillArea(skillAreaName).Select(share => share.Skill).ToList();
 
     /// <summary>
     /// The level section of a practice prompt. A student with a skill state gets the level of each skill the task is about. A student
@@ -96,6 +78,10 @@ public static class PracticePrompts
             skills = evidence.Skills.Select(s => new { s.SkillCode, s.Count, s.SupportedQuestionLevel, s.Bands }),
         });
     }
+
+    /// <summary>The recorded weaknesses a text question can practise: every one except weak sounds.</summary>
+    private static string TextWeaknesses(StudentAiContextSummaryDto context) =>
+        string.Join("; ", context.ActiveWeaknesses.Where(w => !MistakeMastery.IsSoundWeakness(w)));
 
     private static string Lf(string text) => text.Replace("\r\n", "\n");
 }

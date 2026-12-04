@@ -726,7 +726,7 @@ function RunningPlacement({ state }: { state: AdaptiveState }) {
         </div>
       )}
 
-      <footer className="sticky bottom-0 z-10 rounded-xl border border-slate-200/90 bg-white/95 backdrop-blur-md p-3 sm:p-3.5 shadow-lg shadow-slate-900/5 space-y-1.5">
+      <footer className="sticky bottom-0 z-10 rounded-xl border border-slate-200/90 bg-white/95 backdrop-blur-md p-3 sm:p-3.5 shadow-lg shadow-slate-900/5 space-y-1.5 max-md:bottom-[calc(65px+env(safe-area-inset-bottom))]">
         <div className="flex items-center justify-between gap-2">
           <Button
             variant="ghost"

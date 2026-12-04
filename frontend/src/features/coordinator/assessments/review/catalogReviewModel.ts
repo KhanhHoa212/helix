@@ -22,3 +22,13 @@ export const isMutableCatalogDraft = (
 ) => record.reviewStatus === "Draft" && !record.sealedAt;
 export const catalogRecord = (entry: CatalogEntryDto) =>
   entry.entryKind === "question" ? entry.item : entry.set;
+
+/** Computes whole-number approval percentage capped at 99% until every item is approved. */
+export function computeCatalogApprovalPercent(
+  approved: number,
+  total: number,
+): number {
+  if (total <= 0) return 0;
+  if (approved >= total) return 100;
+  return Math.min(99, Math.floor((approved / total) * 100));
+}

@@ -60,7 +60,7 @@ import {
   weekdayLabel,
 } from "@/features/student/home/homeTime";
 import { useApiResource } from "@/shared/hooks/useApiResource";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { seedClassCaches } from "@/features/student/api/studentClassQueries";
 import { OverviewSkeleton } from "@/features/student/home/OverviewSkeleton";
 import { collectPagedItems } from "@/shared/api/collectPagedItems";
@@ -169,20 +169,19 @@ export default function StudentDashboardPage() {
       initialDataUpdatedAt: saved?.savedAt,
     },
   );
-  // The AI coach summary only adds detail and is the slowest call, so the page does not wait for it.
-  const aiResource = useApiResource(
-    (signal) => aiPracticeApi.getContextSummary({ signal }).catch(() => null),
-    [],
-    { queryKey: ["student", "ai-context-summary"] },
-  );
-
+  // The AI coach summary only adds detail and is the slowest call, so the page does not wait for it. The same key as
+  // self-study, the profile and AI practice, so moving between them reuses one request; a failure just leaves it out.
+  const aiResource = useQuery({
+    queryKey: ["ai-practice", "context"],
+    queryFn: () => aiPracticeApi.getContextSummary(),
+  });
 
   const {
     classes = [],
     sessions = [],
     assignments: loadedAssignments = [],
   } = resource.data ?? {};
-  const aiContext = aiResource.data;
+  const aiContext = aiResource.data ?? null;
   // The server's isPastDue is a snapshot from load time; the clock keeps moving.
   const assignments = loadedAssignments.map((a) =>
     !a.isPastDue && Date.parse(a.deadline) <= now

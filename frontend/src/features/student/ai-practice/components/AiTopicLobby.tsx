@@ -603,7 +603,7 @@ export function AiTopicLobby({
 
       {/* Confirmation Dialog on switching scenario */}
       {pendingScenario && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-xs">
+        <div className="fixed inset-0 z-[75] flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-xs">
           <div
             role="dialog"
             aria-modal="true"

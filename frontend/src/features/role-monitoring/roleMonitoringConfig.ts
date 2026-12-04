@@ -1,5 +1,4 @@
 import {
-  BookCheck,
   BrainCircuit,
   CalendarClock,
   CalendarDays,
@@ -7,7 +6,6 @@ import {
   FileSpreadsheet,
   FileWarning,
   FolderInput,
-  ListChecks,
   NotebookPen,
   Sparkles,
   UserX,
@@ -25,7 +23,7 @@ export interface RoleItemConfig {
   to: string;
   /** The counts worth showing for this role, in order. */
   facts: RoleMonitoringField[];
-  /** The copy group under `admin:taskMonitoring.items`; a student reads different words for the same function. */
+  /** The copy group under `admin:taskMonitoring.items`. */
   copy: string;
 }
 
@@ -57,7 +55,7 @@ export const ROLE_CONFIG: Record<RoleMonitoringRole, RoleConfig> = {
     items: {
       attendance: {
         icon: ClipboardCheck,
-        to: "/mentor/attendance",
+        to: "/mentor/classes",
         facts: ["waiting", "attention", "done"],
         copy: "attendance",
       },
@@ -195,65 +193,6 @@ export const ROLE_CONFIG: Record<RoleMonitoringRole, RoleConfig> = {
       },
     ],
   },
-  student: {
-    items: {
-      assignments: {
-        icon: ListChecks,
-        to: "/student/assignments",
-        facts: ["waiting", "attention", "failed", "done"],
-        copy: "assignments",
-      },
-      grading: {
-        icon: BookCheck,
-        to: "/student/grades",
-        facts: ["waiting", "done"],
-        copy: "studentGrading",
-      },
-      aiFeedback: {
-        icon: Sparkles,
-        to: "/student/grades",
-        facts: ["waiting", "failed", "done"],
-        copy: "studentAiFeedback",
-      },
-      absences: {
-        icon: UserX,
-        to: "/student/attendance",
-        facts: ["waiting", "attention", "failed", "done"],
-        copy: "absences",
-      },
-      googleCalendar: calendar("/profile"),
-    },
-    tiles: [
-      {
-        key: "assignments",
-        field: "waiting",
-        label: "dueSoon",
-        icon: ListChecks,
-        tone: "brand",
-      },
-      {
-        key: "assignments",
-        field: "attention",
-        label: "overdue",
-        icon: FileWarning,
-        tone: "warning",
-      },
-      {
-        key: "grading",
-        field: "waiting",
-        label: "waitingGrade",
-        icon: BookCheck,
-        tone: "brand",
-      },
-      {
-        key: "absences",
-        field: "waiting",
-        label: "absences",
-        icon: UserX,
-        tone: "warning",
-      },
-    ],
-  },
   hopeSchool: {
     items: {
       studentLists: {
@@ -340,7 +279,6 @@ export const REASON_COUNT: Record<string, RoleMonitoringField | "stuck"> = {
   waitingLong: "attention",
   rejected: "failed",
   review: "attention",
-  missed: "failed",
   overLimit: "failed",
   atLimit: "attention",
   manyMissed: "attention",
@@ -348,8 +286,7 @@ export const REASON_COUNT: Record<string, RoleMonitoringField | "stuck"> = {
 
 /** Route of each role's page, for the menu and the links between roles' pages. */
 export const ROLE_MONITORING_PATH: Record<RoleMonitoringRole, string> = {
-  coordinator: "/coordinator/task-monitoring",
-  mentor: "/mentor/task-monitoring",
-  student: "/student/task-monitoring",
-  hopeSchool: "/hope-school-rep/task-monitoring",
+  coordinator: "/coordinator/monitoring",
+  mentor: "/mentor/monitoring",
+  hopeSchool: "/hope-school-rep/monitoring",
 };

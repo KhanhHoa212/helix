@@ -79,11 +79,8 @@ const SystemMonitoringPage = lazy(
 const CoordinatorDashboardPage = lazy(
   () => import("@/features/coordinator/pages/CoordinatorDashboardPage"),
 );
-const RoleMonitoringPage = lazy(
-  () => import("@/features/role-monitoring/pages/RoleMonitoringPage"),
-);
-const CoordinatorMonitoringPage = lazy(
-  () => import("@/features/coordinator/pages/CoordinatorMonitoringPage"),
+const MonitoringWorkspacePage = lazy(
+  () => import("@/features/role-monitoring/pages/MonitoringWorkspacePage"),
 );
 const ProgramsPage = lazy(
   () => import("@/features/coordinator/pages/ProgramsPage"),
@@ -621,17 +618,13 @@ function AppRoutes() {
         path="/coordinator/monitoring/:tab?"
         element={
           <Guarded allow={roles.coordinator} view="coordinator-monitoring">
-            <CoordinatorMonitoringPage />
+            <MonitoringWorkspacePage audience="coordinator" />
           </Guarded>
         }
       />
       <Route
         path="/coordinator/task-monitoring"
-        element={
-          <Guarded allow={roles.coordinator} view="coordinator-task-monitoring">
-            <RoleMonitoringPage />
-          </Guarded>
-        }
+        element={<Navigate to="/coordinator/monitoring" replace />}
       />
       <Route
         path="/coordinator/programs"
@@ -831,12 +824,16 @@ function AppRoutes() {
         }
       />
       <Route
-        path="/mentor/task-monitoring"
+        path="/mentor/monitoring/:tab?"
         element={
-          <Guarded allow={roles.mentor} view="mentor-task-monitoring">
-            <RoleMonitoringPage />
+          <Guarded allow={roles.mentor} view="mentor-monitoring">
+            <MonitoringWorkspacePage audience="mentor" />
           </Guarded>
         }
+      />
+      <Route
+        path="/mentor/task-monitoring"
+        element={<Navigate to="/mentor/monitoring" replace />}
       />
       <Route
         path="/mentor/classes"
@@ -976,11 +973,7 @@ function AppRoutes() {
       />
       <Route
         path="/student/task-monitoring"
-        element={
-          <Guarded allow={roles.student} view="student-task-monitoring">
-            <RoleMonitoringPage />
-          </Guarded>
-        }
+        element={<Navigate to="/student" replace />}
       />
       <Route
         path="/student/pond"
@@ -1209,12 +1202,16 @@ function AppRoutes() {
         }
       />
       <Route
-        path="/hope-school-rep/task-monitoring"
+        path="/hope-school-rep/monitoring/:tab?"
         element={
-          <Guarded allow={roles.hopeSchool} view="hope-school-task-monitoring">
-            <RoleMonitoringPage />
+          <Guarded allow={roles.hopeSchool} view="hope-school-monitoring">
+            <MonitoringWorkspacePage audience="hopeSchool" />
           </Guarded>
         }
+      />
+      <Route
+        path="/hope-school-rep/task-monitoring"
+        element={<Navigate to="/hope-school-rep/monitoring" replace />}
       />
       <Route
         path="/hope-school-rep/students"

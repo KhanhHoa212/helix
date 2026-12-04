@@ -25,7 +25,6 @@ import {
   Search,
   ChevronRight,
   ScrollText,
-  ChartNoAxesCombined,
   Fish,
   type LucideIcon,
   ClipboardList,
@@ -208,11 +207,6 @@ function buildNavigation(
       {
         to: "/coordinator/monitoring",
         label: t("monitoring"),
-        icon: ChartNoAxesCombined,
-      },
-      {
-        to: "/coordinator/task-monitoring",
-        label: t("taskMonitoring"),
         icon: Activity,
       },
       {
@@ -297,8 +291,8 @@ function buildNavigation(
         ],
       },
       {
-        to: "/mentor/task-monitoring",
-        label: t("taskMonitoring"),
+        to: "/mentor/monitoring",
+        label: t("monitoring"),
         icon: Activity,
       },
     ],
@@ -342,11 +336,6 @@ function buildNavigation(
           },
         ],
       },
-      {
-        to: "/student/task-monitoring",
-        label: t("taskMonitoring"),
-        icon: Activity,
-      },
     ],
     "hope-school": [
       { to: "/hope-school-rep", label: t("overview"), icon: LayoutDashboard },
@@ -378,8 +367,8 @@ function buildNavigation(
         ],
       },
       {
-        to: "/hope-school-rep/task-monitoring",
-        label: t("taskMonitoring"),
+        to: "/hope-school-rep/monitoring",
+        label: t("monitoring"),
         icon: Activity,
       },
     ],

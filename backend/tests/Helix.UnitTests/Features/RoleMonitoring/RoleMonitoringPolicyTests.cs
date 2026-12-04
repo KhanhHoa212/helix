@@ -23,8 +23,6 @@ public class RoleMonitoringPolicyTests
             RoleMonitoringPolicy.Keys(RoleMonitoringScope.Mentor));
         Assert.Contains("importReviews", RoleMonitoringPolicy.Keys(RoleMonitoringScope.Coordinator));
         Assert.Contains("questionBank", RoleMonitoringPolicy.Keys(RoleMonitoringScope.Coordinator));
-        Assert.Equal(["assignments", "grading", "aiFeedback", "absences", "googleCalendar"],
-            RoleMonitoringPolicy.Keys(RoleMonitoringScope.Student));
         Assert.Equal(["studentLists", "attendanceRisk", "missedWork"], RoleMonitoringPolicy.Keys(RoleMonitoringScope.HopeSchool));
     }
 
@@ -47,12 +45,11 @@ public class RoleMonitoringPolicyTests
     }
 
     [Fact]
-    public void Grading_WorkWaitingOverThreeDays_WarnsTheMentorButNeverTheStudent()
+    public void Grading_WorkWaitingOverThreeDays_WarnsTheMentor()
     {
         var counts = Counts("grading", waiting: 4, attention: 1);
 
         Assert.Equal((MonitoringStatus.Warning, "gradingLate"), (Item(counts).Status, Item(counts).Reason));
-        Assert.Equal(MonitoringStatus.Healthy, Item(counts, RoleMonitoringScope.Student).Status);
         Assert.Equal(MonitoringStatus.Healthy, Item(Counts("grading", waiting: 4)).Status);
     }
 
@@ -76,15 +73,6 @@ public class RoleMonitoringPolicyTests
     {
         Assert.Equal(MonitoringStatus.Healthy, Item(Counts("aiFeedback", failed: 2), RoleMonitoringScope.Coordinator).Status);
         Assert.Equal(MonitoringStatus.Warning, Item(Counts("aiFeedback", failed: 3), RoleMonitoringScope.Coordinator).Status);
-    }
-
-    [Fact]
-    public void AiFeedback_ForAStudent_OnlyAFailureMatters()
-    {
-        Assert.Equal(MonitoringStatus.Healthy, Item(Counts("aiFeedback", waiting: 2, stuck: 1), RoleMonitoringScope.Student).Status);
-        Assert.Equal((MonitoringStatus.Warning, "failed"),
-            (Item(Counts("aiFeedback", failed: 1), RoleMonitoringScope.Student).Status,
-             Item(Counts("aiFeedback", failed: 1), RoleMonitoringScope.Student).Reason));
     }
 
     [Theory]
@@ -157,16 +145,7 @@ public class RoleMonitoringPolicyTests
         Assert.Equal(MonitoringStatus.Healthy, Item(Counts("questionBank", waiting: 2, done: 4)).Status);
     }
 
-    [Fact]
-    public void Assignments_OverdueWorkThatCanStillBeSent_ComesFirst()
-    {
-        Assert.Equal("overdue", Item(Counts("assignments", attention: 1, failed: 1), RoleMonitoringScope.Student).Reason);
-        Assert.Equal("missed", Item(Counts("assignments", failed: 1), RoleMonitoringScope.Student).Reason);
-        Assert.Equal(MonitoringStatus.Healthy, Item(Counts("assignments", waiting: 3), RoleMonitoringScope.Student).Status);
-    }
-
     [Theory]
-    [InlineData("absences")]
     [InlineData("attendanceRisk")]
     public void Absences_OverTheLimitIsCritical_AtTheLimitAWarning(string key)
     {

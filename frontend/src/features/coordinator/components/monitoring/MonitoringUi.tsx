@@ -1,7 +1,7 @@
 import { formatNumber } from "@/shared/i18n/formatting";
 import type { ReactNode } from "react";
 import type { LucideIcon } from "lucide-react";
-import { SourceTag } from "@/features/coordinator/components/dashboard-preview/PreviewPrimitives";
+import { bentoCard } from "@/features/admin/components/monitoring/bento/TelemetryBento";
 export type Tone = "brand" | "success" | "warning" | "danger" | "neutral";
 export const palette = {
   brand: "#1392ec",
@@ -53,12 +53,11 @@ const toneStyle: Record<
     ring: "#9db0bd",
   },
 };
-/** Bounded rounded panel with icon, source tag and description. */
+/** Monitoring card with icon, title and description. */
 export function Panel({
   icon: Icon,
   title,
   description,
-  demo,
   action,
   children,
   className = "",
@@ -66,28 +65,21 @@ export function Panel({
   icon: LucideIcon;
   title: string;
   description: string;
-  demo: boolean;
   action?: ReactNode;
   children: ReactNode;
   className?: string;
 }) {
   return (
-    <section
-      aria-label={title}
-      className={`min-w-0 rounded-[22px] border border-line/70 bg-white p-5 shadow-[0_6px_24px_rgb(6,43,74,0.04)] ${className}`}
-    >
+    <section aria-label={title} className={`${bentoCard} p-5 ${className}`}>
       <header className="mb-5 flex items-start justify-between gap-4">
         <div className="flex min-w-0 items-start gap-3">
           <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-700">
             <Icon size={17} aria-hidden="true" />
           </span>
           <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <h3 className="text-[15px] font-bold tracking-tight text-brand-950">
-                {title}
-              </h3>
-              <SourceTag live={!demo} demo={demo} />
-            </div>
+            <h3 className="text-[15px] font-bold tracking-tight text-brand-950">
+              {title}
+            </h3>
             <p className="mt-1 text-xs leading-relaxed text-ink-subtle">
               {description}
             </p>
@@ -179,7 +171,7 @@ export function KpiTile({
   return (
     <section
       aria-label={label}
-      className="group relative overflow-hidden rounded-[22px] border border-line/70 bg-white p-5 shadow-[0_6px_24px_rgb(6,43,74,0.04)] transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_10px_30px_rgb(6,43,74,0.08)] motion-reduce:transition-none motion-reduce:hover:translate-y-0"
+      className={`relative overflow-hidden ${bentoCard} p-5`}
     >
       <span
         aria-hidden="true"

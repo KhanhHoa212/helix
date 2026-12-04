@@ -127,6 +127,69 @@ const historyRow = (attemptId) => ({
 let scenario = "none";
 let availabilityMode = "ok"; // ok | error | cooldown | resume
 let contextMode = "ok"; // ok | error | hold
+let dailyPlanOn = false; // the server keeps a daily plan, so the goals card offers the daily goal
+let planGoal = 10;
+const goalChanges = [];
+const dailyPlanBody = () => ({
+  ready: true,
+  planDate: "2026-12-04",
+  goalMinutes: planGoal,
+  steps: [],
+  doneCount: 0,
+  completed: false,
+  nextStepIndex: null,
+});
+let recommendationsMode = "none"; // none (not offered) | practice | ceiling | placement
+// What the Learning Hub recommends, as the page's main button follows it.
+const recommendationItems = {
+  practice: [
+    {
+      kind: "Practice",
+      reason: "WeakestSkill",
+      skill: "Grammar",
+      detailTag: "Articles",
+      minutes: 10,
+      target: "self-study",
+    },
+  ],
+  // Practice has reached its ceiling: the placement retake comes first, and the skill that got there is its detail.
+  ceiling: [
+    {
+      kind: "Placement",
+      reason: "PracticeCeilingReached",
+      skill: null,
+      detailTag: "Grammar",
+      minutes: 20,
+      target: "placement",
+    },
+    {
+      kind: "Practice",
+      reason: "WeakestSkill",
+      skill: "Vocabulary",
+      detailTag: null,
+      minutes: 10,
+      target: "self-study",
+    },
+  ],
+  placement: [
+    {
+      kind: "Placement",
+      reason: "PlacementStale",
+      skill: null,
+      detailTag: null,
+      minutes: 20,
+      target: "placement",
+    },
+    {
+      kind: "Practice",
+      reason: "LowestLevel",
+      skill: "Reading",
+      detailTag: null,
+      minutes: 10,
+      target: "self-study",
+    },
+  ],
+};
 let historyRows = 0;
 let historyFails = false;
 // The student's saved goals (learning profile) and the bodies the goals card sends.
@@ -373,6 +436,35 @@ try {
           totalPages: Math.ceil(historyRows / 10),
         });
       }
+      if (dailyPlanOn && url.pathname === "/api/student/self-study/daily-plan")
+        return reply(route, dailyPlanBody());
+      if (
+        dailyPlanOn &&
+        url.pathname === "/api/student/self-study/daily-goal" &&
+        route.request().method() === "PUT"
+      ) {
+        planGoal = route.request().postDataJSON().minutes;
+        goalChanges.push(planGoal);
+        return reply(route, dailyPlanBody());
+      }
+      if (
+        url.pathname === "/api/student/self-study/recommendations" &&
+        recommendationsMode !== "none"
+      )
+        return reply(route, {
+          items: recommendationItems[recommendationsMode],
+          selfStudyAvailable: true,
+          sessionsReady: true,
+          skills: ["Grammar", "Vocabulary", "Reading"].map((name) => ({
+            skill: name,
+            available: true,
+            practiceLevel: "A2",
+            openSessionId: null,
+          })),
+          openMistakeCount: 0,
+          generatedAt: "2026-11-27T01:00:00Z",
+          aiEnabled: false,
+        });
       if (url.pathname === "/api/student/proficiency-summary") {
         if (route.request().method() === "POST") {
           summaryPosts.push(url.searchParams.get("language"));
@@ -410,6 +502,8 @@ try {
     contextMode = over.context ?? "ok";
     historyRows = over.history ?? 0;
     historyFails = over.historyFails ?? false;
+    recommendationsMode = over.recommendations ?? "none";
+    dailyPlanOn = over.dailyPlan ?? false;
     historyPages.length = 0;
     await page.goto(url);
   };
@@ -526,18 +620,23 @@ try {
     1,
     "the overall level says it is being confirmed",
   );
-  await card("Reading")
+  // Grammar is selected by default in the Master-Detail inspector; switching skills shows each skill's detail.
+  const detail = () => page.locator("[data-skill-detail]");
+  assert.match(
+    await detail().innerText(),
+    new RegExp(await tr("assessments:adaptive.profile.evidence.high")),
+  );
+  await card("Reading").click();
+  await detail()
     .getByText(
       await tr("assessments:adaptive.profile.heldNote", { level: "B1" }),
     )
     .waitFor();
-  await card("Listening")
+  await card("Listening").click();
+  await detail()
     .getByText(await tr("assessments:adaptive.profile.gatheringNote"))
     .waitFor();
-  assert.match(
-    await card("Grammar").innerText(),
-    new RegExp(await tr("assessments:adaptive.profile.evidence.high")),
-  );
+  await card("Grammar").click();
   assert.equal(
     await page
       .getByText(await tr("assessments:adaptive.retakeHoldingHint"))
@@ -545,7 +644,16 @@ try {
     0,
     "the confirming note is said once on this page",
   );
+  // Take the default compact landing screenshot before expanding collapsible history.
+  await page.screenshot({
+    path: path.join(output, "measured-en.png"),
+    fullPage: true,
+  });
+  // Test history starts collapsed as a 1-line summary bar and expands to the full list on click.
   const rows = page.locator("[data-test-history] li");
+  assert.equal(await rows.count(), 0);
+  await page.locator("[data-history-toggle]").click();
+  await rows.first().waitFor();
   assert.equal(await rows.count(), 3);
   assert.equal(await page.locator("[data-attempt-status]").count(), 3);
   await page
@@ -556,10 +664,6 @@ try {
       }),
     })
     .waitFor();
-  await page.screenshot({
-    path: path.join(output, "measured-en.png"),
-    fullPage: true,
-  });
   note(
     "a measured profile shows each skill at its own level, one being confirmed and one still gathering evidence",
   );
@@ -573,12 +677,21 @@ try {
   );
   note("a test in the history opens its report");
 
-  // 5. The history is paged one server page at a time.
+  // 5. The history is paged one server page at a time, defaulting to 5 visible rows once expanded.
   await load("measured", { history: 23 });
   await ready();
+  await page.locator("[data-history-toggle]").click();
   await rows.first().waitFor();
-  assert.equal(await rows.count(), 10);
+  assert.equal(await rows.count(), 5);
   assert.deepEqual(historyPages, [1]);
+  await page
+    .getByRole("button", {
+      name: await tr("assessments:adaptive.profile.historyShowMore", {
+        count: 5,
+      }),
+    })
+    .click();
+  assert.equal(await rows.count(), 10);
   await page
     .getByRole("button", {
       name: await tr("common:pagination.goTo", { page: 2 }),
@@ -586,9 +699,17 @@ try {
     })
     .click();
   await page.waitForFunction(
-    () => document.querySelectorAll("[data-test-history] li").length === 10,
+    () => document.querySelectorAll("[data-test-history] li").length === 5,
   );
   assert.ok(historyPages.includes(2), "page 2 was requested from the server");
+  await page
+    .getByRole("button", {
+      name: await tr("assessments:adaptive.profile.historyShowMore", {
+        count: 5,
+      }),
+    })
+    .click();
+  assert.equal(await rows.count(), 10);
   await page
     .getByRole("button", {
       name: await tr("common:pagination.goTo", { page: 3 }),
@@ -627,6 +748,119 @@ try {
   await page.locator('[data-retake-state="resume"]').waitFor();
   note(
     "the wait is counted down, and a test in progress is offered for resuming",
+  );
+
+  // 6b. The main button follows the Learning Hub's first step, in five situations: practise, retake after reaching the
+  // practice ceiling, resume an open test, practise while the retake waits, and retake because the placement is the step.
+  const filled = async (locator) =>
+    !((await locator.getAttribute("class")) ?? "").includes("bg-white");
+  const practiseSkill = async (name) =>
+    page.getByRole("button", {
+      name: await tr("assessments:adaptive.profile.practiceSkillCta", {
+        skill: await tr(`selfStudy:skills.${name}`),
+      }),
+    });
+  const practiceStrip = async () =>
+    page.getByText(await tr("assessments:adaptive.profile.practiceNowTitle"), {
+      exact: true,
+    });
+  const retakeButton = async (label = "assessments:adaptive.retakeTest") =>
+    page
+      .locator('[data-retake-state="ready"]')
+      .getByRole("button", { name: await tr(label), exact: true });
+
+  await load("measured", { history: 3, recommendations: "practice" });
+  await ready();
+  const practiseGrammar = await practiseSkill("Grammar");
+  await practiseGrammar.waitFor();
+  assert.equal(
+    await filled(practiseGrammar),
+    true,
+    "practice is the main button when it is the Hub's first step",
+  );
+  assert.equal(
+    await filled(await retakeButton()),
+    false,
+    "the retake is a secondary button while practice is the first step",
+  );
+
+  await load("measured", { history: 3, recommendations: "ceiling" });
+  await ready();
+  const ceilingButton = await retakeButton(
+    "assessments:adaptive.profile.ceilingRetakeCta",
+  );
+  await ceilingButton.waitFor();
+  assert.equal(
+    await filled(ceilingButton),
+    true,
+    "the retake is the main button once practice has reached its ceiling",
+  );
+  await page
+    .getByText(await tr("assessments:adaptive.profile.ceilingRetakeTitle"), {
+      exact: true,
+    })
+    .waitFor();
+  assert.equal(
+    await (await practiceStrip()).count(),
+    0,
+    "a practice strip was shown next to the ceiling retake",
+  );
+
+  await load("measured", {
+    history: 3,
+    availability: "resume",
+    recommendations: "practice",
+  });
+  await ready();
+  const resumeButton = page
+    .locator('[data-retake-state="resume"]')
+    .getByRole("button", {
+      name: await tr("assessments:adaptive.resumeTestButton"),
+      exact: true,
+    });
+  await resumeButton.waitFor();
+  assert.equal(
+    await filled(resumeButton),
+    true,
+    "resuming an open test is the main button",
+  );
+  assert.equal(
+    await (await practiceStrip()).count(),
+    0,
+    "a practice strip was shown next to an open test",
+  );
+
+  await load("measured", {
+    history: 3,
+    availability: "cooldown",
+    recommendations: "practice",
+  });
+  await ready();
+  const practiseWhileWaiting = await practiseSkill("Grammar");
+  await practiseWhileWaiting.waitFor();
+  assert.equal(
+    await filled(practiseWhileWaiting),
+    true,
+    "practice is the main button while the retake waits",
+  );
+  await page.locator('[data-retake-state="waiting"]').waitFor();
+
+  await load("measured", { history: 3, recommendations: "placement" });
+  await ready();
+  const placementButton = await retakeButton();
+  await placementButton.waitFor();
+  assert.equal(
+    await filled(placementButton),
+    true,
+    "the retake is the main button when the placement is the first step",
+  );
+  assert.equal(
+    await (await practiceStrip()).count(),
+    0,
+    "a practice strip was shown when the placement is the first step",
+  );
+  note(
+    "the main button follows the Hub's first step: practise, ceiling retake, resume, practise while waiting, placement first",
   );
 
   // 7. Failures are said, not hidden, and retry recovers.
@@ -672,9 +906,35 @@ try {
   await page.setViewportSize({ width: 1440, height: 1000 });
   note("the page fits a phone in both languages");
 
-  // 9. The goals card (it replaced the learning profile page): shows what was saved, edits it and sends goals and skills only.
+  // 8b. The daily goal sits directly in the Hero action panel, and only where the server keeps a daily plan.
   await load("measured", { history: 1 });
   await ready();
+  await page.locator("[data-goals-trigger]").waitFor();
+  assert.equal(await page.locator("[data-daily-goal]").count(), 0);
+  await load("measured", { history: 1, dailyPlan: true });
+  await ready();
+  const dailyGoal = page.locator("[data-proficiency-page] [data-daily-goal]");
+  await dailyGoal.waitFor();
+  assert.equal(await dailyGoal.locator("[data-daily-goal-option]").count(), 3);
+  assert.equal(
+    await dailyGoal
+      .locator('[data-daily-goal-option="10"]')
+      .getAttribute("aria-checked"),
+    "true",
+  );
+  await dailyGoal.locator('[data-daily-goal-option="5"]').click();
+  await dailyGoal
+    .locator('[data-daily-goal-option="5"][aria-checked="true"]')
+    .waitFor();
+  assert.deepEqual(goalChanges, [5]);
+  note(
+    "the hero action tier offers the daily goal only where the server keeps a plan",
+  );
+
+  // 9. The goals drawer (opened from the Hero chip): shows what was saved, edits it and sends goals and skills only.
+  await load("measured", { history: 1 });
+  await ready();
+  await page.locator("[data-goals-trigger]").click();
   const goals = page.locator("[data-learning-goals]");
   await goals.getByText("Pass the school exam").waitFor();
   await goals
@@ -724,17 +984,18 @@ try {
     "the goals card shows, edits and saves goals and focus skills; the old address redirects here",
   );
 
-  // 10. The overall review: a missing one is written once on arrival and shown with where each point comes from.
+  // 10. The overall review: a missing one is written once on arrival; starts as a 1-line summary and expands on demand.
   summaryGet = summaryView("Missing");
   summaryPost = summaryView("Ready", writtenSummary);
   summaryPosts.length = 0;
-  await load("measured", { history: 1 });
+  await load("measured", { history: 1, recommendations: "practice", dailyPlan: true });
   await ready();
   const review = page.locator("[data-proficiency-summary]");
   await review.getByText(writtenSummary.headline).waitFor();
   assert.equal(await review.getAttribute("data-proficiency-summary"), "Ready");
   assert.deepEqual(summaryPosts, ["en"]);
-  await review.getByText("Learn five phrasal verbs a day.").waitFor();
+  // Starts collapsed: full paragraph & next-step tips are hidden until expanded.
+  assert.equal(await review.getByText("Learn five phrasal verbs a day.").count(), 0);
   await review
     .getByText(
       await tr("assessments:adaptive.profile.review.priority", {
@@ -742,30 +1003,50 @@ try {
       }),
     )
     .waitFor();
-  // Each skill's assessment sits in that skill's card, with the verdict the server decided and the basis line.
+  // Capture the clean compact 3-tier layout screenshot in default state.
+  await page.screenshot({
+    path: path.join(output, "review-en.png"),
+    fullPage: true,
+  });
+  await review.locator("[data-summary-toggle]").click();
+  await review.getByText("Learn five phrasal verbs a day.").waitFor();
+  // Each skill's assessment sits in the detail inspector when selected, with the verdict on both the list and panel.
   const grammarCard = page.locator('[data-skill-card="Grammar"]');
-  await grammarCard.getByText(writtenSummary.skills[0].workOn).waitFor();
+  const grammarDetail = page.locator('[data-skill-detail="Grammar"]');
+  await grammarDetail.getByText(writtenSummary.skills[0].workOn).waitFor();
   assert.equal(
     await grammarCard
       .locator("[data-skill-verdict]")
       .getAttribute("data-skill-verdict"),
     "NeedsWork",
   );
-  await grammarCard
+  // Basis mini bar chart starts collapsed to reduce clutter and expands on demand.
+  assert.equal(await grammarDetail.getByText(/B1.*0\/4/).count(), 0);
+  await grammarDetail
     .getByText(await tr("assessments:adaptive.profile.review.basisTitle"))
     .click();
-  await grammarCard.getByText(/B1.*0\/4/).waitFor();
+  await grammarDetail.getByText(/B1.*0\/4/).waitFor();
+  await grammarDetail
+    .getByText(await tr("assessments:adaptive.profile.review.basisTitle"))
+    .click();
+  assert.equal(await grammarDetail.getByText(/B1.*0\/4/).count(), 0);
   assert.equal(
     await page
       .locator('[data-skill-card="Vocabulary"] [data-skill-verdict]')
       .getAttribute("data-skill-verdict"),
     "Strong",
   );
-  await noSideOverflow("overall review");
+  // Segmented Radar toggle opens the large 7-skill map and returns cleanly to Details.
+  await page.locator('[data-matrix-view="radar"]').click();
+  await page.locator("[data-skill-radar]").waitFor();
+  await page.evaluate(() => window.scrollTo(0, 0));
   await page.screenshot({
-    path: path.join(output, "review-en.png"),
+    path: path.join(output, "radar-en.png"),
     fullPage: true,
   });
+  await page.locator('[data-matrix-view="details"]').click();
+  await grammarDetail.waitFor();
+  await noSideOverflow("overall review");
   // A current review is shown again without asking for a new one.
   await load("measured", { history: 1 });
   await ready();

@@ -23,7 +23,14 @@ public sealed record StudentAiContextSummaryDto(
     IReadOnlyList<StudentSkillLevelDto>? SkillLevels = null,
     // The companion skills (Grammar, Reading…) the student chose to focus on in their learning profile, in the companion's order. Empty when
     // none were chosen.
-    IReadOnlyList<string>? TargetSkills = null);
+    IReadOnlyList<string>? TargetSkills = null,
+    // The level the student's next speaking call is held at, read from the learning ledger (A1 until the progression rule moves it up).
+    string SpeakingLevel = "A1",
+    // What the partner remembers about the student from earlier calls (short facts, oldest first).
+    IReadOnlyList<string>? MemoryNotes = null);
+
+/// <summary>Where a finished speaking call left the student's level: the level after it, whether it just went up, and how many valid calls (of 3) count toward the next level, with their average.</summary>
+public sealed record SpeakingLevelProgressDto(string Level, bool Promoted, int ValidSessions, int? AverageScore);
 
 /// <summary>One skill of the student as the AI prompts need it: the level measured for that skill (null when none), and how much to trust it.</summary>
 /// <param name="Level">The confirmed question level (PreA1 to C2) a Final measurement supports. Null when the skill was never measured.</param>
@@ -60,7 +67,19 @@ public sealed record AiPronunciationScoresDto(
     double SpeechRateSps,
     double DurationSeconds,
     string ReferenceText,
-    string Source = "gop");
+    string Source = "gop",
+    // What pronunciation-service's quality gate said (PronunciationReliability). Unverified = the gate did not judge this result
+    // (switched off, an older service, a result with no reference transcript): it counts exactly as before.
+    string Reliability = PronunciationReliability.Unverified);
+
+/// <summary>Verdict of pronunciation-service's quality gate on one scored recording.</summary>
+public static class PronunciationReliability
+{
+    public const string Unverified = "unverified";
+    public const string Reliable = "reliable";
+    /// <summary>The recording does not fit the transcript it was scored against: shown on its own card, never counted in the session scores.</summary>
+    public const string Uncertain = "uncertain";
+}
 
 /// <summary>
 /// Feedback on one learner turn: Gemini's grammar note and better sentence, plus the measured word /
@@ -77,7 +96,12 @@ public sealed record AiTurnFeedbackDto(
     IReadOnlyList<AiWordPronunciationDto>? Words = null,
     string? DetectedLanguage = "en",
     AiPronunciationScoresDto? PronunciationScores = null,
-    string? UnclearPhrase = null);
+    string? UnclearPhrase = null,
+    // Clear insults, sexual or hateful talk, or talk of self-harm. Mild swearing and mispronounced words are not flagged.
+    bool Inappropriate = false,
+    // The learner had a suggested reply or a nudge on screen when they spoke, so the sentence may be read out: it still counts for the goals and
+    // the pronunciation, but not for grammar.
+    bool UsedHint = false);
 
 /// <summary>
 /// The part of a streamed turn that is ready before the feedback: what the learner said and the
@@ -105,7 +129,10 @@ public sealed record PronunciationAssessmentResult(
     double CompletenessScore,
     double SpeechRateSps,
     double DurationSeconds,
-    IReadOnlyList<PronunciationWordResult> Words);
+    IReadOnlyList<PronunciationWordResult> Words,
+    string Reliability = PronunciationReliability.Unverified,
+    // What the gate would say even while it is not enforced (telemetry): "reliable", "uncertain" or null when it did not run.
+    string? GateVerdict = null);
 
 public sealed record AiConversationTurnDto(
     string Id,
@@ -170,7 +197,6 @@ public sealed record AiPracticeSessionDto(
     string ScenarioId,
     string ScenarioTitle,
     string CefrLevel,
-    string TargetSkillName,
     IReadOnlyList<AiConversationTurnDto> Turns,
     string Status = "Active",
     int? OverallScore = null,
@@ -207,7 +233,13 @@ public sealed record AiRoleplayPromptContext(
     // Call report only: the measured scores, so the feedback text agrees with the numbers shown.
     Common.SessionScores? MeasuredScores = null,
     // The character's name and a few facts about them (built-in scenarios only).
-    Common.ScenarioPersona? Persona = null);
+    Common.ScenarioPersona? Persona = null,
+    // How many of the learner's latest turns in a row were silent or in Vietnamese (the partner then makes its question easier).
+    int StuckTurns = 0,
+    // Free chat: no scenario, goals or limit; the partner is a friend who follows the learner's lead (see FreeChat).
+    bool IsFreeChat = false,
+    // What the partner remembers about the student from earlier calls.
+    IReadOnlyList<string>? MemoryNotes = null);
 
 public sealed record GeminiRoleplayEvaluationResult(
     string StudentTranscript,
@@ -244,6 +276,9 @@ public sealed class LearningMemoryPayload
     public List<string> ActiveWeaknesses { get; set; } = [];
     public string? LastMentorFeedback { get; set; }
     public List<AiRecordedMistakeItem> RecordedMistakes { get; set; } = [];
+
+    /// <summary>Short facts the partner learned about the student in past calls (see <see cref="Common.MemoryNotes"/>).</summary>
+    public List<string> MemoryNotes { get; set; } = [];
 }
 
 /// <summary>
@@ -260,7 +295,10 @@ public sealed record GeminiSessionSummaryResult(
     IReadOnlyList<GeminiExtractedMistake> ExtractedMistakes,
     int? GoalsScore = null,
     AiSessionPronunciationDto? Pronunciation = null,
-    bool ScoresMeasured = false);
+    bool ScoresMeasured = false,
+    SpeakingLevelProgressDto? LevelProgress = null,
+    // Facts about the student worth remembering next time (name, family, interests, plans); not shown in the report.
+    IReadOnlyList<string>? MemoryNotes = null);
 
 public sealed record GeminiExtractedMistake(
     string MistakeType,
@@ -286,7 +324,8 @@ public sealed record AiSessionSummaryDto(
     AiSessionPronunciationDto? Pronunciation = null,
     IReadOnlyList<AiObjectiveDto>? Objectives = null,
     int? GoalsScore = null,
-    bool ScoresMeasured = false);
+    bool ScoresMeasured = false,
+    SpeakingLevelProgressDto? LevelProgress = null);
 
 /// <summary>A sound that was weak several times during one session (from GOP phone scores).</summary>
 public sealed record AiWeakSoundDto(
@@ -407,7 +446,6 @@ public sealed record StudentAiPracticeSessionSummaryDto(
     string ScenarioTitle,
     string AiRole,
     string CefrLevel,
-    string TargetSkillName,
     string Status,
     int? OverallScore,
     int TurnsCount,
@@ -423,7 +461,6 @@ public sealed record StudentAiPracticeSessionDetailDto(
     string ScenarioTitle,
     string AiRole,
     string CefrLevel,
-    string TargetSkillName,
     string Status,
     int? OverallScore,
     DateTimeOffset CreatedAt,

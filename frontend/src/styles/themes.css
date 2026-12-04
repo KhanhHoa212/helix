@@ -1,0 +1,1612 @@
+/* ============================================================================
+   HELIX Curated Theme System
+   1. Light       — Daylight Sky (default)
+   2. Warm Paper  — Editorial Linen & Botanical Teal (distinct serene light)
+   3. Ocean Dusk  — Luxury Deep Navy with whisper-quiet silk borders
+   4. Biolume Reef — Signature HELIX Abyssal Jade-Teal + Seafoam & Coral
+   ============================================================================ */
+
+[data-theme-switching],
+[data-theme-switching] * {
+  transition: none !important;
+}
+
+/* ----------------------------------------------------------------------------
+   0. Fix Tailwind v3 dropped CSS-variable /opacity utilities across ALL themes
+   ---------------------------------------------------------------------------- */
+
+.bg-brand-100\/50 {
+  background-color: color-mix(in srgb, var(--blue-100) 50%, transparent);
+}
+.bg-brand-100\/70 {
+  background-color: color-mix(in srgb, var(--blue-100) 70%, transparent);
+}
+.bg-brand-100\/90 {
+  background-color: color-mix(in srgb, var(--blue-100) 90%, transparent);
+}
+.bg-brand-200\/70 {
+  background-color: color-mix(in srgb, var(--blue-200) 70%, transparent);
+}
+.bg-brand-50\/15 {
+  background-color: color-mix(in srgb, var(--blue-50) 15%, transparent);
+}
+.bg-brand-50\/20 {
+  background-color: color-mix(in srgb, var(--blue-50) 20%, transparent);
+}
+.bg-brand-50\/25 {
+  background-color: color-mix(in srgb, var(--blue-50) 25%, transparent);
+}
+.bg-brand-50\/40 {
+  background-color: color-mix(in srgb, var(--blue-50) 40%, transparent);
+}
+.bg-brand-50\/50 {
+  background-color: color-mix(in srgb, var(--blue-50) 50%, transparent);
+}
+.bg-brand-50\/60 {
+  background-color: color-mix(in srgb, var(--blue-50) 60%, transparent);
+}
+.bg-brand-50\/70 {
+  background-color: color-mix(in srgb, var(--blue-50) 70%, transparent);
+}
+.bg-brand-50\/80 {
+  background-color: color-mix(in srgb, var(--blue-50) 80%, transparent);
+}
+.bg-brand-50\/90 {
+  background-color: color-mix(in srgb, var(--blue-50) 90%, transparent);
+}
+.bg-brand-950\/40 {
+  background-color: color-mix(in srgb, var(--blue-950) 40%, transparent);
+}
+.bg-canvas\/30 {
+  background-color: color-mix(in srgb, var(--canvas) 30%, transparent);
+}
+.bg-line\/80 {
+  background-color: color-mix(in srgb, var(--line) 80%, transparent);
+}
+.bg-surface-muted\/20 {
+  background-color: color-mix(in srgb, var(--surface-2) 20%, transparent);
+}
+.bg-surface-muted\/30 {
+  background-color: color-mix(in srgb, var(--surface-2) 30%, transparent);
+}
+.bg-surface-muted\/40 {
+  background-color: color-mix(in srgb, var(--surface-2) 40%, transparent);
+}
+.bg-surface-muted\/50 {
+  background-color: color-mix(in srgb, var(--surface-2) 50%, transparent);
+}
+.bg-surface-muted\/60 {
+  background-color: color-mix(in srgb, var(--surface-2) 60%, transparent);
+}
+.bg-surface-muted\/70 {
+  background-color: color-mix(in srgb, var(--surface-2) 70%, transparent);
+}
+.bg-surface-muted\/80 {
+  background-color: color-mix(in srgb, var(--surface-2) 80%, transparent);
+}
+.bg-surface\/80 {
+  background-color: color-mix(in srgb, var(--surface) 80%, transparent);
+}
+.border-brand-100\/60 {
+  border-color: color-mix(in srgb, var(--blue-100) 60%, transparent);
+}
+.border-brand-100\/70 {
+  border-color: color-mix(in srgb, var(--blue-100) 70%, transparent);
+}
+.border-brand-100\/80 {
+  border-color: color-mix(in srgb, var(--blue-100) 80%, transparent);
+}
+.border-brand-100\/90 {
+  border-color: color-mix(in srgb, var(--blue-100) 90%, transparent);
+}
+.border-brand-200\/60 {
+  border-color: color-mix(in srgb, var(--blue-200) 60%, transparent);
+}
+.border-brand-200\/70 {
+  border-color: color-mix(in srgb, var(--blue-200) 70%, transparent);
+}
+.border-brand-200\/80 {
+  border-color: color-mix(in srgb, var(--blue-200) 80%, transparent);
+}
+.border-brand-200\/90 {
+  border-color: color-mix(in srgb, var(--blue-200) 90%, transparent);
+}
+.border-brand-400\/50 {
+  border-color: color-mix(in srgb, var(--blue-400) 50%, transparent);
+}
+.border-brand-800\/90 {
+  border-color: color-mix(in srgb, var(--blue-800) 90%, transparent);
+}
+.border-brand-900\/10 {
+  border-color: color-mix(in srgb, var(--blue-900) 10%, transparent);
+}
+.border-line-dark\/60 {
+  border-color: color-mix(in srgb, var(--line-dark) 60%, transparent);
+}
+.border-line\/40 {
+  border-color: color-mix(in srgb, var(--line) 40%, transparent);
+}
+.border-line\/50 {
+  border-color: color-mix(in srgb, var(--line) 50%, transparent);
+}
+.border-line\/60 {
+  border-color: color-mix(in srgb, var(--line) 60%, transparent);
+}
+.border-line\/70 {
+  border-color: color-mix(in srgb, var(--line) 70%, transparent);
+}
+.border-line\/80 {
+  border-color: color-mix(in srgb, var(--line) 80%, transparent);
+}
+.border-line\/90 {
+  border-color: color-mix(in srgb, var(--line) 90%, transparent);
+}
+.divide-line\/60 > :not([hidden]) ~ :not([hidden]) {
+  border-color: color-mix(in srgb, var(--line) 60%, transparent);
+}
+.divide-line\/70 > :not([hidden]) ~ :not([hidden]) {
+  border-color: color-mix(in srgb, var(--line) 70%, transparent);
+}
+.hover\:bg-brand-100\/50:hover {
+  background-color: color-mix(in srgb, var(--blue-100) 50%, transparent);
+}
+.hover\:bg-brand-100\/70:hover {
+  background-color: color-mix(in srgb, var(--blue-100) 70%, transparent);
+}
+.hover\:bg-brand-100\/80:hover {
+  background-color: color-mix(in srgb, var(--blue-100) 80%, transparent);
+}
+.hover\:bg-brand-100\/90:hover {
+  background-color: color-mix(in srgb, var(--blue-100) 90%, transparent);
+}
+.hover\:bg-brand-50\/20:hover {
+  background-color: color-mix(in srgb, var(--blue-50) 20%, transparent);
+}
+.hover\:bg-brand-50\/25:hover {
+  background-color: color-mix(in srgb, var(--blue-50) 25%, transparent);
+}
+.hover\:bg-brand-50\/30:hover {
+  background-color: color-mix(in srgb, var(--blue-50) 30%, transparent);
+}
+.hover\:bg-brand-50\/40:hover {
+  background-color: color-mix(in srgb, var(--blue-50) 40%, transparent);
+}
+.hover\:bg-brand-50\/50:hover {
+  background-color: color-mix(in srgb, var(--blue-50) 50%, transparent);
+}
+.hover\:bg-brand-50\/60:hover {
+  background-color: color-mix(in srgb, var(--blue-50) 60%, transparent);
+}
+.hover\:bg-surface-muted\/40:hover {
+  background-color: color-mix(in srgb, var(--surface-2) 40%, transparent);
+}
+.hover\:bg-surface-muted\/50:hover {
+  background-color: color-mix(in srgb, var(--surface-2) 50%, transparent);
+}
+.hover\:bg-surface-muted\/60:hover {
+  background-color: color-mix(in srgb, var(--surface-2) 60%, transparent);
+}
+.hover\:bg-surface-muted\/70:hover {
+  background-color: color-mix(in srgb, var(--surface-2) 70%, transparent);
+}
+.hover\:bg-surface\/50:hover {
+  background-color: color-mix(in srgb, var(--surface) 50%, transparent);
+}
+.hover\:bg-surface\/60:hover {
+  background-color: color-mix(in srgb, var(--surface) 60%, transparent);
+}
+.hover\:border-brand-300\/80:hover {
+  border-color: color-mix(in srgb, var(--blue-300) 80%, transparent);
+}
+.hover\:border-brand-600\/40:hover {
+  border-color: color-mix(in srgb, var(--blue-600) 40%, transparent);
+}
+.ring-brand-200\/80 {
+  --tw-ring-color: color-mix(in srgb, var(--blue-200) 80%, transparent);
+}
+.ring-brand-300\/60 {
+  --tw-ring-color: color-mix(in srgb, var(--blue-300) 60%, transparent);
+}
+.ring-brand-500\/10 {
+  --tw-ring-color: color-mix(in srgb, var(--blue-500) 10%, transparent);
+}
+.ring-brand-500\/15 {
+  --tw-ring-color: color-mix(in srgb, var(--blue-500) 15%, transparent);
+}
+.ring-brand-500\/20 {
+  --tw-ring-color: color-mix(in srgb, var(--blue-500) 20%, transparent);
+}
+.ring-brand-500\/30 {
+  --tw-ring-color: color-mix(in srgb, var(--blue-500) 30%, transparent);
+}
+.ring-brand-500\/40 {
+  --tw-ring-color: color-mix(in srgb, var(--blue-500) 40%, transparent);
+}
+.ring-brand-600\/10 {
+  --tw-ring-color: color-mix(in srgb, var(--blue-600) 10%, transparent);
+}
+.text-brand-600\/80 {
+  color: color-mix(in srgb, var(--blue-600) 80%, transparent);
+}
+.text-brand-900\/80 {
+  color: color-mix(in srgb, var(--blue-900) 80%, transparent);
+}
+.text-ink-muted\/50 {
+  color: color-mix(in srgb, var(--ink-2) 50%, transparent);
+}
+
+/* ----------------------------------------------------------------------------
+   1. Warm Paper (Editorial Linen & Botanical Teal — unmistakably warm light)
+   ---------------------------------------------------------------------------- */
+:root[data-theme="paper"] {
+  color-scheme: light;
+  --canvas: #efe8dc;
+  --canvas-ambient:
+    linear-gradient(rgba(120, 96, 68, 0.042) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(120, 96, 68, 0.042) 1px, transparent 1px),
+    radial-gradient(
+      ellipse 780px 500px at 14% -4%,
+      rgba(217, 119, 6, 0.1) 0%,
+      transparent 70%
+    ),
+    radial-gradient(
+      ellipse 640px 420px at 90% 100%,
+      rgba(15, 118, 110, 0.07) 0%,
+      transparent 68%
+    ),
+    linear-gradient(148deg, #ece3d5 0%, #f3ede2 52%, #ebe2d3 100%);
+  --canvas-background-size:
+    112px 112px, 112px 112px, 100% 100%, 100% 100%, 100% 100%;
+  --surface: #fffdf9;
+  --surface-2: #f5efe4;
+  --surface-hover: #ede4d5;
+  --surface-elevated: #fffdf9;
+  --surface-sheen: inset 0 1px 0 rgba(255, 255, 255, 0.85);
+  --shadow-card:
+    0 1px 2px rgb(92 68 38 / 0.05), 0 12px 28px -10px rgb(92 68 38 / 0.1);
+  --voyage-surface: linear-gradient(180deg, #fffdf9, #f7f1e7);
+  --pearl-bg: radial-gradient(circle at 35% 30%, #ffffff, #d7f2ee 48%, #5eead4);
+  --pearl-fg: #115e59;
+  --streak-idle-bg: linear-gradient(135deg, #fff7ed 0%, #ffedd5 100%);
+  --orange-shadow: #fed7aa;
+  --chart-admin: #134e4a;
+  --scrollbar-thumb: #cfc3b0;
+  --scrollbar-thumb-hover: #b3a38c;
+  --track-muted: #e5dccd;
+  --donut-track: #ede6da;
+  --ink: #1f1914;
+  --ink-2: #52463a;
+  --ink-3: #786a5b;
+  --line: rgba(120, 96, 68, 0.16);
+  --line-dark: rgba(120, 96, 68, 0.28);
+  --glass-bg: rgba(255, 253, 249, 0.88);
+  --glass-shadow: 0 4px 18px rgb(92 68 38 / 7%);
+  --hero-surface: linear-gradient(115deg, #fffdf9 46%, #edf7f5 100%);
+  --shadow-sm: 0 3px 10px rgb(92 68 38 / 6%);
+  --shadow-md: 0 14px 34px rgb(92 68 38 / 11%);
+  /* Botanical Teal primary accent paired with Warm Terracotta secondary */
+  --blue-950: #133633;
+  --blue-900: #134e4a;
+  --blue-800: #115e59;
+  --blue-700: #0f766e;
+  --blue-600: #0d8478;
+  --blue-500: #14b8a6;
+  --blue-400: #2dd4bf;
+  --blue-300: #5eead4;
+  --blue-200: #b2dfd8;
+  --blue-100: #d9eeea;
+  --blue-50: #eef7f5;
+  --orange-700: #c2511a;
+  --orange-800: #9a3f14;
+  --orange-600: #de682c;
+  --orange-500: #ea7b3c;
+  --orange-100: #fdf0e4;
+  --hero-blue: linear-gradient(135deg, #115e59, #0f766e);
+}
+
+:root[data-theme="paper"] ::selection {
+  background: rgba(15, 118, 110, 0.18);
+  color: #134e4a;
+}
+
+:root[data-theme="paper"] .bg-white {
+  background-color: var(--surface);
+}
+:root[data-theme="paper"] .bg-white\/95,
+:root[data-theme="paper"] .bg-white\/90,
+:root[data-theme="paper"] .bg-white\/80 {
+  background-color: color-mix(in srgb, var(--surface) 94%, transparent);
+}
+:root[data-theme="paper"] .bg-slate-50,
+:root[data-theme="paper"] .bg-slate-50\/90,
+:root[data-theme="paper"] .bg-slate-50\/80,
+:root[data-theme="paper"] .bg-slate-50\/70,
+:root[data-theme="paper"] .bg-slate-100 {
+  background-color: var(--surface-2);
+}
+:root[data-theme="paper"] .hover\:bg-slate-50:hover,
+:root[data-theme="paper"] .hover\:bg-slate-100:hover,
+:root[data-theme="paper"] .hover\:bg-\[\#f8fcfc\]:hover {
+  background-color: var(--surface-hover);
+}
+:root[data-theme="paper"] .border-slate-200,
+:root[data-theme="paper"] .border-slate-200\/90,
+:root[data-theme="paper"] .border-slate-200\/80,
+:root[data-theme="paper"] .border-slate-200\/60,
+:root[data-theme="paper"] .border-slate-100 {
+  border-color: var(--line);
+}
+:root[data-theme="paper"] .text-slate-900,
+:root[data-theme="paper"] .text-slate-800 {
+  color: var(--ink);
+}
+:root[data-theme="paper"] .text-slate-700,
+:root[data-theme="paper"] .text-slate-600 {
+  color: var(--ink-2);
+}
+:root[data-theme="paper"] .text-slate-400,
+:root[data-theme="paper"] .text-slate-500 {
+  color: var(--ink-3);
+}
+
+/* ----------------------------------------------------------------------------
+   2. Ocean Dusk (Luxury Deep Navy — whisper-quiet silk borders, crisp contrast)
+   ---------------------------------------------------------------------------- */
+:root[data-theme="dusk"] {
+  color-scheme: dark;
+  --canvas: #0c121e;
+  --canvas-ambient:
+    linear-gradient(rgba(255, 255, 255, 0.024) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.024) 1px, transparent 1px),
+    radial-gradient(
+      ellipse 860px 520px at 14% -6%,
+      rgba(56, 163, 241, 0.11) 0%,
+      transparent 68%
+    ),
+    linear-gradient(155deg, #0a101b 0%, #0d1422 52%, #101929 100%);
+  --surface: #151f30;
+  --surface-2: #1d293e;
+  --surface-hover: #25344d;
+  --surface-elevated: #1a263a;
+  --surface-sheen: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  --shadow-card:
+    0 14px 32px -14px rgba(2, 6, 16, 0.65), 0 2px 6px rgba(2, 6, 16, 0.35);
+  --voyage-surface: linear-gradient(180deg, #172336, #131d2d);
+  --pearl-bg: radial-gradient(circle at 32% 28%, #6ec5ff, #2383cf 58%, #13538c);
+  --pearl-fg: #f8fbff;
+  --streak-idle-bg: linear-gradient(
+    135deg,
+    rgba(249, 115, 22, 0.16) 0%,
+    rgba(217, 83, 36, 0.08) 100%
+  );
+  --orange-shadow: rgba(251, 146, 60, 0.32);
+  --chart-admin: #67c2ff;
+  --scrollbar-thumb: rgba(148, 163, 184, 0.28);
+  --scrollbar-thumb-hover: rgba(148, 163, 184, 0.48);
+  --track-muted: rgba(255, 255, 255, 0.1);
+  --donut-track: rgba(255, 255, 255, 0.08);
+  --ink: #f8fafc;
+  --ink-2: #d2deed;
+  --ink-3: #95a8c0;
+  --line: rgba(255, 255, 255, 0.075);
+  --line-dark: rgba(255, 255, 255, 0.15);
+  --glass-bg: rgba(18, 27, 42, 0.86);
+  --glass-shadow: 0 8px 26px rgba(2, 6, 16, 0.42);
+  --hero-surface: linear-gradient(
+    115deg,
+    #172336 48%,
+    rgba(56, 163, 241, 0.13) 100%
+  );
+  --shadow-sm: 0 4px 16px rgba(2, 6, 16, 0.34);
+  --shadow-md: 0 20px 44px rgba(2, 6, 16, 0.56);
+  /* Solid brand fills (always deep enough for crisp white foreground text) */
+  --blue-950: #092642;
+  --blue-900: #0c3863;
+  --blue-800: #104d86;
+  --blue-700: #1363aa;
+  --blue-600: #1879cc;
+  --blue-500: #38a3f1;
+  --blue-400: #5cb9f8;
+  --blue-300: #85cdfc;
+  --blue-200: rgba(148, 197, 255, 0.2);
+  --blue-100: rgba(255, 255, 255, 0.075);
+  --blue-50: rgba(56, 163, 241, 0.13);
+  /* Decoupled luminous brand foreground inks (8:1 - 15:1 on dark cards) */
+  --brand-ink-600: #60beff;
+  --brand-ink-700: #7ecbff;
+  --brand-ink-800: #9fd8ff;
+  --brand-ink-900: #d6ecff;
+  --brand-ink-950: #f5faff;
+  --brand-ink-soft: #dbeafe;
+  --rail-glow: 0 0 10px rgba(56, 163, 241, 0.55);
+  --hero-blue: linear-gradient(135deg, #166cb8, #104d86);
+}
+
+/* ----------------------------------------------------------------------------
+   3. Biolume Reef (Signature HELIX Capstone Theme — Abyssal Jade + Seafoam & Coral)
+   ---------------------------------------------------------------------------- */
+:root[data-theme="lagoon"] {
+  color-scheme: dark;
+  --canvas: #071416;
+  --canvas-ambient:
+    linear-gradient(rgba(204, 251, 241, 0.026) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(204, 251, 241, 0.026) 1px, transparent 1px),
+    radial-gradient(
+      ellipse 900px 520px at 14% -8%,
+      rgba(45, 212, 191, 0.15) 0%,
+      transparent 66%
+    ),
+    radial-gradient(
+      ellipse 680px 440px at 92% 102%,
+      rgba(251, 146, 60, 0.085) 0%,
+      transparent 62%
+    ),
+    linear-gradient(155deg, #061214 0%, #08181b 52%, #0a1e22 100%);
+  --canvas-background-size:
+    112px 112px, 112px 112px, 100% 100%, 100% 100%, 100% 100%;
+  --surface: #0f2327;
+  --surface-2: #163035;
+  --surface-hover: #1d3d43;
+  --surface-elevated: #132b30;
+  --surface-sheen: inset 0 1px 0 rgba(204, 251, 241, 0.085);
+  --shadow-card:
+    0 16px 36px -14px rgba(1, 10, 12, 0.72), 0 2px 8px rgba(1, 10, 12, 0.42);
+  --voyage-surface: linear-gradient(180deg, #11282d, #0d2024);
+  --pearl-bg: radial-gradient(circle at 32% 28%, #6ef2de, #14a898 58%, #0b5d56);
+  --pearl-fg: #f3fcfb;
+  --streak-idle-bg: linear-gradient(
+    135deg,
+    rgba(251, 146, 60, 0.17) 0%,
+    rgba(234, 88, 12, 0.08) 100%
+  );
+  --orange-shadow: rgba(251, 146, 60, 0.34);
+  --chart-admin: #2dd4bf;
+  --scrollbar-thumb: rgba(153, 246, 228, 0.24);
+  --scrollbar-thumb-hover: rgba(153, 246, 228, 0.44);
+  --track-muted: rgba(204, 251, 241, 0.11);
+  --donut-track: rgba(204, 251, 241, 0.08);
+  --ink: #f4fbfa;
+  --ink-2: #cde6e2;
+  --ink-3: #8eb5b0;
+  --line: rgba(220, 252, 248, 0.08);
+  --line-dark: rgba(220, 252, 248, 0.16);
+  --glass-bg: rgba(13, 31, 35, 0.86);
+  --glass-shadow: 0 8px 28px rgba(1, 10, 12, 0.48);
+  --hero-surface: linear-gradient(
+    115deg,
+    #10262b 46%,
+    rgba(45, 212, 191, 0.13) 100%
+  );
+  --shadow-sm: 0 4px 16px rgba(1, 10, 12, 0.38);
+  --shadow-md: 0 22px 46px rgba(1, 10, 12, 0.6);
+  /* Solid reef-teal fills (always deep enough for >=5:1 white button text) */
+  --blue-950: #052c2a;
+  --blue-900: #07403c;
+  --blue-800: #095650;
+  --blue-700: #0b6d63;
+  --blue-600: #0d8478;
+  --blue-500: #2dd4bf;
+  --blue-400: #5eead4;
+  --blue-300: #99f6e4;
+  --blue-200: rgba(94, 234, 212, 0.22);
+  --blue-100: rgba(220, 252, 248, 0.08);
+  --blue-50: rgba(45, 212, 191, 0.13);
+  /* Decoupled bioluminescent seafoam foreground inks (9:1 - 16:1 on reef cards) */
+  --brand-ink-600: #2dd4bf;
+  --brand-ink-700: #5eead4;
+  --brand-ink-800: #8ef5e4;
+  --brand-ink-900: #ccf7f1;
+  --brand-ink-950: #f3fcfb;
+  --brand-ink-soft: #ccfbf1;
+  --rail-glow: 0 0 12px rgba(45, 212, 191, 0.75);
+  --hero-blue: linear-gradient(135deg, #0d8478, #085952);
+}
+
+/* Shared semantic status tokens for dark themes */
+:root[data-theme="dusk"],
+:root[data-theme="lagoon"] {
+  --green-700: #5ee2a2;
+  --green-100: rgba(16, 185, 129, 0.16);
+  --red-700: #fca5a5;
+  --red-100: rgba(239, 68, 68, 0.16);
+  --yellow-800: #fcd34d;
+  --yellow-100: rgba(245, 158, 11, 0.16);
+  --orange-500: #ea6c36;
+  --orange-600: #dc5624;
+  --orange-700: #b84218;
+  --orange-800: #fdba74;
+  --orange-100: rgba(249, 115, 22, 0.16);
+  --tone-healthy-fg: #5ee2a2;
+  --tone-healthy-bg: rgba(16, 185, 129, 0.14);
+  --tone-healthy-dot: #34d399;
+  --tone-healthy-fill: #34d399;
+  --tone-warning-fg: #fdba74;
+  --tone-warning-bg: rgba(245, 158, 11, 0.14);
+  --tone-warning-dot: #f59e0b;
+  --tone-warning-fill: #f59e0b;
+  --tone-critical-fg: #fca5a5;
+  --tone-critical-bg: rgba(239, 68, 68, 0.15);
+  --tone-critical-dot: #f87171;
+  --tone-critical-fill: #f87171;
+  --tone-off-fg: var(--ink-2);
+  --tone-off-bg: rgba(255, 255, 255, 0.08);
+  --tone-off-dot: var(--ink-3);
+  --tone-off-fill: var(--ink-3);
+  --tone-unknown-dot: rgba(255, 255, 255, 0.25);
+}
+
+/* Zero-specificity Tailwind preflight border-color override (eliminates stray #e5e7eb) */
+:where([data-theme="dusk"], [data-theme="lagoon"])
+  :where(*, ::before, ::after) {
+  border-color: var(--line);
+}
+
+:root[data-theme="dusk"] ::selection {
+  background: rgba(56, 163, 241, 0.28);
+  color: #f8fafc;
+}
+:root[data-theme="lagoon"] ::selection {
+  background: rgba(45, 212, 191, 0.28);
+  color: #f4fbfa;
+}
+
+/* Signature architectural micro-craft on cards, sidebar, header, popovers */
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bento-card {
+  background-color: var(--surface);
+  border-color: var(--line);
+  box-shadow: var(--surface-sheen), var(--shadow-card);
+}
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bento-card:hover {
+  border-color: var(--line-dark);
+}
+:is([data-theme="dusk"], [data-theme="lagoon"]) .sidebar-shell {
+  background-color: var(--surface);
+  border-color: var(--line);
+}
+:is([data-theme="dusk"], [data-theme="lagoon"]) .sidebar-active-rail {
+  background-color: var(--blue-500);
+  box-shadow: var(--rail-glow);
+}
+:is([data-theme="dusk"], [data-theme="lagoon"]) header.glass {
+  border-bottom-color: var(--line);
+  backdrop-filter: blur(18px) saturate(135%);
+}
+:is([data-theme="dusk"], [data-theme="lagoon"]) .appearance-popover {
+  background-color: var(--surface-elevated);
+  border-color: var(--line-dark);
+  box-shadow: var(--surface-sheen), var(--shadow-md);
+}
+
+/* --- Luxury card elevation (top specular sheen + deep soft shadow) --- */
+:is([data-theme="dusk"], [data-theme="lagoon"])
+  .shadow-\[0_10px_30px_rgb\(8_46_79\/0\.10\)\],
+:is([data-theme="dusk"], [data-theme="lagoon"])
+  .shadow-\[0_10px_30px_rgb\(8_46_79\/0\.12\)\],
+:is([data-theme="dusk"], [data-theme="lagoon"])
+  .shadow-\[0_12px_32px_rgb\(8\,46\,79\,0\.22\)\],
+:is([data-theme="dusk"], [data-theme="lagoon"])
+  .shadow-\[0_14px_34px_rgb\(8\,46\,79\,0\.16\)\],
+:is([data-theme="dusk"], [data-theme="lagoon"])
+  .shadow-\[0_14px_34px_rgb\(8\,46\,79\,0\.22\)\],
+:is([data-theme="dusk"], [data-theme="lagoon"])
+  .shadow-\[0_1px_2px_rgb\(8\,46\,79\,0\.03\)\],
+:is([data-theme="dusk"], [data-theme="lagoon"])
+  .shadow-\[0_1px_2px_rgb\(8\,46\,79\,0\.04\)\,0_10px_30px_rgb\(8\,46\,79\,0\.05\)\],
+:is([data-theme="dusk"], [data-theme="lagoon"])
+  .shadow-\[0_1px_2px_rgb\(8\,46\,79\,0\.04\)\,0_8px_24px_rgb\(8\,46\,79\,0\.04\)\],
+:is([data-theme="dusk"], [data-theme="lagoon"])
+  .shadow-\[0_1px_3px_rgb\(8\,46\,79\,0\.04\)\,0_10px_24px_rgb\(8\,46\,79\,0\.05\)\],
+:is([data-theme="dusk"], [data-theme="lagoon"])
+  .shadow-\[0_1px_3px_rgb\(8\,46\,79\,0\.04\)\,0_12px_28px_rgb\(8\,46\,79\,0\.06\)\],
+:is([data-theme="dusk"], [data-theme="lagoon"])
+  .shadow-\[0_1px_3px_rgb\(8\,46\,79\,0\.04\)\,0_8px_24px_rgb\(8\,46\,79\,0\.04\)\],
+:is([data-theme="dusk"], [data-theme="lagoon"])
+  .shadow-\[0_20px_50px_rgb\(8_46_79_\/_0\.18\)\],
+:is([data-theme="dusk"], [data-theme="lagoon"])
+  .shadow-\[0_2px_10px_rgb\(8_46_79_\/_0\.05\)\],
+:is([data-theme="dusk"], [data-theme="lagoon"])
+  .shadow-\[0_2px_12px_rgb\(6\,43\,74\,0\.04\)\],
+:is([data-theme="dusk"], [data-theme="lagoon"])
+  .shadow-\[0_2px_16px_rgb\(6\,43\,74\,0\.05\)\],
+:is([data-theme="dusk"], [data-theme="lagoon"])
+  .shadow-\[0_2px_8px_rgb\(8_46_79_\/_0\.06\)\],
+:is([data-theme="dusk"], [data-theme="lagoon"])
+  .shadow-\[0_4px_20px_rgb\(6\,43\,74\,0\.03\)\],
+:is([data-theme="dusk"], [data-theme="lagoon"])
+  .shadow-\[0_6px_22px_rgb\(8_46_79_\/_0\.05\)\],
+:is([data-theme="dusk"], [data-theme="lagoon"])
+  .shadow-\[0_6px_22px_rgb\(8_46_79_\/_0\.07\)\],
+:is([data-theme="dusk"], [data-theme="lagoon"])
+  .shadow-\[0_8px_30px_rgb\(0\,0\,0\,0\.04\)\] {
+  box-shadow: var(--surface-sheen), var(--shadow-card);
+}
+
+/* --- Neutral surfaces --- */
+
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-white {
+  background-color: var(--surface);
+}
+
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-white\/80,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-white\/90,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-white\/92,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-white\/95 {
+  background-color: color-mix(in srgb, var(--surface) 94%, transparent);
+}
+
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-white\/60,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-white\/70 {
+  background-color: color-mix(in srgb, var(--surface) 84%, transparent);
+}
+
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-\[\#e5eaed\],
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-\[\#edf1f3\],
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-\[\#eef8f7\],
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-\[\#eff7fd\],
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-\[\#fafbfc\],
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-slate-100,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-slate-100\/80,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-slate-100\/90,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-slate-50,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-slate-50\/30,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-slate-50\/40,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-slate-50\/50,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-slate-50\/60,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-slate-50\/70,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-slate-50\/75,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-slate-50\/80,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-slate-50\/90 {
+  background-color: var(--surface-2);
+}
+
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-slate-200,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-slate-200\/60,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-slate-200\/70,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-slate-200\/75,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-slate-200\/80 {
+  background-color: var(--surface-hover);
+}
+
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-slate-300 {
+  background-color: rgba(255, 255, 255, 0.16);
+}
+
+:is([data-theme="dusk"], [data-theme="lagoon"]) .active\:bg-slate-50:active,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:bg-slate-100:hover,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:bg-slate-100\/60:hover,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:bg-slate-100\/70:hover,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:bg-slate-100\/80:hover,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:bg-slate-50:hover,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:bg-slate-50\/50:hover,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:bg-slate-50\/60:hover,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:bg-slate-50\/70:hover,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:bg-slate-50\/80:hover,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:bg-slate-50\/90:hover,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:bg-white:hover,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:bg-white\/80:hover,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:bg-slate-200:hover,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:bg-slate-200\/60:hover,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:bg-slate-200\/70:hover,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:bg-slate-200\/80:hover,
+:is([data-theme="dusk"], [data-theme="lagoon"])
+  .group:hover
+  .group-hover\:bg-slate-200,
+:is([data-theme="dusk"], [data-theme="lagoon"])
+  .group:hover
+  .group-hover\:bg-slate-200\/70,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:bg-\[\#f8fcfc\]:hover {
+  background-color: var(--surface-hover);
+}
+
+:is([data-theme="dusk"], [data-theme="lagoon"])
+  .disabled\:bg-slate-100:disabled,
+:is([data-theme="dusk"], [data-theme="lagoon"])
+  .disabled\:bg-slate-100\/50:disabled,
+:is([data-theme="dusk"], [data-theme="lagoon"])
+  .disabled\:bg-slate-200:disabled {
+  background-color: var(--surface-2);
+}
+
+:is([data-theme="dusk"], [data-theme="lagoon"])
+  .disabled\:text-slate-400:disabled {
+  color: var(--ink-3);
+}
+
+/* --- Arbitrary legacy light hex surfaces & radial washes --- */
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-\[\#fff7f6\],
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-\[\#fae8e7\],
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-\[\#fde9e0\] {
+  background-color: rgba(239, 68, 68, 0.15);
+}
+:is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:bg-\[\#fff7f6\]:hover,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:bg-\[\#fae8e7\]:hover,
+:is([data-theme="dusk"], [data-theme="lagoon"])
+  .hover\:bg-\[\#fae8e7\]\/50:hover,
+:is([data-theme="dusk"], [data-theme="lagoon"])
+  .hover\:bg-\[\#fae8e7\]\/65:hover {
+  background-color: rgba(239, 68, 68, 0.24);
+}
+:is([data-theme="dusk"], [data-theme="lagoon"]) .shadow-\[0_4px_0_\#e2e8f0\] {
+  box-shadow: 0 4px 0 rgba(2, 6, 16, 0.55);
+}
+:is([data-theme="dusk"], [data-theme="lagoon"]) .shadow-\[0_4px_0_\#7dd3fc\] {
+  box-shadow: 0 4px 0 rgba(56, 189, 248, 0.42);
+}
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-\[\#f2fbf6\],
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-\[\#e5f4ea\] {
+  background-color: rgba(16, 185, 129, 0.14);
+}
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-\[\#fffaf0\],
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-\[\#fdf1dc\] {
+  background-color: rgba(245, 158, 11, 0.14);
+}
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-\[\#ffe3d4\] {
+  background-color: rgba(249, 115, 22, 0.22);
+}
+:is([data-theme="dusk"], [data-theme="lagoon"])
+  .bg-\[radial-gradient\(ellipse_at_top_right\,_rgb\(239_246_255_\/_0\.6\)_0\%\,_transparent_65\%\)\] {
+  background-image: radial-gradient(
+    ellipse at top right,
+    rgba(56, 189, 248, 0.12) 0%,
+    transparent 65%
+  );
+}
+:is([data-theme="dusk"], [data-theme="lagoon"])
+  .bg-\[linear-gradient\(180deg\,\#fff\,\#f6fbff\)\] {
+  background-image: var(--voyage-surface);
+}
+:is([data-theme="dusk"], [data-theme="lagoon"])
+  .bg-\[linear-gradient\(135deg\,\#fff5ef_0\%\,var\(--orange-100\)_100\%\)\] {
+  background-image: var(--streak-idle-bg);
+}
+
+/* --- Pastel hue fills & hovers --- */
+
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-amber-100,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-amber-100\/80,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-amber-100\/90,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-amber-200,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-amber-200\/70,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-amber-50,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-amber-50\/40,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-amber-50\/50,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-amber-50\/55,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-amber-50\/60,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-amber-50\/70,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-amber-50\/75,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-amber-50\/80,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-amber-50\/90 {
+  background-color: rgba(251, 191, 36, 0.14);
+}
+
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-blue-100,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-blue-100\/80,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-blue-200\/20,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-blue-50,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-blue-50\/40,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-blue-50\/60,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-blue-50\/70,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-blue-50\/80 {
+  background-color: rgba(96, 165, 250, 0.14);
+}
+
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-cyan-50 {
+  background-color: rgba(34, 211, 238, 0.14);
+}
+
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-emerald-100,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-emerald-100\/80,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-emerald-100\/90,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-emerald-200,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-emerald-200\/90,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-emerald-50,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-emerald-50\/30,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-emerald-50\/40,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-emerald-50\/45,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-emerald-50\/50,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-emerald-50\/60,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-emerald-50\/70,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-emerald-50\/80,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-emerald-50\/90 {
+  background-color: rgba(52, 211, 153, 0.14);
+}
+
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-green-50 {
+  background-color: rgba(74, 222, 128, 0.14);
+}
+
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-indigo-50,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-indigo-50\/50 {
+  background-color: rgba(129, 140, 248, 0.14);
+}
+
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-orange-50 {
+  background-color: rgba(251, 146, 60, 0.14);
+}
+
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-purple-100,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-purple-100\/80,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-purple-50 {
+  background-color: rgba(192, 132, 252, 0.14);
+}
+
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-red-100,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-red-50,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-red-50\/50,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-red-50\/70,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-red-50\/80 {
+  background-color: rgba(248, 113, 113, 0.14);
+}
+
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-rose-100,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-rose-100\/70,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-rose-100\/80,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-rose-100\/90,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-rose-200,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-rose-50,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-rose-50\/20,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-rose-50\/30,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-rose-50\/40,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-rose-50\/50,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-rose-50\/60,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-rose-50\/70,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-rose-50\/80,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-rose-50\/90 {
+  background-color: rgba(251, 113, 133, 0.14);
+}
+
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-sky-100,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-sky-100\/70,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-sky-100\/80,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-sky-200\/15,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-sky-50,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-sky-50\/60 {
+  background-color: rgba(56, 189, 248, 0.14);
+}
+
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-teal-100,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-teal-50,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-teal-50\/50 {
+  background-color: rgba(45, 212, 191, 0.14);
+}
+
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-violet-100,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-violet-50,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-violet-50\/70 {
+  background-color: rgba(167, 139, 250, 0.14);
+}
+
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-yellow-100,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-yellow-50 {
+  background-color: rgba(250, 204, 21, 0.14);
+}
+
+:is([data-theme="dusk"], [data-theme="lagoon"])
+  .group:hover
+  .group-hover\:bg-amber-100,
+:is([data-theme="dusk"], [data-theme="lagoon"])
+  .group:hover
+  .group-hover\:bg-amber-200\/70,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:bg-amber-100:hover,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:bg-amber-100\/60:hover,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:bg-amber-100\/70:hover,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:bg-amber-100\/80:hover,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:bg-amber-200:hover,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:bg-amber-200\/90:hover,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:bg-amber-50:hover {
+  background-color: rgba(251, 191, 36, 0.22);
+}
+
+:is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:bg-blue-100:hover,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:bg-blue-50\/70:hover {
+  background-color: rgba(96, 165, 250, 0.22);
+}
+
+:is([data-theme="dusk"], [data-theme="lagoon"])
+  .group:hover
+  .group-hover\:bg-emerald-100,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:bg-emerald-100:hover,
+:is([data-theme="dusk"], [data-theme="lagoon"])
+  .hover\:bg-emerald-100\/60:hover,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:bg-emerald-50:hover,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:bg-emerald-50\/30:hover,
+:is([data-theme="dusk"], [data-theme="lagoon"])
+  .hover\:bg-emerald-50\/70:hover {
+  background-color: rgba(52, 211, 153, 0.22);
+}
+
+:is([data-theme="dusk"], [data-theme="lagoon"])
+  .group:hover
+  .group-hover\:bg-indigo-100 {
+  background-color: rgba(129, 140, 248, 0.22);
+}
+
+:is([data-theme="dusk"], [data-theme="lagoon"])
+  .group:hover
+  .group-hover\:bg-purple-100 {
+  background-color: rgba(192, 132, 252, 0.22);
+}
+
+:is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:bg-red-50:hover {
+  background-color: rgba(248, 113, 113, 0.22);
+}
+
+:is([data-theme="dusk"], [data-theme="lagoon"])
+  .group:hover
+  .group-hover\:bg-rose-100,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:bg-rose-100:hover,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:bg-rose-100\/50:hover,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:bg-rose-100\/60:hover,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:bg-rose-100\/70:hover,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:bg-rose-100\/80:hover,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:bg-rose-200\/80:hover,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:bg-rose-200\/90:hover,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:bg-rose-50:hover,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:bg-rose-50\/50:hover {
+  background-color: rgba(251, 113, 133, 0.22);
+}
+
+:is([data-theme="dusk"], [data-theme="lagoon"])
+  .group:hover
+  .group-hover\:bg-sky-100,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:bg-sky-50:hover,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:bg-sky-50\/70:hover {
+  background-color: rgba(56, 189, 248, 0.22);
+}
+
+:is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:bg-violet-100:hover {
+  background-color: rgba(167, 139, 250, 0.22);
+}
+
+/* --- Light gradient stops harmonized to dark surfaces --- */
+
+:is([data-theme="dusk"], [data-theme="lagoon"]) .from-\[\#eaf5ff\],
+:is([data-theme="dusk"], [data-theme="lagoon"]) .from-\[\#f4f9ff\],
+:is([data-theme="dusk"], [data-theme="lagoon"]) .from-slate-100,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .from-white,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:from-white:hover {
+  --tw-gradient-from: var(--surface) var(--tw-gradient-from-position);
+  --tw-gradient-to: transparent var(--tw-gradient-to-position);
+  --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to);
+}
+
+:is([data-theme="dusk"], [data-theme="lagoon"]) .via-slate-50\/40,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .via-slate-50\/45,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .via-slate-50\/50,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .via-white {
+  --tw-gradient-to: transparent var(--tw-gradient-to-position);
+  --tw-gradient-stops:
+    var(--tw-gradient-from), var(--surface) var(--tw-gradient-via-position),
+    var(--tw-gradient-to);
+}
+
+:is([data-theme="dusk"], [data-theme="lagoon"]) .to-\[\#d8e8f5\],
+:is([data-theme="dusk"], [data-theme="lagoon"]) .to-slate-50\/70,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .to-white {
+  --tw-gradient-to: var(--surface-2) var(--tw-gradient-to-position);
+}
+
+:is([data-theme="dusk"], [data-theme="lagoon"]) .from-amber-50 {
+  --tw-gradient-from: rgba(251, 191, 36, 0.14) var(--tw-gradient-from-position);
+  --tw-gradient-to: rgba(251, 191, 36, 0) var(--tw-gradient-to-position);
+  --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to);
+}
+
+:is([data-theme="dusk"], [data-theme="lagoon"]) .from-blue-50 {
+  --tw-gradient-from: rgba(96, 165, 250, 0.14) var(--tw-gradient-from-position);
+  --tw-gradient-to: rgba(96, 165, 250, 0) var(--tw-gradient-to-position);
+  --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to);
+}
+
+:is([data-theme="dusk"], [data-theme="lagoon"]) .from-brand-50,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .from-brand-50\/35,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .from-brand-50\/40,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .from-brand-50\/45,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .from-brand-50\/50,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .from-brand-50\/70,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .from-brand-50\/80 {
+  --tw-gradient-from: rgba(56, 189, 248, 0.14) var(--tw-gradient-from-position);
+  --tw-gradient-to: rgba(56, 189, 248, 0) var(--tw-gradient-to-position);
+  --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to);
+}
+
+:is([data-theme="dusk"], [data-theme="lagoon"]) .from-emerald-50\/60 {
+  --tw-gradient-from: rgba(52, 211, 153, 0.14) var(--tw-gradient-from-position);
+  --tw-gradient-to: rgba(52, 211, 153, 0) var(--tw-gradient-to-position);
+  --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to);
+}
+
+:is([data-theme="dusk"], [data-theme="lagoon"]) .from-orange-50 {
+  --tw-gradient-from: rgba(251, 146, 60, 0.14) var(--tw-gradient-from-position);
+  --tw-gradient-to: rgba(251, 146, 60, 0) var(--tw-gradient-to-position);
+  --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to);
+}
+
+:is([data-theme="dusk"], [data-theme="lagoon"]) .from-sky-100,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .from-sky-100\/40 {
+  --tw-gradient-from: rgba(56, 189, 248, 0.14) var(--tw-gradient-from-position);
+  --tw-gradient-to: rgba(56, 189, 248, 0) var(--tw-gradient-to-position);
+  --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to);
+}
+
+:is([data-theme="dusk"], [data-theme="lagoon"]) .from-violet-100 {
+  --tw-gradient-from: rgba(167, 139, 250, 0.14) var(--tw-gradient-from-position);
+  --tw-gradient-to: rgba(167, 139, 250, 0) var(--tw-gradient-to-position);
+  --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to);
+}
+
+:is([data-theme="dusk"], [data-theme="lagoon"]) .via-brand-50\/70 {
+  --tw-gradient-to: rgba(56, 189, 248, 0) var(--tw-gradient-to-position);
+  --tw-gradient-stops:
+    var(--tw-gradient-from),
+    rgba(56, 189, 248, 0.1) var(--tw-gradient-via-position),
+    var(--tw-gradient-to);
+}
+
+:is([data-theme="dusk"], [data-theme="lagoon"]) .via-emerald-50\/30 {
+  --tw-gradient-to: rgba(52, 211, 153, 0) var(--tw-gradient-to-position);
+  --tw-gradient-stops:
+    var(--tw-gradient-from),
+    rgba(52, 211, 153, 0.1) var(--tw-gradient-via-position),
+    var(--tw-gradient-to);
+}
+
+:is([data-theme="dusk"], [data-theme="lagoon"]) .via-indigo-50\/20 {
+  --tw-gradient-to: rgba(129, 140, 248, 0) var(--tw-gradient-to-position);
+  --tw-gradient-stops:
+    var(--tw-gradient-from),
+    rgba(129, 140, 248, 0.1) var(--tw-gradient-via-position),
+    var(--tw-gradient-to);
+}
+
+:is([data-theme="dusk"], [data-theme="lagoon"]) .via-sky-50,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .via-sky-50\/30,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .via-sky-50\/40 {
+  --tw-gradient-to: rgba(56, 189, 248, 0) var(--tw-gradient-to-position);
+  --tw-gradient-stops:
+    var(--tw-gradient-from),
+    rgba(56, 189, 248, 0.1) var(--tw-gradient-via-position),
+    var(--tw-gradient-to);
+}
+
+:is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:to-amber-50\/30:hover,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .to-amber-200,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .to-amber-50\/20 {
+  --tw-gradient-to: rgba(251, 191, 36, 0.12) var(--tw-gradient-to-position);
+}
+
+:is([data-theme="dusk"], [data-theme="lagoon"]) .to-brand-50\/30,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .to-brand-50\/40 {
+  --tw-gradient-to: rgba(56, 189, 248, 0.12) var(--tw-gradient-to-position);
+}
+
+:is([data-theme="dusk"], [data-theme="lagoon"])
+  .hover\:to-emerald-50\/30:hover {
+  --tw-gradient-to: rgba(52, 211, 153, 0.12) var(--tw-gradient-to-position);
+}
+
+:is([data-theme="dusk"], [data-theme="lagoon"]) .to-fuchsia-100 {
+  --tw-gradient-to: rgba(232, 121, 249, 0.12) var(--tw-gradient-to-position);
+}
+
+:is([data-theme="dusk"], [data-theme="lagoon"]) .to-indigo-50\/20,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .to-indigo-50\/25 {
+  --tw-gradient-to: rgba(129, 140, 248, 0.12) var(--tw-gradient-to-position);
+}
+
+:is([data-theme="dusk"], [data-theme="lagoon"]) .to-orange-200 {
+  --tw-gradient-to: rgba(251, 146, 60, 0.12) var(--tw-gradient-to-position);
+}
+
+:is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:to-purple-50\/30:hover {
+  --tw-gradient-to: rgba(192, 132, 252, 0.12) var(--tw-gradient-to-position);
+}
+
+:is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:to-rose-50\/30:hover {
+  --tw-gradient-to: rgba(251, 113, 133, 0.12) var(--tw-gradient-to-position);
+}
+
+:is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:to-sky-50\/30:hover,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .to-sky-100,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .to-sky-50,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .to-sky-50\/30,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .to-sky-50\/60 {
+  --tw-gradient-to: rgba(56, 189, 248, 0.12) var(--tw-gradient-to-position);
+}
+
+:is([data-theme="dusk"], [data-theme="lagoon"]) .to-teal-50\/20 {
+  --tw-gradient-to: rgba(45, 212, 191, 0.12) var(--tw-gradient-to-position);
+}
+
+/* --- Borders & dividers (whisper-quiet neutral hairlines) --- */
+
+:is([data-theme="dusk"], [data-theme="lagoon"]) .border-\[\#c5e1ef\],
+:is([data-theme="dusk"], [data-theme="lagoon"]) .border-\[\#c6dfe9\],
+:is([data-theme="dusk"], [data-theme="lagoon"]) .border-\[\#dbe2e6\],
+:is([data-theme="dusk"], [data-theme="lagoon"]) .border-slate-100,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .border-slate-200,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .border-slate-200\/50,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .border-slate-200\/60,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .border-slate-200\/70,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .border-slate-200\/80,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .border-slate-200\/90,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .border-slate-300 {
+  border-color: var(--line);
+}
+
+:is([data-theme="dusk"], [data-theme="lagoon"]) .border-white,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .border-white\/70,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .border-white\/80 {
+  border-color: var(--line-dark);
+}
+
+:is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:border-slate-200:hover,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:border-slate-300:hover,
+:is([data-theme="dusk"], [data-theme="lagoon"])
+  .hover\:border-slate-300\/80:hover,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:border-slate-400:hover {
+  border-color: var(--line-dark);
+}
+
+:is([data-theme="dusk"], [data-theme="lagoon"])
+  .divide-slate-100
+  > :not([hidden])
+  ~ :not([hidden]),
+:is([data-theme="dusk"], [data-theme="lagoon"])
+  .divide-slate-200\/80
+  > :not([hidden])
+  ~ :not([hidden]) {
+  border-color: var(--line);
+}
+
+:is([data-theme="dusk"], [data-theme="lagoon"]) .border-amber-100,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .border-amber-200,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .border-amber-200\/60,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .border-amber-200\/70,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .border-amber-200\/80,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .border-amber-200\/90,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .border-amber-300,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .border-amber-300\/40,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .border-amber-300\/80,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .border-amber-300\/90,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:border-amber-200:hover,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:border-amber-300:hover {
+  border-color: rgba(251, 191, 36, 0.26);
+}
+
+:is([data-theme="dusk"], [data-theme="lagoon"]) .border-blue-200,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .border-blue-200\/90,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .border-blue-300,
+:is([data-theme="dusk"], [data-theme="lagoon"])
+  .hover\:border-blue-200\/80:hover,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:border-blue-300:hover {
+  border-color: rgba(96, 165, 250, 0.26);
+}
+
+:is([data-theme="dusk"], [data-theme="lagoon"]) .border-cyan-200\/90 {
+  border-color: rgba(34, 211, 238, 0.26);
+}
+
+:is([data-theme="dusk"], [data-theme="lagoon"]) .border-emerald-100,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .border-emerald-200,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .border-emerald-200\/40,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .border-emerald-200\/50,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .border-emerald-200\/60,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .border-emerald-200\/70,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .border-emerald-200\/80,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .border-emerald-200\/90,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .border-emerald-300,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .border-emerald-300\/40,
+:is([data-theme="dusk"], [data-theme="lagoon"])
+  .hover\:border-emerald-200:hover,
+:is([data-theme="dusk"], [data-theme="lagoon"])
+  .hover\:border-emerald-200\/80:hover,
+:is([data-theme="dusk"], [data-theme="lagoon"])
+  .hover\:border-emerald-300:hover {
+  border-color: rgba(52, 211, 153, 0.26);
+}
+
+:is([data-theme="dusk"], [data-theme="lagoon"]) .border-green-300 {
+  border-color: rgba(74, 222, 128, 0.26);
+}
+
+:is([data-theme="dusk"], [data-theme="lagoon"]) .border-indigo-100,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .border-indigo-200,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .border-indigo-200\/90,
+:is([data-theme="dusk"], [data-theme="lagoon"])
+  .hover\:border-indigo-200:hover {
+  border-color: rgba(129, 140, 248, 0.26);
+}
+
+:is([data-theme="dusk"], [data-theme="lagoon"]) .border-orange-200,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .border-orange-300\/40 {
+  border-color: rgba(251, 146, 60, 0.26);
+}
+
+:is([data-theme="dusk"], [data-theme="lagoon"]) .border-purple-100,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .border-purple-200,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .border-purple-200\/70,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .border-purple-200\/90,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:border-purple-200:hover,
+:is([data-theme="dusk"], [data-theme="lagoon"])
+  .hover\:border-purple-300:hover {
+  border-color: rgba(192, 132, 252, 0.26);
+}
+
+:is([data-theme="dusk"], [data-theme="lagoon"]) .border-red-200,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .border-red-200\/90,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .border-red-300,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:border-red-300:hover {
+  border-color: rgba(248, 113, 113, 0.26);
+}
+
+:is([data-theme="dusk"], [data-theme="lagoon"]) .border-rose-100,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .border-rose-200,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .border-rose-200\/60,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .border-rose-200\/70,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .border-rose-200\/80,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .border-rose-200\/90,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .border-rose-300,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .border-rose-300\/40,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:border-rose-200:hover,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:border-rose-300:hover {
+  border-color: rgba(251, 113, 133, 0.26);
+}
+
+:is([data-theme="dusk"], [data-theme="lagoon"]) .border-sky-100,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .border-sky-200,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .border-sky-200\/60,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .border-sky-200\/80,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .border-sky-200\/90,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .border-sky-300,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .border-sky-300\/40,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .border-sky-300\/80,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:border-sky-200:hover,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:border-sky-300:hover {
+  border-color: rgba(56, 189, 248, 0.26);
+}
+
+:is([data-theme="dusk"], [data-theme="lagoon"]) .border-teal-100,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .border-teal-200,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .border-teal-200\/90,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:border-teal-200:hover {
+  border-color: rgba(45, 212, 191, 0.26);
+}
+
+:is([data-theme="dusk"], [data-theme="lagoon"]) .border-violet-100,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .border-violet-200,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .border-violet-200\/90,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .border-violet-300,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .border-violet-300\/40 {
+  border-color: rgba(167, 139, 250, 0.26);
+}
+
+:is([data-theme="dusk"], [data-theme="lagoon"]) .border-yellow-200 {
+  border-color: rgba(250, 204, 21, 0.26);
+}
+
+:is([data-theme="dusk"], [data-theme="lagoon"]) .border-\[\#cbe8d7\],
+:is([data-theme="dusk"], [data-theme="lagoon"]) .border-\[\#c5e7d4\] {
+  border-color: rgba(52, 211, 153, 0.28);
+}
+:is([data-theme="dusk"], [data-theme="lagoon"]) .border-\[\#efcbc8\],
+:is([data-theme="dusk"], [data-theme="lagoon"]) .border-\[\#efc7c5\],
+:is([data-theme="dusk"], [data-theme="lagoon"]) .border-\[\#f3d4d2\],
+:is([data-theme="dusk"], [data-theme="lagoon"]) .border-\[\#e7b5b2\],
+:is([data-theme="dusk"], [data-theme="lagoon"]) .border-\[\#e9b6b2\] {
+  border-color: rgba(248, 113, 113, 0.3);
+}
+:is([data-theme="dusk"], [data-theme="lagoon"]) .border-\[\#f0dc9d\],
+:is([data-theme="dusk"], [data-theme="lagoon"]) .border-\[\#f1dea7\] {
+  border-color: rgba(251, 191, 36, 0.3);
+}
+:is([data-theme="dusk"], [data-theme="lagoon"]) .ring-\[\#efc7c5\],
+:is([data-theme="dusk"], [data-theme="lagoon"]) .ring-\[\#efcbc8\] {
+  --tw-ring-color: rgba(248, 113, 113, 0.3);
+}
+:is([data-theme="dusk"], [data-theme="lagoon"]) .ring-\[\#ffd9c7\] {
+  --tw-ring-color: rgba(251, 146, 60, 0.3);
+}
+:is([data-theme="dusk"], [data-theme="lagoon"]) .ring-black\/5,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .ring-slate-900\/5,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .ring-slate-200,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .ring-slate-100 {
+  --tw-ring-color: var(--line);
+}
+:is([data-theme="dusk"], [data-theme="lagoon"]) .ring-white {
+  --tw-ring-color: var(--line-dark);
+}
+
+/* --- High-contrast neutral typography --- */
+
+:is([data-theme="dusk"], [data-theme="lagoon"]) .text-slate-800,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .text-slate-900,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .text-slate-950 {
+  color: var(--ink);
+}
+
+:is([data-theme="dusk"], [data-theme="lagoon"]) .text-slate-600,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .text-slate-700 {
+  color: var(--ink-2);
+}
+
+:is([data-theme="dusk"], [data-theme="lagoon"]) .text-slate-400,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .text-slate-500 {
+  color: var(--ink-3);
+}
+
+:is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:text-slate-700:hover,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:text-slate-800:hover,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:text-slate-900:hover {
+  color: var(--ink);
+}
+
+/* --- Decoupled luminous brand inks (solid bg-brand-* keeps crisp white text!) --- */
+
+:is([data-theme="dusk"], [data-theme="lagoon"])
+  .group:hover
+  .group-hover\:text-brand-600,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:text-brand-600:hover,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .text-brand-600 {
+  color: var(--brand-ink-600);
+}
+
+:is([data-theme="dusk"], [data-theme="lagoon"])
+  .group:hover
+  .group-hover\:text-brand-700,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:text-brand-700:hover,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .text-\[var\(--blue-700\)\],
+:is([data-theme="dusk"], [data-theme="lagoon"]) .text-brand-700 {
+  color: var(--brand-ink-700);
+}
+
+:is([data-theme="dusk"], [data-theme="lagoon"])
+  .group:hover
+  .group-hover\:text-brand-800,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:text-brand-800:hover,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .text-\[var\(--blue-800\)\],
+:is([data-theme="dusk"], [data-theme="lagoon"]) .text-brand-800 {
+  color: var(--brand-ink-800);
+}
+
+:is([data-theme="dusk"], [data-theme="lagoon"])
+  .group:hover
+  .group-hover\:text-brand-900,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:text-brand-900:hover,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .text-\[var\(--blue-900\)\],
+:is([data-theme="dusk"], [data-theme="lagoon"]) .text-brand-900 {
+  color: var(--brand-ink-900);
+}
+
+:is([data-theme="dusk"], [data-theme="lagoon"])
+  .group:hover
+  .group-hover\:text-brand-950,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:text-brand-950:hover,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .text-\[var\(--blue-950\)\],
+:is([data-theme="dusk"], [data-theme="lagoon"]) .text-brand-950 {
+  color: var(--brand-ink-950);
+}
+
+:is([data-theme="dusk"], [data-theme="lagoon"]) .text-\[var\(--blue-100\)\],
+:is([data-theme="dusk"], [data-theme="lagoon"]) .text-brand-100 {
+  color: var(--brand-ink-soft);
+}
+
+:is([data-theme="dusk"], [data-theme="lagoon"]) .fill-\[var\(--blue-950\)\] {
+  fill: var(--ink);
+}
+:is([data-theme="dusk"], [data-theme="lagoon"]) .text-\[\#237a47\] {
+  color: #6ee7b7;
+}
+:is([data-theme="dusk"], [data-theme="lagoon"]) .text-\[\#a76508\] {
+  color: #fcd34d;
+}
+:is([data-theme="dusk"], [data-theme="lagoon"]) .text-\[\#c2481c\] {
+  color: #fdba74;
+}
+:is([data-theme="dusk"], [data-theme="lagoon"]) .text-\[\#a62323\] {
+  color: #fca5a5;
+}
+
+/* --- Vivid colored foreground inks on dark cards --- */
+
+:is([data-theme="dusk"], [data-theme="lagoon"])
+  .group:hover
+  .group-hover\:text-amber-800,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:text-amber-800:hover,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:text-amber-900:hover,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:text-amber-950:hover,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .text-amber-600,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .text-amber-700,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .text-amber-800,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .text-amber-900,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .text-amber-950 {
+  color: #fcd34d;
+}
+
+:is([data-theme="dusk"], [data-theme="lagoon"])
+  .group:hover
+  .group-hover\:text-blue-950,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:text-blue-950:hover,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .text-blue-600,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .text-blue-700,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .text-blue-800,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .text-blue-900,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .text-blue-950 {
+  color: #93c5fd;
+}
+
+:is([data-theme="dusk"], [data-theme="lagoon"]) .text-cyan-600,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .text-cyan-700 {
+  color: #67e8f9;
+}
+
+:is([data-theme="dusk"], [data-theme="lagoon"])
+  .group:hover
+  .group-hover\:text-emerald-800,
+:is([data-theme="dusk"], [data-theme="lagoon"])
+  .group:hover
+  .group-hover\:text-emerald-950,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:text-emerald-700:hover,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:text-emerald-950:hover,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .text-emerald-600,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .text-emerald-700,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .text-emerald-800,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .text-emerald-900,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .text-emerald-950 {
+  color: #6ee7b7;
+}
+
+:is([data-theme="dusk"], [data-theme="lagoon"]) .text-green-800,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .text-green-900 {
+  color: #86efac;
+}
+
+:is([data-theme="dusk"], [data-theme="lagoon"]) .text-indigo-600,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .text-indigo-700,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .text-indigo-800,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .text-indigo-900,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .text-indigo-950 {
+  color: #a5b4fc;
+}
+
+:is([data-theme="dusk"], [data-theme="lagoon"]) .text-orange-600,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .text-orange-700,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .text-orange-800 {
+  color: #fdba74;
+}
+
+:is([data-theme="dusk"], [data-theme="lagoon"])
+  .group:hover
+  .group-hover\:text-purple-800,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:text-purple-950:hover,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .text-purple-600,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .text-purple-700,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .text-purple-800,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .text-purple-900 {
+  color: #d8b4fe;
+}
+
+:is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:text-red-600:hover,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:text-red-700:hover,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:text-red-800:hover,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:text-red-900:hover,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .text-red-600,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .text-red-700,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .text-red-800,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .text-red-900,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .text-red-950 {
+  color: #fca5a5;
+}
+
+:is([data-theme="dusk"], [data-theme="lagoon"])
+  .group:hover
+  .group-hover\:text-rose-700,
+:is([data-theme="dusk"], [data-theme="lagoon"])
+  .group:hover
+  .group-hover\:text-rose-800,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:text-rose-600:hover,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:text-rose-700:hover,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:text-rose-800:hover,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:text-rose-900:hover,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .text-rose-600,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .text-rose-700,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .text-rose-800,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .text-rose-900,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .text-rose-950 {
+  color: #fda4af;
+}
+
+:is([data-theme="dusk"], [data-theme="lagoon"])
+  .group:hover
+  .group-hover\:text-sky-800,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:text-sky-700:hover,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:text-sky-800:hover,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .text-sky-600,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .text-sky-700,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .text-sky-800,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .text-sky-900,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .text-sky-950 {
+  color: #7dd3fc;
+}
+
+:is([data-theme="dusk"], [data-theme="lagoon"]) .text-teal-600,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .text-teal-700,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .text-teal-800 {
+  color: #5eead4;
+}
+
+:is([data-theme="dusk"], [data-theme="lagoon"]) .text-violet-600,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .text-violet-700,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .text-violet-800,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .text-violet-900 {
+  color: #c4b5fd;
+}
+
+:is([data-theme="dusk"], [data-theme="lagoon"]) .text-yellow-700,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .text-yellow-800 {
+  color: #fde047;
+}
+
+:is([data-theme="dusk"], [data-theme="lagoon"]) .text-brand-600\/80 {
+  color: color-mix(in srgb, var(--brand-ink-600) 88%, transparent);
+}
+:is([data-theme="dusk"], [data-theme="lagoon"]) .text-brand-900\/80 {
+  color: color-mix(in srgb, var(--brand-ink-900) 88%, transparent);
+}
+:is([data-theme="dusk"], [data-theme="lagoon"]) .text-\[var\(--orange-700\)\],
+:is([data-theme="dusk"], [data-theme="lagoon"]) .text-\[var\(--orange-800\)\],
+:is([data-theme="dusk"], [data-theme="lagoon"]) .text-accent-700,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .text-accent-800 {
+  color: #fdba74;
+}
+
+/* Keep dark high-contrast ink on solid bright gold/amber pills and CTAs */
+:is([data-theme="dusk"], [data-theme="lagoon"])
+  :is(
+    .bg-amber-300,
+    .bg-amber-400,
+    .from-amber-300,
+    .bg-yellow-300,
+    .bg-yellow-400
+  ),
+:is([data-theme="dusk"], [data-theme="lagoon"])
+  :is(
+    .bg-amber-300,
+    .bg-amber-400,
+    .from-amber-300,
+    .bg-yellow-300,
+    .bg-yellow-400
+  )
+  :is(
+    .text-amber-950,
+    .text-amber-900,
+    .text-amber-800,
+    .text-slate-950,
+    .text-slate-900
+  ) {
+  color: #451a03;
+}
+
+/* Preserve explicit white ink on solid colored buttons, badges, and hero tiles */
+:is([data-theme="dusk"], [data-theme="lagoon"]) .text-white {
+  color: #ffffff;
+}
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-slate-900\/5 {
+  background-color: rgba(255, 255, 255, 0.08);
+}
+/* Keep solid dark bg-slate-900/950 buttons visibly distinct on dark cards without tinting video backdrops */
+:is([data-theme="dusk"], [data-theme="lagoon"]) button.bg-slate-900,
+:is([data-theme="dusk"], [data-theme="lagoon"]) button.bg-slate-950,
+:is([data-theme="dusk"], [data-theme="lagoon"]) a.bg-slate-900,
+:is([data-theme="dusk"], [data-theme="lagoon"]) a.bg-slate-950 {
+  background-color: var(--blue-600);
+}
+:is([data-theme="dusk"], [data-theme="lagoon"])
+  button.hover\:bg-slate-800:hover,
+:is([data-theme="dusk"], [data-theme="lagoon"])
+  button.hover\:bg-slate-900:hover,
+:is([data-theme="dusk"], [data-theme="lagoon"]) a.hover\:bg-slate-800:hover,
+:is([data-theme="dusk"], [data-theme="lagoon"]) a.hover\:bg-slate-900:hover {
+  background-color: var(--blue-700);
+}

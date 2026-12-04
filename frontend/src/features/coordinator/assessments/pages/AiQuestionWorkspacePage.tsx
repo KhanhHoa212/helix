@@ -1517,7 +1517,7 @@ export default function AiQuestionWorkspacePage() {
               number: activeProposalNumber,
               total: run.proposals.length,
             })}
-            className="fixed inset-0 z-50 flex justify-end bg-slate-950/35 backdrop-blur-[1px]"
+            className="fixed inset-0 z-[75] flex justify-end bg-slate-950/35 backdrop-blur-[1px]"
             onClick={(e) => {
               if (e.target === e.currentTarget && !busy) {
                 writeView({ proposalId: null });

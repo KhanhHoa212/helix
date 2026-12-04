@@ -24,6 +24,11 @@ export interface AuthUser {
   role: UserRole;
   status: UserStatus;
   avatarUrl?: string | null;
+  /** Students only: the account already owns its pond dolphin (from the sign-in response). */
+  hasDolphin?: boolean | null;
+  /** Persisted UI appearance preferences synchronized across devices. */
+  uiTheme?: string | null;
+  navLayout?: string | null;
 }
 
 export interface AuthSession {

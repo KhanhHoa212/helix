@@ -30,7 +30,7 @@ export function WorkspaceBackLink({ className }: { className?: string } = {}) {
     /^\/(coordinator|admin\/academic)(\?[^#]*)?(#action-center)?$/.test(backTo);
   const isMonitoring =
     typeof backTo === "string" &&
-    /^\/(coordinator|admin\/academic)\/monitoring(\/(operations|learning|students))?(\?[^#]*)?(#[a-z-]+)?$/.test(
+    /^\/(coordinator|admin\/academic)\/monitoring(\/(tasks|operations|learning|students))?(\?[^#]*)?(#[a-z-]+)?$/.test(
       backTo,
     );
   if (

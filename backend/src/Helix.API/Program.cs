@@ -132,6 +132,8 @@ if (app.Environment.IsDevelopment() && app.Configuration.GetValue("Database:Init
 }
 
 // Middleware pipeline
+// Outside the exception handler and the rate limiter, so the monitoring page counts their 500s and 429s too.
+app.UseMiddleware<RequestHealthMiddleware>();
 app.UseMiddleware<ExceptionHandlingMiddleware>();
 
 if (app.Environment.IsDevelopment())
@@ -145,6 +147,19 @@ if (app.Environment.IsDevelopment())
 
 app.UseSerilogRequestLogging(options =>
 {
+    // The database is remote, so the line says how much of the time was database work: commands (count and time) and
+    // connection opens (count and time, pool wait included). Many commands, a slow command and a wait for a connection each
+    // call for a different fix.
+    options.MessageTemplate =
+        "HTTP {RequestMethod} {RequestPath} responded {StatusCode} in {Elapsed:0} ms (db {DbCommands} cmd {DbMs:0} ms, open {DbOpens} {DbOpenMs:0} ms)";
+    options.EnrichDiagnosticContext = (diagnostics, httpContext) =>
+    {
+        var usage = httpContext.RequestServices.GetService<DbUsage>();
+        diagnostics.Set("DbCommands", usage?.Commands ?? 0);
+        diagnostics.Set("DbMs", usage?.CommandMilliseconds ?? 0);
+        diagnostics.Set("DbOpens", usage?.Opens ?? 0);
+        diagnostics.Set("DbOpenMs", usage?.OpenMilliseconds ?? 0);
+    };
     // A request the browser cancelled (closed tab, superseded search, pressed stop) is not a server failure: the exception
     // that unwinds it is a cancellation of the caller's own token, and no response was wanted. Everything else keeps the
     // default levels: an exception or a 5xx is an error.

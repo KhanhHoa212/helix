@@ -40,9 +40,11 @@ export const namespaces = [
   "attendanceSheet",
   "studentAssignments",
   "studentHome",
+  "selfStudy",
   "pond",
   "vocab",
   "admin",
+  "classAssistant",
 ] as const;
 
 /** Bundled resources keep a language switch synchronous: no form suspension. */

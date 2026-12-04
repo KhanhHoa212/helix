@@ -219,6 +219,68 @@ public class RecommendationQueryTests
     }
 
     [Fact]
+    public async Task Handle_WithSelfStudyHistory_NamesTheWeakPoint_TheLevels_TheOpenSession_AndTheMistakes()
+    {
+        var f = new Fixture();
+        f.Placed(NowUtc.AddDays(-1));
+        var now = new DateTimeOffset(NowUtc, TimeSpan.Zero);
+        var rows = new[]
+        {
+            new LearningEvidence("Placement", "1", "Grammar", null, 0.9m, EvidenceFinality.Final, 1.0m, "A2", now.AddDays(-1)),
+            new LearningEvidence("Placement", "1", "Vocabulary", null, 0.9m, EvidenceFinality.Final, 1.0m, "B1", now.AddDays(-1)),
+            new LearningEvidence("Placement", "1", "Reading", null, 0.9m, EvidenceFinality.Final, 1.0m, "B1", now.AddDays(-1)),
+        };
+        var state = SkillMasteryProjector.Project(rows, now);
+        f.Memories.Add(new StudentAiMemory
+        {
+            StudentId = StudentId,
+            SkillMasteryJson = JsonSerializer.Serialize(LearningStateWriter.Document.From(state, 3, now, new Dictionary<string, long>()), LearningStateWriter.Json),
+            LearningMemoryJson = "{\"recordedMistakes\":[{\"id\":\"a\",\"masteryStatus\":\"New\"},{\"id\":\"b\",\"masteryStatus\":\"Reviewing\"}," +
+                "{\"id\":\"c\",\"masteryStatus\":\"Mastered\"},{\"id\":\"d\",\"mistakeType\":\"Pronunciation\"}]}",
+        });
+        var finished = new SelfStudySession
+        {
+            Id = 54, StudentId = StudentId, Skill = "Grammar", PracticeLevel = "A2", Status = "Completed", EndedAt = now.AddDays(-2),
+        };
+        finished.Items = Enumerable.Range(1, 4).Select(i => new SelfStudyItem
+        {
+            Id = i, Session = finished, Source = "Approved", DetailLabel = "Articles", DetailLabelKey = "articles",
+            IsCorrect = i == 1, AnsweredAt = now.AddDays(-2), QuestionVersionId = 700 + i,
+        }).ToList();
+        // The questions were at the session's level, so the session counts toward the practice level.
+        f.Context.Setup(c => c.QuestionContentVersions).Returns(Enumerable.Range(1, 4)
+            .Select(i => new QuestionContentVersion { Id = 700 + i, TargetCefr = "A2" }).ToList().BuildMockDbSet().Object);
+        var open = new SelfStudySession { Id = 55, StudentId = StudentId, Skill = "Reading", PracticeLevel = "B1", Status = "InProgress" };
+        f.Context.Setup(c => c.HasSelfStudySchemaAsync(It.IsAny<CancellationToken>())).ReturnsAsync(true);
+        f.Context.Setup(c => c.SelfStudySessions).Returns(new List<SelfStudySession> { finished, open }.BuildMockDbSet().Object);
+        f.Context.Setup(c => c.SelfStudyItems).Returns(finished.Items.ToList().BuildMockDbSet().Object);
+
+        var result = await f.Handler.Handle(new GetStudentRecommendationsQuery(), CancellationToken.None);
+
+        Assert.True(result.SessionsReady);
+        Assert.Equal(2, result.OpenMistakeCount);
+        Assert.Equal(("Grammar", "Articles"), (result.Items[0].Skill, result.Items[0].DetailTag));
+        Assert.Equal(
+            [("Grammar", true, "A2", (long?)null), ("Vocabulary", true, "B1", null), ("Reading", true, "B1", 55L)],
+            result.Skills.Select(s => (s.Skill, s.Available, s.PracticeLevel, s.OpenSessionId)));
+    }
+
+    [Fact]
+    public async Task Handle_BeforeTheTablesExist_SaysSessionsAreNotReady_AndOffersOnlySelfStudySkills()
+    {
+        var f = new Fixture();
+        for (var n = 0; n < 3; n++) f.Sets.Add(Set(900 + n, skillArea: 4)); // listening: the bank has it, a session cannot be about it
+
+        var result = await f.Handler.Handle(new GetStudentRecommendationsQuery(), CancellationToken.None);
+
+        Assert.False(result.SessionsReady);
+        Assert.Equal(0, result.OpenMistakeCount);
+        Assert.Equal(["Grammar", "Vocabulary", "Reading"], result.Skills.Select(s => s.Skill));
+        Assert.All(result.Skills, s => Assert.Equal(("A1", (long?)null), (s.PracticeLevel, s.OpenSessionId)));
+        Assert.DoesNotContain(result.Items, i => i.Skill == "Listening");
+    }
+
+    [Fact]
     public async Task Handle_IsReadOnly_NothingIsAddedChangedOrSaved()
     {
         var f = new Fixture();
@@ -250,13 +312,16 @@ public class RecommendationQueryTests
     }
 
     [Fact]
-    public void Controller_IsOnlyForStudents_AndOnlyReads()
+    public void Controller_IsOnlyForStudents_AndRecommendationsOnlyRead()
     {
         var authorize = Assert.Single(typeof(StudentSelfStudyController).GetCustomAttributes(typeof(AuthorizeAttribute), true).Cast<AuthorizeAttribute>());
         Assert.Equal(Roles.Student, authorize.Roles);
 
         var action = typeof(StudentSelfStudyController).GetMethod(nameof(StudentSelfStudyController.GetRecommendations))!;
         Assert.Single(action.GetCustomAttributes(typeof(Microsoft.AspNetCore.Mvc.HttpGetAttribute), true));
-        Assert.DoesNotContain(typeof(StudentSelfStudyController).GetMethods(), m => m.GetCustomAttributes(typeof(Microsoft.AspNetCore.Mvc.HttpPostAttribute), true).Length > 0);
+        Assert.Empty(action.GetCustomAttributes(typeof(Microsoft.AspNetCore.Mvc.HttpPostAttribute), true));
+        // The practice sessions write, but only for the signed-in student: no action opts out of that.
+        Assert.DoesNotContain(typeof(StudentSelfStudyController).GetMethods(),
+            m => m.GetCustomAttributes(typeof(AllowAnonymousAttribute), true).Length > 0);
     }
 }

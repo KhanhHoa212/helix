@@ -14,6 +14,7 @@ import {
   type CefrBand,
 } from "../types/catalog";
 import type { CatalogViewSelection } from "./CatalogTaxonomySidebar";
+import { computeCatalogApprovalPercent } from "../review/catalogReviewModel";
 
 export interface GroupCoverageBannerProps {
   taxonomy: CatalogTaxonomySummaryDto;
@@ -21,6 +22,8 @@ export interface GroupCoverageBannerProps {
   activeCefrFilter?: CefrBand | "All";
   /** True when the list below is narrowed by a view or filter, so these whole-bank figures differ from it. */
   listNarrowed?: boolean;
+  /** Opens the Skill x CEFR breakdown matrix immediately on mount (e.g., on the Coverage tab). */
+  defaultMatrixOpen?: boolean;
   onSelectGroupAndCefr: (
     nextSelection: CatalogViewSelection,
     cefr: CefrBand | "All",
@@ -54,10 +57,11 @@ export function GroupCoverageBanner({
   selection,
   activeCefrFilter: activeCefr = "All",
   listNarrowed = false,
+  defaultMatrixOpen = false,
   onSelectGroupAndCefr,
 }: GroupCoverageBannerProps) {
   const { t } = useTranslation();
-  const [matrixOpen, setMatrixOpen] = useState(false);
+  const [matrixOpen, setMatrixOpen] = useState(defaultMatrixOpen);
 
   const selectedSkillBranch =
     selection.mode === "skill"
@@ -107,8 +111,10 @@ export function GroupCoverageBanner({
     ? t(`assessments:catalog.skillName.${selectedSkillBranch.skillCode}`)
     : t("assessments:catalog.coverageBanner.bankOverview");
 
-  const approvalPercent =
-    totalCount > 0 ? Math.round((approvedCount / totalCount) * 100) : 0;
+  const approvalPercent = computeCatalogApprovalPercent(
+    approvedCount,
+    totalCount,
+  );
 
   return (
     <section

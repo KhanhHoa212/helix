@@ -7,7 +7,10 @@ using Microsoft.Extensions.Logging;
 
 namespace Helix.Infrastructure.Services;
 
-public class AssignmentFileDeletionWorker(IServiceScopeFactory scopes, ILogger<AssignmentFileDeletionWorker> logger) : BackgroundService
+public class AssignmentFileDeletionWorker(
+    IServiceScopeFactory scopes,
+    ILogger<AssignmentFileDeletionWorker> logger,
+    WorkerHeartbeat? heartbeat = null) : BackgroundService
 {
     private DateTimeOffset _lastReconciliation = DateTimeOffset.MinValue;
 
@@ -27,9 +30,14 @@ public class AssignmentFileDeletionWorker(IServiceScopeFactory scopes, ILogger<A
                     var reconciliation = scope.ServiceProvider.GetRequiredService<IAssetReconciliationService>();
                     await reconciliation.ReconcilePendingOrFailedLogsAsync(stoppingToken);
                 }
+                heartbeat?.Completed(WorkerHeartbeat.FileCleanup);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
-            catch (Exception exception) { logger.LogError("Assignment file cleanup failed ({ErrorType}); it will retry.", exception.GetType().Name); }
+            catch (Exception exception)
+            {
+                heartbeat?.Failed(WorkerHeartbeat.FileCleanup, exception);
+                logger.LogError("Assignment file cleanup failed ({ErrorType}); it will retry.", exception.GetType().Name);
+            }
 
             try { await Task.Delay(TimeSpan.FromSeconds(5), stoppingToken); }
             catch (OperationCanceledException) { break; }

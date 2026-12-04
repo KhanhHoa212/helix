@@ -1,6 +1,8 @@
 using System.Text.Json;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
+using Helix.Application.Features.AdaptivePlacement;
+using Helix.Application.Features.SelfStudy;
 using Helix.Domain.Entities;
 using Helix.Domain.Enums;
 using MediatR;
@@ -19,12 +21,18 @@ internal static class ProficiencySummaryPolicy
     public static DateTimeOffset Now(IDateTimeService clock) => new(DateTime.SpecifyKind(clock.UtcNow, DateTimeKind.Utc));
 
     /// <summary>The signed-in student. Only students have a proficiency summary, and only their own.</summary>
+    /// <remarks>Uses the account row the JWT validator already read for this request, so the page does not read it again.</remarks>
     public static async Task<long> StudentIdAsync(IApplicationDbContext db, ICurrentUserService user, CancellationToken ct)
     {
-        if (!user.IsAuthenticated || !long.TryParse(user.UserId, out var id)) throw new UnauthorizedAccessException();
-        var allowed = await db.Users.AsNoTracking().AnyAsync(u => u.Id == id && u.Role == UserRole.Student && u.Status == UserStatus.Active, ct);
-        if (!allowed) throw new Common.Exceptions.ForbiddenAccessException();
-        return id;
+        try
+        {
+            return await Common.Security.CurrentActorResolver.ActiveStudentIdAsync(db, user, ct);
+        }
+        catch (Common.Exceptions.NotFoundException)
+        {
+            // As before: an account that is gone may not read a summary either.
+            throw new Common.Exceptions.ForbiddenAccessException();
+        }
     }
 
     public static ProficiencySummaryView Unavailable(string language) =>
@@ -88,7 +96,9 @@ internal static class ProficiencySummaryPolicy
     }
 }
 
-public sealed class GetProficiencySummaryHandler(IApplicationDbContext db, ICurrentUserService user, IDateTimeService clock)
+public sealed class GetProficiencySummaryHandler(
+    IApplicationDbContext db, ICurrentUserService user, IDateTimeService clock,
+    AdaptivePlacementPolicy.RuntimeCooldown? retakeCooldown = null, SelfStudyBankCache? bankCache = null)
     : IRequestHandler<GetProficiencySummaryQuery, ProficiencySummaryView>
 {
     public async Task<ProficiencySummaryView> Handle(GetProficiencySummaryQuery request, CancellationToken ct)
@@ -97,7 +107,7 @@ public sealed class GetProficiencySummaryHandler(IApplicationDbContext db, ICurr
         var studentId = await ProficiencySummaryPolicy.StudentIdAsync(db, user, ct);
         if (!await db.HasProficiencySummarySchemaAsync(ct)) return ProficiencySummaryPolicy.Unavailable(language);
         var now = ProficiencySummaryPolicy.Now(clock);
-        var evidence = await ProficiencyEvidenceReader.ReadAsync(db, studentId, now, ct);
+        var evidence = await ProficiencyEvidenceReader.ReadAsync(db, studentId, now, ct, bankCache, retakeCooldown?.RetakeCooldown);
         var row = await db.StudentProficiencySummaries.AsNoTracking()
             .FirstOrDefaultAsync(s => s.StudentId == studentId && s.Language == language, ct);
         return ProficiencySummaryPolicy.View(row, evidence, language, now);
@@ -105,7 +115,8 @@ public sealed class GetProficiencySummaryHandler(IApplicationDbContext db, ICurr
 }
 
 public sealed class GenerateProficiencySummaryHandler(
-    IApplicationDbContext db, ICurrentUserService user, IDateTimeService clock, IProficiencySummaryGenerator generator)
+    IApplicationDbContext db, ICurrentUserService user, IDateTimeService clock, IProficiencySummaryGenerator generator,
+    AdaptivePlacementPolicy.RuntimeCooldown? retakeCooldown = null, SelfStudyBankCache? bankCache = null)
     : IRequestHandler<GenerateProficiencySummaryCommand, ProficiencySummaryView>
 {
     public async Task<ProficiencySummaryView> Handle(GenerateProficiencySummaryCommand request, CancellationToken ct)
@@ -115,7 +126,7 @@ public sealed class GenerateProficiencySummaryHandler(
         if (!await db.HasProficiencySummarySchemaAsync(ct)) return ProficiencySummaryPolicy.Unavailable(language);
         var now = ProficiencySummaryPolicy.Now(clock);
         // Nothing is sent to a provider for a student with too little behind them.
-        var evidence = await ProficiencyEvidenceReader.ReadAsync(db, studentId, now, ct);
+        var evidence = await ProficiencyEvidenceReader.ReadAsync(db, studentId, now, ct, bankCache, retakeCooldown?.RetakeCooldown);
         if (!evidence.Enough) return ProficiencySummaryPolicy.View(null, evidence, language, now);
 
         var row = await db.StudentProficiencySummaries.FirstOrDefaultAsync(s => s.StudentId == studentId && s.Language == language, ct);

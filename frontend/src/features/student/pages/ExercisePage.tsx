@@ -25,7 +25,7 @@ import {
   Star,
   XCircle,
 } from "lucide-react";
-import { Button } from "@/components/ui";
+import { Button, buttonClassName } from "@/components/ui";
 import { ErrorState, LoadingState } from "@/components/common/AsyncStates";
 import ConfirmDialog from "@/components/common/ConfirmDialog";
 import AnswerQuestion from "@/components/common/AnswerQuestion";
@@ -511,7 +511,11 @@ function ExerciseForm({
             ? `/student/assignments/${data.assignmentId}/exercise`
             : slotPath || "/student/courses"
         }
-        className="inline-flex min-h-9 items-center gap-2 rounded-lg px-2.5 py-1.5 text-sm font-medium text-brand-700 hover:bg-surface-muted hover:text-brand-900 -ml-2 self-start transition-colors"
+        className={buttonClassName({
+          variant: "outline",
+          size: "sm",
+          className: "self-start bg-white",
+        })}
       >
         <ArrowLeft size={16} />{" "}
         {data.submissionId && mode === "review"
@@ -523,7 +527,7 @@ function ExerciseForm({
       <div className="grid min-w-0 items-start gap-3 lg:grid-cols-[minmax(0,1fr)_auto]">
         <div className="min-w-0 [&_h1]:break-words [&_h1]:[overflow-wrap:anywhere]">
           <header>
-            <h1 className="break-words text-xl font-semibold text-ink">
+            <h1 className="break-words text-xl font-bold text-[var(--blue-950)]">
               {data.title}
             </h1>
             <p className="mt-1 text-sm text-ink-muted">
@@ -566,7 +570,7 @@ function ExerciseForm({
         // clear notice that this exercise does not show scores, with the submission details.
         <section
           aria-label={studentText("evaluationResult")}
-          className="mx-auto w-full max-w-2xl overflow-hidden rounded-3xl border border-line bg-surface shadow-sm"
+          className="mx-auto w-full max-w-2xl overflow-hidden rounded-[22px] border border-[var(--blue-100)] bg-white shadow-[0_1px_2px_rgb(8,46,79,0.04),0_10px_30px_rgb(8,46,79,0.05)]"
         >
           {(() => {
             const hidden = !scoreVisible;

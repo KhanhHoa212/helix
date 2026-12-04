@@ -11,7 +11,8 @@ namespace Helix.Infrastructure.Services;
 public class SubmissionAiFeedbackWorker(
     IServiceScopeFactory scopes,
     ISubmissionAiFeedbackNotifier notifier,
-    ILogger<SubmissionAiFeedbackWorker> logger) : BackgroundService
+    ILogger<SubmissionAiFeedbackWorker> logger,
+    WorkerHeartbeat? heartbeat = null) : BackgroundService
 {
     private readonly string _workerId = $"ai-worker-{Environment.MachineName}-{Guid.NewGuid():N}";
     private static readonly TimeSpan ClaimLease = TimeSpan.FromMinutes(5);
@@ -24,6 +25,7 @@ public class SubmissionAiFeedbackWorker(
             try
             {
                 await ProcessPendingSubmissionsAsync(stoppingToken);
+                heartbeat?.Completed(WorkerHeartbeat.AiFeedback);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
@@ -31,6 +33,7 @@ public class SubmissionAiFeedbackWorker(
             }
             catch (Exception ex)
             {
+                heartbeat?.Failed(WorkerHeartbeat.AiFeedback, ex);
                 logger.LogError(ex, "Unexpected error in submission AI feedback worker loop.");
             }
 
@@ -77,6 +80,9 @@ public class SubmissionAiFeedbackWorker(
             {
                 logger.LogError(ex, "Failed to evaluate essay AI feedback for submission {SubmissionId}", submissionId);
             }
+
+            // A long queue can take longer than the monitoring page's silence limit; each submission is a round.
+            heartbeat?.Completed(WorkerHeartbeat.AiFeedback);
         }
     }
 }

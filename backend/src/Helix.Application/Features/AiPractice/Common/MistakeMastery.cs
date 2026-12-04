@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Helix.Application.Features.AiPractice.DTOs;
 
 namespace Helix.Application.Features.AiPractice.Common;
@@ -92,6 +93,30 @@ public static class MistakeMastery
 
     public static bool IsSound(AiRecordedMistakeItem mistake) =>
         string.Equals(mistake.MistakeType, "Pronunciation", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>A written review can still work on it: not mastered yet, and not a sound (the spoken drill practises those).</summary>
+    public static bool NeedsWrittenReview(AiRecordedMistakeItem mistake) => !IsMastered(mistake) && !IsSound(mistake);
+
+    private static readonly JsonSerializerOptions MemoryJson = new() { PropertyNameCaseInsensitive = true };
+
+    /// <summary>How many recorded mistakes a written review has to work on. Empty or unreadable memory counts as none.</summary>
+    public static int WrittenReviewCount(string? learningMemoryJson)
+    {
+        if (string.IsNullOrWhiteSpace(learningMemoryJson)) return 0;
+        try
+        {
+            return JsonSerializer.Deserialize<LearningMemoryPayload>(learningMemoryJson, MemoryJson)?
+                .RecordedMistakes?.Count(m => m is not null && NeedsWrittenReview(m)) ?? 0;
+        }
+        catch (JsonException)
+        {
+            return 0;
+        }
+    }
+
+    /// <summary>True for the weakness line of a weak sound: it starts with the tag <see cref="PronunciationSessionStats.RuleTag"/> writes.</summary>
+    public static bool IsSoundWeakness(string weakness) =>
+        weakness.StartsWith("pronunciation:", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// What the learner says aloud to fix a mistake: the better wording for grammar / vocabulary;

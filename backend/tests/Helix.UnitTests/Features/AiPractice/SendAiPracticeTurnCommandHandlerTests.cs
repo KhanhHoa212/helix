@@ -234,6 +234,18 @@ public class SendAiPracticeTurnCommandHandlerTests
         Assert.True(result[1].CallState!.HasEnded);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Handle_RecordsWhetherAHintWasOnScreen_OnTheTurnsFeedback(bool usedHint)
+    {
+        var (handler, _, _) = CreateHandler([MissionSession(10, 0, "Order a drink")]);
+
+        var result = await handler.Handle(TextTurn() with { UsedHint = usedHint }, CancellationToken.None);
+
+        Assert.Equal(usedHint, result[0].Feedback!.UsedHint);
+    }
+
     [Fact]
     public async Task Handle_A1Scenario_RunsGuidedModeAndReturnsVietnameseMeanings()
     {

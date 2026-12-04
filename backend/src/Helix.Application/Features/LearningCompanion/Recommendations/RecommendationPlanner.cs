@@ -16,14 +16,19 @@ public static class RecommendationPlanner
         var rules = policy ?? RecommendationPolicy.Default;
         var items = new List<Recommendation>();
 
-        // The same kind of recommendation for the same skill is never listed twice.
+        // The same kind of recommendation for the same skill is never listed twice, and Placement appears at most once.
         void Add(Recommendation recommendation)
         {
+            if (recommendation.Kind == RecommendationKind.Placement && items.Any(i => i.Kind == RecommendationKind.Placement)) return;
             if (!items.Any(i => i.Kind == recommendation.Kind && i.Skill == recommendation.Skill)) items.Add(recommendation);
         }
 
         // Skills in the order of the companion, so a tie is always settled the same way whatever order the caller listed them in.
         var studiable = CompanionSkills.All.Where(s => input.StudiableSkills.Contains(s)).Select(s => input.State.Of(s)).ToList();
+        var ceilingReady = input.CeilingReadySkills.ToHashSet(StringComparer.Ordinal);
+        // When a skill has already mastered its +LevelReach ceiling, prefer skills with room to grow (especially during retake cooldown).
+        var uncappedStudiable = studiable.Where(s => !ceilingReady.Contains(s.Skill)).ToList();
+        var practicePool = uncappedStudiable.Count > 0 ? uncappedStudiable : studiable;
 
         // 1 and 2. Placement comes first when it is open, or when there is no level to go on at all.
         if (input.PlacementInProgress)
@@ -31,8 +36,14 @@ public static class RecommendationPlanner
         else if (!input.HasPlacementResult && !input.PlacementCoolingDown)
             Add(Placement(RecommendationReason.PlacementNeeded, rules));
 
+        // 2b. When a skill has mastered the +LevelReach ceiling below C2 and no cooldown is running, retaking placement unlocks higher levels.
+        var ceilingSkill = CompanionSkills.All.FirstOrDefault(s => ceilingReady.Contains(s));
+        if (ceilingSkill is not null && input.HasPlacementResult && !input.PlacementInProgress && !input.PlacementCoolingDown)
+            Add(new Recommendation(RecommendationKind.Placement, RecommendationReason.PracticeCeilingReached, null, ceilingSkill,
+                rules.PlacementMinutes));
+
         // 3. The weakest skill, among those known well enough to rank, unless it is already solid.
-        var weakest = studiable
+        var weakest = practicePool
             .Where(s => s.Score is not null && s.Confidence >= rules.RankingConfidence)
             .OrderBy(s => s.Score)
             .FirstOrDefault();
@@ -44,7 +55,7 @@ public static class RecommendationPlanner
         //    place to start: the skill whose measured level is lowest.
         if (!weakestRecommended)
         {
-            var lowest = studiable
+            var lowest = practicePool
                 .Where(s => s.Measured is not null)
                 .OrderBy(s => AdaptivePlacementPolicy.Rank(s.Measured!.Band))
                 .ThenBy(s => s.Score ?? 1m)
@@ -54,7 +65,7 @@ public static class RecommendationPlanner
         }
 
         // 5. A skill the student chose as a goal and has left alone, the longest idle first.
-        foreach (var idle in studiable
+        foreach (var idle in practicePool
                      .Where(s => input.TargetSkills.Contains(s.Skill))
                      .Select(s => (Mastery: s, Days: IdleDays(s, input.Now)))
                      .Where(x => x.Days >= rules.SkillIdleDays)

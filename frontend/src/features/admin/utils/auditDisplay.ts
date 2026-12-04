@@ -31,6 +31,7 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   "SubmissionAiFeedback.ReEvaluationRequested": "Request AI re-evaluation",
   "Material.Deleted": "Delete material",
   "Catalog.DetailLabelChanged": "Change question label",
+  "Catalog.StudentReportsResolved": "Close student reports",
   "LearningEvidence.PlacementBackfilled": "Backfill placement test results",
   "LearningState.Rebuilt": "Recalculate learning state",
   "StudentImport.EnrolledToClass": "Enroll students into class",
@@ -62,6 +63,7 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   "Class.MentorRemoved": "Remove mentor",
   "Class.SessionsGenerated": "Generate scheduled sessions",
   "Class.TimetableRebuilt": "Rebuild class timetable",
+  "ClassAssistant.ConversationDeleted": "Delete AI assistant conversation",
   "Session.Created": "Create session",
   "Session.Rescheduled": "Reschedule session",
   "Session.Cancelled": "Cancel session",
@@ -107,9 +109,12 @@ export const AUDIT_ACTION_KEYS: Record<string, string> = {
   "Grade.Graded": "audit.actions.gradeGraded",
   "Grade.Returned": "audit.actions.gradeReturned",
   "SubmissionAiFeedback.Approved": "audit.actions.submissionAiFeedbackApproved",
-  "SubmissionAiFeedback.ReEvaluationRequested": "audit.actions.submissionAiFeedbackReEvaluationRequested",
+  "SubmissionAiFeedback.ReEvaluationRequested":
+    "audit.actions.submissionAiFeedbackReEvaluationRequested",
   "Material.Deleted": "audit.actions.materialDeleted",
   "Catalog.DetailLabelChanged": "audit.actions.catalogDetailLabelChanged",
+  "Catalog.StudentReportsResolved":
+    "audit.actions.catalogStudentReportsResolved",
   "LearningEvidence.PlacementBackfilled":
     "audit.actions.learningEvidenceBackfilled",
   "LearningState.Rebuilt": "audit.actions.learningStateRebuilt",
@@ -142,6 +147,8 @@ export const AUDIT_ACTION_KEYS: Record<string, string> = {
   "Class.MentorRemoved": "audit.actions.classMentorRemoved",
   "Class.SessionsGenerated": "audit.actions.classSessionsGenerated",
   "Class.TimetableRebuilt": "audit.actions.classTimetableRebuilt",
+  "ClassAssistant.ConversationDeleted":
+    "audit.actions.classAssistantConversationDeleted",
   "Session.Created": "audit.actions.sessionCreated",
   "Session.Rescheduled": "audit.actions.sessionRescheduled",
   "Session.Cancelled": "audit.actions.sessionCancelled",
@@ -179,6 +186,7 @@ export const AUDIT_ENTITY_LABELS: Record<string, string> = {
   Student: "Student",
   Assessment: "Assessment",
   BulkImportRequest: "Student import request",
+  AssistantConversation: "AI assistant conversation",
 };
 
 export const AUDIT_ENTITY_KEYS: Record<string, string> = {
@@ -198,6 +206,7 @@ export const AUDIT_ENTITY_KEYS: Record<string, string> = {
   Student: "audit.entities.student",
   Assessment: "audit.entities.assessment",
   BulkImportRequest: "audit.entities.bulkImportRequest",
+  AssistantConversation: "audit.entities.assistantConversation",
 };
 
 export const AUDIT_FIELD_KEYS: Record<string, string> = {

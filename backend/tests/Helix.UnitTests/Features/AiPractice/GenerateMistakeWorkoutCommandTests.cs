@@ -1,8 +1,8 @@
 using System.Text.Json;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
-using Helix.Application.Features.AiPractice.Commands.GenerateAiSkillWorkout;
 using Helix.Application.Features.AiPractice.Commands.GenerateMistakeWorkout;
+using Helix.Application.Features.AiPractice.Common;
 using Helix.Application.Features.AiPractice.DTOs;
 using Helix.Application.Features.AiPractice.Queries.GetStudentAiContext;
 using Helix.Domain.Entities;
@@ -21,6 +21,9 @@ public class GenerateMistakeWorkoutCommandTests
     private static AiRecordedMistakeItem Mistake(string id, long session, string status = "New") =>
         new() { Id = id, SessionId = session, MasteryStatus = status, GrammarRuleTag = "rule-" + id };
 
+    private static AiRecordedMistakeItem Sound(string id, long session) =>
+        new() { Id = id, SessionId = session, MistakeType = "Pronunciation", GrammarRuleTag = "pronunciation:/z/" };
+
     private static (GenerateMistakeWorkoutCommandHandler Handler, Mock<IPracticeQuestionGenerator> Generator, Mock<ISender> Sender) Create(params AiRecordedMistakeItem[] mistakes)
     {
         var memory = new StudentAiMemory
@@ -35,8 +38,6 @@ public class GenerateMistakeWorkoutCommandTests
         user.SetupGet(u => u.UserId).Returns("10");
         var sender = new Mock<ISender>();
         sender.Setup(s => s.Send(It.IsAny<GetStudentAiContextQuery>(), It.IsAny<CancellationToken>())).ReturnsAsync(Context);
-        sender.Setup(s => s.Send(It.IsAny<GenerateAiSkillWorkoutCommand>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync((IReadOnlyList<AiWorkoutQuestionDto>)new List<AiWorkoutQuestionDto>());
         var generator = new Mock<IPracticeQuestionGenerator>();
         generator.Setup(g => g.GenerateMistakeWorkoutAsync(It.IsAny<StudentAiContextSummaryDto>(), It.IsAny<string>(), It.IsAny<IReadOnlyList<AiRecordedMistakeItem>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new List<AiWorkoutQuestionDto> { new("q1", "Grammar", "SingleChoice", "P?", [new("A", "a")], ["A"], "e", MistakeId: mistakes.Length > 0 ? mistakes[0].Id : null) });
@@ -61,14 +62,54 @@ public class GenerateMistakeWorkoutCommandTests
     }
 
     [Fact]
-    public async Task WithNoMistakesToWorkOn_ItFallsBackToASetAboutASkill_WithoutCallingTheMistakeWriter()
+    public async Task WithNoMistakesToWorkOn_TheSetIsEmpty_AndNothingElseIsAskedFor()
     {
         var (handler, generator, sender) = Create(Mistake("m1", 1, "Mastered"));
 
-        await handler.Handle(new GenerateMistakeWorkoutCommand(), CancellationToken.None);
+        var questions = await handler.Handle(new GenerateMistakeWorkoutCommand(), CancellationToken.None);
 
-        generator.Verify(g => g.GenerateMistakeWorkoutAsync(It.IsAny<StudentAiContextSummaryDto>(), It.IsAny<string>(), It.IsAny<IReadOnlyList<AiRecordedMistakeItem>>(), It.IsAny<CancellationToken>()), Times.Never);
-        sender.Verify(s => s.Send(It.IsAny<GenerateAiSkillWorkoutCommand>(), It.IsAny<CancellationToken>()), Times.Once);
+        Assert.Empty(questions);
+        Assert.Empty(generator.Invocations);
+        Assert.Empty(sender.Invocations);
+    }
+
+    // A multiple-choice text question cannot practise a sound: those belong to the spoken "Fix it" drill.
+    [Fact]
+    public async Task PronunciationMistakes_NeverGoToTheQuestionWriter()
+    {
+        var (handler, generator, _) = Create(Sound("s1", 7), Mistake("m1", 3), Sound("s2", 3));
+
+        await handler.Handle(new GenerateMistakeWorkoutCommand(FromSessionId: 7), CancellationToken.None);
+
+        var sent = Assert.Single(generator.Invocations.Where(i => i.Method.Name == nameof(IPracticeQuestionGenerator.GenerateMistakeWorkoutAsync)));
+        Assert.Equal("m1", Assert.Single((IReadOnlyList<AiRecordedMistakeItem>)sent.Arguments[2]).Id);
+    }
+
+    [Fact]
+    public async Task WithOnlyPronunciationMistakes_TheSetIsEmpty()
+    {
+        var (handler, generator, sender) = Create(Sound("s1", 1), Sound("s2", 2));
+
+        var questions = await handler.Handle(new GenerateMistakeWorkoutCommand(), CancellationToken.None);
+
+        Assert.Empty(questions);
+        Assert.Empty(generator.Invocations);
+        Assert.Empty(sender.Invocations);
+    }
+
+    // The count the screen shows ("you have N mistakes to review") follows the same rule as the questions.
+    [Fact]
+    public void TheReviewCountIsTheMistakesAWrittenReviewWouldUse()
+    {
+        var memory = JsonSerializer.Serialize(new LearningMemoryPayload
+        {
+            RecordedMistakes = [Mistake("m1", 1), Mistake("m2", 1, "Reviewing"), Mistake("m3", 1, "Mastered"), Sound("s1", 1)],
+        });
+
+        Assert.Equal(2, MistakeMastery.WrittenReviewCount(memory));
+        Assert.Equal(0, MistakeMastery.WrittenReviewCount(null));
+        Assert.Equal(0, MistakeMastery.WrittenReviewCount("not json"));
+        Assert.Equal(0, MistakeMastery.WrittenReviewCount("{}"));
     }
 
     [Fact]

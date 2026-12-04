@@ -130,6 +130,28 @@ public class AiCallPlanTests
     }
 
     [Fact]
+    public void StuckTurns_CountsTheLatestSilentOrVietnameseTurnsInARow()
+    {
+        AiPracticeTurn User(string content, string language = "en") => new()
+        {
+            Role = "user",
+            Content = content,
+            FeedbackJson = System.Text.Json.JsonSerializer.Serialize(new AiTurnFeedbackDto(0, null, null, DetectedLanguage: language)),
+        };
+        var turns = new List<AiPracticeTurn>
+        {
+            User("I like tea"),
+            new() { Role = "assistant", Content = "Nice!" },
+            User("Tôi không biết nói", "vi"),
+            new() { Role = "assistant", Content = "Try: I like coffee." },
+            User(AiCallPlan.NoSpeechTranscript),
+        };
+
+        Assert.Equal(2, AiCallPlan.StuckTurns(turns));
+        Assert.Equal(0, AiCallPlan.StuckTurns([.. turns, User("I like coffee")]));
+    }
+
+    [Fact]
     public void CountUserTurns_SkipsUnheardTurns()
     {
         var turns = new List<AiPracticeTurn>

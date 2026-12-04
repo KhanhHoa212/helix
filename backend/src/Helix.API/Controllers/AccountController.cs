@@ -4,6 +4,7 @@ using Helix.Application.Features.Account.Commands.RemoveAvatar;
 using Helix.Application.Features.Account.Commands.SetPassword;
 using Helix.Application.Features.Account.Commands.SignOutOtherDevices;
 using Helix.Application.Features.Account.Commands.UpdateMyAccount;
+using Helix.Application.Features.Account.Commands.UpdateMyPreferences;
 using Helix.Application.Features.Account.Commands.UploadAvatar;
 using Helix.Application.Features.Account.DTOs;
 using Helix.Application.Features.Account.Queries.GetAvatarReadUrl;
@@ -17,6 +18,7 @@ using Microsoft.AspNetCore.RateLimiting;
 namespace Helix.API.Controllers;
 
 public record UpdateMyAccountRequest(string? FullName, string? Phone);
+public record UpdateMyPreferencesRequest(string? UiTheme, string? NavLayout);
 public record ChangePasswordRequest(string CurrentPassword, string NewPassword);
 public record SetPasswordRequest(string NewPassword);
 
@@ -48,6 +50,12 @@ public class AccountController : BaseApiController
         [FromBody] UpdateMyAccountRequest request,
         CancellationToken cancellationToken) =>
         Ok(await _mediator.Send(new UpdateMyAccountCommand(request.FullName, request.Phone), cancellationToken));
+
+    [HttpPut("preferences")]
+    public async Task<ActionResult<AccountPreferencesDto>> UpdatePreferences(
+        [FromBody] UpdateMyPreferencesRequest request,
+        CancellationToken cancellationToken) =>
+        Ok(await _mediator.Send(new UpdateMyPreferencesCommand(request.UiTheme, request.NavLayout), cancellationToken));
 
     [HttpPost("change-password")]
     [EnableRateLimiting(RateLimitingPolicies.AuthRecovery)]

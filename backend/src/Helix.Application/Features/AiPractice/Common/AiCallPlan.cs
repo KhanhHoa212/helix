@@ -33,12 +33,11 @@ public static class AiCallPlan
     };
 
     /// <summary>
-    /// Guided (beginner) mode: the learner is A1, or practises an A1 scenario. Replies then carry
+    /// Guided (beginner) mode: the call is held at A1 (the student's speaking level). Replies then carry
     /// Vietnamese meanings and hints appear sooner.
     /// </summary>
-    public static bool IsGuided(string? studentLevel, string? scenarioLevel) =>
-        string.Equals(studentLevel?.Trim(), "A1", StringComparison.OrdinalIgnoreCase) ||
-        string.Equals(scenarioLevel?.Trim(), "A1", StringComparison.OrdinalIgnoreCase);
+    public static bool IsGuided(string? level) =>
+        string.Equals(level?.Trim(), "A1", StringComparison.OrdinalIgnoreCase);
 
     public static int ExtensionTurns(string? cefrLevel) => (int)Math.Ceiling(BaseTurnsForLevel(cefrLevel) / 2.0);
 
@@ -89,6 +88,23 @@ public static class AiCallPlan
     /// <summary>Turns that count toward the limit: silent / unheard turns do not.</summary>
     public static int CountUserTurns(IEnumerable<AiPracticeTurn> turns) =>
         turns.Count(t => t.Role == "user" && !string.Equals(t.Content, NoSpeechTranscript, StringComparison.Ordinal));
+
+    /// <summary>A Vietnamese or mixed turn: it is answered with the English phrase to say but reaches no goal.</summary>
+    public static bool IsLanguageBridge(AiTurnFeedbackDto? feedback) =>
+        string.Equals(feedback?.DetectedLanguage, "vi", StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(feedback?.DetectedLanguage, "mixed", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>How many of the learner's latest turns in a row were silent or in Vietnamese. Two or more makes the partner ease the next question.</summary>
+    public static int StuckTurns(IEnumerable<AiPracticeTurn> turns)
+    {
+        var stuck = 0;
+        foreach (var turn in turns.Where(t => t.Role == "user").Reverse())
+        {
+            if (turn.Content != NoSpeechTranscript && !IsLanguageBridge(AiPracticeJson.Read<AiTurnFeedbackDto>(turn.FeedbackJson))) break;
+            stuck++;
+        }
+        return stuck;
+    }
 
     public static bool HasEnded(AiPracticeSession session, IReadOnlyCollection<ObjectiveState> objectives, int userTurnCount)
     {

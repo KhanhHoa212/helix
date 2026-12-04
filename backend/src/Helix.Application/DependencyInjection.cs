@@ -35,6 +35,8 @@ public static class DependencyInjection
 
         // Per-request audit enrichment bridge (scoped: carries the pending AuditLog row).
         services.AddScoped<IAuditScope, AuditScope>();
+        // Default: chat-turn progress goes nowhere. The streaming endpoint replaces it for its own request scope.
+        services.AddScoped<Helix.Application.Contracts.Services.IAssistantTurnProgress>(_ => Helix.Application.Contracts.Services.NoOpAssistantTurnProgress.Instance);
         services.AddScoped<Helix.Application.Contracts.Services.IAppNotificationPublisher, Helix.Application.Common.Notifications.AppNotificationPublisher>();
 
         // Hope School placement notifications (transfer, class completed).
@@ -51,6 +53,8 @@ public static class DependencyInjection
 
         services.AddAutoMapper(cfg => cfg.AddMaps(assembly));
 
+        // The approved self-study bank, kept for a minute in this process (see SelfStudyBankCache).
+        services.AddSingleton<Features.SelfStudy.SelfStudyBankCache>();
         return services;
     }
 }

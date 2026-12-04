@@ -309,6 +309,10 @@ export default function TeachingWorkspacePage() {
     queryKey: ["session-detail", selectedSessionId],
     queryFn: () => sessionsApi.get(selectedSessionId!),
     enabled: !!selectedSessionId,
+    // The class's session list carries the same session DTO, so the lesson opens at once from that row
+    // while its own request refreshes it.
+    placeholderData: () =>
+      allSessions?.find((session) => session.id === selectedSessionId),
   });
 
   // 4. Fetch Assignment and Material Summary counts for the class

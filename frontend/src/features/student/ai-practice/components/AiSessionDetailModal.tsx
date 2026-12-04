@@ -4,7 +4,8 @@ import { AlertCircle, X } from "lucide-react";
 import { Button, Modal } from "@/components/ui";
 import { useTranslation } from "@/shared/i18n";
 import { aiPracticeApi } from "../api/aiPracticeApi";
-import { DEFAULT_SCENARIOS, getScenarioPersona } from "../data/scenarios";
+import { getScenarioPersona } from "../data/scenarios";
+import { findScenario, isFreeChat, scenarioDisplayTitle } from "../data/freeChat";
 import { useAiSpeech } from "../hooks/useAiSpeech";
 import { FixItView } from "./FixItView";
 import { AiSessionReportBody, ReportTranscript } from "./AiSessionReportView";
@@ -27,7 +28,7 @@ export function AiSessionDetailModal({
   onClose,
   onPracticeMistakes,
 }: AiSessionDetailModalProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [isFixItOpen, setIsFixItOpen] = useState(false);
   const { speak } = useAiSpeech();
 
@@ -51,11 +52,13 @@ export function AiSessionDetailModal({
 
   if (!open || !sessionId) return null;
 
-  const preset = DEFAULT_SCENARIOS.find((s) => s.id === session?.scenarioId);
+  const preset = findScenario(session?.scenarioId);
   const persona = getScenarioPersona(
     preset ?? (session ? { aiRole: session.aiRole } : null),
   );
-  const title = session?.scenarioTitle || "Speaking call";
+  const title = session
+    ? scenarioDisplayTitle(session.scenarioId, session.scenarioTitle, i18n.language.startsWith("vi")) || "Speaking call"
+    : "Speaking call";
   const dateLabel = session?.createdAt
     ? new Date(session.createdAt).toLocaleDateString(undefined, {
         month: "short",
@@ -152,6 +155,7 @@ export function AiSessionDetailModal({
                 persona={persona}
                 title={title}
                 level={session.cefrLevel}
+                isFreeChat={isFreeChat(session.scenarioId)}
                 dateLabel={dateLabel}
                 onSpeak={speakHere}
                 fixItCount={fixItItems.length}

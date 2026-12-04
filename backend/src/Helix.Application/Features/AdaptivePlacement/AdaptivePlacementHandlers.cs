@@ -40,7 +40,8 @@ public sealed class GetPlacementHistoryHandler(IApplicationDbContext db,ICurrent
     }
 }
 
-public sealed class GetAdaptivePlacementAvailabilityHandler(IApplicationDbContext db,ICurrentUserService user,ILogger<GetAdaptivePlacementAvailabilityHandler>? logger=null)
+public sealed class GetAdaptivePlacementAvailabilityHandler(IApplicationDbContext db,ICurrentUserService user,ILogger<GetAdaptivePlacementAvailabilityHandler>? logger=null,
+    RuntimeCooldown? runtimeCooldown=null)
     : IRequestHandler<GetAdaptivePlacementAvailabilityQuery,AdaptivePlacementAvailability>
 {
     public async Task<AdaptivePlacementAvailability> Handle(GetAdaptivePlacementAvailabilityQuery r,CancellationToken ct)
@@ -74,16 +75,18 @@ public sealed class GetAdaptivePlacementAvailabilityHandler(IApplicationDbContex
             catch(ConflictException){/* the test or bank changed under it; the next read settles it */}
         }
         var resume=open.FirstOrDefault(x=>!lapsed.Contains(x.Id));
-        var last=await AdaptivePlacementViews.LatestResultAsync(db,actor.Id,ct);
-        var current=last is null?CurrentLevel.None:await CurrentLevels.ForStudentAsync(db,actor.Id,ct);
+        // The latest result and the current level from the same rows, read once.
+        var results=await CurrentLevels.ResultsOfAsync(db,actor.Id,false,ct);
+        var last=CurrentLevels.Latest(results) is { } newest?new AdaptivePlacementViews.LatestResult(newest.AttemptId,newest.CreatedAt):null;
+        var current=CurrentLevels.Of(results);
         // The wait after a saved result. It does not hold back a test already running, and it says nothing about a test that
         // is not open at all (that reason comes first).
-        var retakeAt=last is null?(DateTimeOffset?)null:RetakeAvailableAt(last.SavedAt);
+        var retakeAt=last is null?(DateTimeOffset?)null:RetakeAvailableAt(last.SavedAt,runtimeCooldown?.RetakeCooldown);
         var cooling=retakeAt>DateTimeOffset.UtcNow;
-        var bank=await db.CatalogBanks.AsNoTracking().SingleOrDefaultAsync(b=>b.ManagementScope==CatalogWorkflowPolicy.SharedScope && b.Status=="Active" && b.Bank.Type==BankType.Placement,ct);
-        var policy=bank is null?null:await PlacementConfigurationReader.CurrentAsync(db,bank.BankId,ct);
-        var live=bank?.LegacyPlacementRetiredAt is not null && policy is not null && await db.AssessmentDeliveryConfigs.AnyAsync(c=>c.BlueprintVersionId==policy.Id &&
-            db.Assessments.Any(a=>a.Id==c.AssessmentId && a.Status==AssessmentStatus.Published),ct);
+        // The shared placement bank, its published policy and whether a published assessment delivers it: one statement.
+        var setup=await PlacementConfigurationReader.LiveSetupAsync(db,ct);
+        var policy=setup?.Policy;
+        var live=setup is { Retired: true, Policy: not null, Delivered: true };
         var resumePolicy=resume is null?null:FromSnapshot(resume.PolicySnapshotJson);
         return new(live && !cooling, !live ? "ADAPTIVE_NOT_AVAILABLE" : cooling ? "ADAPTIVE_RETAKE_COOLDOWN" : null, resume?.Id, last?.AttemptId,
             resumePolicy is not null?Summary(resumePolicy):policy is null?null:Summary(PlacementConfigurationReader.Policy(policy)),live,
@@ -92,7 +95,7 @@ public sealed class GetAdaptivePlacementAvailabilityHandler(IApplicationDbContex
     }
 }
 public sealed class StartAdaptivePlacementHandler(IApplicationDbContext db,ICurrentUserService user,ILogger<StartAdaptivePlacementHandler>? logger=null,
-    PlacementAccelerator? accelerator=null)
+    PlacementAccelerator? accelerator=null,RuntimeCooldown? runtimeCooldown=null)
     : IRequestHandler<StartAdaptivePlacementCommand,AdaptivePlacementState>
 {
     public async Task<AdaptivePlacementState> Handle(StartAdaptivePlacementCommand r,CancellationToken ct)
@@ -116,7 +119,7 @@ public sealed class StartAdaptivePlacementHandler(IApplicationDbContext db,ICurr
             // A new test is only offered a while after the last saved result. Resuming a test that is already running (above)
             // and starting again after a cancelled one are not held back: neither is a retake of a result.
             var latest=await AdaptivePlacementViews.LatestResultAsync(db,student,token);
-            if(latest is not null && RetakeAvailableAt(latest.SavedAt)>DateTimeOffset.UtcNow) throw Error("ADAPTIVE_RETAKE_COOLDOWN");
+            if(latest is not null && RetakeAvailableAt(latest.SavedAt,runtimeCooldown?.RetakeCooldown)>DateTimeOffset.UtcNow) throw Error("ADAPTIVE_RETAKE_COOLDOWN");
             var bank=await db.CatalogBanks.AsNoTracking().SingleOrDefaultAsync(b=>b.ManagementScope==CatalogWorkflowPolicy.SharedScope &&
                 b.Status=="Active" && b.Bank.Type==BankType.Placement && b.LegacyPlacementRetiredAt!=null,token)
                 ?? throw Error("ADAPTIVE_NOT_AVAILABLE");

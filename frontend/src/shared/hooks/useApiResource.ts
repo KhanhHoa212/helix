@@ -1,4 +1,8 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  keepPreviousData as keepPreviousQueryData,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { useId } from "react";
 
 import { normalizeApiError, type ApiError } from "@/shared/api/apiError";
@@ -13,8 +17,13 @@ export function useApiResource<T>(
   options: {
     queryKey?: readonly unknown[];
     enabled?: boolean;
+    staleTime?: number;
+    keepPreviousData?: boolean;
     refetchOnWindowFocus?: boolean | "always";
     refetchInterval?: number;
+    /** Data to show at once (for example a saved copy); it is refetched when older than the stale time. */
+    initialData?: T;
+    initialDataUpdatedAt?: number;
   } = {},
 ) {
   const scopeId = useId();
@@ -27,11 +36,23 @@ export function useApiResource<T>(
   const query = useQuery<T, ApiError>({
     queryKey,
     enabled: options.enabled ?? true,
+    ...(options.staleTime !== undefined
+      ? { staleTime: options.staleTime }
+      : {}),
+    ...(options.keepPreviousData
+      ? { placeholderData: keepPreviousQueryData }
+      : {}),
     ...(options.refetchOnWindowFocus !== undefined
       ? { refetchOnWindowFocus: options.refetchOnWindowFocus }
       : {}),
     ...(options.refetchInterval !== undefined
       ? { refetchInterval: options.refetchInterval }
+      : {}),
+    ...(options.initialData !== undefined
+      ? {
+          initialData: options.initialData,
+          initialDataUpdatedAt: options.initialDataUpdatedAt,
+        }
       : {}),
     queryFn: async ({ signal }) => {
       try {

@@ -1,4 +1,4 @@
-import { lazy, Suspense, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, type ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   Navigate,
@@ -10,6 +10,7 @@ import {
 import AdminLayout from "@/layouts/AdminLayout";
 import AppShell from "@/layouts/AppShell";
 import { AuthProvider, useAuth } from "@/features/auth/AuthContext";
+import { ClassAssistantStateProvider } from "@/features/class-assistant/state/ClassAssistantStateProvider";
 import ProtectedRoute from "@/features/auth/ProtectedRoute";
 import {
   LoadingState,
@@ -23,6 +24,10 @@ import ScrollToHash from "@/components/common/ScrollToHash";
 import StudentPondGate from "@/features/student/pond/StudentPondGate";
 import PondLoginReward from "@/features/student/pond/PondLoginReward";
 import { useTranslation } from "@/shared/i18n";
+import {
+  setPreferenceUserScope,
+  useNavLayout,
+} from "@/shared/ui/layoutPreferences";
 import { AcademicRoutesProvider } from "@/features/coordinator/AcademicRoutesContext";
 
 const AiQuestionWorkspacePage = lazy(
@@ -72,11 +77,23 @@ const SystemConfigurationPage = lazy(
   () => import("@/features/admin/pages/SystemConfigurationPage"),
 );
 const AuditLogPage = lazy(() => import("@/features/admin/pages/AuditLogPage"));
+const SystemMonitoringPage = lazy(
+  () => import("@/features/admin/pages/SystemMonitoringPage"),
+);
+const AdminAcademicAssistantReportPage = lazy(
+  () => import("@/features/admin/pages/AdminAcademicAssistantReportPage"),
+);
+const AdminAiReportsPage = lazy(
+  () => import("@/features/admin/pages/AdminAiReportsPage"),
+);
+const AdminAiFeatureReportPage = lazy(
+  () => import("@/features/admin/pages/AdminAiFeatureReportPage"),
+);
 const CoordinatorDashboardPage = lazy(
   () => import("@/features/coordinator/pages/CoordinatorDashboardPage"),
 );
-const CoordinatorMonitoringPage = lazy(
-  () => import("@/features/coordinator/pages/CoordinatorMonitoringPage"),
+const MonitoringWorkspacePage = lazy(
+  () => import("@/features/role-monitoring/pages/MonitoringWorkspacePage"),
 );
 const ProgramsPage = lazy(
   () => import("@/features/coordinator/pages/ProgramsPage"),
@@ -217,6 +234,9 @@ const AdaptivePlacementPage = lazy(
 const ProficiencyProfilePage = lazy(
   () => import("@/features/student/proficiency/pages/ProficiencyProfilePage"),
 );
+const SelfStudyPage = lazy(
+  () => import("@/features/student/self-study/pages/SelfStudyPage"),
+);
 const AssessmentsManagementPage = lazy(() =>
   import(
     "@/features/coordinator/assessments/pages/AssessmentsManagementPage"
@@ -281,11 +301,13 @@ const Shell = ({ children, view }: { children: ReactNode; view: string }) => {
     view === "coordinator-assessment-detail";
 
   const { role } = useAuth();
-  // Admin keeps its sidebar layout on the shared account pages too.
+  // Admin defaults to the sidebar layout; every role can switch between sidebar and header.
   const usesAdminLayout =
     view.startsWith("admin-") ||
     (role === "Admin" && view.startsWith("shared-"));
-  const Layout = usesAdminLayout ? AdminLayout : AppShell;
+  const [navLayout] = useNavLayout(usesAdminLayout ? "sidebar" : "header");
+  const Layout =
+    usesAdminLayout && navLayout === "sidebar" ? AdminLayout : AppShell;
 
   return (
     <StudentPondGate>
@@ -317,6 +339,32 @@ const Guarded = ({
     <Shell view={view}>{children}</Shell>
   </ProtectedRoute>
 );
+
+/** The assistant report lives at `/admin/ai-reports/academic-assistant`; old links keep their period and page. */
+const AdminAssistantReportRedirect = () => {
+  const [params] = useSearchParams();
+  const next = new URLSearchParams(params);
+  next.delete("tab");
+  const query = next.toString();
+  return (
+    <Navigate
+      to={`/admin/ai-reports/academic-assistant${query ? `?${query}` : ""}`}
+      replace
+    />
+  );
+};
+
+/** The monitoring page lost its assistant tab: `?tab=assistant` links go to the AI reports area. */
+const AdminMonitoringRoute = () => {
+  const [params] = useSearchParams();
+  if (params.get("tab") === "assistant")
+    return <AdminAssistantReportRedirect />;
+  return (
+    <Guarded allow={roles.admin} view="admin-monitoring">
+      <SystemMonitoringPage />
+    </Guarded>
+  );
+};
 
 /** `<Navigate>` does not interpolate `:id`, so legacy batch links resolve the param here. */
 const HopeImportBatchRedirect = () => {
@@ -574,11 +622,40 @@ function AppRoutes() {
           </Guarded>
         }
       />
+      <Route path="/admin/monitoring" element={<AdminMonitoringRoute />} />
       <Route
         path="/admin/audit"
         element={
           <Guarded allow={roles.admin} view="admin-audit">
             <AuditLogPage />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/admin/ai-assistant"
+        element={<AdminAssistantReportRedirect />}
+      />
+      <Route
+        path="/admin/ai-reports"
+        element={
+          <Guarded allow={roles.admin} view="admin-ai-reports">
+            <AdminAiReportsPage />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/admin/ai-reports/academic-assistant"
+        element={
+          <Guarded allow={roles.admin} view="admin-ai-assistant">
+            <AdminAcademicAssistantReportPage />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/admin/ai-reports/:feature"
+        element={
+          <Guarded allow={roles.admin} view="admin-ai-feature-report">
+            <AdminAiFeatureReportPage />
           </Guarded>
         }
       />
@@ -594,9 +671,13 @@ function AppRoutes() {
         path="/coordinator/monitoring/:tab?"
         element={
           <Guarded allow={roles.coordinator} view="coordinator-monitoring">
-            <CoordinatorMonitoringPage />
+            <MonitoringWorkspacePage audience="coordinator" />
           </Guarded>
         }
+      />
+      <Route
+        path="/coordinator/task-monitoring"
+        element={<Navigate to="/coordinator/monitoring" replace />}
       />
       <Route
         path="/coordinator/programs"
@@ -796,6 +877,18 @@ function AppRoutes() {
         }
       />
       <Route
+        path="/mentor/monitoring/:tab?"
+        element={
+          <Guarded allow={roles.mentor} view="mentor-monitoring">
+            <MonitoringWorkspacePage audience="mentor" />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/mentor/task-monitoring"
+        element={<Navigate to="/mentor/monitoring" replace />}
+      />
+      <Route
         path="/mentor/classes"
         element={
           <Guarded allow={roles.mentor} view="mentor-classes">
@@ -930,6 +1023,10 @@ function AppRoutes() {
             <StudentDashboardPage />
           </Guarded>
         }
+      />
+      <Route
+        path="/student/task-monitoring"
+        element={<Navigate to="/student" replace />}
       />
       <Route
         path="/student/pond"
@@ -1134,6 +1231,16 @@ function AppRoutes() {
         }
       />
       <Route
+        path="/student/self-study"
+        element={
+          <ProtectedRoute roles={roles.student}>
+            <AppShell containedContent>
+              <SelfStudyPage />
+            </AppShell>
+          </ProtectedRoute>
+        }
+      />
+      <Route
         path="/student/assessments"
         element={
           <Guarded allow={roles.student} view="student-assessments">
@@ -1156,6 +1263,18 @@ function AppRoutes() {
             <HopeSchoolDashboardPage />
           </Guarded>
         }
+      />
+      <Route
+        path="/hope-school-rep/monitoring/:tab?"
+        element={
+          <Guarded allow={roles.hopeSchool} view="hope-school-monitoring">
+            <MonitoringWorkspacePage audience="hopeSchool" />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/hope-school-rep/task-monitoring"
+        element={<Navigate to="/hope-school-rep/monitoring" replace />}
       />
       <Route
         path="/hope-school-rep/students"
@@ -1289,6 +1408,21 @@ function AppRoutes() {
   );
 }
 
+function UiPreferenceScopeSync() {
+  const { user, isRestoring } = useAuth();
+  const userId = user?.id ?? null;
+  const uiTheme = user?.uiTheme ?? null;
+  const navLayout = user?.navLayout ?? null;
+  useEffect(() => {
+    if (isRestoring) return;
+    setPreferenceUserScope(
+      userId,
+      userId === null ? null : { uiTheme, navLayout },
+    );
+  }, [userId, uiTheme, navLayout, isRestoring]);
+  return null;
+}
+
 export default function App({
   initialSession,
   restore = true,
@@ -1300,11 +1434,14 @@ export default function App({
   return (
     <QueryClientProvider client={queryClient}>
       <AuthProvider initialSession={initialSession} restore={restore}>
-        <PondLoginReward />
-        <ScrollToHash />
-        <Suspense fallback={<LoadingState label={t("states.loadingPage")} />}>
-          <AppRoutes />
-        </Suspense>
+        <ClassAssistantStateProvider>
+          <UiPreferenceScopeSync />
+          <PondLoginReward />
+          <ScrollToHash />
+          <Suspense fallback={<LoadingState label={t("states.loadingPage")} />}>
+            <AppRoutes />
+          </Suspense>
+        </ClassAssistantStateProvider>
       </AuthProvider>
     </QueryClientProvider>
   );

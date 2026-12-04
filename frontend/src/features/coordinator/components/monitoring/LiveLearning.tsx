@@ -1,637 +1,706 @@
-import { useTranslation, getLocale } from "@/shared/i18n";
-import { formatNumber } from "@/shared/i18n/formatting";
-import { useSearchParams } from "react-router-dom";
+import { useState } from "react";
+import { Link } from "react-router-dom";
 import {
-  ArrowRight,
-  BarChart3,
-  CalendarCheck,
-  CheckCheck,
   ChevronDown,
-  ChevronRight,
-  ClipboardCheck,
   ClipboardList,
-  Info,
-  Table2,
-  TrendingUp,
+  ClipboardPen,
+  ClipboardX,
+  GraduationCap,
 } from "lucide-react";
 import {
-  Area,
-  Bar,
-  BarChart,
-  CartesianGrid,
-  ComposedChart,
-  Legend,
-  Line,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
-import Pagination from "@/components/common/Pagination";
+  ArcGauge,
+  BentoSwitch,
+  CardTitle,
+  ChartLegend,
+  FilterChip,
+  FilterTabs,
+  Insight,
+  LinkedDonut,
+  MiniKpi,
+  SpecList,
+  TONE,
+  TelemetryChart,
+  bentoCard,
+  dayLabels,
+  insetPanel,
+  type DonutPart,
+} from "@/features/admin/components/monitoring/bento/TelemetryBento";
 import { AcademicEntityLink } from "@/features/coordinator/components/AcademicNavigation";
-import { coordinatorRoutes } from "@/features/coordinator/routes";
 import {
-  WidgetState,
   Percent,
+  WidgetState,
 } from "@/features/coordinator/components/dashboard-preview/PreviewPrimitives";
-import type { LiveResource } from "@/features/coordinator/types";
+import {
+  AMBER,
+  BRAND,
+  CardPagination,
+  CountBadge,
+  CountsDetails,
+  EmptyRow,
+  GREEN,
+  LiveFallback,
+  MeterCell,
+  TableCard,
+  UpdatedAt,
+  initials,
+  number,
+  rise,
+  rowAction,
+  rowBase,
+  rowIcon,
+  tableBase,
+  tdBase,
+  thBase,
+  theadBase,
+  usePaging,
+  useScopedLink,
+  whole,
+} from "@/features/coordinator/components/monitoring/LiveBento";
+import {
+  AUDIENCE_LINKS,
+  type MonitoringAudience,
+} from "@/features/coordinator/components/monitoring/monitoringAudience";
 import {
   dateLabel,
   percentage,
 } from "@/features/coordinator/dashboard-preview/sampleData";
+import { coordinatorRoutes } from "@/features/coordinator/routes";
+import type { LiveResource } from "@/features/coordinator/types";
 import {
-  attendanceTotals,
   assignmentTotal,
+  attendanceTotals,
+  type AssignmentCounts,
   type CoordinatorLearning,
 } from "@/features/coordinator/types/monitoring";
-import {
-  Avatar,
-  ChartTip,
-  KpiTile,
-  Panel,
-  ProgressBar,
-  palette,
-  tableClass,
-} from "@/features/coordinator/components/monitoring/MonitoringUi";
-const axis = { fontSize: 11, fill: palette.axis };
-function RateCell({ rate, detail }: { rate: number | null; detail: string }) {
-  // Neutral brand colour: no unconfirmed threshold is implied for the bar.
-  return (
-    <div className="min-w-[96px]">
-      <div className="flex items-baseline justify-between gap-2">
-        <strong className="tabular-nums text-brand-950">
-          <Percent value={rate} />
-        </strong>
-        <span className="text-[11px] text-ink-subtle">{detail}</span>
-      </div>
-      <ProgressBar value={rate} className="mt-1.5 !h-1.5" />
-    </div>
-  );
-}
+import { getLocale, useTranslation } from "@/shared/i18n";
+import { cn } from "@/shared/utils";
+
+type Flow = "attendance" | "recording" | "assignments";
+type ClassTab = "all" | "followUp" | "upToDate";
+type WorkState = keyof AssignmentCounts;
+
+const TABLE_ID = "monitoring-class-learning";
+
+const STATE_COLOR: Record<WorkState, string> = {
+  missing: AMBER,
+  awaitingGrade: BRAND,
+  unreleased: "rgba(13, 121, 199, 0.38)",
+  returned: GREEN,
+};
+
+const STATE_LABEL = {
+  missing: "monitoring:missing",
+  awaitingGrade: "monitoring:awaitingGrade",
+  unreleased: "monitoring:unreleased",
+  returned: "monitoring:returned",
+} as const;
+
+const rate = (a: number, b: number) =>
+  a + b === 0 ? null : `${Math.round((a / (a + b)) * 100)}%`;
+
+/** Bring the filtered table into view so the click visibly lands on its numbers. */
+const showTable = () =>
+  document
+    .getElementById(TABLE_ID)
+    ?.scrollIntoView({ behavior: "smooth", block: "start" });
+
+/**
+ * Learning evidence of the reader's classes: attendance and submissions over the chosen weeks, per class, and the
+ * work waiting for a grade. A coordinator also sees which mentors hold the queue; a mentor gets the grading page.
+ */
 export function LiveLearning({
   resource,
-  demo = false,
+  audience = "coordinator",
 }: {
   resource: LiveResource<CoordinatorLearning>;
-  demo?: boolean;
+  audience?: MonitoringAudience;
 }) {
-  const { t } = useTranslation();
-
-  const [params, setParams] = useSearchParams();
+  const links = AUDIENCE_LINKS[audience];
+  const { t, i18n } = useTranslation();
+  const changePage = usePaging();
+  const scoped = useScopedLink();
+  const [flow, setFlow] = useState<Flow>("attendance");
+  const [tab, setTab] = useState<ClassTab>("all");
+  const [state, setState] = useState<WorkState | null>(null);
   const value = resource.data;
   if (resource.loading || resource.error || !value)
-    return (
-      <WidgetState
-        loading={resource.loading}
-        error={resource.error || !resource.loading}
-        retry={resource.retry}
-      />
-    );
+    return <LiveFallback loading={resource.loading} retry={resource.retry} />;
+
+  const locale = getLocale();
+  const from = dateLabel(value.fromDate, true, locale);
+  const to = dateLabel(value.toDate, true, locale);
   const attendance = attendanceTotals(value.attendance);
   const due = assignmentTotal(value.assignments);
   const submitted = due - value.assignments.missing;
   const attendanceRate = percentage(attendance.attended, attendance.recorded);
   const coverageRate = percentage(attendance.recorded, attendance.expected);
   const submissionRate = percentage(submitted, due);
-  const data = value.trend.map((week) => {
+  const weeks = value.trend.map((week) => {
     const totals = attendanceTotals(week.attendance);
     const weekDue = assignmentTotal(week.assignments);
     return {
       ...week.assignments,
       ...totals,
+      absentOrExcused: week.attendance.absent + week.attendance.excused,
       unrecorded: week.attendance.unrecorded,
-      label: dateLabel(week.weekStart, true, getLocale()),
+      submitted: weekDue - week.assignments.missing,
+      short: dayLabels(week.weekStart, i18n.language).short,
+      label: dateLabel(week.weekStart, true, locale),
       attendanceRate: percentage(totals.attended, totals.recorded),
       coverage: percentage(totals.recorded, totals.expected),
-      submissionRate: percentage(weekDue - week.assignments.missing, weekDue),
     };
   });
+
+  const series = {
+    attendance: {
+      a: t("monitoring:attendedLabel"),
+      b: t("monitoring:absentOrExcused"),
+      av: weeks.map((week) => week.attended),
+      bv: weeks.map((week) => week.absentOrExcused),
+      compare: t("monitoring:attendanceRate"),
+      help: t("monitoring:attendanceTrendHelp"),
+      empty: !attendance.expected ? t("monitoring:noAttendance") : null,
+      summary: t("monitoring:attendanceInsight", {
+        weeks: weeks.length,
+        attended: number(attendance.attended),
+        absent: number(value.attendance.absent),
+        excused: number(value.attendance.excused),
+      }),
+    },
+    recording: {
+      a: t("monitoring:recorded"),
+      b: t("monitoring:unrecorded"),
+      av: weeks.map((week) => week.recorded),
+      bv: weeks.map((week) => week.unrecorded),
+      compare: t("monitoring:coverageShort"),
+      help: t("monitoring:recordingHelp"),
+      empty: !attendance.expected ? t("monitoring:noAttendance") : null,
+      summary: t("monitoring:recordingInsight", {
+        recorded: number(attendance.recorded),
+        expected: number(attendance.expected),
+        unrecorded: number(value.attendance.unrecorded),
+      }),
+    },
+    assignments: {
+      a: t("monitoring:submitted"),
+      b: t("monitoring:missing"),
+      av: weeks.map((week) => week.submitted),
+      bv: weeks.map((week) => week.missing),
+      compare: t("monitoring:submittedWork"),
+      help: t("monitoring:assignmentEngagementHelp"),
+      empty: !due ? t("monitoring:noDueWork") : null,
+      summary: t("monitoring:assignmentInsight", {
+        submitted: number(submitted),
+        due: number(due),
+        awaiting: number(value.assignments.awaitingGrade),
+        unreleased: number(value.assignments.unreleased),
+        returned: number(value.assignments.returned),
+      }),
+    },
+  }[flow];
+  const lastActive = series.av.reduce(
+    (found, a, index) => (a || series.bv[index] ? index : found),
+    -1,
+  );
+
   const page = value.classes;
-  const changePage = (number: number, size = page.pageSize) => {
-    const next = new URLSearchParams(params);
-    next.set("page", String(number));
-    next.set("pageSize", String(size));
-    setParams(next, { replace: true });
-  };
+  const rows = page.items.filter((item) => {
+    if (state && item.assignments[state] <= 0) return false;
+    const open =
+      item.assignments.missing > 0 ||
+      item.assignments.awaitingGrade > 0 ||
+      item.attendance.unrecorded > 0;
+    if (tab === "followUp") return open;
+    if (tab === "upToDate") return !open;
+    return true;
+  });
+  const stateLabel = state ? t(STATE_LABEL[state]) : null;
+  const attendanceCaption =
+    attendanceRate === null
+      ? t("monitoring:notEnough")
+      : t("monitoring:attendedShort", {
+          attended: number(attendance.attended),
+          recorded: number(attendance.recorded),
+        });
   const maxQueue = Math.max(
     ...value.mentorQueue.map((m) => m.awaitingGrade + m.unreleased),
     1,
   );
-  const summaryButton =
-    "flex cursor-pointer list-none items-center gap-1.5 rounded-lg px-2 py-1.5 text-xs font-semibold text-brand-700 hover:bg-brand-50 focus-visible:outline-brand-600 [&::-webkit-details-marker]:hidden";
+  // Classes of this page with work to grade or release, most first (counts of work due in the period).
+  const classQueue = page.items
+    .map((item) => ({
+      ...item,
+      size: item.assignments.awaitingGrade + item.assignments.unreleased,
+    }))
+    .filter((item) => item.size > 0)
+    .sort((a, b) => b.size - a.size)
+    .slice(0, 2);
+  const maxClassQueue = Math.max(...classQueue.map((item) => item.size), 1);
+
   return (
-    <div className="space-y-5" aria-label={t("monitoring:learningAria")}>
-      <p className="flex items-start gap-2.5 rounded-2xl border border-brand-100 bg-brand-50/60 px-4 py-3 text-xs leading-relaxed text-brand-900">
-        <Info size={15} className="mt-px shrink-0" aria-hidden="true" />
-        <span>
-          <strong>
-            {dateLabel(value.fromDate, true, getLocale())} –{" "}
-            {dateLabel(value.toDate, true, getLocale())}
-          </strong>
-          {t("monitoring:periodLimit")}
-        </span>
-      </p>
-
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <KpiTile
-          icon={CalendarCheck}
-          label={t("monitoring:attendanceRate")}
-          value={<Percent value={attendanceRate} />}
-          caption={t("monitoring:attendedSummary", {
-            attended: formatNumber(attendance.attended),
-            recorded: formatNumber(attendance.recorded),
-          })}
-          trend={data.map((week) => week.attendanceRate)}
-        />
-        <KpiTile
-          icon={CheckCheck}
-          label={t("monitoring:coverage")}
-          value={<Percent value={coverageRate} />}
-          caption={t("monitoring:recordedSummary", {
-            recorded: formatNumber(attendance.recorded),
-            expected: formatNumber(attendance.expected),
-          })}
-          progress={coverageRate}
-          tone={coverageRate === 100 ? "success" : "warning"}
-        />
-        <KpiTile
-          icon={ClipboardCheck}
-          label={t("monitoring:submittedWork")}
-          value={<Percent value={submissionRate} />}
-          caption={t("monitoring:dueSummary", {
-            submitted: formatNumber(submitted),
-            due: formatNumber(due),
-            missing: formatNumber(value.assignments.missing),
-          })}
-          trend={data.map((week) => week.submissionRate)}
-          tone="success"
-        />
-        <KpiTile
-          icon={ClipboardList}
-          label={t("monitoring:awaitingGrade")}
-          value={value.awaitingGrade}
-          caption={t("monitoring:unreleasedSummary", {
-            count: value.unreleased,
-          })}
-          tone="warning"
-        />
-      </div>
-
-      <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
-        <Panel
-          icon={TrendingUp}
-          demo={demo}
-          title={t("monitoring:attendanceTrend")}
-          description={t("monitoring:attendanceTrendHelp")}
+    <div
+      className="grid min-w-0 gap-4"
+      aria-label={t("monitoring:learningAria")}
+    >
+      <div className="grid min-w-0 items-stretch gap-4 lg:grid-cols-12">
+        <section
+          className={cn(
+            bentoCard,
+            "bento-rise flex flex-col justify-between gap-4 p-5 lg:col-span-5",
+          )}
+          style={rise(0)}
         >
+          <CardTitle
+            title={t("monitoring:learningHealth")}
+            description={t("monitoring:periodRange", { from, to })}
+            aside={<UpdatedAt iso={value.asOfUtc} />}
+          />
+          <div className="grid grid-cols-3 gap-2">
+            {(
+              [
+                [
+                  "awaitingGrade",
+                  ClipboardList,
+                  value.assignments.awaitingGrade,
+                ],
+                ["unreleased", ClipboardPen, value.assignments.unreleased],
+                ["missing", ClipboardX, value.assignments.missing],
+              ] as const
+            ).map(([key, icon, count]) => (
+              <MiniKpi
+                key={key}
+                icon={icon}
+                iconColor={count > 0 ? TONE.Warning.fill : "#94a3b8"}
+                value={number(count)}
+                label={t(
+                  key === "awaitingGrade"
+                    ? "monitoring:awaiting"
+                    : STATE_LABEL[key],
+                )}
+                active={state === key}
+                title={t("monitoring:filterPage")}
+                onClick={() => {
+                  setState(state === key ? null : key);
+                  if (state !== key) showTable();
+                }}
+              />
+            ))}
+          </div>
+          <ArcGauge
+            value={whole(attendanceRate)}
+            caption={attendanceCaption}
+            label={`${t("monitoring:attendanceRate")}: ${attendanceRate === null ? attendanceCaption : t("monitoring:attendedSummary", { attended: number(attendance.attended), recorded: number(attendance.recorded) })}`}
+          />
+          <SpecList
+            items={[
+              {
+                label: t("monitoring:coverage"),
+                value: (
+                  <>
+                    <Percent value={coverageRate} /> (
+                    {number(attendance.recorded)}/{number(attendance.expected)})
+                  </>
+                ),
+              },
+              {
+                label: t("monitoring:submittedWork"),
+                value: (
+                  <>
+                    <Percent value={submissionRate} /> ({number(submitted)}/
+                    {number(due)})
+                  </>
+                ),
+              },
+              {
+                label: t("monitoring:unrecorded"),
+                value: number(value.attendance.unrecorded),
+              },
+              {
+                label: t("monitoring:returned"),
+                value: number(value.assignments.returned),
+              },
+            ]}
+          />
+        </section>
+
+        <section
+          className={cn(
+            bentoCard,
+            "bento-rise flex flex-col gap-3 p-5 lg:col-span-7",
+          )}
+          style={rise(1)}
+        >
+          <CardTitle
+            title={t("monitoring:weeklyTrend", { count: weeks.length })}
+            description={series.help}
+            aside={
+              <BentoSwitch
+                role="radiogroup"
+                label={t("monitoring:trendViews")}
+                value={flow}
+                onChange={setFlow}
+                options={(
+                  ["attendance", "recording", "assignments"] as const
+                ).map((key) => ({
+                  value: key,
+                  label: t(`monitoring:flow.${key}`),
+                }))}
+              />
+            }
+          />
           {attendance.expected > 0 && attendance.recorded === 0 && (
-            <div className="mb-3 flex items-center gap-2 rounded-xl border border-[#fed7aa] bg-[#fffaf5] px-3.5 py-2.5 text-xs text-[#9a3412]">
-              <span className="font-semibold">{t("monitoring:notice")}</span>{" "}
+            <p
+              role="note"
+              className="m-0 rounded-xl border px-3.5 py-2.5 text-xs"
+              style={{
+                background: TONE.Warning.bg,
+                color: TONE.Warning.fg,
+                borderColor:
+                  "color-mix(in srgb, var(--tone-warning-fg) 30%, transparent)",
+              }}
+            >
+              <strong className="font-semibold">
+                {t("monitoring:notice")}
+              </strong>{" "}
               {t("monitoring:attendanceNotRecorded", {
                 count: attendance.expected,
               })}
-            </div>
+            </p>
           )}
-          {!attendance.expected ? (
-            <WidgetState empty={t("monitoring:noAttendance")} />
+          {series.empty ? (
+            <WidgetState empty={series.empty} />
           ) : (
-            <div className="h-64" aria-label={t("monitoring:attendanceChart")}>
-              <ResponsiveContainer width="100%" height="100%">
-                <ComposedChart
-                  data={data}
-                  margin={{ top: 10, right: 8, left: -18, bottom: 0 }}
-                  accessibilityLayer
-                >
-                  <defs>
-                    <linearGradient id="att-fill" x1="0" y1="0" x2="0" y2="1">
-                      <stop
-                        offset="0%"
-                        stopColor={palette.brand}
-                        stopOpacity={0.28}
-                      />
-                      <stop
-                        offset="100%"
-                        stopColor={palette.brand}
-                        stopOpacity={0.02}
-                      />
-                    </linearGradient>
-                  </defs>
-                  <CartesianGrid
-                    vertical={false}
-                    stroke={palette.grid}
-                    strokeDasharray="3 4"
-                  />
-                  <XAxis
-                    dataKey="label"
-                    tick={axis}
-                    axisLine={false}
-                    tickLine={false}
-                  />
-                  <YAxis
-                    domain={[0, 100]}
-                    tickFormatter={(value: number) => formatNumber(value)}
-                    tick={axis}
-                    axisLine={false}
-                    tickLine={false}
-                    unit="%"
-                  />
-                  <Tooltip
-                    cursor={{
-                      stroke: palette.brandSoft,
-                      strokeDasharray: "3 3",
-                    }}
-                    content={({ active, payload }) => {
-                      const point = payload?.[0]?.payload as
-                        | (typeof data)[number]
-                        | undefined;
-                      return active && point ? (
-                        <ChartTip
-                          title={t("monitoring:weekOf", { date: point.label })}
-                          rows={[
-                            {
-                              label: t("monitoring:attendance"),
-                              value: <Percent value={point.attendanceRate} />,
-                              color: palette.brand,
-                            },
-                            {
-                              label: t("monitoring:attended"),
-                              value: `${formatNumber(point.attended)}/${formatNumber(point.recorded)}`,
-                            },
-                            {
-                              label: t("monitoring:unrecorded"),
-                              value: point.unrecorded,
-                            },
-                            {
-                              label: t("monitoring:coverage"),
-                              value: <Percent value={point.coverage} />,
-                              color: palette.warning,
-                            },
-                          ]}
-                        />
-                      ) : null;
-                    }}
-                  />
-                  <Area
-                    type="monotone"
-                    dataKey="attendanceRate"
-                    stroke={palette.brand}
-                    strokeWidth={3}
-                    fill="url(#att-fill)"
-                    dot={{
-                      r: 3.5,
-                      fill: "#fff",
-                      stroke: palette.brand,
-                      strokeWidth: 2,
-                    }}
-                    activeDot={{ r: 5.5 }}
-                    connectNulls={false}
-                    isAnimationActive={false}
-                  />
-                  <Line
-                    type="monotone"
-                    dataKey="coverage"
-                    stroke={palette.warning}
-                    strokeWidth={2}
-                    strokeDasharray="5 4"
-                    dot={false}
-                    connectNulls={false}
-                    isAnimationActive={false}
-                  />
-                  <Legend
-                    verticalAlign="bottom"
-                    iconType="plainline"
-                    wrapperStyle={{ fontSize: 11, paddingTop: 8 }}
-                    formatter={(name) =>
-                      name === "attendanceRate"
-                        ? t("monitoring:attendanceRate")
-                        : t("monitoring:coverage")
-                    }
-                  />
-                </ComposedChart>
-              </ResponsiveContainer>
-            </div>
-          )}
-          <details className="group mt-3">
-            <summary className={summaryButton}>
-              <ChevronRight
-                size={13}
-                className="shrink-0 transition-transform group-open:rotate-90"
+            <>
+              <ChartLegend a={series.a} b={series.b} />
+              <TelemetryChart
+                key={flow}
+                labels={weeks.map((week) => week.short)}
+                fullLabels={weeks.map((week) =>
+                  t("monitoring:weekOf", { date: week.label }),
+                )}
+                a={{ label: series.a, values: series.av }}
+                b={{ label: series.b, values: series.bv }}
+                compare={(a, b) => {
+                  const share = rate(a, b);
+                  return share ? { label: series.compare, value: share } : null;
+                }}
+                defaultIndex={lastActive >= 0 ? lastActive : undefined}
+                ariaLabel={t("monitoring:weeklyChartAria", {
+                  count: weeks.length,
+                  a: series.a,
+                  b: series.b,
+                })}
+                formatNumber={number}
               />
-              <span>{t("monitoring:weeklyAttendance")}</span>
-            </summary>
-            <div className="max-w-full overflow-x-auto">
-              <table className={`${tableClass} mt-2 min-w-[480px]`}>
+            </>
+          )}
+          <Insight label={t("monitoring:summaryLabel")}>
+            {series.summary}
+          </Insight>
+          {flow === "assignments" ? (
+            <CountsDetails summary={t("monitoring:assignmentCounts")}>
+              <table className={cn(tableBase, "min-w-[420px]")}>
+                <caption className="sr-only">
+                  {t("monitoring:assignmentStates")}
+                </caption>
+                <thead className={theadBase}>
+                  <tr>
+                    <th scope="col" className={thBase}>
+                      {t("monitoring:week")}
+                    </th>
+                    <th scope="col" className={thBase}>
+                      {t("monitoring:missing")}
+                    </th>
+                    <th scope="col" className={thBase}>
+                      {t("monitoring:awaiting")}
+                    </th>
+                    <th scope="col" className={thBase}>
+                      {t("monitoring:unreleased")}
+                    </th>
+                    <th scope="col" className={thBase}>
+                      {t("monitoring:returned")}
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-line tabular-nums">
+                  {weeks.map((week) => (
+                    <tr key={week.label}>
+                      <td className={cn(tdBase, "py-2")}>{week.label}</td>
+                      <td className={cn(tdBase, "py-2")}>
+                        {number(week.missing)}
+                      </td>
+                      <td className={cn(tdBase, "py-2")}>
+                        {number(week.awaitingGrade)}
+                      </td>
+                      <td className={cn(tdBase, "py-2")}>
+                        {number(week.unreleased)}
+                      </td>
+                      <td className={cn(tdBase, "py-2")}>
+                        {number(week.returned)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </CountsDetails>
+          ) : (
+            <CountsDetails summary={t("monitoring:weeklyAttendance")}>
+              <table className={cn(tableBase, "min-w-[480px]")}>
                 <caption className="sr-only">
                   {t("monitoring:countsCoverage")}
                 </caption>
-                <thead>
+                <thead className={theadBase}>
                   <tr>
-                    <th>{t("monitoring:week")}</th>
-                    <th>{t("monitoring:attendedRecorded")}</th>
-                    <th>{t("monitoring:unknown")}</th>
-                    <th>{t("monitoring:coverageShort")}</th>
+                    <th scope="col" className={thBase}>
+                      {t("monitoring:week")}
+                    </th>
+                    <th scope="col" className={thBase}>
+                      {t("monitoring:attendedRecorded")}
+                    </th>
+                    <th scope="col" className={thBase}>
+                      {t("monitoring:attendance")}
+                    </th>
+                    <th scope="col" className={thBase}>
+                      {t("monitoring:unknown")}
+                    </th>
+                    <th scope="col" className={thBase}>
+                      {t("monitoring:coverageShort")}
+                    </th>
                   </tr>
                 </thead>
-                <tbody>
-                  {data.map((week) => (
+                <tbody className="divide-y divide-line tabular-nums">
+                  {weeks.map((week) => (
                     <tr key={week.label}>
-                      <td>{week.label}</td>
-                      <td>
-                        {formatNumber(week.attended)}/
-                        {formatNumber(week.recorded)}
+                      <td className={cn(tdBase, "py-2")}>{week.label}</td>
+                      <td className={cn(tdBase, "py-2")}>
+                        {number(week.attended)}/{number(week.recorded)}
                       </td>
-                      <td>{formatNumber(week.unrecorded)}</td>
-                      <td>
+                      <td className={cn(tdBase, "py-2")}>
+                        <Percent value={week.attendanceRate} />
+                      </td>
+                      <td className={cn(tdBase, "py-2")}>
+                        {number(week.unrecorded)}
+                      </td>
+                      <td className={cn(tdBase, "py-2")}>
                         <Percent value={week.coverage} />
                       </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
-            </div>
-          </details>
-        </Panel>
-
-        <Panel
-          icon={BarChart3}
-          demo={demo}
-          title={t("monitoring:assignmentEngagement")}
-          description={t("monitoring:assignmentEngagementHelp")}
-        >
-          {!due ? (
-            <WidgetState empty={t("monitoring:noDueWork")} />
-          ) : (
-            <div className="h-64" aria-label={t("monitoring:assignmentChart")}>
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart
-                  data={data}
-                  margin={{ top: 10, right: 8, left: -18, bottom: 0 }}
-                  barCategoryGap="28%"
-                  accessibilityLayer
-                >
-                  <CartesianGrid
-                    vertical={false}
-                    stroke={palette.grid}
-                    strokeDasharray="3 4"
-                  />
-                  <XAxis
-                    dataKey="label"
-                    tick={axis}
-                    axisLine={false}
-                    tickLine={false}
-                  />
-                  <YAxis
-                    allowDecimals={false}
-                    tickFormatter={(value: number) => formatNumber(value)}
-                    tick={axis}
-                    axisLine={false}
-                    tickLine={false}
-                  />
-                  <Tooltip
-                    cursor={{ fill: "rgba(13,102,173,0.05)" }}
-                    content={({ active, payload }) => {
-                      const point = payload?.[0]?.payload as
-                        | (typeof data)[number]
-                        | undefined;
-                      return active && point ? (
-                        <ChartTip
-                          title={t("monitoring:weekOf", { date: point.label })}
-                          rows={[
-                            {
-                              label: t("monitoring:returned"),
-                              value: point.returned,
-                              color: palette.success,
-                            },
-                            {
-                              label: t("monitoring:unreleased"),
-                              value: point.unreleased,
-                              color: palette.brandSoft,
-                            },
-                            {
-                              label: t("monitoring:awaitingGrade"),
-                              value: point.awaitingGrade,
-                              color: palette.brand,
-                            },
-                            {
-                              label: t("monitoring:missing"),
-                              value: point.missing,
-                              color: palette.danger,
-                            },
-                          ]}
-                        />
-                      ) : null;
-                    }}
-                  />
-                  <Legend
-                    wrapperStyle={{ fontSize: 11, paddingTop: 8 }}
-                    iconType="circle"
-                    iconSize={8}
-                  />
-                  <Bar
-                    dataKey="returned"
-                    name={t("monitoring:returned")}
-                    stackId="work"
-                    fill={palette.success}
-                    isAnimationActive={false}
-                  />
-                  <Bar
-                    dataKey="unreleased"
-                    name={t("monitoring:unreleased")}
-                    stackId="work"
-                    fill={palette.brandSoft}
-                    isAnimationActive={false}
-                  />
-                  <Bar
-                    dataKey="awaitingGrade"
-                    name={t("monitoring:awaitingGrade")}
-                    stackId="work"
-                    fill={palette.brand}
-                    isAnimationActive={false}
-                  />
-                  <Bar
-                    dataKey="missing"
-                    name={t("monitoring:missing")}
-                    stackId="work"
-                    fill={palette.danger}
-                    radius={[6, 6, 0, 0]}
-                    isAnimationActive={false}
-                  />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
+            </CountsDetails>
           )}
-          <details className="group mt-3">
-            <summary className={summaryButton}>
-              <ChevronRight
-                size={13}
-                className="shrink-0 transition-transform group-open:rotate-90"
-              />
-              <span>{t("monitoring:assignmentCounts")}</span>
-            </summary>
-            <div className="max-w-full overflow-x-auto">
-              <table className={`${tableClass} mt-2 min-w-[480px]`}>
-                <caption className="sr-only">
-                  {t("monitoring:assignmentStates")}
-                </caption>
-                <thead>
-                  <tr>
-                    <th>{t("monitoring:week")}</th>
-                    <th>{t("monitoring:missing")}</th>
-                    <th>{t("monitoring:awaiting")}</th>
-                    <th>{t("monitoring:unreleased")}</th>
-                    <th>{t("monitoring:returned")}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {data.map((week) => (
-                    <tr key={week.label}>
-                      <td>{week.label}</td>
-                      <td>{formatNumber(week.missing)}</td>
-                      <td>{formatNumber(week.awaitingGrade)}</td>
-                      <td>{formatNumber(week.unreleased)}</td>
-                      <td>{formatNumber(week.returned)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </details>
-        </Panel>
-      </div>
+        </section>
 
-      <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,8fr)_minmax(0,4fr)] items-start gap-5">
-        <Panel
-          icon={Table2}
-          demo={demo}
-          title={t("monitoring:classLearning")}
-          description={t("monitoring:classLearningHelp")}
+        <section
+          className={cn(
+            bentoCard,
+            "bento-rise flex flex-col gap-4 p-5 lg:col-span-5 lg:self-start",
+          )}
+          style={rise(2)}
         >
-          {!page.items.length ? (
-            <WidgetState empty={t("monitoring:noClassEvidence")} />
-          ) : (
-            <div className="max-w-full overflow-x-auto">
-              <table className={`${tableClass} min-w-[600px]`}>
-                <caption className="sr-only">
-                  {t("monitoring:classEvidenceCaption")}
-                </caption>
-                <thead>
-                  <tr>
-                    <th>{t("monitoring:class")}</th>
-                    <th>{t("monitoring:attendance")}</th>
-                    <th>{t("monitoring:recorded")}</th>
-                    <th>{t("monitoring:submitted")}</th>
-                    <th className="text-right">{t("monitoring:missing")}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {page.items.map((item) => {
-                    const a = attendanceTotals(item.attendance);
-                    const work = assignmentTotal(item.assignments);
-                    return (
-                      <tr key={item.classId}>
-                        <td className="pr-4">
-                          <AcademicEntityLink
-                            to={coordinatorRoutes.class(item.classId)}
-                            className="inline-flex items-center gap-1 text-sm font-bold text-brand-950 hover:text-brand-700 hover:underline"
-                          >
-                            <span>{item.name}</span>
-                            <ArrowRight size={13} className="text-ink-muted" />
-                          </AcademicEntityLink>
-                          <p className="mt-0.5 max-w-[220px] truncate text-[11px] text-ink-subtle">
-                            {item.courseName} · {item.programName}
-                          </p>
-                        </td>
-                        <td className="pr-4">
-                          <RateCell
-                            rate={percentage(a.attended, a.recorded)}
-                            detail={`${formatNumber(a.attended)}/${formatNumber(a.recorded)}`}
-                          />
-                        </td>
-                        <td className="pr-4">
-                          <RateCell
-                            rate={percentage(a.recorded, a.expected)}
-                            detail={t("monitoring:unknownCount", {
-                              count: item.attendance.unrecorded,
-                            })}
-                          />
-                        </td>
-                        <td className="pr-4">
-                          <RateCell
-                            rate={percentage(
-                              work - item.assignments.missing,
-                              work,
-                            )}
-                            detail={`${work - item.assignments.missing}/${work}`}
-                          />
-                        </td>
-                        <td className="text-right">
-                          {item.assignments.missing > 0 ? (
-                            <span className="inline-grid h-7 min-w-7 place-items-center rounded-full bg-[#fde9e0] px-2 text-xs font-bold text-[#c2481c]">
-                              {item.assignments.missing}
-                            </span>
-                          ) : (
-                            <span className="text-ink-subtle">0</span>
-                          )}
-                        </td>
-                      </tr>
-                    );
+          <CardTitle
+            title={t("monitoring:assignmentStates")}
+            description={t("monitoring:donutFilterHint")}
+            aside={
+              stateLabel && (
+                <FilterChip
+                  label={t("monitoring:clear")}
+                  clearLabel={t("monitoring:clearFilterOf", {
+                    label: stateLabel,
                   })}
-                </tbody>
-              </table>
-            </div>
-          )}
-          <Pagination
-            page={page.pageNumber}
-            pageSize={page.pageSize}
-            totalPages={page.totalPages}
-            totalCount={page.totalCount}
-            onChange={changePage}
-            onPageSizeChange={(size) => changePage(1, size)}
+                  onClear={() => setState(null)}
+                />
+              )
+            }
           />
-        </Panel>
-
-        <Panel
-          icon={ClipboardList}
-          demo={demo}
-          title={t("monitoring:gradingQueue")}
-          description={t("monitoring:gradingQueueHelp")}
-        >
-          <div className="mb-5 grid grid-cols-2 gap-3">
-            <div className="rounded-2xl bg-brand-50 p-3.5">
-              <strong className="text-2xl tabular-nums text-brand-950">
-                {value.awaitingGrade}
-              </strong>
-              <p className="mt-0.5 text-xs text-ink-muted">
-                {t("monitoring:awaitingGrade")}
-              </p>
-            </div>
-            <div className="rounded-2xl bg-surface-muted p-3.5">
-              <strong className="text-2xl tabular-nums text-brand-950">
-                {value.unreleased}
-              </strong>
-              <p className="mt-0.5 text-xs text-ink-muted">
-                {t("monitoring:gradedUnreleased")}
-              </p>
-            </div>
+          <div>
+            <LinkedDonut
+              parts={(
+                ["missing", "awaitingGrade", "unreleased", "returned"] as const
+              ).map<DonutPart>((key) => ({
+                key,
+                label: t(STATE_LABEL[key]),
+                value: value.assignments[key],
+                color: STATE_COLOR[key],
+              }))}
+              selected={state}
+              onSelect={(key) => setState(key as WorkState | null)}
+              centerLabel={t("monitoring:dueAssignments")}
+              emptyLabel={t("monitoring:noDueShort")}
+              legendLabel={t("monitoring:assignmentStates")}
+              formatNumber={number}
+            />
           </div>
-          {!value.mentorQueue.length ? (
+          <div>
+            <Insight label={t("monitoring:summaryLabel")}>
+              {t("monitoring:dueSummary", {
+                submitted: number(submitted),
+                due: number(due),
+                missing: number(value.assignments.missing),
+              })}
+            </Insight>
+          </div>
+        </section>
+
+        <section
+          className={cn(
+            bentoCard,
+            "bento-rise flex flex-col gap-4 p-5 lg:col-span-7 lg:self-start",
+          )}
+          style={rise(3)}
+        >
+          <CardTitle
+            title={t("monitoring:gradingQueue")}
+            description={t("monitoring:gradingQueueHelp")}
+            aside={
+              links.grading && (
+                <Link to={links.grading} className={rowAction}>
+                  {t("monitoring:openGrading")}
+                </Link>
+              )
+            }
+          />
+          {audience !== "coordinator" ? (
+            <>
+              <div className="grid grid-cols-2 gap-2">
+                <MiniKpi
+                  icon={ClipboardList}
+                  iconColor={
+                    value.awaitingGrade > 0 ? TONE.Warning.fill : "#94a3b8"
+                  }
+                  value={number(value.awaitingGrade)}
+                  label={t("monitoring:awaitingGrade")}
+                  to={links.grading ?? undefined}
+                  title={
+                    links.grading ? t("monitoring:openGrading") : undefined
+                  }
+                />
+                <MiniKpi
+                  icon={ClipboardPen}
+                  iconColor={
+                    value.unreleased > 0 ? TONE.Warning.fill : "#94a3b8"
+                  }
+                  value={number(value.unreleased)}
+                  label={t("monitoring:gradedUnreleased")}
+                  to={links.grading ?? undefined}
+                  title={
+                    links.grading ? t("monitoring:openGrading") : undefined
+                  }
+                />
+              </div>
+              <div className="min-w-0">
+                <p className="m-0 text-xs font-semibold text-ink">
+                  {t("monitoring:queueByClass")}
+                </p>
+                <p className="m-0 mt-0.5 text-[11px] text-ink-muted">
+                  {t("monitoring:queueByClassHelp")}
+                </p>
+                {classQueue.length ? (
+                  <ul className="m-0 mt-2 flex list-none flex-col divide-y divide-line p-0">
+                    {classQueue.map((item) => (
+                      <li
+                        key={item.classId}
+                        className={cn(
+                          rowBase,
+                          "-mx-2 flex items-center gap-3 rounded-lg px-2 py-2",
+                        )}
+                      >
+                        <span aria-hidden="true" className={rowIcon}>
+                          <GraduationCap size={15} />
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 text-xs">
+                            <span className="truncate font-medium text-ink">
+                              {item.name}
+                            </span>
+                            <span className="shrink-0 text-[11px] text-ink-muted">
+                              {t("monitoring:queueCounts", {
+                                awaiting: item.assignments.awaitingGrade,
+                                unreleased: item.assignments.unreleased,
+                              })}
+                            </span>
+                          </div>
+                          <div
+                            className="mt-1.5 flex h-1.5 overflow-hidden rounded-full bg-slate-100"
+                            style={{
+                              width: `${(item.size / maxClassQueue) * 100}%`,
+                            }}
+                            role="img"
+                            aria-label={t("monitoring:queueAria", {
+                              awaiting: item.assignments.awaitingGrade,
+                              unreleased: item.assignments.unreleased,
+                            })}
+                          >
+                            <span
+                              style={{
+                                flexGrow: item.assignments.awaitingGrade,
+                                background: STATE_COLOR.awaitingGrade,
+                              }}
+                            />
+                            <span
+                              style={{
+                                flexGrow: item.assignments.unreleased,
+                                background: STATE_COLOR.unreleased,
+                              }}
+                            />
+                          </div>
+                        </div>
+                        <Link
+                          to={links.classLearning(item.classId)}
+                          aria-label={t("monitoring:openClassNamed", {
+                            name: item.name,
+                          })}
+                          className={rowAction}
+                        >
+                          {t("monitoring:openClass")}
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="m-0 mt-2 text-xs text-ink-muted">
+                    {t("monitoring:noQueue")}
+                  </p>
+                )}
+              </div>
+              <p
+                className={cn(insetPanel, "m-0 px-3.5 py-2.5 text-xs text-ink")}
+              >
+                {t(
+                  audience === "mentor"
+                    ? "monitoring:mentorQueueSentence"
+                    : "monitoring:hopeQueueSentence",
+                  {
+                    awaiting: number(value.awaitingGrade),
+                    unreleased: number(value.unreleased),
+                  },
+                )}
+              </p>
+            </>
+          ) : !value.mentorQueue.length ? (
             <WidgetState empty={t("monitoring:noQueue")} />
           ) : (
-            <ul className="space-y-4">
+            <ul className="m-0 flex list-none flex-col divide-y divide-line p-0">
               {value.mentorQueue.map((mentor) => {
                 const size = mentor.awaitingGrade + mentor.unreleased;
                 return (
                   <li
                     key={mentor.mentorId ?? "unassigned"}
-                    className="flex items-center gap-3"
+                    className={cn(
+                      mentor.mentorId !== null && rowBase,
+                      "-mx-2 flex items-center gap-3 rounded-lg px-2 py-2",
+                    )}
                   >
-                    <Avatar name={mentor.name} />
+                    <span aria-hidden="true" className={rowIcon}>
+                      {initials(mentor.name)}
+                    </span>
                     <div className="min-w-0 flex-1">
-                      <div className="flex items-baseline justify-between gap-2 text-xs">
-                        <strong className="truncate text-brand-950">
+                      <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 text-xs">
+                        <span className="truncate font-medium text-ink">
                           {mentor.name}
-                        </strong>
-                        <span className="shrink-0 text-ink-muted">
+                        </span>
+                        <span className="shrink-0 text-[11px] text-ink-muted">
                           {t("monitoring:queueCounts", {
                             awaiting: mentor.awaitingGrade,
                             unreleased: mentor.unreleased,
@@ -639,7 +708,7 @@ export function LiveLearning({
                         </span>
                       </div>
                       <div
-                        className="mt-2 flex h-2 overflow-hidden rounded-full bg-brand-50"
+                        className="mt-1.5 flex h-1.5 overflow-hidden rounded-full bg-slate-100"
                         style={{ width: `${(size / maxQueue) * 100}%` }}
                         role="img"
                         aria-label={t("monitoring:queueAria", {
@@ -648,40 +717,309 @@ export function LiveLearning({
                         })}
                       >
                         <span
-                          className="bg-brand-600"
-                          style={{ flexGrow: mentor.awaitingGrade }}
+                          style={{
+                            flexGrow: mentor.awaitingGrade,
+                            background: STATE_COLOR.awaitingGrade,
+                          }}
                         />
                         <span
-                          className="bg-[#8db5d4]"
-                          style={{ flexGrow: mentor.unreleased }}
+                          style={{
+                            flexGrow: mentor.unreleased,
+                            background: STATE_COLOR.unreleased,
+                          }}
                         />
                       </div>
                     </div>
+                    {mentor.mentorId !== null && (
+                      <Link
+                        to={scoped(coordinatorRoutes.classes, {
+                          search: mentor.name,
+                        })}
+                        aria-label={t("monitoring:mentorClassesNamed", {
+                          name: mentor.name,
+                        })}
+                        className={rowAction}
+                      >
+                        {t("monitoring:viewClasses")}
+                      </Link>
+                    )}
                   </li>
                 );
               })}
             </ul>
           )}
-          <p className="mt-4 text-[11px] leading-relaxed text-ink-subtle">
-            {t("monitoring:queueLimit")}
-          </p>
-        </Panel>
+          {audience === "coordinator" && (
+            <p className="m-0 border-t border-line pt-3 text-[11px] leading-relaxed text-ink-subtle">
+              {t("monitoring:queueLimit")}
+            </p>
+          )}
+        </section>
+
+        <TableCard
+          className="bento-rise lg:col-span-12"
+          style={rise(4)}
+          title={
+            <span id={TABLE_ID} className="scroll-mt-28">
+              {t("monitoring:classLearningCount", { count: page.totalCount })}
+            </span>
+          }
+          chip={
+            stateLabel && (
+              <FilterChip
+                label={t("monitoring:filterBy", { label: stateLabel })}
+                clearLabel={t("monitoring:clearFilterOf", {
+                  label: stateLabel,
+                })}
+                onClear={() => setState(null)}
+              />
+            )
+          }
+          tabs={
+            <FilterTabs
+              value={tab}
+              onChange={setTab}
+              label={t("monitoring:classTabs")}
+              options={(["all", "followUp", "upToDate"] as const).map(
+                (key) => ({
+                  value: key,
+                  label: t(`monitoring:classTab.${key}`),
+                }),
+              )}
+            />
+          }
+          description={t("monitoring:classLearningHelp")}
+          footer={<CardPagination page={page} onChange={changePage} />}
+        >
+          {/* Mobile stacked list: all four metrics and the Open button remain visible without horizontal chopping. */}
+          <div className="md:hidden">
+            {!page.items.length ? (
+              <p className="m-0 px-4 py-10 text-center text-sm text-ink-muted">
+                {t("monitoring:noClassEvidence")}
+              </p>
+            ) : !rows.length ? (
+              <p className="m-0 px-4 py-10 text-center text-sm text-ink-muted">
+                {t("monitoring:noRowsOnPage")}
+              </p>
+            ) : (
+              <ul className="m-0 list-none divide-y divide-line p-0">
+                {rows.map((item) => {
+                  const a = attendanceTotals(item.attendance);
+                  const work = assignmentTotal(item.assignments);
+                  const done = work - item.assignments.missing;
+                  const attRate = whole(percentage(a.attended, a.recorded));
+                  const recRate = whole(percentage(a.recorded, a.expected));
+                  const subRate = whole(percentage(done, work));
+                  return (
+                    <li
+                      key={item.classId}
+                      className="space-y-3 px-4 py-3.5 transition-colors active:bg-slate-50"
+                    >
+                      <div className="flex items-start justify-between gap-2.5">
+                        <div className="flex min-w-0 items-center gap-2.5">
+                          <span className={rowIcon}>
+                            <GraduationCap size={15} aria-hidden="true" />
+                          </span>
+                          <div className="min-w-0">
+                            <AcademicEntityLink
+                              to={links.classLearning(item.classId)}
+                              className="block truncate text-[13px] font-semibold text-ink hover:text-brand-700 hover:underline"
+                            >
+                              {item.name}
+                            </AcademicEntityLink>
+                            <p className="m-0 truncate text-[11px] text-ink-subtle">
+                              {item.courseName} · {item.programName}
+                            </p>
+                          </div>
+                        </div>
+                        <AcademicEntityLink
+                          to={links.classLearning(item.classId)}
+                          aria-label={t("monitoring:openClassNamed", {
+                            name: item.name,
+                          })}
+                          className={rowAction}
+                        >
+                          {t("monitoring:openClass")}
+                        </AcademicEntityLink>
+                      </div>
+                      <dl className="m-0 grid grid-cols-2 gap-x-3 gap-y-2 rounded-xl bg-slate-50/80 px-3 py-2.5 text-xs">
+                        <div className="min-w-0">
+                          <dt className="text-[11px] text-ink-subtle">
+                            {t("monitoring:attendance")}
+                          </dt>
+                          <dd className="m-0 mt-0.5 tabular-nums text-ink">
+                            <strong className="font-semibold">
+                              {attRate === null ? "—" : `${attRate}%`}
+                            </strong>{" "}
+                            <span className="text-[11px] text-ink-subtle">
+                              {number(a.attended)}/{number(a.recorded)}
+                            </span>
+                          </dd>
+                        </div>
+                        <div className="min-w-0">
+                          <dt className="text-[11px] text-ink-subtle">
+                            {t("monitoring:recorded")}
+                          </dt>
+                          <dd className="m-0 mt-0.5 tabular-nums text-ink">
+                            <strong className="font-semibold">
+                              {recRate === null ? "—" : `${recRate}%`}
+                            </strong>{" "}
+                            <span className="text-[11px] text-ink-subtle">
+                              {t("monitoring:unknownCount", {
+                                count: item.attendance.unrecorded,
+                              })}
+                            </span>
+                          </dd>
+                        </div>
+                        <div className="min-w-0">
+                          <dt className="text-[11px] text-ink-subtle">
+                            {t("monitoring:submitted")}
+                          </dt>
+                          <dd className="m-0 mt-0.5 tabular-nums text-ink">
+                            <strong className="font-semibold">
+                              {subRate === null ? "—" : `${subRate}%`}
+                            </strong>{" "}
+                            <span className="text-[11px] text-ink-subtle">
+                              {number(done)}/{number(work)}
+                            </span>
+                          </dd>
+                        </div>
+                        <div className="min-w-0">
+                          <dt className="text-[11px] text-ink-subtle">
+                            {t("monitoring:missing")}
+                          </dt>
+                          <dd className="m-0 mt-0.5">
+                            <CountBadge value={item.assignments.missing} />
+                          </dd>
+                        </div>
+                      </dl>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
+
+          <table className={cn(tableBase, "hidden min-w-[760px] md:table")}>
+            <caption className="sr-only">
+              {t("monitoring:classEvidenceCaption")}
+            </caption>
+            <thead className={theadBase}>
+              <tr>
+                <th scope="col" className={thBase}>
+                  {t("monitoring:class")}
+                </th>
+                <th scope="col" className={thBase}>
+                  {t("monitoring:attendance")}
+                </th>
+                <th scope="col" className={thBase}>
+                  {t("monitoring:recorded")}
+                </th>
+                <th scope="col" className={thBase}>
+                  {t("monitoring:submitted")}
+                </th>
+                <th scope="col" className={cn(thBase, "text-right")}>
+                  {t("monitoring:missing")}
+                </th>
+                <th scope="col" className={thBase}>
+                  <span className="sr-only">{t("monitoring:actions")}</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-line">
+              {!page.items.length ? (
+                <EmptyRow colSpan={6} label={t("monitoring:noClassEvidence")} />
+              ) : !rows.length ? (
+                <EmptyRow colSpan={6} label={t("monitoring:noRowsOnPage")} />
+              ) : (
+                rows.map((item) => {
+                  const a = attendanceTotals(item.attendance);
+                  const work = assignmentTotal(item.assignments);
+                  const done = work - item.assignments.missing;
+                  return (
+                    <tr key={item.classId} className={rowBase}>
+                      <td className={tdBase}>
+                        <div className="flex items-center gap-2.5">
+                          <span className={rowIcon}>
+                            <GraduationCap size={15} aria-hidden="true" />
+                          </span>
+                          <div className="min-w-0">
+                            <AcademicEntityLink
+                              to={links.classLearning(item.classId)}
+                              className="text-[13px] font-medium text-ink hover:text-brand-700 hover:underline"
+                            >
+                              {item.name}
+                            </AcademicEntityLink>
+                            <p className="m-0 max-w-[320px] truncate text-[11px] text-ink-subtle">
+                              {item.courseName} · {item.programName}
+                            </p>
+                          </div>
+                        </div>
+                      </td>
+                      <td className={tdBase}>
+                        <MeterCell
+                          value={percentage(a.attended, a.recorded)}
+                          title={`${t("monitoring:attendance")} ${item.name}`}
+                          detail={`${number(a.attended)}/${number(a.recorded)}`}
+                        />
+                      </td>
+                      <td className={tdBase}>
+                        <MeterCell
+                          value={percentage(a.recorded, a.expected)}
+                          title={`${t("monitoring:recorded")} ${item.name}`}
+                          detail={t("monitoring:unknownCount", {
+                            count: item.attendance.unrecorded,
+                          })}
+                        />
+                      </td>
+                      <td className={tdBase}>
+                        <MeterCell
+                          value={percentage(done, work)}
+                          title={`${t("monitoring:submitted")} ${item.name}`}
+                          detail={`${number(done)}/${number(work)}`}
+                        />
+                      </td>
+                      <td className={cn(tdBase, "text-right")}>
+                        <CountBadge value={item.assignments.missing} />
+                      </td>
+                      <td className={cn(tdBase, "text-right")}>
+                        <AcademicEntityLink
+                          to={links.classLearning(item.classId)}
+                          aria-label={t("monitoring:openClassNamed", {
+                            name: item.name,
+                          })}
+                          className={rowAction}
+                        >
+                          {t("monitoring:openClass")}
+                        </AcademicEntityLink>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </TableCard>
       </div>
 
-      <details className="group rounded-2xl border border-line/70 bg-white px-4 py-2 text-xs leading-relaxed text-ink-muted">
-        <summary className="flex cursor-pointer list-none items-center justify-between py-1.5 font-semibold text-brand-700 hover:text-brand-900 focus-visible:outline-brand-600 [&::-webkit-details-marker]:hidden">
-          <span>{t("monitoring:eligibility")}</span>
-          <ChevronDown
-            size={14}
-            className="shrink-0 text-ink-muted transition-transform group-open:rotate-180"
-          />
-        </summary>
-        <p className="pb-2 text-ink-subtle">
-          {demo
-            ? t("monitoring:demoLearningEligibility")
-            : value.eligibilityNote}
+      <div className="grid gap-1 px-1 text-[11px] leading-relaxed text-ink-subtle">
+        <p className="m-0">
+          <strong className="font-semibold text-ink-muted">
+            {from} – {to}
+          </strong>
+          {t("monitoring:periodLimit")}
         </p>
-      </details>
+        <details className="group">
+          <summary className="inline-flex cursor-pointer list-none items-center gap-1 font-semibold text-brand-700 hover:text-brand-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 [&::-webkit-details-marker]:hidden">
+            <span>{t("monitoring:eligibility")}</span>
+            <ChevronDown
+              size={13}
+              aria-hidden="true"
+              className="transition-transform group-open:rotate-180 motion-reduce:transition-none"
+            />
+          </summary>
+          <p className="m-0 mt-1 max-w-[90ch]">{value.eligibilityNote}</p>
+        </details>
+      </div>
     </div>
   );
 }

@@ -32,7 +32,6 @@ import {
 } from "@/components/common/AsyncStates";
 import { ClassCoursework } from "@/features/student/components/ClassCoursework";
 import { useAuth } from "@/features/auth/AuthContext";
-import { assignmentsApi } from "@/features/assignments/api/assignmentsApi";
 import type { Assignment } from "@/features/assignments/types";
 import { attendanceApi } from "@/features/attendance/api/attendanceApi";
 import type { AttendanceHistoryRow } from "@/features/attendance/types";
@@ -56,13 +55,19 @@ import {
 } from "@/features/student/home/homeTime";
 import { collectPagedItems } from "@/shared/api/collectPagedItems";
 import { pageItems, useApiResource } from "@/shared/hooks/useApiResource";
+import {
+  loadClassSessions,
+  loadClassTasks,
+  studentClassKeys,
+} from "@/features/student/api/studentClassQueries";
 import { useTranslation } from "@/shared/i18n";
 import { cn } from "@/shared/utils/cn";
 
 type Tab = "overview" | "materials" | "tasks" | "grades";
 type RailFilter = "all" | "past" | "upcoming";
 
-const card = "rounded-2xl border border-line/70 bg-white";
+const card =
+  "rounded-[22px] border border-[var(--blue-100)] bg-white shadow-[0_1px_2px_rgb(8,46,79,0.04),0_10px_30px_rgb(8,46,79,0.05)]";
 const primaryButton =
   "inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-brand-600 px-4 text-sm font-semibold text-white transition-colors hover:bg-brand-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-ink-subtle";
 const secondaryButton =
@@ -143,23 +148,14 @@ function ClassSessionSpace({
   // Class-level data stays mounted while the learner moves between sessions.
   const ready = valid;
   const classSessions = useApiResource(
-    (signal) =>
-      collectPagedItems((pageNumber) =>
-        sessionsApi.list(
-          { classId, pageNumber, pageSize: 100, excludeCancelled: true },
-          { signal },
-        ),
-      ),
+    (signal) => loadClassSessions(classId, signal),
     [classId],
-    { enabled: ready },
+    { enabled: ready, queryKey: studentClassKeys.sessions(classId) },
   );
   const classTasks = useApiResource(
-    (signal) =>
-      collectPagedItems((pageNumber) =>
-        assignmentsApi.list({ classId, pageNumber, pageSize: 100 }, { signal }),
-      ),
+    (signal) => loadClassTasks(classId, signal),
     [classId],
-    { enabled: ready },
+    { enabled: ready, queryKey: studentClassKeys.tasks(classId) },
   );
   const materials = useApiResource(
     (signal) => sessionsApi.materials(sessionId, { signal }),
@@ -352,7 +348,7 @@ function ClassSessionSpace({
   return (
     <div
       data-workspace-scroll
-      className="mx-auto flex h-full min-h-0 w-full max-w-6xl flex-col overflow-y-auto bg-transparent pb-28 md:pb-6"
+      className="mx-auto flex h-full min-h-0 w-full max-w-6xl flex-col overflow-y-auto bg-transparent pb-6"
     >
       {/* 1 · Class header */}
       <header className="relative z-10 mb-2 flex shrink-0 flex-wrap items-center justify-between gap-4 px-4 py-2 sm:px-5 lg:px-6">
@@ -390,7 +386,7 @@ function ClassSessionSpace({
           </p>
         </div>
         <div
-          className="flex max-w-full flex-wrap items-center gap-1 rounded-xl border border-line bg-white p-1"
+          className="flex max-w-full flex-wrap items-center gap-1 rounded-2xl border border-[var(--blue-100)] bg-white p-1 shadow-2xs"
           aria-label={t("classSections")}
         >
           {(
@@ -1044,7 +1040,7 @@ function SessionRail({
       aria-label={t("railTitle")}
       className={cn(
         card,
-        "w-full min-w-0 shrink-0 self-start px-4 pb-3 pt-3 min-[900px]:sticky min-[900px]:top-2 min-[900px]:w-52",
+        "w-full min-w-0 shrink-0 self-start px-4 pb-3 pt-3 min-[900px]:sticky min-[900px]:top-2 min-[900px]:w-60",
       )}
     >
       <h2 className="text-sm font-semibold text-ink">{t("railTitle")}</h2>
@@ -1075,7 +1071,7 @@ function SessionRail({
       <div
         role="tablist"
         aria-label={t("railFilter")}
-        className="mt-3 grid grid-cols-3 rounded-xl bg-slate-100 p-1 text-xs font-semibold"
+        className="mt-3 grid grid-cols-3 rounded-xl bg-slate-100 p-1 text-[11px] font-semibold"
       >
         {(["all", "past", "upcoming"] as const).map((key) => (
           <button
@@ -1085,9 +1081,9 @@ function SessionRail({
             aria-selected={filter === key}
             onClick={() => setFilter(key)}
             className={cn(
-              "rounded-lg py-1.5 transition-colors",
+              "rounded-lg px-1 py-1.5 transition-colors",
               filter === key
-                ? "bg-white text-ink shadow-sm"
+                ? "bg-white text-[var(--blue-950)] shadow-sm"
                 : "text-ink-muted hover:text-ink",
             )}
           >

@@ -3,12 +3,15 @@ import { useQuery } from "@tanstack/react-query";
 import {
   AlertCircle,
   ArrowRight,
+  AudioLines,
   Briefcase,
   CheckCircle2,
   Clock,
   Coffee,
+  Drama,
   Globe,
   GraduationCap,
+  History,
   Loader2,
   Mic,
   Plane,
@@ -25,12 +28,12 @@ import { useTranslation } from "@/shared/i18n";
 import { aiPracticeApi } from "../api/aiPracticeApi";
 import {
   DEFAULT_SCENARIOS,
-  cefrDistance,
   recommendScenario,
   getLocalizedScenario,
 } from "../data/scenarios";
+import { FREE_CHAT_SCENARIO, isFreeChat } from "../data/freeChat";
 import { AiSessionHistoryView } from "./AiSessionHistoryView";
-import { statedLevel } from "../utils/studentLevel";
+import { FreeChatPanel } from "./FreeChatPanel";
 import type {
   AiScenarioPreset,
   AiTopicCategory,
@@ -40,7 +43,11 @@ import type {
 
 type StartOptions = { forceNew?: boolean };
 
+export type LobbyTab = "topics" | "free" | "history";
+
 interface AiTopicLobbyProps {
+  /** The tab shown first (default: the topics). Leaving a free speaking conversation reopens the free tab. */
+  initialTab?: LobbyTab;
   scenarios?: AiScenarioPreset[];
   context?: StudentAiContextSummary | null;
   currentScenarioId?: string;
@@ -118,17 +125,13 @@ function formatRecommendationReason(
 ): string {
   if (!reason) return scenario.description || "";
   if (reason.includes("completed every")) {
-    return t("studentHome:roleplay.hero.reasons.completedAll", {
-      level: scenario.cefrLevel,
-    });
+    return t("studentHome:roleplay.hero.reasons.completedAll");
   }
   if (reason.includes("started this topic but did not finish")) {
     return t("studentHome:roleplay.hero.reasons.resumeUnfinished");
   }
   if (reason.includes("not tried yet")) {
-    return t("studentHome:roleplay.hero.reasons.newTopicAtLevel", {
-      level: scenario.cefrLevel,
-    });
+    return t("studentHome:roleplay.hero.reasons.newTopic");
   }
   return scenario.description || reason;
 }
@@ -141,6 +144,7 @@ function personaLine(scenario: AiScenarioPreset) {
 }
 
 export function AiTopicLobby({
+  initialTab = "topics",
   scenarios: rawScenarios = DEFAULT_SCENARIOS,
   context,
   currentScenarioId,
@@ -159,14 +163,15 @@ export function AiTopicLobby({
     [rawScenarios, isVi],
   );
   const titleId = useId();
-  const [activeTab, setActiveTab] = useState<"topics" | "history">("topics");
+  const [activeTab, setActiveTab] = useState<LobbyTab>(initialTab);
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCategory, setSelectedCategory] =
     useState<AiTopicCategory>("All");
-  const [selectedCefr, setSelectedCefr] = useState<string>("All");
 
-  const [pendingScenario, setPendingScenario] =
-    useState<AiScenarioPreset | null>(null);
+  const [pendingScenario, setPendingScenario] = useState<{
+    scenario: AiScenarioPreset;
+    options?: StartOptions;
+  } | null>(null);
 
   const { data: recentSessions } = useQuery({
     queryKey: ["ai-practice", "sessions", "recent"],
@@ -182,6 +187,21 @@ export function AiTopicLobby({
     [context, scenarios, sessions],
   );
   const progress = useMemo(() => buildProgress(sessions), [sessions]);
+
+  // The learner's unfinished free chat (it is not a topic, so the topic list never offers it).
+  const unfinishedFreeChat = useMemo(
+    () =>
+      currentScenarioId
+        ? null
+        : (sessions.find(
+            (s) => s.status === "Active" && isFreeChat(s.scenarioId),
+          ) ?? null),
+    [sessions, currentScenarioId],
+  );
+  const freeChat = useMemo(
+    () => getLocalizedScenario(FREE_CHAT_SCENARIO, isVi),
+    [isVi],
+  );
 
   const unfinished = useMemo(() => {
     if (currentScenarioId) return null;
@@ -203,9 +223,6 @@ export function AiTopicLobby({
         if (selectedCategory !== "All" && s.category !== selectedCategory) {
           return false;
         }
-        if (selectedCefr !== "All" && s.cefrLevel !== selectedCefr) {
-          return false;
-        }
         if (!query) return true;
         return (
           s.title.toLowerCase().includes(query) ||
@@ -215,21 +232,7 @@ export function AiTopicLobby({
             false)
         );
       })
-      .map((scenario, order) => ({ scenario, order }))
-      .sort(
-        (a, b) =>
-          cefrDistance(context?.effectiveCefrLevel, a.scenario.cefrLevel) -
-            cefrDistance(context?.effectiveCefrLevel, b.scenario.cefrLevel) ||
-          a.order - b.order,
-      )
-      .map(({ scenario }) => scenario);
-  }, [
-    scenarios,
-    selectedCategory,
-    selectedCefr,
-    searchQuery,
-    context?.effectiveCefrLevel,
-  ]);
+  }, [scenarios, selectedCategory, searchQuery]);
 
   const handleSelectScenario = (
     scenario: AiScenarioPreset,
@@ -238,12 +241,13 @@ export function AiTopicLobby({
     if (isLoadingSession) return;
 
     if (currentScenarioId) {
-      if (scenario.id === currentScenarioId) {
+      // Choosing the topic you are already in just closes the list; a new free chat (forceNew) is a real change.
+      if (scenario.id === currentScenarioId && !options?.forceNew) {
         onCancelChange?.();
         return;
       }
       if (hasUserTurns) {
-        setPendingScenario(scenario);
+        setPendingScenario({ scenario, options });
         return;
       }
     }
@@ -251,11 +255,21 @@ export function AiTopicLobby({
     onStartSession(scenario, options);
   };
 
+  // The free chat tab hands over a preset in English; the call uses it in the UI language like the topics.
+  const handleStartFreeChat = (
+    scenario: AiScenarioPreset,
+    options?: StartOptions,
+  ) =>
+    handleSelectScenario(
+      { ...scenario, title: freeChat.title, description: freeChat.description },
+      options,
+    );
+
   const handleConfirmStart = () => {
     if (pendingScenario) {
-      const target = pendingScenario;
+      const { scenario, options } = pendingScenario;
       setPendingScenario(null);
-      onStartSession(target);
+      onStartSession(scenario, options);
     }
   };
 
@@ -286,40 +300,6 @@ export function AiTopicLobby({
             </p>
           </div>
 
-          <div
-            role="tablist"
-            aria-label={t("studentHome:roleplay.title")}
-            className="flex w-full gap-1 rounded-xl border border-slate-200 bg-slate-100 p-1 sm:w-auto shadow-2xs"
-          >
-            {(
-              [
-                ["topics", t("studentHome:roleplay.tabScenarios"), scenarios.length],
-                ["history", t("studentHome:roleplay.tabHistory"), undefined],
-              ] as const
-            ).map(([id, label, count]) => (
-              <button
-                key={id}
-                type="button"
-                role="tab"
-                aria-selected={activeTab === id}
-                onClick={() => setActiveTab(id)}
-                className={cn(
-                  "flex flex-1 cursor-pointer items-center justify-center gap-2 rounded-lg px-4 py-2 text-xs font-bold transition-all sm:flex-initial",
-                  activeTab === id
-                    ? "bg-white text-slate-900 shadow-xs ring-1 ring-slate-900/5"
-                    : "text-slate-600 hover:text-slate-900 hover:bg-white/50",
-                )}
-              >
-                <span>{label}</span>
-                {count !== undefined && (
-                  <span className="rounded-md bg-slate-200/80 px-2 py-0.5 text-[11px] font-extrabold text-slate-700">
-                    {count}
-                  </span>
-                )}
-              </button>
-            ))}
-          </div>
-
           {onCancelChange && (
             <button
               type="button"
@@ -332,6 +312,93 @@ export function AiTopicLobby({
             </button>
           )}
         </header>
+
+        {/* The three modes of AI Speaking, side by side and equally prominent. */}
+        <div
+          role="tablist"
+          aria-label={t("studentHome:roleplay.title")}
+          className="grid grid-cols-1 gap-3 sm:grid-cols-3"
+        >
+          {(
+            [
+              {
+                id: "topics",
+                icon: Drama,
+                label: t("studentHome:roleplay.tabScenarios"),
+                desc: t("studentHome:roleplay.tabScenariosDesc"),
+                count: scenarios.length,
+                tone: "sky",
+              },
+              {
+                id: "free",
+                icon: AudioLines,
+                label: t("studentHome:freeChat.tab"),
+                desc: t("studentHome:freeChat.tabDesc"),
+                count: undefined,
+                tone: "indigo",
+              },
+              {
+                id: "history",
+                icon: History,
+                label: t("studentHome:roleplay.tabHistory"),
+                desc: t("studentHome:roleplay.tabHistoryDesc"),
+                count: undefined,
+                tone: "emerald",
+              },
+            ] as const
+          ).map(({ id, icon: Icon, label, desc, count, tone }) => {
+            const selected = activeTab === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                role="tab"
+                aria-selected={selected}
+                onClick={() => setActiveTab(id)}
+                className={cn(
+                  "group flex cursor-pointer items-center gap-3.5 rounded-2xl border-2 p-4 text-left transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2",
+                  tone === "sky" && "focus-visible:ring-sky-500",
+                  tone === "indigo" && "focus-visible:ring-indigo-500",
+                  tone === "emerald" && "focus-visible:ring-emerald-500",
+                  selected
+                    ? cn(
+                        "bg-white shadow-md",
+                        tone === "sky" && "border-sky-500 ring-4 ring-sky-100",
+                        tone === "indigo" && "border-indigo-500 ring-4 ring-indigo-100",
+                        tone === "emerald" && "border-emerald-500 ring-4 ring-emerald-100",
+                      )
+                    : "border-slate-200 bg-white/70 hover:-translate-y-0.5 hover:border-slate-300 hover:bg-white hover:shadow-sm",
+                )}
+              >
+                <span
+                  className={cn(
+                    "grid size-12 shrink-0 place-items-center rounded-xl transition-colors",
+                    tone === "sky" &&
+                      (selected ? "bg-sky-600 text-white" : "bg-sky-50 text-sky-700 group-hover:bg-sky-100"),
+                    tone === "indigo" &&
+                      (selected ? "bg-indigo-600 text-white" : "bg-indigo-50 text-indigo-700 group-hover:bg-indigo-100"),
+                    tone === "emerald" &&
+                      (selected ? "bg-emerald-600 text-white" : "bg-emerald-50 text-emerald-700 group-hover:bg-emerald-100"),
+                  )}
+                >
+                  <Icon size={24} aria-hidden />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="flex items-center gap-2">
+                    <span className="text-sm font-extrabold text-slate-900 sm:text-base">{label}</span>
+                    {count !== undefined && (
+                      <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-extrabold text-slate-700">
+                        {count}
+                      </span>
+                    )}
+                  </span>
+                  <span className="mt-0.5 block text-xs leading-snug text-slate-600">{desc}</span>
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
 
         {errorMessage && (
           <div
@@ -414,28 +481,6 @@ export function AiTopicLobby({
                     </button>
                   )}
                 </div>
-
-                {/* Level selector */}
-                <div className="inline-flex items-center gap-1 rounded-xl border border-slate-200/90 bg-slate-100 p-1 shadow-2xs shrink-0">
-                  {["All", "A1", "A2", "B1", "B2"].map((lvl) => {
-                    const active = selectedCefr === lvl;
-                    return (
-                      <button
-                        key={lvl}
-                        type="button"
-                        onClick={() => setSelectedCefr(lvl)}
-                        className={cn(
-                          "h-8 px-3 rounded-lg text-xs font-bold transition cursor-pointer whitespace-nowrap",
-                          active
-                            ? "bg-white text-slate-900 shadow-xs ring-1 ring-slate-900/5 font-extrabold"
-                            : "text-slate-600 hover:text-slate-900 hover:bg-white/50",
-                        )}
-                      >
-                        {lvl === "All" ? t("studentHome:roleplay.allLevels") : lvl}
-                      </button>
-                    );
-                  })}
-                </div>
               </div>
 
               {/* Category Filter Tabs */}
@@ -473,11 +518,11 @@ export function AiTopicLobby({
                     count: filteredScenarios.length,
                   })}
                 </span>
-                {statedLevel(context) && (
+                {context?.speakingLevel && (
                   <span className="text-slate-600">
-                    {t("studentHome:roleplay.targetLevel")}{" "}
+                    {t("studentHome:roleplay.speakingLevel")}{" "}
                     <strong className="font-bold text-slate-900">
-                      {statedLevel(context)}
+                      {context.speakingLevel}
                     </strong>
                   </span>
                 )}
@@ -503,7 +548,6 @@ export function AiTopicLobby({
                     onClick={() => {
                       setSearchQuery("");
                       setSelectedCategory("All");
-                      setSelectedCefr("All");
                     }}
                     className="mt-2 text-xs font-bold rounded-xl"
                   >
@@ -528,15 +572,29 @@ export function AiTopicLobby({
           </div>
         )}
 
+        {activeTab === "free" && (
+          <FreeChatPanel
+            unfinished={unfinishedFreeChat}
+            isCurrent={currentScenarioId === FREE_CHAT_SCENARIO.id}
+            isLoading={isLoadingSession}
+            onStart={handleStartFreeChat}
+          />
+        )}
+
         {activeTab === "history" && (
           <AiSessionHistoryView
             onPracticeMistakes={(sessionId) => onNavigateToWorkout?.(sessionId)}
             onContinue={(scenarioId) => {
+              if (isFreeChat(scenarioId)) {
+                handleStartFreeChat(FREE_CHAT_SCENARIO);
+                return;
+              }
               const scenario = scenarios.find((x) => x.id === scenarioId);
               if (scenario) handleSelectScenario(scenario);
             }}
             canContinue={(scenarioId) =>
-              !currentScenarioId && scenarios.some((x) => x.id === scenarioId)
+              !currentScenarioId &&
+              (isFreeChat(scenarioId) || scenarios.some((x) => x.id === scenarioId))
             }
             onStartNewSession={() => setActiveTab("topics")}
           />
@@ -545,7 +603,7 @@ export function AiTopicLobby({
 
       {/* Confirmation Dialog on switching scenario */}
       {pendingScenario && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-xs">
+        <div className="fixed inset-0 z-[75] flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-xs">
           <div
             role="dialog"
             aria-modal="true"
@@ -557,7 +615,7 @@ export function AiTopicLobby({
               className="text-base font-bold text-slate-900"
             >
               {t("studentHome:roleplay.switchDialog.title", {
-                title: pendingScenario.title,
+                title: pendingScenario.scenario.title,
               })}
             </h2>
             <p className="text-xs sm:text-sm leading-relaxed text-slate-600">
@@ -619,10 +677,7 @@ function RecommendedHeroCard({
             <span>{t("studentHome:roleplay.hero.recommendedForYou")}</span>
           </span>
           <span className="text-xs font-bold text-slate-600 bg-white/80 px-2.5 py-0.5 rounded-full border border-slate-200/70 shadow-2xs">
-            {t("studentHome:roleplay.hero.levelAccent", {
-              level: scenario.cefrLevel,
-              accent: accentLabel,
-            })}
+            {accentLabel}
           </span>
         </div>
 
@@ -723,10 +778,7 @@ function ContinueCard({
             <span>{t("studentHome:roleplay.hero.sessionInProgress")}</span>
           </span>
           <span className="text-xs font-bold text-slate-600 bg-white/80 px-2.5 py-0.5 rounded-full border border-slate-200/70 shadow-2xs">
-            {t("studentHome:roleplay.hero.levelAccent", {
-              level: scenario.cefrLevel,
-              accent: accentLabel,
-            })}
+            {accentLabel}
           </span>
         </div>
 
@@ -841,10 +893,7 @@ function ScenarioCard({
         {/* Top Metadata Row: Level badge & Completion state */}
         <div className="flex items-center justify-between text-xs text-slate-500">
           <span className="font-semibold text-slate-600 bg-slate-50 px-2.5 py-0.5 rounded-full border border-slate-200/70">
-            {t("studentHome:roleplay.hero.levelAccent", {
-              level: scenario.cefrLevel,
-              accent: accentLabel,
-            })}
+            {accentLabel}
           </span>
           {isCompleted && (
             <span className="flex items-center gap-1 font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">

@@ -69,6 +69,30 @@ public interface IApplicationDbContext
     Task<bool> HasLearningLedgerSchemaAsync(CancellationToken cancellationToken = default);
     /// <summary>Whether the database has the proficiency summary table (its migration is applied).</summary>
     Task<bool> HasProficiencySummarySchemaAsync(CancellationToken cancellationToken = default);
+    /// <summary>Whether the self-study tables exist (their migration is applied). Until they do, self-study answers
+    /// "unavailable" and everything else behaves as before.</summary>
+    Task<bool> HasSelfStudySchemaAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Saves a new self-study session with all its items in one statement and one round trip, assigning the ids the database made.
+    /// Returns false, having written nothing, when the student already has an open session of that skill (or another writer got in
+    /// the way): the caller then starts again under <see cref="ExecuteSelfStudyAsync"/>, which finds the open session.
+    /// </summary>
+    Task<bool> InsertSelfStudySessionAsync(Helix.Domain.Entities.SelfStudySession session, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Writes one answer of a self-study set that does not end it, in a single statement and one round trip, and says whether it did:
+    /// false when the session is no longer as it was read (<paramref name="previousUpdatedAt"/>), already answered, or no longer open,
+    /// in which case nothing was written and the caller takes the answer again under <see cref="ExecuteSelfStudyAsync"/>.
+    /// </summary>
+    Task<bool> RecordSelfStudyAnswerAsync(long studentId, long sessionId, long itemId, string selectedKeysJson, bool isCorrect,
+        DateTimeOffset previousUpdatedAt, DateTimeOffset now, CancellationToken cancellationToken = default);
+
+    /// <summary>False until the <c>daily_study_plans</c> table exists, so a server that has not been upgraded yet shows no plan.</summary>
+    Task<bool> HasDailyPlanSchemaAsync(CancellationToken cancellationToken = default);
+    /// <summary>Runs a self-study write in one transaction, one at a time per student.</summary>
+    Task ExecuteSelfStudyAsync(long studentId, Func<CancellationToken, Task> operation,
+        CancellationToken cancellationToken = default);
     Task<bool> HasCatalogAuthoringSchemaAsync(CancellationToken cancellationToken = default);
     Task ExecuteCatalogAuthoringAsync(Func<CancellationToken, Task> operation,
         CancellationToken cancellationToken = default);
@@ -104,6 +128,10 @@ public interface IApplicationDbContext
     DbSet<ListeningQuizAttempt> ListeningQuizAttempts { get; }
     DbSet<StudentListeningVideo> StudentListeningVideos { get; }
     DbSet<AiPracticeTurn> AiPracticeTurns { get; }
+    DbSet<AssistantConversation> AssistantConversations { get; }
+    DbSet<AssistantMessage> AssistantMessages { get; }
+    DbSet<AssistantTurnMetric> AssistantTurnMetrics { get; }
+    DbSet<AiUsageEvent> AiUsageEvents { get; }
     DbSet<PracticeDeck> PracticeDecks { get; }
     DbSet<PracticeItem> PracticeItems { get; }
     DbSet<DictationGameAttempt> DictationGameAttempts { get; }
@@ -125,6 +153,10 @@ public interface IApplicationDbContext
     DbSet<PlacementItemPresentation> PlacementItemPresentations { get; }
     DbSet<PlacementResultFeedback> PlacementResultFeedback { get; }
     DbSet<StudentProficiencySummary> StudentProficiencySummaries { get; }
+    DbSet<SelfStudySession> SelfStudySessions { get; }
+    DbSet<SelfStudyItem> SelfStudyItems { get; }
+    DbSet<SelfStudyQuestionReport> SelfStudyQuestionReports { get; }
+    DbSet<DailyStudyPlan> DailyStudyPlans { get; }
     DbSet<DeliveryBlock> DeliveryBlocks { get; }
     DbSet<DeliveryItem> DeliveryItems { get; }
     DbSet<DeliveryResponseDraft> DeliveryResponseDrafts { get; }
@@ -163,6 +195,18 @@ public interface IApplicationDbContext
     Task ExecuteClassScheduleAsync(long classId, Func<CancellationToken, Task> operation,
         CancellationToken cancellationToken = default);
     Task ExecuteProgramConfigurationAsync(long programId, Func<CancellationToken, Task> operation,
+        CancellationToken cancellationToken = default);
+    /// <summary>
+    /// Creates a class and its sessions in one locked transaction: the same locks as
+    /// <see cref="ExecuteProgramConfigurationAsync"/>, plus a share lock on the mentor when one is chosen.
+    /// </summary>
+    Task ExecuteClassCreationAsync(long programId, long? mentorId, Func<CancellationToken, Task> operation,
+        CancellationToken cancellationToken = default);
+    /// <summary>
+    /// Creates a bundled new program, course, class and sessions in one locked transaction, acquiring the
+    /// timetable configuration lock and a share lock on the mentor when one is chosen.
+    /// </summary>
+    Task ExecuteClassBundleCreationAsync(long? mentorId, Func<CancellationToken, Task> operation,
         CancellationToken cancellationToken = default);
     Task ExecuteAttendanceAsync(long actorId, long sessionId, long studentId,
         Func<CancellationToken, Task> operation, CancellationToken cancellationToken = default);
@@ -283,6 +327,40 @@ public interface IApplicationDbContext
     /// (no per-row loading/tracking). Returns the number of rows flipped.
     /// </summary>
     Task<int> MarkAllNotificationsAsReadAsync(long userId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Reads every number of the admin monitoring page in one read-only statement: queue counts, sign-in security
+    /// events, accounts waiting for action and recent job failures (classified codes only, never raw error text).
+    /// </summary>
+    Task<Features.SystemMonitoring.SystemMonitoringSnapshot> ReadSystemMonitoringAsync(
+        DateTimeOffset now, DateTimeOffset todayStart, DateTimeOffset weekStart, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Reads the counts of every function a non-admin role watches on its task monitoring page in one read-only
+    /// statement, limited to that account's own data (see <see cref="Features.RoleMonitoring.RoleMonitoringScope"/>).
+    /// </summary>
+    Task<IReadOnlyList<Features.RoleMonitoring.RoleMonitoringCounts>> ReadRoleMonitoringAsync(
+        Features.RoleMonitoring.RoleMonitoringScope scope, long userId, DateTimeOffset now,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Reads the two daily counts of every trend the role sees over the last <paramref name="days"/> Vietnam days in one
+    /// read-only statement, inside the same data limits as <see cref="ReadRoleMonitoringAsync"/>. Only days with
+    /// activity come back.
+    /// </summary>
+    Task<IReadOnlyList<Features.RoleMonitoring.RoleMonitoringTrendCounts>> ReadRoleMonitoringTrendAsync(
+        Features.RoleMonitoring.RoleMonitoringScope scope, long userId, DateTimeOffset now, int days,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Changes the thumbs vote of one assistant answer from <paramref name="previous"/> to <paramref name="rating"/> and moves
+    /// the thumbs counters of its conversation by the difference (never below 0), in one transaction. The conversation row's
+    /// <c>updated_at</c> is NOT touched: it is the version the chat turns and confirm buttons check, and a vote must not
+    /// invalidate them. Returns false, changing nothing, when the vote is no longer <paramref name="previous"/> (another
+    /// request voted first).
+    /// </summary>
+    Task<bool> ChangeAssistantFeedbackAsync(long conversationId, long messageId, short? previous, short? rating,
+        DateTimeOffset? ratedAt, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Atomically claims up to <paramref name="batchSize"/> due email jobs for one processor

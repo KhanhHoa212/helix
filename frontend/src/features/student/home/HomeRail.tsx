@@ -24,8 +24,7 @@ import { isSubmitted, returnedPercent } from "@/features/student/home/homeTime";
 export const glass =
   "rounded-[22px] border border-[var(--blue-100)] bg-white shadow-[0_1px_2px_rgb(8,46,79,0.04),0_10px_30px_rgb(8,46,79,0.05)] text-[var(--blue-950)]";
 
-const pearl =
-  "bg-[radial-gradient(circle_at_35%_30%,#fff,#dceefd_50%,#7fc6f7)] text-[var(--blue-900)]";
+const pearl = "[background:var(--pearl-bg)] text-[var(--pearl-fg)]";
 
 const SKILL_ICONS: Record<string, LucideIcon> = {
   grammar: SpellCheck,
@@ -177,7 +176,7 @@ function Ring({ ratio, label }: { ratio: number; label: string }) {
         x="42"
         y="47"
         textAnchor="middle"
-        className="fill-[var(--blue-950)] text-[16px] font-bold"
+        className="fill-[var(--ink)] text-[16px] font-bold"
       >
         {Math.round(clamped * 100)}%
       </text>
@@ -237,64 +236,117 @@ export function ProgressCard({
   );
 }
 
-/** Each skill grows like coral from the seabed; taller means a higher score. */
+/** Compact horizontal skill mastery telemetry rows so every skill compares on one shared scale. */
 export function CoralSkills({ skills }: { skills: SkillSummary[] }) {
   const { t } = useTranslation("studentHome");
   const skillName = useSkillName();
+  const graded = skills.filter((skill) => skill.average !== null);
+  const overall = graded.length
+    ? Math.round(
+        graded.reduce((sum, skill) => sum + (skill.average ?? 0), 0) /
+          graded.length,
+      )
+    : null;
+
   return (
-    <section className={cn(glass, "p-5")} aria-labelledby="skills-title">
+    <section
+      className={cn(glass, "flex flex-col p-5")}
+      aria-labelledby="skills-title"
+    >
       <style>{`
         @media (prefers-reduced-motion:no-preference){
-          .coral-grow{transform-origin:bottom;animation:coral-grow 1.1s cubic-bezier(.2,.9,.3,1.2) both}
+          .skill-bar-grow{transform-origin:left;animation:skill-bar-grow .8s cubic-bezier(.22,1,.36,1) both}
         }
-        @keyframes coral-grow{from{transform:scaleY(0)}to{transform:scaleY(1)}}
+        @keyframes skill-bar-grow{from{transform:scaleX(0)}to{transform:scaleX(1)}}
       `}</style>
-      <h2 id="skills-title" className="m-0 text-base font-bold">
-        {t("skillsTitle")}
-      </h2>
+      <div className="flex items-center justify-between gap-3">
+        <h2 id="skills-title" className="m-0 text-base font-bold text-ink">
+          {t("skillsTitle")}
+        </h2>
+        {overall !== null && (
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--blue-200)] bg-[var(--blue-50)] px-2.5 py-0.5 text-xs font-bold tabular-nums text-[var(--blue-700)]">
+            {t("averageScore")}: {overall}%
+          </span>
+        )}
+      </div>
       {skills.length === 0 ? (
-        <p className="m-0 mt-2 text-sm text-ink-muted">{t("skillsEmpty")}</p>
+        <p className="m-0 mt-3 text-sm text-ink-muted">{t("skillsEmpty")}</p>
       ) : (
-        <ul className="m-0 mt-4 grid list-none grid-cols-[repeat(auto-fit,minmax(4.25rem,1fr))] items-end gap-2 sm:gap-4 p-0">
-          {skills.map((skill) => {
+        <ul
+          className={cn(
+            "m-0 mt-4 grid list-none gap-2.5 p-0",
+            skills.length >= 5 ? "grid-cols-1 sm:grid-cols-2" : "grid-cols-1",
+          )}
+        >
+          {skills.map((skill, index) => {
             const Icon = SKILL_ICONS[skill.key] ?? Target;
-            const height =
-              skill.average === null ? 22 : Math.max(skill.average, 12);
-            const status =
-              skill.average !== null
-                ? `${skill.average}%`
-                : skill.waiting
-                  ? t("skillWaiting", { count: skill.waiting })
-                  : t("skillNotStarted");
+            const hasScore = skill.average !== null;
+            const strong = (skill.average ?? 0) >= 50;
+            const status = hasScore
+              ? `${skill.average}%`
+              : skill.waiting
+                ? t("skillWaiting", { count: skill.waiting })
+                : t("skillNotStarted");
+
             return (
-              <li key={skill.key} className="flex flex-col items-center gap-2">
-                <span
-                  className={cn(
-                    "flex min-h-9 items-end text-center tabular-nums",
-                    skill.average === null
-                      ? "text-[11px] leading-tight text-ink-muted"
-                      : "text-base font-bold",
-                  )}
-                >
-                  {status}
-                </span>
-                <span className="relative flex h-28 w-full max-w-12 items-end overflow-hidden rounded-t-[999px] bg-[var(--blue-50)] ring-1 ring-inset ring-[var(--blue-100)]">
+              <li
+                key={skill.key}
+                className="group rounded-xl border border-line bg-surface-muted px-3.5 py-2.5 transition-[border-color,background-color] duration-150 hover:border-[var(--blue-200)]"
+              >
+                <div className="flex items-center justify-between gap-3">
+                  <span className="flex min-w-0 items-center gap-2.5">
+                    <span
+                      className={cn(
+                        "grid h-7 w-7 shrink-0 place-items-center rounded-lg",
+                        hasScore
+                          ? strong
+                            ? "bg-[var(--blue-50)] text-[var(--blue-700)]"
+                            : "bg-[var(--orange-100)] text-[var(--orange-700)]"
+                          : "bg-surface text-ink-subtle ring-1 ring-inset ring-[var(--line)]",
+                      )}
+                    >
+                      <Icon size={14} aria-hidden="true" />
+                    </span>
+                    <span className="truncate text-[13px] font-semibold text-ink">
+                      {skillName(skill.name)}
+                    </span>
+                  </span>
                   <span
                     className={cn(
-                      "coral-grow block w-full rounded-t-[999px]",
-                      skill.average === null
-                        ? "border-2 border-dashed border-[var(--blue-200)]"
-                        : skill.average >= 50
-                          ? "bg-[linear-gradient(180deg,var(--blue-300),var(--blue-500))]"
-                          : "bg-[linear-gradient(180deg,#ffb48f,var(--orange-500))]",
+                      "shrink-0 tabular-nums",
+                      hasScore
+                        ? strong
+                          ? "text-sm font-bold text-ink"
+                          : "text-sm font-bold text-[var(--orange-700)]"
+                        : "text-xs font-medium text-ink-muted",
                     )}
-                    style={{ height: `${height}%` }}
-                  />
-                </span>
-                <span className="flex items-center gap-1 text-xs font-medium text-ink-muted">
-                  <Icon size={14} aria-hidden="true" />
-                  {skillName(skill.name)}
-                </span>
+                  >
+                    {status}
+                  </span>
+                </div>
+                <div
+                  className={cn(
+                    "mt-2 h-2 w-full overflow-hidden rounded-full",
+                    hasScore
+                      ? "bg-[var(--track-muted)]"
+                      : "border border-dashed border-[var(--line-dark)] bg-transparent",
+                  )}
+                >
+                  {hasScore && (
+                    <span
+                      className={cn(
+                        "skill-bar-grow block h-full rounded-full",
+                        strong
+                          ? "bg-[linear-gradient(90deg,var(--blue-600),var(--blue-400))]"
+                          : "bg-[linear-gradient(90deg,var(--orange-600),var(--orange-500))]",
+                      )}
+                      style={{
+                        width: `${Math.max(skill.average ?? 0, 4)}%`,
+                        animationDelay: `${index * 60}ms`,
+                      }}
+                    />
+                  )}
+                </div>
               </li>
             );
           })}
@@ -318,7 +370,7 @@ export function AiPracticeCard({
       ? context.weakestSkill
       : null;
   return (
-    <section className="relative overflow-hidden rounded-[22px] bg-[linear-gradient(135deg,var(--orange-600),var(--orange-700))] p-5 text-white shadow-[0_8px_24px_rgb(243,112,63,0.28)]">
+    <section className="relative flex flex-col justify-center overflow-hidden rounded-[22px] bg-[linear-gradient(135deg,var(--orange-600),var(--orange-700))] p-5 text-white shadow-[0_8px_24px_rgb(243,112,63,0.28)]">
       <span
         aria-hidden="true"
         className="absolute -right-6 -top-6 h-24 w-24 rounded-full border-[12px] border-white/20"
@@ -335,7 +387,7 @@ export function AiPracticeCard({
       <button
         type="button"
         onClick={onStart}
-        className="mt-3 inline-flex min-h-9 items-center rounded-xl bg-white px-3.5 text-[13px] font-semibold text-[var(--orange-700)] transition-colors hover:bg-[var(--orange-100)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+        className="mt-3 inline-flex min-h-9 items-center self-start rounded-xl bg-white px-3.5 text-[13px] font-semibold text-[var(--orange-700)] transition-colors hover:bg-[var(--orange-100)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
       >
         {t("aiCardStart")}
       </button>

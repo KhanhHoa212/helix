@@ -82,6 +82,7 @@ PostgreSQL and external services
 | Lookups/skills | Learning profile options and skill-area list |
 | Enrollments | Paged class enrollments, transfer targets, transfer (before delivery starts), remove from class (`POST /api/enrollments/drop`: enrollment becomes `Dropped`, history kept, Upcoming/InProgress classes only); enrolling a batch into a class happens only through the import review (`POST /api/student-imports/{id}/review`, capacity-checked), there is no separate batch-enroll endpoint |
 | Notifications | Paged list with category/read filters, unread count, mark read/all read; SignalR realtime push |
+| Class assistant | `/api/class-assistant` (Admin and Coordinator; every handler checks the role itself): `POST messages` (one turn of the Gemini Function Calling agent `GeminiClassAssistantAgent`: read/validate/draft tools run in `AssistantToolSession`, every draft change passes the deterministic evaluators, the model writes a plain-text reply that is sanitized and replaced by the template reply when it claims something was created; when the agent fails fast without changing the draft, the older single-call interpreter answers instead; idempotent by `clientMessageId`; rate limited by policy `AiAssistant`), `PUT conversations/{id}/draft` (edit and choice buttons, never calls the model), `POST conversations/{id}/confirm` (class, weekly schedule, mentor and sessions in one transaction through `ExecuteClassCreationAsync`, or a new program and/or course together with the class through `ExecuteClassBundleCreationAsync`, sharing `ProgramCreationCore`, `CourseCreationCore`, `ClassCreationCore` and `ClassSessionGenerationCore` with the manual flows), `POST conversations/{id}/confirm-program` (one Active program through `ProgramCreationCore`; the manual Create Program form still starts Draft) and `POST conversations/{id}/confirm-course` (one Active course through `CourseCreationCore`), each in one transaction and each the only write path of its kind (draft `target` program/course/class, yes/no `awaiting` between steps, at most one of each per conversation), paged history, open, delete (content purge), `PUT messages/{id}/feedback` (one compare-and-swap update of the message plus the conversation's thumbs counters, which leaves the conversation version unchanged so a vote never conflicts with a chat turn), Admin-only `GET stats`. Gemini is the only provider; settings `Assistant__*`; hourly `AssistantConversationRetentionWorker` |
 | Hope School | Dashboard summary (every non-pending student, awaiting-review count, classes holding Hope students); student tracking with Placed/Unassigned/Moved filters, student detail (current classes, past classes, list history) and Excel export; dashboard widgets for today's lessons and attendance alerts (20% absence rule; the earlier below-60% submission warning was dropped on 2026-11-16); read-only class workspace under `/api/hope-school/classes` for every class holding Hope students (class list with mentor, schedule, progress and seats; lesson slots; per-lesson overview with the room link per BR-18, recording and notes, attendance with mentor notes, assignments with each student's result, materials with preview/download; whole-class figures, per-student class detail and class Excel export); student attendance log and gradebook (assignment results and placement test results); filter options (Active + Completed programs); rejected-rows workbook for resubmission; placement-change notifications to all active representatives (transfer, removal from a class, class completed) via MediatR post-processors. The class workspace, today/attention widgets and per-student attendance/gradebook endpoints are restricted to `HopeSchoolRepresentative`; summary, student tracking/export and program lookups still allow Coordinator/Admin |
 
 Additional modules landed after the 2026-09-17 verification (exercises, assessments
@@ -94,7 +95,7 @@ reporting remain separate work.
 
 ## Database model
 
-The current EF model contains 40 mapped tables:
+The current EF model contains 42 mapped tables:
 
 | Group | Tables |
 |---|---|
@@ -107,6 +108,7 @@ The current EF model contains 40 mapped tables:
 | Assessments & placement | `question_banks`, `questions`, `question_options`, `assessments`, `assessment_questions`, `assessment_attempts`, `attempt_answers`, `assessment_results` |
 | Operations | `notifications`, `audit_logs`, `outbox_email_jobs`, `assignment_file_deletions`, `asset_operation_logs`, `bulk_import_requests` |
 | Student intake | `import_batches`, `import_batch_rows` |
+| Class assistant | `assistant_conversations` (summary row kept forever; `current_draft` jsonb; `created_class_id`, `created_program_id`, `created_course_id` ON DELETE SET NULL; `program_created_at`, `course_created_at`, `class_created_at` are never cleared, so statistics survive deleting what was created; `updated_at` is the concurrency token), `assistant_messages` (append-only except feedback; unique `client_message_id`) |
 
 Important implemented constraints:
 
@@ -209,6 +211,12 @@ batch review/cancel (the review also enrolls accepted students into the batch's 
 Hope School dashboard, class workspace, student-tracking views, student detail and history,
 and Excel exports are also backed by real API endpoints.
 
+The academic assistant is the shared feature `features/class-assistant` (not a routed
+page): a floating chat dock mounted in `AppShell` for Coordinators and `AdminLayout` for
+Admins, with its open/view/conversation state in `ClassAssistantStateProvider` at the
+application root and the conversation itself in the TanStack Query cache. It makes no request
+while closed. The Admin dashboard shows its 30-day totals (`ClassAssistantStatsCard`: conversations, programs, courses and classes created, success rate, response time, errors, tokens, ratings). The draft card follows the draft `target` (`ProgramDraftCard`, `CourseDraftCard`, `AssistantDraftCard`); after a program or course is created the dock shows a yes/no question instead of a card. Chat turns go through `POST /api/class-assistant/messages/stream` (NDJSON: progress lines carrying only a step kind, a known tool name and the hop, never user text, then one `turn` or `error` line; an error before the first line is a normal error response); `POST /api/class-assistant/messages` stays for non-streaming callers. The pending bubble names the current step, a Stop button (or Escape) aborts the request and cancels the turn on the server, and the review card lists the planned sessions (`SessionsPreview`, first 60; `SessionsPreviewCount` stays the full count). The card's Mentor row is an inline picker: the server's free-mentor suggestions plus a search over `GET /api/class-assistant/conversations/{id}/mentor-options?search=` (owner only, at most 20 active mentors with availability and conflict reason for the draft's schedule). Every answered chat turn also writes one content-free `assistant_turn_metrics` row (path agent/interpreter/interpreter_fallback, model, prompt version, outcome, error code, tokens, latency, tool hops, fallback model), which survives content purges; the Admin page `/admin/ai-reports/academic-assistant` (`AdminAcademicAssistantReportPage` with `AcademicAssistantReport`; the old `/admin/ai-assistant` and `/admin/monitoring?tab=assistant` links redirect there) reads it through `GET /api/class-assistant/report?days=` (totals vs the previous period, daily series in Vietnam-local days, by model/prompt version with p95 latency, errors by code) and `GET /api/class-assistant/report/users` (paged, counts only), and the dashboard card links to it. A bundle confirm writes `Program.Created` / `Course.Created` audit rows for the records it creates, next to `Class.Created`, in the same transaction.
+
 Hope School rules worth knowing before changing these queries: every student in HELIX is a
 "Hope School student": any account with role Student whose status is not Pending (Inactive
 stays included), however it was created (Hope School import, Admin bulk import, or created
@@ -257,6 +265,39 @@ feedback endpoint (feedback is never shown while the score is hidden). Per-quest
 camelCase (`EssayFeedbackJson`); rows written earlier in PascalCase are normalized on read.
 Lease reclaim of an essay job moves `updated_at`, so a worker that lost its claim cannot overwrite
 the new owner's result.
+
+AI usage reports (design `docs/development/ai-usage-reports-design.md`) cover the 17 AI
+features of the `AiFeature` enum, from the academic assistant to pronunciation scoring and
+speech synthesis. Each service entry point wraps its work in `IAiUsageTracker.TrackAsync`,
+which opens an ambient `AiUsageScope`; the `AiUsageHttpHandler` on every AI `HttpClient`
+reports each provider request to it (model, HTTP status, Gemini `usageMetadata` tokens for
+non-streaming calls, daily-quota 429s), and streamed practice turns add their tokens
+directly. A scope opened while one of the same feature is already open joins it, so the
+academic assistant counts one operation per chat turn: `SendClassAssistantMessageCommandHandler`
+opens it through the Application contract `IAiOperationTracker` and marks it from the turn
+metric, and the agent, interpreter fallback and reply writer join it. Speech calls skipped
+because the pronunciation service is off or the input is empty are not tracked (an open
+circuit is, as a failed `AI_NOT_SENT` operation). On dispose the scope queues exactly one `ai_usage_events` row (feature, optional
+user, Vietnam-local day, outcome Succeeded/Failed/Canceled, a generic `AI_*` error code,
+model, request count, fallback flag, tokens, latency; never prompt or answer content) into
+the bounded in-memory `AiUsageQueue` (5,000 events, new events dropped and counted when
+full); an operation that sent no request and did not fail queues nothing. `AiUsageWriter`
+saves the queue in batches, drains it on shutdown and deletes rows older than
+`AiUsage:RetentionDays` (default 400, never below 30) once a day, only on hosts with
+`BackgroundJobs:Enabled`. Tracking never fails or slows the AI call
+itself. The Admin pages `/admin/ai-reports` (all features grouped, with provider and
+configured models from `IAiFeatureCatalog`, status NotConfigured/Idle/Attention/Healthy,
+operations, success rate, latency, tokens, users, a daily trend and the previous period for
+comparison, omitted (`previous: null`) when tracking began after that period started) and
+`/admin/ai-reports/{feature}` (KPIs, daily series, outcomes, errors by code, models with
+nearest-rank p95 latency computed in SQL, top users paged) read `GET /api/ai-reports?days=`,
+`GET /api/ai-reports/{feature}?days=` and `GET /api/ai-reports/{feature}/users` (Admin only,
+SQL aggregation, periods of 1–365 Vietnam-local days). The academic assistant keeps its own
+detailed report built on `assistant_turn_metrics` at `/admin/ai-reports/academic-assistant`; `/admin/ai-reports` is
+the only admin area for AI (the system monitoring page has no assistant tab). These persisted reports are separate from the monitoring page's in-memory Gemini
+traffic counter (`AiProviderTraffic`, last 60 minutes, reset on restart). `AiUsageWriter` reports each saved batch and
+each retention run to the worker heartbeat (key `aiUsage`, no fixed interval). There is no history from before the
+tracking shipped, and the reports show usage, not money cost.
 
 Notification links are internal routes only (`NotificationUrlSanitizer` on the server,
 `isSafeInternalRoute` in the client): absolute URLs are dropped, so a notification can never

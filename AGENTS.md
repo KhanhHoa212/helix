@@ -44,13 +44,15 @@ The backend `UserRole` enum and frontend `UserRole` union use the same five valu
 
 | Actor | Contract value | Current responsibility |
 |---|---|---|
-| Admin | `Admin` | Users, account status/role, audit access, academic structure management (programs, courses, classes, sessions, enrollments) |
+| Admin | `Admin` | Full authority over the system (decided 2026-12-04): users, account status/role, audit access, academic structure management (programs, courses, classes, sessions, enrollments), and attendance correction at any time, including records locked for the Mentor |
 | Coordinator | `Coordinator` | Programs, courses, classes, mentors, sessions |
 | Mentor | `Mentor` | Assigned classes, sessions, attendance, materials, assignments, grading |
 | Student | `Student` | Learning profile, sessions, assignments, submissions, grades |
 | Hope School Representative | `HopeSchoolRepresentative` | Student import submission with shared batch history/cancel; dashboard (today's lessons, 20% absence alerts); read-only class workspace for every class holding Hope students (lessons, attendance, assignments, materials, class Excel export); student tracking (detail with attendance log and gradebook, Excel export) |
 
-AI is a planned supporting module, not a user role. Risk scoring, class health, and
+AI is a supporting module, not a user role. Every AI feature runs on Google Gemini (see §3).
+The only AI feature that creates academic records is the academic assistant (Coordinator
+and Admin; it creates programs, courses and classes). Risk scoring, class health, and
 class matching do not currently exist in source code; placement/assessment workflows
 exist as a separate module.
 
@@ -99,6 +101,8 @@ are not architecture sources.
 | Authentication | BCrypt, JWT access token, rotating refresh token in HttpOnly cookie, Google ID token validation |
 | File storage | Cloudflare R2 through the S3-compatible AWS SDK; DB stores object keys/metadata |
 | Email | MailKit SMTP, optional/best-effort infrastructure |
+| AI | Google Gemini only, over `HttpClient` (Function Calling `tools` with `thoughtSignature` preservation for the academic assistant; JSON `responseSchema` for the remaining AI modules), registered in `AiTextProviderRegistration` and `DependencyInjection`: academic assistant (programs, courses, classes), exercise import extraction, question catalog (generation, completion, quality review), placement feedback and proficiency summaries, assignment feedback suggestions for Mentors (background worker), AI practice (question sets, recorded speaking), listening questions. Settings: `Gemini:*` (models, fallbacks, timeouts) and `Assistant:*`; `Gemini:ApiKey` is server-only. DeepSeek and the `Ai:Provider` / `Ai:PracticeProvider` switches were removed: older plans under `docs/development/` that mention them are historical, and leftover `DeepSeek__*` / `Ai__*` keys in a local `.env` are ignored. Usage tracking: every AI operation (Gemini and the pronunciation service) opens an `AiUsageScope` (`IAiUsageTracker.TrackAsync`), an `AiUsageHttpHandler` on each AI `HttpClient` records requests, model, status and tokens, and `AiUsageWriter` saves one content-free `ai_usage_events` row per operation in batches; the Admin reads it at `/admin/ai-reports` (`AiReportsController`, `GET /api/ai-reports[/{feature}[/users]]`). Setting: `AiUsage:RetentionDays` |
+| Pronunciation | Separate Python/FastAPI service in `services/pronunciation-service/` (own Dockerfile and CI workflow), called by the API through `PronunciationService:*` settings |
 | Backend tests | xUnit + Moq + MockQueryable.Moq |
 | Frontend | React 19, TypeScript 6, Vite 8 |
 | Routing/state | React Router 7, TanStack Query 5, React Context/local state |
@@ -238,6 +242,12 @@ programs → courses → classes → sessions → attendance_records
 
 users → notifications
 users → audit_logs (optional actor)
+users → assistant_conversations → assistant_messages
+                  ├→ assistant_turn_metrics (one content-free row per answered chat turn)
+                  ├→ created_program_id → programs (ON DELETE SET NULL)
+                  ├→ created_course_id → courses (ON DELETE SET NULL)
+                  └→ created_class_id → classes (ON DELETE SET NULL)
+users → ai_usage_events (optional user, ON DELETE SET NULL; one content-free row per AI operation)
 ```
 
 Current implementation status:
@@ -250,7 +260,22 @@ Current implementation status:
   transfer/removal, notifications (REST +
   SignalR), Hope School dashboard reads and read-only class workspace (no sharing
   switch: classes holding Hope students are visible automatically) with placement-change
-  notifications, and placement/assessment workflows.
+  notifications, placement/assessment workflows, and the academic assistant (conversational
+  Gemini Function Calling agent with read/validate/draft tools for open programs, courses,
+  classes, timetable, and real mentor conflict checking; the only DB write paths are the
+  confirm commands creating an Active program, an Active course, or an atomic
+  program/course/class bundle with weekly sessions and mentor in one transaction after human
+  review (the coordinator's review is the approval, so assistant-created programs start Active,
+  while the manual Create Program form still starts Draft); the model may end a conversation
+  only by answering "no" to the yes/no question that follows a standalone program or course;
+  at most one program, one course and one class per conversation; history kept 12
+  months, delete button, thumbs up/down, Admin statistics), and AI usage reports (17 AI
+  features tracked without content; Admin overview at `/admin/ai-reports` with status,
+  operations, success rate, latency, tokens and users per feature, and one report per
+  feature at `/admin/ai-reports/{feature}`, where the academic assistant keeps its detailed
+  page at `/admin/ai-reports/academic-assistant` (`/admin/ai-reports` is the only admin area
+  for AI; the system monitoring page has no assistant tab, and the old `/admin/ai-assistant` and
+  `/admin/monitoring?tab=assistant` links redirect there); no history before the feature shipped).
 - Not implemented: CSV import, AI matching/grading, risk snapshots, class health,
   general (non–Hope School) reporting.
 - Frontend routes exist for all five roles, but screens without backend support display
@@ -317,6 +342,25 @@ Known implementation gaps that require explicit attention:
 - Third decided exception: when a student import row is rejected by review or skipped by
   cancellation, the Pending account that import created for it is hard-deleted, but only if it
   was never activated and nothing else references it (`UnusedImportAccountCleanup`).
+- Fourth decided exception (academic assistant, formerly the class creation assistant; designed 2026-11-25): the content of a
+  chat with the assistant (`assistant_messages` rows, the conversation `title` and
+  `current_draft`) is hard-deleted when its owner presses delete, or by
+  `AssistantConversationRetentionWorker` once the last message is older than
+  `Assistant:RetentionDays` (default 365). Both go through the single
+  `ClassAssistantContentPurge`, in one `SaveChangesAsync` together with the audit row
+  (`ClassAssistant.ConversationDeleted`, which never holds content). The summary row of
+  `assistant_conversations` and its counters stay, and so do its `assistant_turn_metrics` rows
+  (model, prompt version, outcome, error code, tokens, latency; never content), so the Admin
+  statistics and the Admin report (`/admin/ai-reports/academic-assistant`; the old
+  `/admin/ai-assistant` and `/admin/monitoring?tab=assistant` links redirect there) do not change.
+  Backups may keep deleted content until they expire. Only the owner can read a
+  conversation (others get 404); Admin sees totals only.
+- Fifth decided exception (AI usage reports, 2026-12-04): `ai_usage_events` rows are
+  operational records (feature, optional user, outcome, generic `AI_*` error code, model,
+  request count, tokens, latency; never prompt or answer content). `AiUsageWriter` deletes
+  rows older than `AiUsage:RetentionDays` (default 400, never below 30) once a day, only on
+  hosts with `BackgroundJobs:Enabled`, and deleting a user only clears `user_id`. The
+  assistant's own `assistant_turn_metrics` are not affected.
 
 Do not silently resolve these gaps while working on an unrelated task.
 

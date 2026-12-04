@@ -51,6 +51,26 @@ public class AssessmentScoringTests
         Assert.Equal(0m, result.ScoreAwarded);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void GradeQuestion_WhenMultipleChoiceHasAllCorrectOptions_AwardsPointsOnlyForAnExactMatch(bool hasExtraOption)
+    {
+        var correctOptions = new HashSet<long> { 10, 11 };
+        var selectedOptions = new HashSet<long> { 10, 11 };
+        if (hasExtraOption)
+        {
+            selectedOptions.Add(12);
+        }
+        var input = new AssessmentScoring.QuestionGradeInput(
+            1, 1, QuestionType.MultipleChoice, 3m, correctOptions, selectedOptions);
+
+        var result = AssessmentScoring.GradeQuestion(input);
+
+        Assert.Equal(!hasExtraOption, result.IsCorrect);
+        Assert.Equal(hasExtraOption ? 0m : 3m, result.ScoreAwarded);
+    }
+
     [Fact]
     public void GradeQuestion_WhenNoSelection_AwardsZero()
     {
@@ -89,6 +109,34 @@ public class AssessmentScoringTests
 
         // Assert
         Assert.Equal(0m, percent);
+    }
+
+    [Fact]
+    public void ToPercent_WhenTheQuotientRepeats_RoundsToTwoDecimalPlaces()
+    {
+        const decimal total = 1m;
+        const decimal maximum = 6m;
+
+        var percent = AssessmentScoring.ToPercent(total, maximum);
+
+        Assert.Equal(16.67m, percent);
+    }
+
+    [Fact]
+    public void ToPercent_WhenFullPointsAreEarned_ReturnsOneHundred()
+    {
+        Assert.Equal(100m, AssessmentScoring.ToPercent(12.5m, 12.5m));
+    }
+
+    [Fact]
+    public void MapLevels_AtCustomIntermediateThreshold_ReturnsIntermediateAndC1()
+    {
+        const decimal percent = 60m;
+        const decimal elementaryThreshold = 30m;
+        const decimal intermediateThreshold = 60m;
+
+        Assert.Equal(CourseLevel.Intermediate, AssessmentScoring.MapToLevel(percent, elementaryThreshold, intermediateThreshold));
+        Assert.Equal(CefrLevel.C1, AssessmentScoring.MapToCefr(percent, elementaryThreshold, intermediateThreshold));
     }
 
     [Theory]

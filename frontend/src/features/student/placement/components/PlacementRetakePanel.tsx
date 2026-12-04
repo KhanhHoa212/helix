@@ -11,6 +11,7 @@ import {
 } from "@/features/assessments/api/adaptivePlacementApi";
 import { useTranslation } from "@/shared/i18n";
 import { formatDateTime } from "@/shared/utils/date";
+import { cn } from "@/shared/utils/cn";
 import { useMinutesLeft } from "../useMinutesLeft";
 import { useWaitParts } from "../useWaitParts";
 import type { WaitParts } from "../placementAttemptLabels";
@@ -40,10 +41,25 @@ export function useWaitText(): (parts: WaitParts) => string {
 export function PlacementRetakePanel({
   availability,
   holding = false,
+  layout = "stacked",
+  buttonVariant = "primary",
+  readyTitle,
+  readyBody,
+  buttonLabel,
 }: {
   availability: AdaptiveAvailability;
   /** The newest result was lower than the current level and waits for a second one. */
   holding?: boolean;
+  /** Stacked uses a full-width button (compact sidebars); inline aligns prompt and button on wide cards. */
+  layout?: "stacked" | "inline";
+  /** Visual emphasis of the ready-state retake button. */
+  buttonVariant?: "primary" | "outline";
+  /** Optional headline when retaking is highlighted (e.g. practice ceiling reached). */
+  readyTitle?: string;
+  /** Optional custom helper copy in the ready state. */
+  readyBody?: string;
+  /** Optional custom button label in the ready state. */
+  buttonLabel?: string;
 }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -70,20 +86,34 @@ export function PlacementRetakePanel({
 
   if (availability.resumeAttemptId) {
     return (
-      <div className="space-y-2" data-retake-state="resume">
-        <p className="text-xs font-medium text-amber-700">
-          {t("assessments:adaptive.inProgressNotice")}
-        </p>
-        {minutesToResume !== null && (
-          <p className="text-xs text-ink-muted">
-            {t("assessments:adaptive.resumeTimeLeft", {
-              count: minutesToResume,
-            })}
-          </p>
+      <div
+        className={cn(
+          layout === "inline"
+            ? "flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
+            : "space-y-2",
         )}
+        data-retake-state="resume"
+      >
+        <div className="space-y-1 min-w-0">
+          <p className="text-xs font-medium text-amber-700">
+            {t("assessments:adaptive.inProgressNotice")}
+          </p>
+          {minutesToResume !== null && (
+            <p className="text-xs text-ink-muted">
+              {t("assessments:adaptive.resumeTimeLeft", {
+                count: minutesToResume,
+              })}
+            </p>
+          )}
+        </div>
         <Button
           variant="primary"
-          className="w-full justify-center text-xs"
+          className={cn(
+            "justify-center text-xs",
+            layout === "inline"
+              ? "w-full sm:w-auto sm:shrink-0 sm:px-5"
+              : "w-full",
+          )}
           onClick={() =>
             navigate(
               `/student/placement/adaptive/${availability.resumeAttemptId}`,
@@ -134,19 +164,37 @@ export function PlacementRetakePanel({
   if (!ready) return null;
 
   return (
-    <div className="space-y-2" data-retake-state="ready">
-      <p className="text-xs leading-5 text-ink-muted">
-        {holding
-          ? t("assessments:adaptive.retakeHoldingHint")
-          : t("assessments:adaptive.retakeReadyHint")}
-      </p>
+    <div
+      className={cn(
+        layout === "inline"
+          ? "flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
+          : "space-y-2",
+      )}
+      data-retake-state="ready"
+    >
+      <div className="min-w-0 space-y-0.5">
+        {readyTitle && (
+          <p className="text-xs font-bold text-brand-900">{readyTitle}</p>
+        )}
+        <p className="text-xs leading-5 text-ink-muted">
+          {readyBody ??
+            (holding
+              ? t("assessments:adaptive.retakeHoldingHint")
+              : t("assessments:adaptive.retakeReadyHint"))}
+        </p>
+      </div>
       <Button
-        variant="primary"
+        variant={buttonVariant}
         icon={RotateCcw}
-        className="w-full justify-center text-xs font-semibold"
+        className={cn(
+          "justify-center text-xs font-semibold",
+          layout === "inline"
+            ? "w-full sm:w-auto sm:shrink-0 sm:px-5"
+            : "w-full",
+        )}
         onClick={() => setConfirm(true)}
       >
-        {t("assessments:adaptive.retakeTest")}
+        {buttonLabel ?? t("assessments:adaptive.retakeTest")}
       </Button>
       <Modal
         open={confirm}

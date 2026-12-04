@@ -3,7 +3,9 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Helix.Application.Contracts.Services;
 using Helix.Application.Features.AiPractice.DTOs;
+using Helix.Domain.Enums;
 using Helix.Infrastructure.Options;
+using Helix.Infrastructure.Services.AiUsage;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
@@ -28,25 +30,44 @@ public sealed class PronunciationAssessmentService : IPronunciationAssessmentSer
     private readonly PronunciationServiceOptions _options;
     private readonly PronunciationServiceCircuit _circuit;
     private readonly ILogger<PronunciationAssessmentService> _logger;
+    private readonly IAiUsageTracker _usage;
 
     public PronunciationAssessmentService(
         HttpClient httpClient,
         IOptions<PronunciationServiceOptions> options,
         PronunciationServiceCircuit circuit,
-        ILogger<PronunciationAssessmentService> logger)
+        ILogger<PronunciationAssessmentService> logger,
+        IAiUsageTracker? usageTracker = null)
     {
+        _usage = usageTracker ?? NullAiUsageTracker.Instance;
         _httpClient = httpClient;
         _options = options.Value;
         _circuit = circuit;
         _logger = logger;
     }
 
-    public async Task<PronunciationAssessmentResult?> AssessAsync(
+    public Task<PronunciationAssessmentResult?> AssessAsync(
         byte[] audioBytes,
         string fileName,
         string contentType,
         string targetText,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        bool referenceIsTranscript = false) =>
+        // Service off or nothing to assess: not an AI operation, so nothing is tracked. An open circuit is an outage
+        // and stays tracked (as a failed AI_NOT_SENT row) inside AssessCoreAsync.
+        !_options.Enabled || _httpClient.BaseAddress is null || audioBytes.Length == 0 || string.IsNullOrWhiteSpace(targetText)
+            ? Task.FromResult<PronunciationAssessmentResult?>(null)
+            : _usage.TrackAsync(AiFeature.PronunciationScoring, cancellationToken,
+                () => AssessCoreAsync(audioBytes, fileName, contentType, targetText, cancellationToken, referenceIsTranscript),
+                result => result is null);
+
+    private async Task<PronunciationAssessmentResult?> AssessCoreAsync(
+        byte[] audioBytes,
+        string fileName,
+        string contentType,
+        string targetText,
+        CancellationToken cancellationToken,
+        bool referenceIsTranscript)
     {
         if (!_options.Enabled || _httpClient.BaseAddress is null || audioBytes.Length == 0 || string.IsNullOrWhiteSpace(targetText))
             return null;
@@ -66,6 +87,8 @@ public sealed class PronunciationAssessmentService : IPronunciationAssessmentSer
             form.Add(new StringContent(targetText.Trim()), "target_text");
             // Gemini already writes the Vietnamese coaching notes for the turn; skip the second LLM call.
             form.Add(new StringContent("false"), "include_feedback");
+            if (referenceIsTranscript)
+                form.Add(new StringContent("true"), "check_reference");
 
             using var response = await _httpClient.PostAsync(AssessPath, form, cancellationToken);
 
@@ -105,7 +128,10 @@ public sealed class PronunciationAssessmentService : IPronunciationAssessmentSer
                         (w.Phones ?? [])
                             .Select(p => new PronunciationPhoneResult(p.Phone ?? string.Empty, p.AccuracyScore, p.Status ?? string.Empty))
                             .ToList()))
-                    .ToList());
+                    .ToList(),
+                // An older service, or a call that did not ask for the check, sends no verdict: the result stays unverified.
+                string.IsNullOrWhiteSpace(wire.Quality?.Reliability) ? PronunciationReliability.Unverified : wire.Quality.Reliability,
+                wire.Quality?.Verdict);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
@@ -144,6 +170,13 @@ public sealed class PronunciationAssessmentService : IPronunciationAssessmentSer
         public double SpeechRateSps { get; set; }
         public double DurationSeconds { get; set; }
         public List<WordWire>? Words { get; set; }
+        public QualityWire? Quality { get; set; }
+    }
+
+    private sealed class QualityWire
+    {
+        public string? Reliability { get; set; }
+        public string? Verdict { get; set; }
     }
 
     private sealed class WordWire

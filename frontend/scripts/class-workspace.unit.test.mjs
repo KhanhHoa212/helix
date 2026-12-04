@@ -62,10 +62,10 @@ test("Actual individually-added sessions do not require a weekly template", () =
   assert.equal(state.context, "preparation");
 });
 for (const patch of [{ hasDeliveryStarted: true }, { status: "InProgress" }]) {
-  test(`Started teaching locks class mentor and bulk generation: ${JSON.stringify(patch)}`, () => {
+  test(`Started teaching locks bulk generation and the weekly template but keeps mentor reassignment open (server-authoritative): ${JSON.stringify(patch)}`, () => {
     const state = getClassWorkspaceState({ ...configured, ...patch });
     assert.equal(state.context, "delivery");
-    assert.equal(state.canAssignMentor, false);
+    assert.equal(state.canAssignMentor, true);
     assert.equal(state.canGenerate, false);
     assert.equal(state.canEditTemplate, false);
   });

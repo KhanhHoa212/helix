@@ -106,6 +106,13 @@ export function PronunciationHeatmap({
         </div>
       )}
 
+      {scores?.reliability === "uncertain" && (
+        <p className="text-[11px] text-amber-800">
+          This recording does not seem to match the sentence we transcribed, so these scores are only a hint and do not
+          count toward your call score.
+        </p>
+      )}
+
       {/* Words Heatmap Container */}
       <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-line/70 bg-white p-2.5 shadow-xs">
         {words.map((item, index) => {

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeft,
@@ -25,6 +25,14 @@ import type {
   ListeningQuiz,
   ListeningQuizQuestion,
 } from "../../types/listening";
+import { VideoControls } from "./VideoControls";
+import {
+  questionIndexOf,
+  readScriptMode,
+  saveScriptMode,
+  type ScriptMode,
+} from "./listeningScript";
+import { ScriptPanel } from "./ScriptPanel";
 import {
   ClipDock,
   ListeningHeader,
@@ -244,10 +252,15 @@ function ResultBar({
  * answer gets one more try after listening again. At the end the result is saved, and the questions and the
  * whole transcript can be reviewed and replayed.
  *
+ * The video's own timeline (the controls drawn over the picture) carries a numbered marker where each question
+ * pauses it. Under the video sits the script: "Follow script" runs it along with the video and keeps the part
+ * that answers a question hidden until the student has answered it (right, or both tries used); "Hide script"
+ * shows nothing until then.
+ *
  * On a wide screen the page does not scroll. The left column is one box whose height is known, and the
- * video takes whatever is left under the reserved "what the speaker says" place, so the sentence never
- * gets cut off. Only the right pane scrolls. Narrower screens stack the parts, and on a phone the video
- * stays pinned while the student answers.
+ * video takes whatever is left under the reserved script place, so the script never gets cut off. Only the
+ * right pane scrolls. Narrower screens stack the parts, and on a phone the video stays pinned while the
+ * student answers.
  */
 export function ListeningQuizWorkspace({
   quiz,
@@ -279,6 +292,14 @@ export function ListeningQuizWorkspace({
   const [fullTranscript, setFullTranscript] = useState(false);
   /** The question whose sentence is marked in the transcript. */
   const [focusQ, setFocusQ] = useState<number | null>(null);
+  /** Follow the script while watching (its answer parts stay hidden), or hide it until each answer. Remembered per browser. */
+  const [scriptMode, setScriptMode] = useState<ScriptMode>(readScriptMode);
+  const changeScriptMode = (mode: ScriptMode) => {
+    setScriptMode(mode);
+    saveScriptMode(mode);
+  };
+  /** Counts the tries in this window, so the script panel starts fresh on "Try again". */
+  const [attempt, setAttempt] = useState(0);
 
   const save = useMutation({
     mutationFn: aiPracticeApi.submitListeningQuizAttempt,
@@ -293,11 +314,11 @@ export function ListeningQuizWorkspace({
     },
   });
 
-  // The transcript is only needed at the end (it is cached on the server).
+  // The transcript runs under the video in "Follow script" and is read at the end (it is cached on the server).
   const transcript = useQuery({
     queryKey: ["ai-practice", "video-transcript", quiz.videoId],
     queryFn: () => aiPracticeApi.getVideoTranscript(quiz.videoId),
-    enabled: phase === "finished",
+    enabled: phase === "finished" || scriptMode === "follow",
     staleTime: 60 * 60 * 1000,
   });
 
@@ -422,6 +443,7 @@ export function ListeningQuizWorkspace({
     setFullTranscript(false);
     setFocusQ(null);
     setIndex(0);
+    setAttempt((n) => n + 1);
     save.reset();
     setPhase("intro");
   };
@@ -438,11 +460,7 @@ export function ListeningQuizWorkspace({
   // Sentences that answer a question are marked in the transcript.
   // A sentence belongs to a question when it starts inside that question's evidence (one to three sentences).
   const questionOf = (s: { startSeconds: number }) => {
-    const i = questions.findIndex(
-      (q) =>
-        s.startSeconds >= q.startSeconds - 0.05 &&
-        s.startSeconds < q.endSeconds - 0.05,
-    );
+    const i = questionIndexOf(s, questions);
     return i < 0 ? undefined : i + 1;
   };
   // The transcript starts with just the sentences that answer a question; the whole of it is one tap away.
@@ -467,6 +485,59 @@ export function ListeningQuizWorkspace({
 
   const listenToAnswer = (q: ListeningQuizQuestion) =>
     player.playClip(q.startSeconds, q.endSeconds);
+
+  // The part that answers a question stays out of the live script until that question has been answered
+  // (right, or both tries used), the same moment the sentence card opens.
+  const scriptHides = useCallback(
+    (questionIndex: number) => {
+      const q = questions[questionIndex];
+      return q !== undefined && !isRevealed(q, answers[q.id]);
+    },
+    [questions, answers],
+  );
+
+  /**
+   * The furthest the timeline may be moved. While watching, the part that answers the pending question must be
+   * listened to, so it cannot be skipped; once the video has paused at the question, its own part has been heard.
+   */
+  const waitingAt =
+    phase === "watching"
+      ? questions[index].startSeconds
+      : phase === "question"
+        ? stopAt(index)
+        : null;
+
+  /**
+   * Play or pause. Paused at a question, playing means hearing that part again: carrying on from there would run
+   * past the question, and the video only continues with "Continue the video".
+   */
+  const togglePlay = () => {
+    if (phase === "intro") return;
+    if (player.isPlaying()) player.pause();
+    else if (phase === "question") replayPart();
+    else player.resume();
+  };
+
+  /** The timeline: move the video, but never past the pending question. Before the video starts, nothing moves. */
+  const seekTo = (seconds: number) => {
+    if (phase === "intro") return;
+    if (phase === "question") player.playClip(seconds, stopAt(index));
+    else player.playFrom(seconds);
+  };
+
+  /** A question marker: play that part again. While watching, the video then carries on to the pending question. */
+  const playMarker = (i: number) => {
+    const q = questions[i];
+    if (phase === "question") player.playClip(q.startSeconds, q.endSeconds);
+    else player.playFrom(q.startSeconds);
+  };
+
+  /** A line of the script: hear it again. */
+  const playLine = (s: { startSeconds: number; endSeconds: number }) => {
+    if (phase === "question" || phase === "finished")
+      player.playClip(s.startSeconds, s.endSeconds);
+    else player.playFrom(s.startSeconds);
+  };
 
   const finished = phase === "finished";
   const evidenceShown = phase === "question" && question && revealed;
@@ -502,7 +573,7 @@ export function ListeningQuizWorkspace({
       <div className="min-h-0 flex-1 overflow-y-auto lg:overflow-hidden">
         <div
           className={cn(
-            "mx-auto grid max-w-6xl grid-cols-[minmax(0,1fr)] content-start gap-x-6 gap-y-4 px-4 pb-6 pt-0 max-md:pb-[calc(65px+env(safe-area-inset-bottom)+16px)] sm:px-6 lg:h-full lg:grid-rows-[minmax(0,1fr)] lg:pt-6 xl:max-w-[1400px] xl:gap-x-8 xl:gap-y-5 xl:pt-8 2xl:max-w-[1680px]",
+            "mx-auto grid max-w-6xl grid-cols-[minmax(0,1fr)] content-start gap-x-6 gap-y-4 px-4 pb-6 pt-0 max-md:pb-4 sm:px-6 lg:h-full lg:grid-rows-[minmax(0,1fr)] lg:pt-6 xl:max-w-[1400px] xl:gap-x-8 xl:gap-y-5 xl:pt-8 2xl:max-w-[1680px]",
             finished
               ? "lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]"
               : "lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] 2xl:grid-cols-[minmax(0,13fr)_minmax(0,8fr)]",
@@ -525,7 +596,7 @@ export function ListeningQuizWorkspace({
                 "max-lg:contents lg:flex lg:flex-col lg:gap-3",
                 finished
                   ? "lg:w-full lg:gap-4"
-                  : "lg:mx-auto lg:w-[min(100cqw,calc((100cqh-10.75rem)*16/9))]",
+                  : "lg:mx-auto lg:w-[min(100cqw,calc((100cqh-13.5rem)*16/9))]",
               )}
             >
               <div
@@ -535,7 +606,24 @@ export function ListeningQuizWorkspace({
                   "max-md:sticky max-md:top-0 max-md:z-20 max-md:-mx-4 max-md:w-auto max-md:bg-canvas max-md:px-4 max-md:pb-2 max-md:pt-3",
                 )}
               >
-                <YoutubeClipPlayer player={player} />
+                {/* The question markers sit on the video's own timeline, in the controls drawn over the picture. */}
+                <YoutubeClipPlayer
+                  player={player}
+                  onToggle={phase === "intro" ? undefined : togglePlay}
+                  controls={
+                    <VideoControls
+                      player={player}
+                      steps={stepStates}
+                      stops={questions.map((q) => q.endSeconds)}
+                      fallbackDuration={quiz.coveredUntilSeconds}
+                      seekLimit={waitingAt}
+                      enabled={phase !== "intro"}
+                      onToggle={togglePlay}
+                      onSeek={seekTo}
+                      onMarker={playMarker}
+                    />
+                  }
+                />
               </div>
 
               {finished && (
@@ -622,23 +710,41 @@ export function ListeningQuizWorkspace({
                 </div>
               )}
 
-              {/* The sentence has its place from the start: locked, then opened by the answer. On a phone it follows the answer inside the pane. */}
+              {/*
+                The script has its place from the start. "Follow script" runs it along with the video (the part that
+                answers a question stays hidden until it is answered); "Hide script" keeps the sentence place locked and
+                opens it with the answer. On a phone the hidden mode shows the sentence inside the pane instead.
+              */}
               {!finished && (
-                <div className="hidden lg:block lg:h-40 lg:shrink-0">
-                  {evidenceShown ? (
-                    <EvidenceCard
-                      question={question}
-                      onListen={() => listenToAnswer(question)}
-                      className="h-full overflow-y-auto"
-                    />
-                  ) : (
-                    <LockedEvidence
-                      waiting={phase === "question"}
-                      onReplay={replayPart}
-                      emphasizeReplay={secondChance}
-                    />
-                  )}
-                </div>
+                <ScriptPanel
+                  key={attempt}
+                  mode={scriptMode}
+                  onModeChange={changeScriptMode}
+                  player={player}
+                  sentences={transcript.data ? coveredSentences : undefined}
+                  loading={transcript.isLoading}
+                  failed={transcript.isError}
+                  questions={questions}
+                  isHidden={scriptHides}
+                  initialReached={index > 0 ? stopAt(index - 1) : 0}
+                  started={phase !== "intro"}
+                  onLine={playLine}
+                  hiddenModeBody={
+                    evidenceShown ? (
+                      <EvidenceCard
+                        question={question}
+                        onListen={() => listenToAnswer(question)}
+                        className="h-full overflow-y-auto"
+                      />
+                    ) : (
+                      <LockedEvidence
+                        waiting={phase === "question"}
+                        onReplay={replayPart}
+                        emphasizeReplay={secondChance}
+                      />
+                    )
+                  }
+                />
               )}
             </div>
           </div>
@@ -957,7 +1063,10 @@ export function ListeningQuizWorkspace({
                       />
                       <ol className="space-y-3.5">
                         {[
-                          "The video pauses right after the part that answers each question.",
+                          "The video pauses right after the part that answers each question. The yellow dots on the video's timeline show where.",
+                          scriptMode === "follow"
+                            ? "The script follows the video. The part that answers a question stays hidden until you answer it."
+                            : "The script is hidden while you listen. What the speaker says appears after you answer.",
                           "Get one wrong? Listen to that part again and try once more.",
                           "At the end, review your answers and read the transcript.",
                         ].map((line, i) => (
@@ -1158,8 +1267,8 @@ export function ListeningQuizWorkspace({
                         </div>
                       )}
 
-                      {/* On a wide screen the sentence sits under the video; here it follows the answer. */}
-                      {evidenceShown && (
+                      {/* On a wide screen the sentence sits under the video; here it follows the answer. "Follow script" already shows it in the script. */}
+                      {evidenceShown && scriptMode === "hide" && (
                         <div className="lg:hidden">
                           <EvidenceCard
                             question={question}
@@ -1172,7 +1281,7 @@ export function ListeningQuizWorkspace({
                 </div>
 
                 {phase === "intro" && (
-                  <div className="sticky bottom-0 rounded-b-2xl border-t border-line bg-white/95 px-5 py-3 shadow-[0_-10px_14px_-10px_rgba(8,46,79,0.16)] backdrop-blur max-md:bottom-[calc(65px+env(safe-area-inset-bottom))] sm:px-6">
+                  <div className="sticky bottom-0 rounded-b-2xl border-t border-line bg-white/95 px-5 py-3 shadow-[0_-10px_14px_-10px_rgba(8,46,79,0.16)] backdrop-blur sm:px-6">
                     <Button
                       icon={Play}
                       size="lg"
@@ -1190,7 +1299,7 @@ export function ListeningQuizWorkspace({
                 )}
 
                 {phase === "question" && revealed && (
-                  <div className="sticky bottom-0 flex flex-col gap-2 rounded-b-2xl border-t border-line bg-white/95 px-5 py-3 shadow-[0_-10px_14px_-10px_rgba(8,46,79,0.16)] backdrop-blur max-md:bottom-[calc(65px+env(safe-area-inset-bottom))] sm:flex-row sm:px-6">
+                  <div className="sticky bottom-0 flex flex-col gap-2 rounded-b-2xl border-t border-line bg-white/95 px-5 py-3 shadow-[0_-10px_14px_-10px_rgba(8,46,79,0.16)] backdrop-blur sm:flex-row sm:px-6">
                     <Button
                       size="lg"
                       onClick={goOn}
@@ -1214,7 +1323,7 @@ export function ListeningQuizWorkspace({
                 )}
 
                 {phase === "outro" && (
-                  <div className="sticky bottom-0 rounded-b-2xl border-t border-line bg-white/95 px-5 py-3 shadow-[0_-10px_14px_-10px_rgba(8,46,79,0.16)] backdrop-blur max-md:bottom-[calc(65px+env(safe-area-inset-bottom))] sm:px-6">
+                  <div className="sticky bottom-0 rounded-b-2xl border-t border-line bg-white/95 px-5 py-3 shadow-[0_-10px_14px_-10px_rgba(8,46,79,0.16)] backdrop-blur sm:px-6">
                     <Button
                       size="lg"
                       icon={Check}

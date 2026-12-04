@@ -1,6 +1,5 @@
 using Helix.Application.Features.AiPractice.Commands.CompleteAiPracticeSession;
 using Helix.Application.Features.AiPractice.Commands.ExtendAiPracticeSession;
-using Helix.Application.Features.AiPractice.Commands.GenerateAiSkillWorkout;
 using Helix.Application.Features.AiPractice.Commands.GenerateMistakeWorkout;
 using Helix.Application.Features.AiPractice.Commands.SendAiPracticeTurn;
 using Helix.Application.Features.AiPractice.Commands.StartAiPracticeSession;
@@ -96,7 +95,8 @@ public sealed class StudentAiPracticeController : ControllerBase
             AudioStream: audioStream,
             AudioFileName: request.Audio?.FileName,
             AudioContentType: request.Audio?.ContentType,
-            AudioFileSize: request.Audio?.Length);
+            AudioFileSize: request.Audio?.Length,
+            UsedHint: request.UsedHint);
 
         var result = await _sender.Send(command, cancellationToken);
         return Ok(result);
@@ -153,6 +153,7 @@ public sealed class StudentAiPracticeController : ControllerBase
             AudioFileName: request.Audio?.FileName,
             AudioContentType: request.Audio?.ContentType,
             AudioFileSize: request.Audio?.Length,
+            UsedHint: request.UsedHint,
             OnReplyReady: (preview, token) => WriteEventAsync(
                 new { type = "reply", transcript = preview.StudentTranscript, text = preview.AiReplyText },
                 token));
@@ -275,16 +276,8 @@ public sealed class StudentAiPracticeController : ControllerBase
         return Ok(result);
     }
 
-    [HttpPost("workout")]
-    public async Task<IActionResult> GenerateWorkout(
-        [FromBody] GenerateAiSkillWorkoutCommand command,
-        CancellationToken cancellationToken)
-    {
-        var result = await _sender.Send(command, cancellationToken);
-        return Ok(result);
-    }
-
     [HttpPost("workout/mistakes")]
+    [EnableRateLimiting(RateLimitingPolicies.AiGeneration)]
     public async Task<IActionResult> GenerateMistakeWorkout(
         [FromBody] GenerateMistakeWorkoutRequest? request,
         CancellationToken cancellationToken)
@@ -312,6 +305,8 @@ public sealed class SendAiTurnFormRequest
 {
     public string? Text { get; set; }
     public IFormFile? Audio { get; set; }
+    /// <summary>A suggested reply or nudge was on screen when the learner spoke.</summary>
+    public bool UsedHint { get; set; }
 }
 
 public sealed class FixItAttemptFormRequest

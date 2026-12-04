@@ -23,6 +23,12 @@ public class ArchiveProgramCommandHandler : IRequestHandler<ArchiveProgramComman
         ArchiveProgramCommand request,
         CancellationToken cancellationToken)
     {
+        await _context.ExecuteProgramConfigurationAsync(request.Id, token => ArchiveLockedAsync(request, token), cancellationToken);
+        return true;
+    }
+
+    private async Task ArchiveLockedAsync(ArchiveProgramCommand request, CancellationToken cancellationToken)
+    {
         var program = await _context.Programs
             .FirstOrDefaultAsync(p => p.Id == request.Id, cancellationToken);
 
@@ -33,7 +39,7 @@ public class ArchiveProgramCommandHandler : IRequestHandler<ArchiveProgramComman
 
         if (program.Status == ProgramStatus.Archived)
         {
-            return true;
+            return;
         }
 
         var (today, time) = AcademicDeliveryPolicy.LocalTime(_clock.UtcNow);
@@ -81,7 +87,5 @@ public class ArchiveProgramCommandHandler : IRequestHandler<ArchiveProgramComman
 
         program.Status = ProgramStatus.Archived;
         await _context.SaveChangesAsync(cancellationToken);
-
-        return true;
     }
 }

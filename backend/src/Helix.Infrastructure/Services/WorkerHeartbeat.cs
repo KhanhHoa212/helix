@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using Helix.Application.Contracts.Services;
+using Helix.Infrastructure.Services.AiUsage;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
@@ -24,8 +25,9 @@ public sealed class WorkerHeartbeat(IServiceProvider services, IDateTimeService 
     public const string AssistantRetention = "assistantRetention";
     public const string SelfStudyAi = "selfStudyAi";
     public const string SelfStudyBankWarmer = "selfStudyBankWarmer";
+    public const string AiUsage = "aiUsage";
 
-    /// <summary>Every worker with the wait between its rounds, read from its loop. Pronunciation only wakes for recordings.</summary>
+    /// <summary>Every worker with the wait between its rounds, read from its loop. Pronunciation and AI usage only wake for work.</summary>
     public static readonly IReadOnlyList<(string Key, Type Type, TimeSpan? Interval)> Workers =
     [
         (Email, typeof(OutboxEmailProcessor), TimeSpan.FromSeconds(10)),
@@ -37,6 +39,7 @@ public sealed class WorkerHeartbeat(IServiceProvider services, IDateTimeService 
         (SessionCleanup, typeof(RefreshTokenCleanupWorker), TimeSpan.FromHours(1)),
         (GoogleCalendar, typeof(GoogleCalendarWorker), TimeSpan.FromSeconds(2)),
         (AssistantRetention, typeof(AssistantConversationRetentionWorker), TimeSpan.FromHours(1)),
+        (AiUsage, typeof(AiUsageWriter), null),
         (Pronunciation, typeof(PronunciationScoringWorker), null),
         (SelfStudyAi, typeof(SelfStudyAiWorker), null),
         (SelfStudyBankWarmer, typeof(SelfStudyBankWarmer), Services.SelfStudyBankWarmer.Interval),

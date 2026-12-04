@@ -684,6 +684,7 @@
     "importStudents": "Nhập danh sách học viên",
     "systemAudit": "Hệ thống và nhật ký",
     "auditTrail": "Nhật ký hoạt động",
+    "aiReports": "Báo cáo AI",
     "importReviews": "Duyệt danh sách nhập",
     "systemSchedule": "Lịch toàn hệ thống",
     "systemSettings": "Thiết lập hệ thống",
@@ -742,6 +743,7 @@
     "usersDescription": "Quản lý tài khoản, vai trò và trạng thái",
     "bulkImportDescription": "Tạo tài khoản học viên từ danh sách Excel",
     "auditDescription": "Theo dõi sự kiện bảo mật và hoạt động tài khoản",
+    "aiReportsDescription": "Mức sử dụng, token và lỗi của mọi tác vụ AI",
     "importReviewsDescription": "Duyệt các yêu cầu nhập dữ liệu trong hệ thống",
     "scheduleDescription": "Xem thời khóa biểu và phân công phòng học",
     "settingsDescription": "Quản lý thiết lập và tham số hệ thống",
@@ -7352,7 +7354,10 @@
   },
   "admin": {
     "classWorkspace": {
-      "attendanceNote": "Điểm danh do mentor ghi nhận. Ở đây chỉ để xem.",
+      "attendanceNote": "Quản trị viên có thể ghi nhận hoặc sửa điểm danh bất kỳ lúc nào; mọi thay đổi đều được ghi vào nhật ký hệ thống.",
+      "attendanceNotStarted": "Buổi học chưa bắt đầu nên chưa thể ghi nhận điểm danh.",
+      "attendanceLockedHint": "Đã khóa với mentor",
+      "attendanceSaved": "Đã lưu điểm danh của {{name}}.",
       "assignmentsIntro": "Mọi bài tập của lớp cùng hạn nộp, thang điểm và tiến độ nộp bài. Chỉ để xem.",
       "noLessonsHelp": "Hãy tạo các buổi học từ lịch học hằng tuần trong phần Cài đặt."
     },
@@ -8166,8 +8171,7 @@
         "overview": "Tổng quan",
         "queues": "Hàng đợi",
         "security": "Bảo mật",
-        "server": "Máy chủ",
-        "assistant": "Trợ lý AI"
+        "server": "Máy chủ"
       },
       "attention": {
         "title": "Cần chú ý",
@@ -8330,7 +8334,8 @@
           "pronunciation": "Chấm phát âm",
           "assistantRetention": "Dọn nội dung trò chuyện trợ lý AI",
           "selfStudyAi": "AI soạn câu hỏi tự học",
-          "selfStudyBankWarmer": "Làm nóng bộ đệm ngân hàng tự học"
+          "selfStudyBankWarmer": "Làm nóng bộ đệm ngân hàng tự học",
+          "aiUsage": "Ghi nhận mức dùng AI"
         },
         "reasons": {
           "stopped": "Đã dừng hẳn, cần khởi động lại máy chủ",
@@ -8902,6 +8907,214 @@
           }
         },
         "priorityTitle": "Nên xử lý trước"
+      }
+    },
+    "aiReports": {
+      "eyebrow": "AI",
+      "title": "Báo cáo AI",
+      "description": "Mức sử dụng, token và lỗi của mọi tác vụ AI trong hệ thống. Chỉ có số liệu tổng hợp, không có nội dung câu hỏi hay câu trả lời.",
+      "backToOverview": "Báo cáo AI",
+      "periodLabel": "Khoảng thời gian",
+      "periodOption": "{{days}} ngày",
+      "periodSummary": "{{days}} ngày gần nhất.",
+      "dataSince": "Dữ liệu từ {{date}}.",
+      "dataNone": "Chưa ghi nhận lượt chạy nào.",
+      "configured": "Đã cấu hình",
+      "notConfigured": "Chưa cấu hình",
+      "lastUsedAt": "Dùng lần cuối {{date}}",
+      "neverUsed": "Chưa từng dùng",
+      "provider": {
+        "Gemini": "Gemini",
+        "SelfHosted": "Dịch vụ tự vận hành"
+      },
+      "status": {
+        "Healthy": "Ổn định",
+        "Attention": "Cần chú ý",
+        "Idle": "Chưa dùng",
+        "NotConfigured": "Chưa cấu hình"
+      },
+      "stats": {
+        "operations": "Lượt chạy",
+        "successRate": "Tỷ lệ thành công",
+        "requests": "Yêu cầu gửi AI",
+        "inputTokens": "Token vào",
+        "outputTokens": "Token ra",
+        "thinkingTokens": "Token suy luận",
+        "averageLatency": "Độ trễ TB",
+        "users": "Người dùng",
+        "noValue": "—",
+        "seconds": "{{value}} giây"
+      },
+      "trend": {
+        "title": "Lượt chạy theo ngày",
+        "description": "Số lượt chạy mỗi ngày và số lượt lỗi, theo ngày giờ Việt Nam.",
+        "chartLabel": "Biểu đồ lượt chạy và lượt lỗi theo ngày",
+        "noActivity": "Chưa có lượt chạy nào trong khoảng thời gian này.",
+        "operations": "Lượt chạy",
+        "failed": "Lượt lỗi",
+        "tokens": "Token",
+        "date": "Ngày",
+        "showTable": "Xem dạng bảng"
+      },
+      "columns": {
+        "feature": "Tác vụ",
+        "provider": "Nhà cung cấp và mô hình",
+        "status": "Trạng thái",
+        "operations": "Lượt chạy",
+        "successRate": "Thành công",
+        "averageLatency": "Độ trễ TB",
+        "tokens": "Token",
+        "users": "Người dùng",
+        "lastUsed": "Dùng lần cuối",
+        "open": "Xem báo cáo"
+      },
+      "overview": {
+        "emptyGroup": "Chưa có tác vụ nào"
+      },
+      "groups": {
+        "academic": {
+          "title": "Học vụ",
+          "description": "Trợ lý AI tạo chương trình, khóa học và lớp học."
+        },
+        "content": {
+          "title": "Nội dung và ngân hàng câu hỏi",
+          "description": "Tạo, bổ sung và rà soát câu hỏi, giải thích đáp án."
+        },
+        "assessment": {
+          "title": "Đánh giá và chấm bài",
+          "description": "Nhận xét xếp lớp, tổng hợp trình độ và gợi ý nhận xét bài nộp."
+        },
+        "practice": {
+          "title": "Học viên luyện tập",
+          "description": "Hội thoại, bài luyện và bài nghe do AI tạo cho học viên."
+        },
+        "speech": {
+          "title": "Giọng nói (tự vận hành)",
+          "description": "Chấm phát âm và đọc văn bản bằng dịch vụ riêng của HELIX."
+        }
+      },
+      "models": {
+        "title": "Theo mô hình",
+        "description": "Mỗi dòng là một mô hình đã xử lý yêu cầu. Cột token: vào / ra / suy luận.",
+        "model": "Mô hình",
+        "unknown": "Không xác định",
+        "p95Latency": "Độ trễ P95",
+        "tokens": "Token vào / ra / suy luận",
+        "fallbacks": "Dùng mô hình dự phòng",
+        "empty": "Chưa có dữ liệu theo mô hình",
+        "emptyDescription": "Chưa có lượt chạy nào trong khoảng thời gian này."
+      },
+      "errors": {
+        "title": "Lỗi",
+        "label": "Loại lỗi",
+        "code": "Mã lỗi",
+        "count": "Số lượt",
+        "empty": "Không có lỗi",
+        "emptyDescription": "Không có lượt chạy nào thất bại trong khoảng thời gian này.",
+        "labels": {
+          "AI_TIMEOUT": "Quá thời gian chờ",
+          "AI_RATE_LIMITED": "Bị giới hạn tốc độ",
+          "AI_QUOTA_EXHAUSTED": "Hết hạn mức trong ngày",
+          "AI_UNAVAILABLE": "Dịch vụ AI không khả dụng",
+          "AI_ACCESS_DENIED": "Bị từ chối truy cập",
+          "AI_MODEL_UNAVAILABLE": "Mô hình không khả dụng",
+          "AI_REQUEST_FAILED": "Yêu cầu bị từ chối",
+          "AI_INVALID_RESPONSE": "Câu trả lời không hợp lệ",
+          "AI_NOT_SENT": "Chưa gửi được yêu cầu",
+          "AI_FAILED": "Lỗi khác"
+        }
+      },
+      "users": {
+        "title": "Người dùng",
+        "description": "Người đã kích hoạt tác vụ này, nhiều nhất lên đầu.",
+        "user": "Người dùng",
+        "role": "Vai trò",
+        "failed": "Lượt lỗi",
+        "unknownUser": "Người dùng không xác định",
+        "empty": "Chưa có người dùng nào",
+        "emptyDescription": "Chưa có ai dùng tác vụ này trong khoảng thời gian này.",
+        "background": "Tác vụ nền hệ thống: {{value}} lượt"
+      },
+      "roles": {
+        "Admin": "Quản trị viên",
+        "Coordinator": "Điều phối viên",
+        "Mentor": "Giảng viên",
+        "Student": "Học viên",
+        "HopeSchoolRepresentative": "Đại diện Hope School"
+      },
+      "notFound": {
+        "title": "Không tìm thấy báo cáo",
+        "description": "Tác vụ AI này không tồn tại. Hãy quay lại danh sách báo cáo AI."
+      },
+      "features": {
+        "AcademicAssistant": {
+          "name": "Trợ lý học vụ",
+          "description": "Trò chuyện để tạo chương trình, khóa học và lớp học cho Điều phối viên và Quản trị viên."
+        },
+        "ExerciseExtraction": {
+          "name": "Trích xuất bài tập",
+          "description": "Giảng viên tải đề lên và AI tách thành các câu hỏi."
+        },
+        "QuestionExplanation": {
+          "name": "Giải thích đáp án",
+          "description": "AI soạn lời giải thích cho câu hỏi khi giảng viên viết nhận xét bài tập."
+        },
+        "CatalogGeneration": {
+          "name": "Tạo câu hỏi ngân hàng",
+          "description": "AI sinh câu hỏi mới cho ngân hàng câu hỏi."
+        },
+        "CatalogCompletion": {
+          "name": "Hoàn thiện câu hỏi",
+          "description": "AI điền các phần còn thiếu của câu hỏi đang soạn."
+        },
+        "CatalogReview": {
+          "name": "Rà soát câu hỏi",
+          "description": "AI kiểm tra chất lượng câu hỏi trước khi đưa vào ngân hàng."
+        },
+        "PlacementFeedback": {
+          "name": "Nhận xét xếp lớp",
+          "description": "AI viết nhận xét cho học viên sau bài kiểm tra xếp lớp."
+        },
+        "ProficiencySummary": {
+          "name": "Tổng hợp trình độ",
+          "description": "AI tóm tắt trình độ hiện tại của học viên."
+        },
+        "SubmissionFeedback": {
+          "name": "Nhận xét bài nộp",
+          "description": "Tác vụ nền gợi ý nhận xét bài luận để giảng viên duyệt."
+        },
+        "PracticeConversation": {
+          "name": "Hội thoại luyện tập",
+          "description": "Học viên trò chuyện với bạn luyện AI; mỗi lượt được đánh giá và phản hồi."
+        },
+        "PracticeSummary": {
+          "name": "Tổng kết buổi luyện",
+          "description": "AI tổng kết điểm mạnh và điểm yếu sau buổi luyện."
+        },
+        "SkillWorkout": {
+          "name": "Bài luyện kỹ năng",
+          "description": "AI tạo bài luyện theo kỹ năng học viên chọn."
+        },
+        "MistakeWorkout": {
+          "name": "Bài luyện lỗi sai",
+          "description": "AI tạo bài luyện từ các lỗi học viên hay gặp."
+        },
+        "DictationDeck": {
+          "name": "Bộ bài chép chính tả",
+          "description": "AI tạo bộ câu để nghe và chép chính tả."
+        },
+        "ListeningQuiz": {
+          "name": "Bài nghe hiểu",
+          "description": "AI viết và kiểm tra câu hỏi nghe khi học viên mở một cấp độ lần đầu."
+        },
+        "PronunciationScoring": {
+          "name": "Chấm phát âm",
+          "description": "Dịch vụ tự vận hành chấm phát âm của học viên."
+        },
+        "SpeechSynthesis": {
+          "name": "Đọc văn bản",
+          "description": "Dịch vụ tự vận hành chuyển văn bản thành giọng nói."
+        }
       }
     }
   },
@@ -10976,20 +11189,16 @@
       "courseRemoved": "Khóa học đã bị xóa",
       "interrupted": "Tin nhắn chưa nhận được phản hồi do gián đoạn.",
       "retry": "Thử lại",
-      "thinking": "Đang trả lời…",
-      "progress": {
-        "thinking": "Đang đọc yêu cầu…",
-        "catalog": "Đang tra chương trình và khóa học…",
-        "mentors": "Đang kiểm tra lịch mentor…",
-        "draft": "Đang cập nhật bản nháp…",
-        "flow": "Đang chuyển bước…",
-        "saving": "Đang lưu…",
-        "working": "Đang xử lý…"
-      }
+      "processing": "Hệ thống đang xử lý…"
     },
     "feedback": {
+      "groupLabel": "Đánh giá câu trả lời",
       "helpful": "Câu trả lời hữu ích",
-      "notHelpful": "Câu trả lời chưa hữu ích"
+      "notHelpful": "Câu trả lời chưa hữu ích",
+      "clearHelpful": "Bỏ đánh giá hữu ích",
+      "clearNotHelpful": "Bỏ đánh giá chưa hữu ích",
+      "ratedHelpful": "Hữu ích",
+      "ratedNotHelpful": "Chưa hữu ích"
     },
     "draft": {
       "programTitle": "Bản nháp chương trình",
@@ -11027,8 +11236,8 @@
       "cancel": "Hủy",
       "hopeSchoolLink": "Liên kết Hope School",
       "courseGoal": "Mục tiêu khóa học",
-      "willGenerate": "→ Sẽ sinh {{count}} buổi học",
-      "noSessionsYet": "→ Chưa sinh buổi học vì chưa có mentor",
+      "willGenerate": "Sẽ sinh {{count}} buổi học",
+      "noSessionsYet": "Chưa sinh buổi học vì chưa có mentor",
       "incomplete": "Bản nháp còn thiếu thông tin",
       "blocked": "Kiểm tra vấn đề ở trên trước khi xác nhận.",
       "notices": "Vấn đề của bản nháp",

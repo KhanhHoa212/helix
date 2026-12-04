@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, normalizeApiError } from "@/shared/api/apiError";
 import { classAssistantApi } from "../api/classAssistantApi";
@@ -6,7 +6,6 @@ import { classAssistantKeys } from "../api/classAssistantKeys";
 import { useClassAssistantState } from "../state/ClassAssistantStateProvider";
 import type {
   AssistantConversationStatus,
-  AssistantProgress,
   AssistantLanguage,
   CourseLevel,
   ClassAssistantConversation,
@@ -138,12 +137,14 @@ export function useClassAssistant(language: AssistantLanguage) {
   } = useClassAssistantState();
   const [pending, setPending] = useState<PendingMessage | null>(null);
   const [sending, setSending] = useState(false);
-  // The latest step of the running chat turn, and the means to cancel it. Draft edits and confirms have neither.
-  const [progress, setProgress] = useState<AssistantProgress | null>(null);
+  // The means to cancel the running chat turn. Draft edits and confirms cannot be cancelled.
   const [stoppable, setStoppable] = useState(false);
   const abortController = useRef<AbortController | null>(null);
   const [confirming, setConfirming] = useState(false);
-  const [rating, setRating] = useState(false);
+  const [ratingIds, setRatingIds] = useState<number[]>([]);
+  const pendingRatings = useRef(new Set<number>());
+  const ratingSet = useMemo(() => new Set(ratingIds), [ratingIds]);
+  const rating = ratingIds.length > 0;
   const [error, setError] = useState<ApiError | null>(null);
   const unsent = useRef<{
     target: number | null;
@@ -326,7 +327,6 @@ export function useClassAssistant(language: AssistantLanguage) {
       abortController.current = controller;
       setError(null);
       setSending(true);
-      setProgress(null);
       setStoppable(true);
       // A retried message is already in the list, so it is not drawn a second time.
       setPending(showPending ? { text } : null);
@@ -338,7 +338,7 @@ export function useClassAssistant(language: AssistantLanguage) {
             text,
             language,
           },
-          { signal: controller.signal, onProgress: setProgress },
+          { signal: controller.signal },
         );
         writeConversation(turn.conversationId, (previous) => ({
           id: turn.conversationId,
@@ -384,7 +384,6 @@ export function useClassAssistant(language: AssistantLanguage) {
         if (abortController.current === controller)
           abortController.current = null;
         setStoppable(false);
-        setProgress(null);
         setPending(null);
         setSending(false);
       }
@@ -575,16 +574,39 @@ export function useClassAssistant(language: AssistantLanguage) {
   const rate = useCallback(
     async (
       message: ClassAssistantMessage,
-      rating: 1 | -1,
+      ratingValue: 1 | -1,
     ): Promise<boolean> => {
       const targetId = activeId.current;
-      if (targetId === null) return false;
+      if (targetId === null || pendingRatings.current.has(message.id))
+        return false;
+      const previousFeedback = message.feedback;
+      const nextRating: 1 | -1 | null =
+        previousFeedback === ratingValue ? null : ratingValue;
+
+      pendingRatings.current.add(message.id);
+      setRatingIds((current) =>
+        current.includes(message.id) ? current : [...current, message.id],
+      );
       setError(null);
-      setRating(true);
+
+      // Optimistic update: the pill flips right away without locking the rest of the dock.
+      writeConversation(targetId, (previous) =>
+        previous
+          ? {
+              ...previous,
+              messages: previous.messages.map((item) =>
+                item.id === message.id
+                  ? { ...item, feedback: nextRating }
+                  : item,
+              ),
+            }
+          : undefined,
+      );
+
       try {
         const result = await classAssistantApi.setFeedback(
           message.id,
-          message.feedback === rating ? null : rating,
+          nextRating,
         );
         void queryClient.invalidateQueries({
           queryKey: ["class-assistant", "stats"],
@@ -601,10 +623,25 @@ export function useClassAssistant(language: AssistantLanguage) {
         );
         return true;
       } catch (raw) {
+        writeConversation(targetId, (previous) =>
+          previous
+            ? {
+                ...previous,
+                messages: previous.messages.map((item) =>
+                  item.id === message.id
+                    ? { ...item, feedback: previousFeedback }
+                    : item,
+                ),
+              }
+            : undefined,
+        );
         fail(raw, targetId);
         return false;
       } finally {
-        setRating(false);
+        pendingRatings.current.delete(message.id);
+        setRatingIds((current) =>
+          current.filter((item) => item !== message.id),
+        );
       }
     },
     [fail, queryClient, writeConversation],
@@ -658,12 +695,12 @@ export function useClassAssistant(language: AssistantLanguage) {
     latestPayload,
     awaiting,
     pending,
-    progress,
     stoppable,
     loading: conversationId !== null && dockOpen && conversationQuery.isPending,
     sending,
     confirming,
     rating,
+    ratingIds: ratingSet,
     error,
     clearError: () => setError(null),
     retryTarget: findRetryTarget(messages, status),

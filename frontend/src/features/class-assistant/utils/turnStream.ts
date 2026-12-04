@@ -74,36 +74,3 @@ export function parseTurnStreamLine(line: string): TurnStreamLine | null {
   }
   return null;
 }
-
-/** The translation key of the sentence for a step; an unknown tool or step reads as generic work. */
-export function progressLabelKey(
-  progress: AssistantProgress | null,
-):
-  | "messages.progress.thinking"
-  | "messages.progress.catalog"
-  | "messages.progress.mentors"
-  | "messages.progress.draft"
-  | "messages.progress.flow"
-  | "messages.progress.saving"
-  | "messages.progress.working"
-  | null {
-  if (!progress) return null;
-  if (progress.step === "Thinking") return "messages.progress.thinking";
-  if (progress.step === "Saving") return "messages.progress.saving";
-  if (progress.step !== "ToolStarted") return "messages.progress.working";
-  switch (progress.tool) {
-    case "get_school_catalog":
-      return "messages.progress.catalog";
-    case "check_mentor_availability":
-      return "messages.progress.mentors";
-    case "select_existing_program_or_course":
-    case "configure_new_program_draft":
-    case "configure_new_course_draft":
-    case "configure_class_draft":
-      return "messages.progress.draft";
-    case "manage_conversation_flow":
-      return "messages.progress.flow";
-    default:
-      return "messages.progress.working";
-  }
-}

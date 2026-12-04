@@ -9,6 +9,8 @@ using Helix.Infrastructure.Identity;
 using Helix.Infrastructure.Options;
 using Helix.Infrastructure.Persistence;
 using Helix.Infrastructure.Services;
+using Helix.Infrastructure.Services.AiUsage;
+using Helix.Domain.Enums;
 using Helix.Shared.Constants;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
@@ -140,6 +142,14 @@ public static class DependencyInjection
         services.AddTransient<Microsoft.AspNetCore.Authentication.IClaimsTransformation, RoleClaimsTransformation>();
         services.Configure<GeminiOptions>(configuration.GetSection(GeminiOptions.SectionName));
         services.Configure<AssistantOptions>(configuration.GetSection(AssistantOptions.SectionName));
+        // Content-free AI usage log: scopes and the HTTP handler feed one queue, a background writer saves it.
+        services.Configure<AiUsageOptions>(configuration.GetSection(AiUsageOptions.SectionName));
+        services.PostConfigure<AiUsageOptions>(o => o.PurgeEnabled = configuration.GetValue("BackgroundJobs:Enabled", true));
+        services.AddSingleton<AiUsageQueue>();
+        services.AddTransient<IAiUsageTracker, AiUsageTracker>();
+        services.AddTransient<IAiOperationTracker, AiUsageTracker>();
+        services.AddSingleton<IAiFeatureCatalog, AiFeatureCatalog>();
+        services.AddHostedService<AiUsageWriter>();
         services.AddScoped<ICatalogDocumentReader, CatalogDocumentReader>();
         // Text AI (catalog, placement, assignment feedback) runs on Gemini; see AiTextProviderRegistration.
         AiTextProviderRegistration.Add(services);
@@ -148,7 +158,8 @@ public static class DependencyInjection
             {
                 var opts = sp.GetRequiredService<IOptions<GeminiOptions>>().Value;
                 client.Timeout = TimeSpan.FromSeconds(opts.TimeoutSeconds);
-            });
+            })
+            .AddAiUsageHandler(null, readGeminiUsage: true);
         // The two practice question sets reuse the Gemini AI Practice service.
         AiTextProviderRegistration.AddPractice(services);
 
@@ -166,7 +177,8 @@ public static class DependencyInjection
                 // A stopped service is noticed within seconds, not after the whole request timeout.
                 ConnectTimeout = TimeSpan.FromSeconds(
                     Math.Max(1, sp.GetRequiredService<IOptions<PronunciationServiceOptions>>().Value.ConnectTimeoutSeconds))
-            });
+            })
+            .AddAiUsageHandler(AiFeature.PronunciationScoring, readGeminiUsage: false);
         // Shared health state, so every scoring call backs off together while the service is down.
         services.AddSingleton<PronunciationServiceCircuit>();
         // The same service also speaks the AI Speaking replies (Edge TTS); the backend passes the audio through.
@@ -182,7 +194,8 @@ public static class DependencyInjection
             {
                 ConnectTimeout = TimeSpan.FromSeconds(
                     Math.Max(1, sp.GetRequiredService<IOptions<PronunciationServiceOptions>>().Value.ConnectTimeoutSeconds))
-            });
+            })
+            .AddAiUsageHandler(AiFeature.SpeechSynthesis, readGeminiUsage: false);
 
         // Listening practice: the curated videos with their transcripts; Gemini writes each level's questions.
         services.AddSingleton<IListeningVideoLibrary, ListeningVideoLibrary>();

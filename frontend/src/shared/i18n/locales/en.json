@@ -684,6 +684,7 @@
     "importStudents": "Import students",
     "systemAudit": "System & Audit",
     "auditTrail": "Audit trail",
+    "aiReports": "AI reports",
     "importReviews": "Import reviews",
     "systemSchedule": "System schedule",
     "systemSettings": "System settings",
@@ -742,6 +743,7 @@
     "usersDescription": "Manage accounts, roles, and status",
     "bulkImportDescription": "Bulk import student accounts from Excel",
     "auditDescription": "Security and account event logs",
+    "aiReportsDescription": "Usage, tokens and failures of every AI task",
     "importReviewsDescription": "System-wide data import review requests",
     "scheduleDescription": "Global timetable and room assignments",
     "settingsDescription": "Global configurations and parameters",
@@ -7352,7 +7354,10 @@
   },
   "admin": {
     "classWorkspace": {
-      "attendanceNote": "Roll call as recorded by the mentor. View only here.",
+      "attendanceNote": "Admins can record or correct attendance at any time; every change is written to the audit log.",
+      "attendanceNotStarted": "This lesson has not started, so attendance cannot be recorded yet.",
+      "attendanceLockedHint": "Locked for the mentor",
+      "attendanceSaved": "Attendance saved for {{name}}.",
       "assignmentsIntro": "Every assignment given to this class with its deadline, score and submission progress. View only.",
       "noLessonsHelp": "Generate the lessons from the weekly schedule in Settings."
     },
@@ -8166,8 +8171,7 @@
         "overview": "Overview",
         "queues": "Queues",
         "security": "Security",
-        "server": "Server",
-        "assistant": "AI assistant"
+        "server": "Server"
       },
       "attention": {
         "title": "Needs attention",
@@ -8330,7 +8334,8 @@
           "pronunciation": "Pronunciation scoring",
           "assistantRetention": "Assistant chat cleanup",
           "selfStudyAi": "Self-study AI question drafting",
-          "selfStudyBankWarmer": "Self-study bank cache warmer"
+          "selfStudyBankWarmer": "Self-study bank cache warmer",
+          "aiUsage": "AI usage recording"
         },
         "reasons": {
           "stopped": "Stopped for good; restart the server",
@@ -8902,6 +8907,214 @@
           }
         },
         "priorityTitle": "Handle first"
+      }
+    },
+    "aiReports": {
+      "eyebrow": "AI",
+      "title": "AI reports",
+      "description": "Usage, tokens and failures of every AI task in the system. Aggregate numbers only, never any prompt or answer content.",
+      "backToOverview": "AI reports",
+      "periodLabel": "Period",
+      "periodOption": "{{days}} days",
+      "periodSummary": "Last {{days}} days.",
+      "dataSince": "Data since {{date}}.",
+      "dataNone": "No operation has been recorded yet.",
+      "configured": "Configured",
+      "notConfigured": "Not configured",
+      "lastUsedAt": "Last used {{date}}",
+      "neverUsed": "Never used",
+      "provider": {
+        "Gemini": "Gemini",
+        "SelfHosted": "Self-hosted service"
+      },
+      "status": {
+        "Healthy": "Healthy",
+        "Attention": "Needs attention",
+        "Idle": "Not used",
+        "NotConfigured": "Not configured"
+      },
+      "stats": {
+        "operations": "Operations",
+        "successRate": "Success rate",
+        "requests": "AI requests",
+        "inputTokens": "Input tokens",
+        "outputTokens": "Output tokens",
+        "thinkingTokens": "Thinking tokens",
+        "averageLatency": "Avg latency",
+        "users": "Users",
+        "noValue": "—",
+        "seconds": "{{value}} s"
+      },
+      "trend": {
+        "title": "Operations per day",
+        "description": "Operations and failed operations each day, on the Vietnam-local calendar.",
+        "chartLabel": "Chart of daily operations and failed operations",
+        "noActivity": "No operations in this period.",
+        "operations": "Operations",
+        "failed": "Failed",
+        "tokens": "Tokens",
+        "date": "Date",
+        "showTable": "Show as a table"
+      },
+      "columns": {
+        "feature": "Task",
+        "provider": "Provider and models",
+        "status": "Status",
+        "operations": "Operations",
+        "successRate": "Success",
+        "averageLatency": "Avg latency",
+        "tokens": "Tokens",
+        "users": "Users",
+        "lastUsed": "Last used",
+        "open": "Open report"
+      },
+      "overview": {
+        "emptyGroup": "No tasks"
+      },
+      "groups": {
+        "academic": {
+          "title": "Academic",
+          "description": "The AI assistant that creates programs, courses and classes."
+        },
+        "content": {
+          "title": "Content and question bank",
+          "description": "Generating, completing and reviewing questions, and explaining answers."
+        },
+        "assessment": {
+          "title": "Assessment and grading",
+          "description": "Placement feedback, proficiency summaries and suggested submission feedback."
+        },
+        "practice": {
+          "title": "Student practice",
+          "description": "Conversations, workouts and listening quizzes the AI builds for students."
+        },
+        "speech": {
+          "title": "Speech (self-hosted)",
+          "description": "Pronunciation scoring and text-to-speech run by HELIX's own service."
+        }
+      },
+      "models": {
+        "title": "By model",
+        "description": "One row per model that handled requests. Token column: input / output / thinking.",
+        "model": "Model",
+        "unknown": "Unknown",
+        "p95Latency": "P95 latency",
+        "tokens": "Tokens in / out / thinking",
+        "fallbacks": "Fallback model used",
+        "empty": "No model data yet",
+        "emptyDescription": "No operations in this period."
+      },
+      "errors": {
+        "title": "Errors",
+        "label": "Error type",
+        "code": "Code",
+        "count": "Count",
+        "empty": "No errors",
+        "emptyDescription": "No operation failed in this period.",
+        "labels": {
+          "AI_TIMEOUT": "Timed out",
+          "AI_RATE_LIMITED": "Rate limited",
+          "AI_QUOTA_EXHAUSTED": "Daily quota exhausted",
+          "AI_UNAVAILABLE": "AI service unavailable",
+          "AI_ACCESS_DENIED": "Access denied",
+          "AI_MODEL_UNAVAILABLE": "Model unavailable",
+          "AI_REQUEST_FAILED": "Request rejected",
+          "AI_INVALID_RESPONSE": "Invalid answer",
+          "AI_NOT_SENT": "Request not sent",
+          "AI_FAILED": "Other failure"
+        }
+      },
+      "users": {
+        "title": "Users",
+        "description": "People who triggered this task, most active first.",
+        "user": "User",
+        "role": "Role",
+        "failed": "Failed",
+        "unknownUser": "Unknown user",
+        "empty": "No users yet",
+        "emptyDescription": "Nobody used this task in this period.",
+        "background": "Background jobs: {{value}} operations"
+      },
+      "roles": {
+        "Admin": "Admin",
+        "Coordinator": "Coordinator",
+        "Mentor": "Mentor",
+        "Student": "Student",
+        "HopeSchoolRepresentative": "Hope School representative"
+      },
+      "notFound": {
+        "title": "Report not found",
+        "description": "This AI task does not exist. Go back to the AI reports list."
+      },
+      "features": {
+        "AcademicAssistant": {
+          "name": "Academic assistant",
+          "description": "Chat that creates programs, courses and classes for Coordinators and Admins."
+        },
+        "ExerciseExtraction": {
+          "name": "Exercise extraction",
+          "description": "Mentors upload a worksheet and the AI splits it into questions."
+        },
+        "QuestionExplanation": {
+          "name": "Answer explanations",
+          "description": "The AI drafts an explanation for a question while a Mentor writes exercise feedback."
+        },
+        "CatalogGeneration": {
+          "name": "Question generation",
+          "description": "The AI writes new questions for the question bank."
+        },
+        "CatalogCompletion": {
+          "name": "Question completion",
+          "description": "The AI fills in the missing parts of a question being authored."
+        },
+        "CatalogReview": {
+          "name": "Question review",
+          "description": "The AI checks question quality before it enters the bank."
+        },
+        "PlacementFeedback": {
+          "name": "Placement feedback",
+          "description": "The AI writes feedback for a student after the placement test."
+        },
+        "ProficiencySummary": {
+          "name": "Proficiency summary",
+          "description": "The AI summarises a student's current level."
+        },
+        "SubmissionFeedback": {
+          "name": "Submission feedback",
+          "description": "A background job suggests essay feedback for a Mentor to review."
+        },
+        "PracticeConversation": {
+          "name": "Practice conversation",
+          "description": "Students talk to an AI partner; each turn is evaluated and answered."
+        },
+        "PracticeSummary": {
+          "name": "Practice summary",
+          "description": "The AI sums up strengths and weaknesses after a practice session."
+        },
+        "SkillWorkout": {
+          "name": "Skill workout",
+          "description": "The AI builds a workout for the skill a student picks."
+        },
+        "MistakeWorkout": {
+          "name": "Mistake workout",
+          "description": "The AI builds a workout from a student's frequent mistakes."
+        },
+        "DictationDeck": {
+          "name": "Dictation deck",
+          "description": "The AI builds a deck of sentences to listen to and write down."
+        },
+        "ListeningQuiz": {
+          "name": "Listening quiz",
+          "description": "The AI writes and reviews listening questions when a student first opens a level."
+        },
+        "PronunciationScoring": {
+          "name": "Pronunciation scoring",
+          "description": "A self-hosted service scores a student's pronunciation."
+        },
+        "SpeechSynthesis": {
+          "name": "Speech synthesis",
+          "description": "A self-hosted service turns text into speech."
+        }
       }
     }
   },
@@ -10978,20 +11191,16 @@
       "courseRemoved": "The course was deleted",
       "interrupted": "This message was interrupted before getting a reply.",
       "retry": "Try again",
-      "thinking": "Replying…",
-      "progress": {
-        "thinking": "Reading your request…",
-        "catalog": "Looking up programs and courses…",
-        "mentors": "Checking mentor schedules…",
-        "draft": "Updating the draft…",
-        "flow": "Moving to the next step…",
-        "saving": "Saving…",
-        "working": "Working on it…"
-      }
+      "processing": "Processing…"
     },
     "feedback": {
+      "groupLabel": "Rate this response",
       "helpful": "Helpful answer",
-      "notHelpful": "Answer was not helpful"
+      "notHelpful": "Answer was not helpful",
+      "clearHelpful": "Remove helpful rating",
+      "clearNotHelpful": "Remove unhelpful rating",
+      "ratedHelpful": "Helpful",
+      "ratedNotHelpful": "Not helpful"
     },
     "draft": {
       "programTitle": "Program draft",
@@ -11029,8 +11238,8 @@
       "cancel": "Cancel",
       "hopeSchoolLink": "Hope School link",
       "courseGoal": "Course goal",
-      "willGenerate": "→ Will generate {{count}} sessions",
-      "noSessionsYet": "→ No sessions yet because no mentor is assigned",
+      "willGenerate": "Will generate {{count}} sessions",
+      "noSessionsYet": "No sessions yet because no mentor is assigned",
       "incomplete": "Some details are still missing",
       "blocked": "Resolve the problem above before confirming.",
       "notices": "Draft problems",

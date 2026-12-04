@@ -174,12 +174,12 @@ export function ServerHealthTab({
         ]}
       />
 
-      <div className="grid min-w-0 gap-4 lg:grid-cols-12">
+      <div className="grid min-w-0 gap-4 lg:grid-cols-12 lg:items-start">
         <ServerInfoPanel data={data} className="lg:col-span-5" />
         <ErrorRoutesPanel data={data} className="lg:col-span-7" />
       </div>
 
-      <div className="grid min-w-0 gap-4 lg:grid-cols-12">
+      <div className="grid min-w-0 gap-4 lg:grid-cols-12 lg:items-start">
         <WorkersPanel data={data} className="lg:col-span-7" />
         <GeminiPanel data={data} className="lg:col-span-5" />
       </div>
@@ -352,7 +352,7 @@ function ErrorRoutesPanel({
           ))}
         </div>
       ) : top.length === 0 ? (
-        <div className="flex h-full min-h-32 flex-col items-center justify-center text-center">
+        <div className="flex min-h-[11rem] flex-col items-center justify-center py-4 text-center">
           <span className="grid size-11 place-items-center rounded-2xl bg-emerald-50 text-emerald-700">
             <STATUS_META.Healthy.icon size={20} aria-hidden="true" />
           </span>

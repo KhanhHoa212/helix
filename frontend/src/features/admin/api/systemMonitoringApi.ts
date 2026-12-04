@@ -99,7 +99,8 @@ export type MonitoringWorkerKey =
   | "pronunciation"
   | "assistantRetention"
   | "selfStudyAi"
-  | "selfStudyBankWarmer";
+  | "selfStudyBankWarmer"
+  | "aiUsage";
 
 /** One background worker of the server that answered. */
 export interface MonitoringWorker {

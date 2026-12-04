@@ -64,13 +64,6 @@ interface AiRoleplayWorkspaceProps {
   onExtendCall?: () => Promise<unknown>;
 }
 
-/**
- * Hands-free talking (voice activity detection sends the turn) is switched off for now: the wait
- * before a turn is sent is too long. Calls use tap to talk and the mode switch is hidden; the
- * hands-free code stays in place. Set VITE_AI_HANDS_FREE=true to bring it back.
- */
-const HANDS_FREE_ENABLED = import.meta.env.VITE_AI_HANDS_FREE === "true";
-
 const MODE_KEY = "helix-ai-speaking-mode";
 const SUBTITLES_KEY = "helix-ai-subtitles";
 const INTRO_KEY = "helix-ai-call-intro-seen";
@@ -159,7 +152,7 @@ export function AiRoleplayWorkspace({
 
   // Call preferences (remembered per browser)
   const [mode, setMode] = useState<SpeakingMode>(() =>
-    !HANDS_FREE_ENABLED || readStorage(MODE_KEY) === "tap" ? "tap" : "handsFree",
+    readStorage(MODE_KEY) === "tap" ? "tap" : "handsFree",
   );
   const [subtitlesPref, setSubtitlesPref] = useState<boolean | null>(() => {
     const saved = readStorage(SUBTITLES_KEY);
@@ -487,7 +480,6 @@ export function AiRoleplayWorkspace({
   };
 
   const handleToggleMode = () => {
-    if (!HANDS_FREE_ENABLED) return;
     const next: SpeakingMode = mode === "handsFree" ? "tap" : "handsFree";
     releaseMic();
     setIsPaused(false);
@@ -931,7 +923,7 @@ export function AiRoleplayWorkspace({
             showVietnamese={isGuided}
             speechSpeed={playbackSpeed}
             onChangeSpeechSpeed={setPlaybackSpeed}
-            onToggleMode={HANDS_FREE_ENABLED ? handleToggleMode : undefined}
+            onToggleMode={handleToggleMode}
             vadDebug={mode === "handsFree" ? vadDebug : null}
           />
         </main>

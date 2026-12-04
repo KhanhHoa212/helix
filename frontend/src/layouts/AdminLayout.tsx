@@ -6,6 +6,7 @@ import {
   Activity,
   Bell,
   BookOpen,
+  Bot,
   CalendarDays,
   ChevronDown,
   ChevronRight,
@@ -123,6 +124,12 @@ function buildAdminNavigation(t: TFunction<"navigation">): {
             label: t("auditTrail"),
             icon: ScrollText,
             description: t("auditDescription"),
+          },
+          {
+            to: "/admin/ai-reports",
+            label: t("aiReports"),
+            icon: Bot,
+            description: t("aiReportsDescription"),
           },
           {
             to: "/admin/import-reviews",

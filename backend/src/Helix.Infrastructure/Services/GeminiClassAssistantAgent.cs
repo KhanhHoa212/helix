@@ -8,7 +8,9 @@ using Helix.Application.Contracts.Services;
 using Helix.Application.Features.ClassAssistant.Common;
 using Helix.Application.Features.ClassAssistant.Drafts;
 using Helix.Application.Features.ClassAssistant.Prompts;
+using Helix.Domain.Enums;
 using Helix.Infrastructure.Options;
+using Helix.Infrastructure.Services.AiUsage;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
@@ -23,8 +25,11 @@ public sealed class GeminiClassAssistantAgent(
     HttpClient client,
     IOptions<GeminiOptions> gemini,
     IOptions<AssistantOptions> assistant,
-    ILogger<GeminiClassAssistantAgent>? logger = null) : IClassAssistantAgent
+    ILogger<GeminiClassAssistantAgent>? logger = null,
+    IAiUsageTracker? usageTracker = null) : IClassAssistantAgent
 {
+    private readonly IAiUsageTracker _usage = usageTracker ?? NullAiUsageTracker.Instance;
+
     public const string PromptVersion = ClassAssistantPrompt.AgentVersion;
 
     public static int MaxToolHops(AssistantOptions options) => Math.Clamp(options.MaxToolHops, 2, 8);
@@ -41,7 +46,14 @@ public sealed class GeminiClassAssistantAgent(
     public bool IsConfigured => !string.IsNullOrWhiteSpace(gemini.Value.ApiKey)
         && GeminiClassAssistantInterpreter.Models(gemini.Value, assistant.Value).Count > 0;
 
-    public async Task<AssistantAgentResult> RunTurnAsync(
+    public Task<AssistantAgentResult> RunTurnAsync(
+        AssistantAgentRequest request,
+        IAssistantToolSession session,
+        CancellationToken ct) =>
+        _usage.TrackAsync(AiFeature.AcademicAssistant, ct, () => RunTrackedTurnAsync(request, session, ct),
+            result => !result.Succeeded, result => result.ErrorCode);
+
+    private async Task<AssistantAgentResult> RunTrackedTurnAsync(
         AssistantAgentRequest request,
         IAssistantToolSession session,
         CancellationToken ct)

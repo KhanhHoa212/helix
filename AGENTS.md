@@ -101,7 +101,7 @@ are not architecture sources.
 | Authentication | BCrypt, JWT access token, rotating refresh token in HttpOnly cookie, Google ID token validation |
 | File storage | Cloudflare R2 through the S3-compatible AWS SDK; DB stores object keys/metadata |
 | Email | MailKit SMTP, optional/best-effort infrastructure |
-| AI | Google Gemini only, over `HttpClient` (Function Calling `tools` with `thoughtSignature` preservation for the academic assistant; JSON `responseSchema` for the remaining AI modules), registered in `AiTextProviderRegistration` and `DependencyInjection`: academic assistant (programs, courses, classes), exercise import extraction, question catalog (generation, completion, quality review), placement feedback and proficiency summaries, assignment feedback suggestions for Mentors (background worker), AI practice (question sets, recorded speaking), listening questions. Settings: `Gemini:*` (models, fallbacks, timeouts) and `Assistant:*`; `Gemini:ApiKey` is server-only. DeepSeek and the `Ai:Provider` / `Ai:PracticeProvider` switches were removed: older plans under `docs/development/` that mention them are historical, and leftover `DeepSeek__*` / `Ai__*` keys in a local `.env` are ignored |
+| AI | Google Gemini only, over `HttpClient` (Function Calling `tools` with `thoughtSignature` preservation for the academic assistant; JSON `responseSchema` for the remaining AI modules), registered in `AiTextProviderRegistration` and `DependencyInjection`: academic assistant (programs, courses, classes), exercise import extraction, question catalog (generation, completion, quality review), placement feedback and proficiency summaries, assignment feedback suggestions for Mentors (background worker), AI practice (question sets, recorded speaking), listening questions. Settings: `Gemini:*` (models, fallbacks, timeouts) and `Assistant:*`; `Gemini:ApiKey` is server-only. DeepSeek and the `Ai:Provider` / `Ai:PracticeProvider` switches were removed: older plans under `docs/development/` that mention them are historical, and leftover `DeepSeek__*` / `Ai__*` keys in a local `.env` are ignored. Usage tracking: every AI operation (Gemini and the pronunciation service) opens an `AiUsageScope` (`IAiUsageTracker.TrackAsync`), an `AiUsageHttpHandler` on each AI `HttpClient` records requests, model, status and tokens, and `AiUsageWriter` saves one content-free `ai_usage_events` row per operation in batches; the Admin reads it at `/admin/ai-reports` (`AiReportsController`, `GET /api/ai-reports[/{feature}[/users]]`). Setting: `AiUsage:RetentionDays` |
 | Pronunciation | Separate Python/FastAPI service in `services/pronunciation-service/` (own Dockerfile and CI workflow), called by the API through `PronunciationService:*` settings |
 | Backend tests | xUnit + Moq + MockQueryable.Moq |
 | Frontend | React 19, TypeScript 6, Vite 8 |
@@ -247,6 +247,7 @@ users → assistant_conversations → assistant_messages
                   ├→ created_program_id → programs (ON DELETE SET NULL)
                   ├→ created_course_id → courses (ON DELETE SET NULL)
                   └→ created_class_id → classes (ON DELETE SET NULL)
+users → ai_usage_events (optional user, ON DELETE SET NULL; one content-free row per AI operation)
 ```
 
 Current implementation status:
@@ -268,7 +269,13 @@ Current implementation status:
   while the manual Create Program form still starts Draft); the model may end a conversation
   only by answering "no" to the yes/no question that follows a standalone program or course;
   at most one program, one course and one class per conversation; history kept 12
-  months, delete button, thumbs up/down, Admin statistics).
+  months, delete button, thumbs up/down, Admin statistics), and AI usage reports (17 AI
+  features tracked without content; Admin overview at `/admin/ai-reports` with status,
+  operations, success rate, latency, tokens and users per feature, and one report per
+  feature at `/admin/ai-reports/{feature}`, where the academic assistant keeps its detailed
+  page at `/admin/ai-reports/academic-assistant` (`/admin/ai-reports` is the only admin area
+  for AI; the system monitoring page has no assistant tab, and the old `/admin/ai-assistant` and
+  `/admin/monitoring?tab=assistant` links redirect there); no history before the feature shipped).
 - Not implemented: CSV import, AI matching/grading, risk snapshots, class health,
   general (non–Hope School) reporting.
 - Frontend routes exist for all five roles, but screens without backend support display
@@ -344,9 +351,16 @@ Known implementation gaps that require explicit attention:
   (`ClassAssistant.ConversationDeleted`, which never holds content). The summary row of
   `assistant_conversations` and its counters stay, and so do its `assistant_turn_metrics` rows
   (model, prompt version, outcome, error code, tokens, latency; never content), so the Admin
-  statistics and the Admin report (`/admin/ai-assistant`) do not change.
+  statistics and the Admin report (`/admin/ai-reports/academic-assistant`; the old
+  `/admin/ai-assistant` and `/admin/monitoring?tab=assistant` links redirect there) do not change.
   Backups may keep deleted content until they expire. Only the owner can read a
   conversation (others get 404); Admin sees totals only.
+- Fifth decided exception (AI usage reports, 2026-12-04): `ai_usage_events` rows are
+  operational records (feature, optional user, outcome, generic `AI_*` error code, model,
+  request count, tokens, latency; never prompt or answer content). `AiUsageWriter` deletes
+  rows older than `AiUsage:RetentionDays` (default 400, never below 30) once a day, only on
+  hosts with `BackgroundJobs:Enabled`, and deleting a user only clears `user_id`. The
+  assistant's own `assistant_turn_metrics` are not affected.
 
 Do not silently resolve these gaps while working on an unrelated task.
 

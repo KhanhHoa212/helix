@@ -495,7 +495,7 @@ export function LiveLearning({
         <section
           className={cn(
             bentoCard,
-            "bento-rise flex flex-col gap-4 p-5 lg:col-span-5",
+            "bento-rise flex flex-col gap-4 p-5 lg:col-span-5 lg:self-start",
           )}
           style={rise(2)}
         >
@@ -514,7 +514,7 @@ export function LiveLearning({
               )
             }
           />
-          <div className="my-auto">
+          <div>
             <LinkedDonut
               parts={(
                 ["missing", "awaitingGrade", "unreleased", "returned"] as const
@@ -532,7 +532,7 @@ export function LiveLearning({
               formatNumber={number}
             />
           </div>
-          <div className="mt-auto">
+          <div>
             <Insight label={t("monitoring:summaryLabel")}>
               {t("monitoring:dueSummary", {
                 submitted: number(submitted),
@@ -546,7 +546,7 @@ export function LiveLearning({
         <section
           className={cn(
             bentoCard,
-            "bento-rise flex flex-col gap-4 p-5 lg:col-span-7",
+            "bento-rise flex flex-col gap-4 p-5 lg:col-span-7 lg:self-start",
           )}
           style={rise(3)}
         >
@@ -665,10 +665,7 @@ export function LiveLearning({
                 )}
               </div>
               <p
-                className={cn(
-                  insetPanel,
-                  "m-0 mt-auto px-3.5 py-2.5 text-xs text-ink",
-                )}
+                className={cn(insetPanel, "m-0 px-3.5 py-2.5 text-xs text-ink")}
               >
                 {t(
                   audience === "mentor"
@@ -752,7 +749,7 @@ export function LiveLearning({
             </ul>
           )}
           {audience === "coordinator" && (
-            <p className="m-0 mt-auto text-[11px] leading-relaxed text-ink-subtle">
+            <p className="m-0 border-t border-line pt-3 text-[11px] leading-relaxed text-ink-subtle">
               {t("monitoring:queueLimit")}
             </p>
           )}

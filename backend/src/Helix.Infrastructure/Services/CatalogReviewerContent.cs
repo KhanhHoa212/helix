@@ -83,13 +83,19 @@ internal static class CatalogReviewerContent
             """ + "\nQUESTION_DATA:\n" + JsonSerializer.Serialize(data, Json);
     }
 
+    // Both prompts ask for {"<name>":[...]}, but the model (seen with gemini-3.1-flash-lite) sometimes returns only the
+    // array. Either shape is read and then held to the same rules; anything else is still an invalid review.
+    private static JsonElement Entries(JsonElement root, string name) =>
+        root.ValueKind == JsonValueKind.Array ? root : root.GetProperty(name);
+
     // Reads the solver's JSON. Null means it was malformed or did not cover exactly the questions asked. A malformed
-    // document throws JsonException/KeyNotFoundException, which the caller reports as an invalid review.
+    // document throws JsonException/KeyNotFoundException/InvalidOperationException, which the caller reports as an
+    // invalid review.
     internal static (Solution[] Solutions, List<CatalogQualityFinding> Findings)? EvaluateSolutions(
         IReadOnlyList<CatalogReviewQuestion> questions, string text)
     {
         using var output = JsonDocument.Parse(text);
-        var solutions = output.RootElement.GetProperty("solutions").Deserialize<Solution[]>(Json);
+        var solutions = Entries(output.RootElement, "solutions").Deserialize<Solution[]>(Json);
         if (solutions is null || solutions.Any(s => s is null) || solutions.Length != questions.Count || solutions.Select(s => s.QuestionId).Distinct().Count() != questions.Count)
             return null;
         var findings = new List<CatalogQualityFinding>();
@@ -138,7 +144,7 @@ internal static class CatalogReviewerContent
     internal static bool AddCritiqueFindings(IReadOnlyList<CatalogReviewQuestion> questions, string text, List<CatalogQualityFinding> findings)
     {
         using var critiqueJson = JsonDocument.Parse(text);
-        var checks = critiqueJson.RootElement.GetProperty("checks").Deserialize<ExplanationCheck[]>(Json);
+        var checks = Entries(critiqueJson.RootElement, "checks").Deserialize<ExplanationCheck[]>(Json);
         if (checks is null || checks.Any(c => c is null || c.ClassificationSupported is null) || checks.Length != questions.Count || checks.Select(c => c.QuestionId).Distinct().Count() != questions.Count || checks.Any(c => !questions.Any(q => q.Id == c.QuestionId)))
             return false;
         foreach (var check in checks.Where(c => !c.ExplanationSupported)) findings.Add(new("AI_EXPLANATION_UNSUPPORTED", "warning",

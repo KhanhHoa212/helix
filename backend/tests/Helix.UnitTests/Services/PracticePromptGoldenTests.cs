@@ -9,7 +9,7 @@ using Microsoft.Extensions.Options;
 namespace Helix.UnitTests.Services;
 
 /// <summary>
-/// The text the Gemini service sends for the two practice generators, pinned. The expected texts below were recorded from the code as it was
+/// The text the Gemini service sends for the practice generator, pinned. The expected texts below were recorded from the code as it was
 /// before the prompt building moved into <c>PracticePrompts</c>, so moving it (and any later change) cannot alter what Gemini is asked without
 /// this test saying so. Line endings are compared as line feeds: the recorded text came from a file with Windows line endings.
 /// </summary>
@@ -19,37 +19,7 @@ public class PracticePromptGoldenTests
 
     private static readonly Dictionary<string, string> Golden = new()
     {
-        ["default-level-no-state|skill"] = """
-            You are an English assessment designer for Hope School (HELIX platform).
-            Create 5 single-choice practice questions tailored to this student:
-            - Student level: not measured yet - start with easy tasks and adjust to the student's answers
-            - Provisional placement evidence: No structured adaptive-placement evidence is available.
-            Use placement evidence only for the skills it covers. Do not infer Speaking/Writing ability,
-            convert raw scores directly to CEFR, or treat this evidence as a certified overall level.
-            - Target Weak Skill: Grammar
-            - Student Interests/Goals: Travel, Everyday conversation
-            - Recurring Mistakes to target: Past tense; Articles
-
-            Rules:
-            - Each question must have 4 options with IDs "A", "B", "C", "D" and 1 correct answer in 'acceptedAnswers'.
-            - 'explanation' must be written in clear, encouraging English explaining why the answer is correct.
-            """,
-        ["measured-level-no-state|skill"] = """
-            You are an English assessment designer for Hope School (HELIX platform).
-            Create 5 single-choice practice questions tailored to this student:
-            - Student level: B1 (Intermediate)
-            - Provisional placement evidence: No structured adaptive-placement evidence is available.
-            Use placement evidence only for the skills it covers. Do not infer Speaking/Writing ability,
-            convert raw scores directly to CEFR, or treat this evidence as a certified overall level.
-            - Target Weak Skill: Grammar & Vocabulary
-            - Student Interests/Goals: Travel, Everyday conversation
-            - Recurring Mistakes to target: Past tense; Articles
-
-            Rules:
-            - Each question must have 4 options with IDs "A", "B", "C", "D" and 1 correct answer in 'acceptedAnswers'.
-            - 'explanation' must be written in clear, encouraging English explaining why the answer is correct.
-            """,
-        ["measured-level-no-state|mistake"] = """
+        ["measured-level-no-state"] = """
             You are an English assessment designer for Hope School (HELIX platform).
             Generate exactly 5 multiple-choice workout questions targeted at these student mistakes:
             - Student level: B1 (Intermediate)
@@ -74,22 +44,7 @@ public class PracticePromptGoldenTests
                - acceptedAnswers: array with the 1 correct option id like ["A"].
                - explanation: a warm, clear explanation of why the correct option is right.
             """,
-        ["no-state-with-placement-evidence|skill"] = """
-            You are an English assessment designer for Hope School (HELIX platform).
-            Create 5 single-choice practice questions tailored to this student:
-            - Student level: not measured yet - start with easy tasks and adjust to the student's answers
-            - Provisional placement evidence: {"EstimationStatus":"Provisional","MethodVersion":"adaptive-placement-rule-v3","meaning":"Provisional question-level evidence; never reuse protected Placement content for practice.","currentLevel":null,"newestResultNotYetConfirmed":false,"skills":[{"SkillCode":"Grammar","Count":10,"SupportedQuestionLevel":"B2","Bands":[{"Level":"B2","Count":4,"Earned":3,"Maximum":4}]}]}
-            Use placement evidence only for the skills it covers. Do not infer Speaking/Writing ability,
-            convert raw scores directly to CEFR, or treat this evidence as a certified overall level.
-            - Target Weak Skill: Reading
-            - Student Interests/Goals: Travel, Everyday conversation
-            - Recurring Mistakes to target: Past tense; Articles
-
-            Rules:
-            - Each question must have 4 options with IDs "A", "B", "C", "D" and 1 correct answer in 'acceptedAnswers'.
-            - 'explanation' must be written in clear, encouraging English explaining why the answer is correct.
-            """,
-        ["no-state-with-placement-evidence|mistake"] = """
+        ["no-state-with-placement-evidence"] = """
             You are an English assessment designer for Hope School (HELIX platform).
             Generate exactly 5 multiple-choice workout questions targeted at these student mistakes:
             - Student level: not measured yet - start with easy tasks and adjust to the student's answers
@@ -114,23 +69,7 @@ public class PracticePromptGoldenTests
                - acceptedAnswers: array with the 1 correct option id like ["A"].
                - explanation: a warm, clear explanation of why the correct option is right.
             """,
-        ["state-grammar-measured|skill"] = """
-            You are an English assessment designer for Hope School (HELIX platform).
-            Create 5 single-choice practice questions tailored to this student:
-            - Student level by skill (provisional question-level estimates from the student's own placement tests, not certified CEFR levels):
-              Grammar: B2 (question level, measured 2026-11-18)
-              Other skills with a measured level: Reading C1
-            Use these levels only for the skills they name. Do not infer Speaking, Pronunciation or Writing ability from them,
-            and do not treat them as a certified overall level.
-            - Target Weak Skill: Grammar
-            - Student Interests/Goals: Travel, Everyday conversation
-            - Recurring Mistakes to target: Past tense; Articles
-
-            Rules:
-            - Each question must have 4 options with IDs "A", "B", "C", "D" and 1 correct answer in 'acceptedAnswers'.
-            - 'explanation' must be written in clear, encouraging English explaining why the answer is correct.
-            """,
-        ["state-grammar-measured|mistake"] = """
+        ["state-grammar-measured"] = """
             You are an English assessment designer for Hope School (HELIX platform).
             Generate exactly 5 multiple-choice workout questions targeted at these student mistakes:
             - Student level by skill (provisional question-level estimates from the student's own placement tests, not certified CEFR levels):
@@ -157,39 +96,7 @@ public class PracticePromptGoldenTests
                - acceptedAnswers: array with the 1 correct option id like ["A"].
                - explanation: a warm, clear explanation of why the correct option is right.
             """,
-        ["state-combined-target|skill"] = """
-            You are an English assessment designer for Hope School (HELIX platform).
-            Create 5 single-choice practice questions tailored to this student:
-            - Student level by skill (provisional question-level estimates from the student's own placement tests, not certified CEFR levels):
-              Grammar: B2 (question level, measured 2026-11-18)
-              Vocabulary: not measured yet - start with easy tasks and adjust to the student's answers
-            Use these levels only for the skills they name. Do not infer Speaking, Pronunciation or Writing ability from them,
-            and do not treat them as a certified overall level.
-            - Target Weak Skill: Grammar & Vocabulary
-            - Student Interests/Goals: Travel, Everyday conversation
-            - Recurring Mistakes to target: Past tense; Articles
-
-            Rules:
-            - Each question must have 4 options with IDs "A", "B", "C", "D" and 1 correct answer in 'acceptedAnswers'.
-            - 'explanation' must be written in clear, encouraging English explaining why the answer is correct.
-            """,
-        ["state-held-level|skill"] = """
-            You are an English assessment designer for Hope School (HELIX platform).
-            Create 5 single-choice practice questions tailored to this student:
-            - Student level by skill (provisional question-level estimates from the student's own placement tests, not certified CEFR levels):
-              Vocabulary: B1 (question level, measured 2026-11-18)
-              Other skills with a measured level: Grammar B2
-            Use these levels only for the skills they name. Do not infer Speaking, Pronunciation or Writing ability from them,
-            and do not treat them as a certified overall level.
-            - Target Weak Skill: Vocabulary
-            - Student Interests/Goals: Travel, Everyday conversation
-            - Recurring Mistakes to target: Past tense; Articles
-
-            Rules:
-            - Each question must have 4 options with IDs "A", "B", "C", "D" and 1 correct answer in 'acceptedAnswers'.
-            - 'explanation' must be written in clear, encouraging English explaining why the answer is correct.
-            """,
-        ["state-held-level|mistake"] = """
+        ["state-held-level"] = """
             You are an English assessment designer for Hope School (HELIX platform).
             Generate exactly 5 multiple-choice workout questions targeted at these student mistakes:
             - Student level by skill (provisional question-level estimates from the student's own placement tests, not certified CEFR levels):
@@ -215,37 +122,6 @@ public class PracticePromptGoldenTests
                - acceptedAnswers: array with the 1 correct option id like ["A"].
                - explanation: a warm, clear explanation of why the correct option is right.
             """,
-        ["state-unknown-skill|skill"] = """
-            You are an English assessment designer for Hope School (HELIX platform).
-            Create 5 single-choice practice questions tailored to this student:
-            - Student level by skill (provisional question-level estimates from the student's own placement tests, not certified CEFR levels):
-              The skill of this task: not measured yet - start with easy tasks and adjust to the student's answers
-              Other skills with a measured level: Grammar B2
-            Use these levels only for the skills they name. Do not infer Speaking, Pronunciation or Writing ability from them,
-            and do not treat them as a certified overall level.
-            - Target Weak Skill: Cooking
-            - Student Interests/Goals: Travel, Everyday conversation
-            - Recurring Mistakes to target: Past tense; Articles
-
-            Rules:
-            - Each question must have 4 options with IDs "A", "B", "C", "D" and 1 correct answer in 'acceptedAnswers'.
-            - 'explanation' must be written in clear, encouraging English explaining why the answer is correct.
-            """,
-        ["state-empty|skill"] = """
-            You are an English assessment designer for Hope School (HELIX platform).
-            Create 5 single-choice practice questions tailored to this student:
-            - Student level by skill (provisional question-level estimates from the student's own placement tests, not certified CEFR levels):
-              Reading: not measured yet - start with easy tasks and adjust to the student's answers
-            Use these levels only for the skills they name. Do not infer Speaking, Pronunciation or Writing ability from them,
-            and do not treat them as a certified overall level.
-            - Target Weak Skill: Reading
-            - Student Interests/Goals: Travel, Everyday conversation
-            - Recurring Mistakes to target: Past tense; Articles
-
-            Rules:
-            - Each question must have 4 options with IDs "A", "B", "C", "D" and 1 correct answer in 'acceptedAnswers'.
-            - 'explanation' must be written in clear, encouraging English explaining why the answer is correct.
-            """,
     };
 
     private static async Task<string> SentAsync(Func<GeminiPersonalizationService, Task> call)
@@ -269,24 +145,20 @@ public class PracticePromptGoldenTests
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) => Task.FromResult(respond(request));
     }
 
-    public static IEnumerable<object[]> Cases() =>
-        PracticePromptScenarios.All.SelectMany(s => new[] { "skill", "mistake" }
-            .Where(kind => kind == "skill" || s.WithMistakes).Select(kind => new object[] { s.Name, kind }));
+    public static IEnumerable<object[]> Cases() => PracticePromptScenarios.All.Select(s => new object[] { s.Name });
 
     [Theory]
     [MemberData(nameof(Cases))]
-    public async Task GeminiPrompt_IsTheOneRecordedBeforeThePromptsWereMoved(string scenario, string kind)
+    public async Task GeminiPrompt_IsTheOneRecordedBeforeThePromptsWereMoved(string scenario)
     {
         var s = PracticePromptScenarios.All.Single(x => x.Name == scenario);
 
-        var prompt = kind == "skill"
-            ? await SentAsync(service => service.GenerateSkillWorkoutAsync(s.Student, s.TargetSkill))
-            : await SentAsync(service => service.GenerateMistakeWorkoutAsync(s.Student, s.Mode, PracticePromptScenarios.Mistakes));
+        var prompt = await SentAsync(service => service.GenerateMistakeWorkoutAsync(s.Student, s.Mode, PracticePromptScenarios.Mistakes));
 
-        Assert.Equal(Lf(Golden[scenario + "|" + kind]), Lf(prompt));
+        Assert.Equal(Lf(Golden[scenario]), Lf(prompt));
     }
 
     [Fact]
     public void EveryScenarioHasItsRecordedText() =>
-        Assert.Equal(Cases().Select(c => c[0] + "|" + c[1]).Order(), Golden.Keys.Order());
+        Assert.Equal(Cases().Select(c => (string)c[0]).Order(), Golden.Keys.Order());
 }

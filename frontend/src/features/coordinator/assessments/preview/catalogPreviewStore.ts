@@ -32,7 +32,7 @@ import type {
   CatalogBankType,
   CatalogEligibilityStatus,
   CatalogEntryDto,
-  CatalogOriginKind,
+  CatalogOriginFilter,
   CatalogQuestionDraftPayload,
   CatalogQuestionSetDraftPayload,
   CatalogQuestionSetVersionDto,
@@ -413,7 +413,7 @@ export interface CatalogEntriesFilterParams {
   skillCode?: CatalogSkillCode | null;
   cefr?: CefrBand | "All";
   reviewStatus?: CatalogReviewStatus | "All";
-  originKind?: CatalogOriginKind | "All";
+  originKind?: CatalogOriginFilter | "All";
   search?: string;
   format?: CatalogFormat;
   sort?: CatalogSort;
@@ -498,7 +498,13 @@ export function filterCatalogEntriesLocally(
         ) {
           return false;
         }
-        if (
+        const questions =
+          entry.entryKind === "question" ? [entry.item] : entry.set.questions;
+        if (params.originKind === "SelfStudyAi") {
+          if (!questions.some((q) => q.selfStudyGenerated)) return false;
+        } else if (params.originKind === "Reported") {
+          if (!questions.some((q) => q.studentReports?.length)) return false;
+        } else if (
           params.originKind &&
           params.originKind !== "All" &&
           originKind !== params.originKind
@@ -1191,6 +1197,25 @@ export const catalogPreviewStore = {
       detailLabel: normalized,
       updatedAt: now,
     };
+  },
+
+  /** Closes the open student reports of one question version; returns how many were open. */
+  resolveStudentReports: async (
+    bankType: CatalogBankType,
+    questionVersionId: number,
+  ): Promise<number> => {
+    const list = memoryState.entriesByBank[bankType] ?? [];
+    let resolved = 0;
+    for (const entry of list) {
+      const questions =
+        entry.entryKind === "question" ? [entry.item] : entry.set.questions;
+      for (const q of questions) {
+        if (q.id !== questionVersionId) continue;
+        resolved += q.studentReports?.length ?? 0;
+        q.studentReports = [];
+      }
+    }
+    return resolved;
   },
 
   getPlacementBlueprint: async (): Promise<PlacementBlueprintConfigDto> => {

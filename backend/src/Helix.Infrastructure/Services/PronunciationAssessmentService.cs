@@ -3,7 +3,9 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Helix.Application.Contracts.Services;
 using Helix.Application.Features.AiPractice.DTOs;
+using Helix.Domain.Enums;
 using Helix.Infrastructure.Options;
+using Helix.Infrastructure.Services.AiUsage;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
@@ -28,26 +30,44 @@ public sealed class PronunciationAssessmentService : IPronunciationAssessmentSer
     private readonly PronunciationServiceOptions _options;
     private readonly PronunciationServiceCircuit _circuit;
     private readonly ILogger<PronunciationAssessmentService> _logger;
+    private readonly IAiUsageTracker _usage;
 
     public PronunciationAssessmentService(
         HttpClient httpClient,
         IOptions<PronunciationServiceOptions> options,
         PronunciationServiceCircuit circuit,
-        ILogger<PronunciationAssessmentService> logger)
+        ILogger<PronunciationAssessmentService> logger,
+        IAiUsageTracker? usageTracker = null)
     {
+        _usage = usageTracker ?? NullAiUsageTracker.Instance;
         _httpClient = httpClient;
         _options = options.Value;
         _circuit = circuit;
         _logger = logger;
     }
 
-    public async Task<PronunciationAssessmentResult?> AssessAsync(
+    public Task<PronunciationAssessmentResult?> AssessAsync(
         byte[] audioBytes,
         string fileName,
         string contentType,
         string targetText,
         CancellationToken cancellationToken = default,
-        bool referenceIsTranscript = false)
+        bool referenceIsTranscript = false) =>
+        // Service off or nothing to assess: not an AI operation, so nothing is tracked. An open circuit is an outage
+        // and stays tracked (as a failed AI_NOT_SENT row) inside AssessCoreAsync.
+        !_options.Enabled || _httpClient.BaseAddress is null || audioBytes.Length == 0 || string.IsNullOrWhiteSpace(targetText)
+            ? Task.FromResult<PronunciationAssessmentResult?>(null)
+            : _usage.TrackAsync(AiFeature.PronunciationScoring, cancellationToken,
+                () => AssessCoreAsync(audioBytes, fileName, contentType, targetText, cancellationToken, referenceIsTranscript),
+                result => result is null);
+
+    private async Task<PronunciationAssessmentResult?> AssessCoreAsync(
+        byte[] audioBytes,
+        string fileName,
+        string contentType,
+        string targetText,
+        CancellationToken cancellationToken,
+        bool referenceIsTranscript)
     {
         if (!_options.Enabled || _httpClient.BaseAddress is null || audioBytes.Length == 0 || string.IsNullOrWhiteSpace(targetText))
             return null;

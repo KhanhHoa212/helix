@@ -23,7 +23,8 @@ public sealed record PracticeStageSummaryDto(
     int BestStarsMeaning,
     int BestAccuracyMeaning,
     int AttemptsCount,
-    DateTimeOffset? LastPlayedAt);
+    DateTimeOffset? LastPlayedAt,
+    int TodayCoinsEarned = 0);
 
 public sealed record PracticeItemDto(
     long Id,
@@ -86,7 +87,8 @@ public sealed record DictationAttemptHistoryItemDto(
     string RankGrade,
     int DurationSeconds,
     bool IsCompleted,
-    DateTimeOffset CompletedAt);
+    DateTimeOffset CompletedAt,
+    IReadOnlyList<SubmitDictationItemResultDto>? ItemResults = null);
 
 public sealed record SubmitDictationItemInput(
     long ItemId,

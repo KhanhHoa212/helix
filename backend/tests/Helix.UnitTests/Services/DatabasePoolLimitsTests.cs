@@ -96,4 +96,15 @@ public class DatabasePoolLimitsTests
     {
         Assert.Equal(connectionString, DependencyInjection.ApplyPoolLimits(connectionString, Settings(("Database:MaxPoolSize", "5"))));
     }
+
+    [Theory]
+    [InlineData("2", "5", 2)]
+    [InlineData("9", "5", 5)] // never above the maximum
+    public void ApplyPoolLimits_WithAMinimum_KeepsThatManyConnections(string minimum, string maximum, int expected)
+    {
+        var result = DependencyInjection.ApplyPoolLimits(Plain,
+            Settings(("Database:MinPoolSize", minimum), ("Database:MaxPoolSize", maximum)));
+
+        Assert.Equal(expected, new NpgsqlConnectionStringBuilder(result).MinPoolSize);
+    }
 }

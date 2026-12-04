@@ -53,4 +53,35 @@ public static class CurrentActorResolver
 
         return actor;
     }
+
+    /// <summary>
+    /// The signed-in student's id: an active student account, or <see cref="ForbiddenAccessException"/>; a missing account is
+    /// <see cref="NotFoundException"/>. Uses the row the JWT validator read for this request, so a student screen does not read
+    /// the same user again; without one (tests, background work) it reads it.
+    /// </summary>
+    public static async Task<long> ActiveStudentIdAsync(
+        IApplicationDbContext context,
+        ICurrentUserService currentUser,
+        CancellationToken cancellationToken)
+    {
+        if (!currentUser.IsAuthenticated || !long.TryParse(currentUser.UserId, out var studentId))
+        {
+            throw new UnauthorizedAccessException();
+        }
+
+        var account = currentUser.ValidatedActor is { } validated && validated.Id == studentId
+            ? validated
+            : await context.Users.AsNoTracking()
+                .Where(user => user.Id == studentId)
+                .Select(user => new AuthenticatedActor(user.Id, user.Role, user.Status, ""))
+                .FirstOrDefaultAsync(cancellationToken)
+              ?? throw new NotFoundException("Student account not found.");
+
+        if (account.Role != UserRole.Student || account.Status != UserStatus.Active)
+        {
+            throw new ForbiddenAccessException();
+        }
+
+        return studentId;
+    }
 }

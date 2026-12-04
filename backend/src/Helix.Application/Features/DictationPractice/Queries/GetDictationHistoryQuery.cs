@@ -1,3 +1,4 @@
+using System.Text.Json;
 using FluentValidation;
 using Helix.Application.Common.Responses;
 using Helix.Application.Contracts.Persistence;
@@ -28,6 +29,11 @@ public sealed class GetDictationHistoryQueryValidator : AbstractValidator<GetDic
 public sealed class GetDictationHistoryQueryHandler
     : IRequestHandler<GetDictationHistoryQuery, PagedResponse<DictationAttemptHistoryItemDto>>
 {
+    private static readonly JsonSerializerOptions JsonOptions = new()
+    {
+        PropertyNameCaseInsensitive = true,
+    };
+
     private readonly IApplicationDbContext _context;
     private readonly ICurrentUserService _currentUser;
 
@@ -63,16 +69,17 @@ public sealed class GetDictationHistoryQueryHandler
 
         var totalCount = await query.CountAsync(cancellationToken);
 
-        var items = await query
+        var rows = await query
             .OrderByDescending(a => a.CompletedAt)
             .ThenByDescending(a => a.Id)
             .Skip((page - 1) * size)
             .Take(size)
-            .Select(a => new DictationAttemptHistoryItemDto(
+            .Select(a => new
+            {
                 a.Id,
                 a.DeckId,
-                a.Deck.Title,
-                a.Deck.CefrLevel,
+                DeckTitle = a.Deck.Title,
+                CefrLevel = a.Deck.CefrLevel,
                 a.GameMode,
                 a.PlayStyle,
                 a.BlankStrategy,
@@ -85,8 +92,31 @@ public sealed class GetDictationHistoryQueryHandler
                 a.RankGrade,
                 a.DurationSeconds,
                 a.IsCompleted,
-                a.CompletedAt))
+                a.CompletedAt,
+                a.ItemResultsJson,
+            })
             .ToListAsync(cancellationToken);
+
+        var items = rows.Select(a => new DictationAttemptHistoryItemDto(
+            a.Id,
+            a.DeckId,
+            a.DeckTitle,
+            a.CefrLevel,
+            a.GameMode,
+            a.PlayStyle,
+            a.BlankStrategy,
+            a.CorrectItems,
+            a.TotalItems,
+            a.AccuracyPercent,
+            a.ScoreXp,
+            a.MaxCombo,
+            a.StarsEarned,
+            a.RankGrade,
+            a.DurationSeconds,
+            a.IsCompleted,
+            a.CompletedAt,
+            DeserializeItemResults(a.ItemResultsJson)))
+            .ToList();
 
         return new PagedResponse<DictationAttemptHistoryItemDto>
         {
@@ -95,5 +125,20 @@ public sealed class GetDictationHistoryQueryHandler
             PageSize = size,
             TotalCount = totalCount
         };
+    }
+
+    private static IReadOnlyList<SubmitDictationItemResultDto> DeserializeItemResults(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+            return [];
+
+        try
+        {
+            return JsonSerializer.Deserialize<List<SubmitDictationItemResultDto>>(json, JsonOptions) ?? [];
+        }
+        catch (JsonException)
+        {
+            return [];
+        }
     }
 }

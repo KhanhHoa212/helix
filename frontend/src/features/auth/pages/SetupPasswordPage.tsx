@@ -1,17 +1,19 @@
-import { useTranslation } from "@/shared/i18n";
-import { useState, type FormEvent } from "react";
+import { useId, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useOneTimeLinkToken } from "@/features/auth/hooks/useOneTimeLinkToken";
 import {
+  AlertCircle,
+  ArrowLeft,
   CheckCircle2,
   Eye,
   EyeOff,
   LockKeyhole,
-  ArrowRight,
 } from "lucide-react";
-import AuthLayout from "@/layouts/AuthLayout";
+import LoginShell from "@/features/auth/components/LoginShell";
+import { DolphinSpinner } from "@/components/common/DolphinMascot";
 import { Button, Field, InlineNotice } from "@/components/ui";
 import client from "@/shared/api/client";
+import { useTranslation } from "@/shared/i18n";
 import { getErrorMessage } from "@/shared/i18n/errorMessages";
 import { ApiError, normalizeApiError } from "@/shared/api/apiError";
 
@@ -20,6 +22,9 @@ export default function SetupPasswordPage() {
   // Read once, then removed from the URL (history, Referer).
   const token = useOneTimeLinkToken();
   const navigate = useNavigate();
+  const passwordId = useId();
+  const confirmId = useId();
+  const passwordRef = useRef<HTMLInputElement>(null);
 
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -31,6 +36,7 @@ export default function SetupPasswordPage() {
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (loading) return;
     setError(null);
 
     if (!token) {
@@ -84,140 +90,225 @@ export default function SetupPasswordPage() {
 
   if (!token) {
     return (
-      <AuthLayout title={t("auth:activateTitle")} note={t("auth:setupAccess")}>
+      <LoginShell
+        busy={false}
+        title={t("auth:activateTitle")}
+        closeTo="/login"
+        closeLabel={t("auth:backSignInCapital")}
+      >
+        <div className="mb-5">
+          <h1 className="m-0 text-[28px] font-semibold leading-tight tracking-[-0.025em] text-ink max-sm:text-[26px]">
+            {t("auth:activateTitle")}
+          </h1>
+          <p className="mb-0 mt-2 text-sm leading-6 text-ink-muted">
+            {t("auth:setupAccess")}
+          </p>
+        </div>
         <div className="space-y-4">
           <InlineNotice tone="danger" title={t("auth:invalidActivation")}>
             {t("auth:invalidActivationDescription")}
           </InlineNotice>
-          <div className="text-center pt-2">
+          <div className="text-center">
             <Link
               to="/login"
-              className="text-sm font-bold text-accent-700 hover:underline"
+              className="inline-flex items-center gap-1.5 text-sm font-medium text-ink-muted underline-offset-4 hover:text-ink hover:underline"
             >
+              <ArrowLeft size={15} aria-hidden="true" />
               {t("auth:backSignInCapital")}
             </Link>
           </div>
         </div>
-      </AuthLayout>
+      </LoginShell>
     );
   }
 
   if (success) {
     return (
-      <AuthLayout title={t("auth:activated")} note={t("auth:accountReady")}>
-        <div className="space-y-6 text-center">
-          <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-emerald-100 text-emerald-600">
-            <CheckCircle2 size={36} />
+      <LoginShell
+        busy={false}
+        title={t("auth:activated")}
+        closeTo="/login"
+        closeLabel={t("auth:backSignInCapital")}
+      >
+        <div className="space-y-5 text-center">
+          <div className="mx-auto flex size-14 items-center justify-center rounded-full bg-emerald-100 text-emerald-600">
+            <CheckCircle2 size={30} aria-hidden="true" />
           </div>
-
-          <div className="space-y-2">
-            <p className="text-sm text-ink-muted">
+          <div>
+            <h1 className="m-0 text-[26px] font-semibold leading-tight tracking-[-0.025em] text-ink">
+              {t("auth:activated")}
+            </h1>
+            <p className="mb-0 mt-2 text-sm leading-6 text-ink-muted">
               {t("auth:activatedDescription")}
             </p>
           </div>
-
           <Button
             variant="primary"
-            icon={ArrowRight}
             onClick={() => navigate("/login")}
-            className="w-full"
+            className="min-h-12 w-full rounded-xl md:min-h-12"
           >
             {t("auth:signInNow")}
           </Button>
         </div>
-      </AuthLayout>
+      </LoginShell>
     );
   }
 
   return (
-    <AuthLayout title={t("auth:setupTitle")} note={t("auth:setupDescription")}>
-      <div className="space-y-4">
-        {error && (
-          <InlineNotice tone="danger" title={t("auth:setupFailed")}>
-            {getErrorMessage(error)}
-          </InlineNotice>
-        )}
+    <LoginShell
+      busy={loading}
+      initialFocusRef={passwordRef}
+      title={t("auth:setupTitle")}
+      closeTo="/login"
+      closeLabel={t("auth:backSignInCapital")}
+    >
+      <div className="mb-6">
+        <h1 className="m-0 text-[28px] font-semibold leading-tight tracking-[-0.025em] text-ink max-sm:text-[26px]">
+          {t("auth:setupTitle")}
+        </h1>
+        <p className="mb-0 mt-2 text-sm leading-6 text-ink-muted">
+          {t("auth:setupDescription")}
+        </p>
+      </div>
 
-        <form noValidate onSubmit={handleSubmit} className="grid gap-[18px]">
-          <Field label={t("auth:newPasswordLower")} required>
-            <div className="relative flex items-center [&>svg]:pointer-events-none [&>svg]:absolute [&>svg]:left-3 [&>svg]:text-ink-subtle">
-              <LockKeyhole size={18} aria-hidden="true" />
+      <form noValidate onSubmit={handleSubmit} aria-busy={loading}>
+        <div className="grid gap-4">
+          <Field
+            label={
+              <label htmlFor={passwordId} className="cursor-pointer">
+                {t("auth:newPasswordLower")}
+              </label>
+            }
+            required
+            className="gap-3 [&>span:first-child]:text-sm [&>span:first-child]:font-medium [&>span:first-child]:leading-5"
+          >
+            <div className="relative flex items-center [&>svg]:pointer-events-none [&>svg]:absolute [&>svg]:left-3.5 [&>svg]:text-ink-subtle">
+              <LockKeyhole size={17} aria-hidden="true" />
               <input
-                className="pl-10 pr-11"
+                ref={passwordRef}
+                id={passwordId}
+                className="h-12 w-full rounded-xl pl-10 pr-12 text-base transition-colors focus:ring-2 md:text-sm"
                 type={showPassword ? "text" : "password"}
                 value={password}
-                onChange={(e) => setPassword(e.target.value)}
+                onChange={(e) => {
+                  setPassword(e.target.value);
+                  if (error) setError(null);
+                }}
                 placeholder={t("auth:minimumEight")}
                 required
                 minLength={8}
                 autoComplete="new-password"
+                readOnly={loading}
               />
               <button
                 type="button"
-                className="absolute right-2.5 flex h-7 w-7 items-center justify-center text-ink-subtle hover:text-ink"
+                className="absolute inset-y-0 right-1 my-auto grid size-10 place-items-center rounded-lg border-0 bg-transparent text-ink-subtle transition-colors hover:bg-brand-50 hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600"
                 onClick={() => setShowPassword(!showPassword)}
                 aria-label={
                   showPassword ? t("auth:hidePassword") : t("auth:showPassword")
                 }
+                aria-pressed={showPassword}
               >
-                {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                {showPassword ? (
+                  <EyeOff size={18} aria-hidden="true" />
+                ) : (
+                  <Eye size={18} aria-hidden="true" />
+                )}
               </button>
             </div>
           </Field>
 
-          <Field label={t("auth:confirmPasswordLower")} required>
-            <div className="relative flex items-center [&>svg]:pointer-events-none [&>svg]:absolute [&>svg]:left-3 [&>svg]:text-ink-subtle">
-              <LockKeyhole size={18} aria-hidden="true" />
+          <Field
+            label={
+              <label htmlFor={confirmId} className="cursor-pointer">
+                {t("auth:confirmPasswordLower")}
+              </label>
+            }
+            required
+            className="gap-3 [&>span:first-child]:text-sm [&>span:first-child]:font-medium [&>span:first-child]:leading-5"
+          >
+            <div className="relative flex items-center [&>svg]:pointer-events-none [&>svg]:absolute [&>svg]:left-3.5 [&>svg]:text-ink-subtle">
+              <LockKeyhole size={17} aria-hidden="true" />
               <input
-                className="pl-10 pr-11"
+                id={confirmId}
+                className="h-12 w-full rounded-xl pl-10 pr-12 text-base transition-colors focus:ring-2 md:text-sm"
                 type={showConfirmPassword ? "text" : "password"}
                 value={confirmPassword}
-                onChange={(e) => setConfirmPassword(e.target.value)}
+                onChange={(e) => {
+                  setConfirmPassword(e.target.value);
+                  if (error) setError(null);
+                }}
                 placeholder={t("auth:reenter")}
                 required
                 minLength={8}
                 autoComplete="new-password"
+                readOnly={loading}
               />
               <button
                 type="button"
-                className="absolute right-2.5 flex h-7 w-7 items-center justify-center text-ink-subtle hover:text-ink"
+                className="absolute inset-y-0 right-1 my-auto grid size-10 place-items-center rounded-lg border-0 bg-transparent text-ink-subtle transition-colors hover:bg-brand-50 hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600"
                 onClick={() => setShowConfirmPassword(!showConfirmPassword)}
                 aria-label={
                   showConfirmPassword
                     ? t("auth:hidePassword")
                     : t("auth:showPassword")
                 }
+                aria-pressed={showConfirmPassword}
               >
-                {showConfirmPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                {showConfirmPassword ? (
+                  <EyeOff size={18} aria-hidden="true" />
+                ) : (
+                  <Eye size={18} aria-hidden="true" />
+                )}
               </button>
             </div>
           </Field>
+        </div>
 
-          <p className="text-xs text-ink-muted">
-            {t("auth:passwordRule")}
-            <br />
-            {t("auth:activationRule")}
-          </p>
+        <p className="mb-0 mt-3 text-xs leading-5 text-ink-muted">
+          {t("auth:passwordRule")}
+          <br />
+          {t("auth:activationRule")}
+        </p>
 
-          <Button
-            type="submit"
-            variant="primary"
-            disabled={loading}
-            className="w-full mt-2"
+        {error ? (
+          <div
+            className="mt-3.5 flex items-center gap-2.5 rounded-xl border border-red-200/90 bg-red-50/80 px-3.5 py-2.5 text-[13px] text-red-700 shadow-xs"
+            role="alert"
           >
-            {loading ? t("common:actions.working") : t("auth:activate")}
-          </Button>
-
-          <div className="text-center pt-2">
-            <Link
-              to="/login"
-              className="text-xs font-semibold text-ink-muted hover:text-ink"
-            >
-              {t("auth:backSignInCapital")}
-            </Link>
+            <AlertCircle
+              size={16}
+              className="shrink-0 text-red-500"
+              aria-hidden="true"
+            />
+            <span className="flex-1 font-medium leading-snug">
+              {getErrorMessage(error)}
+            </span>
           </div>
-        </form>
-      </div>
-    </AuthLayout>
+        ) : null}
+
+        <Button
+          type="submit"
+          variant="primary"
+          disabled={!password || !confirmPassword}
+          aria-disabled={loading || undefined}
+          aria-busy={loading || undefined}
+          leadingIcon={loading ? <DolphinSpinner size={18} /> : undefined}
+          className="mt-5 min-h-12 w-full rounded-xl aria-disabled:cursor-wait md:min-h-12"
+        >
+          {loading ? t("common:actions.working") : t("auth:activate")}
+        </Button>
+
+        <div className="mt-4 text-center">
+          <Link
+            to="/login"
+            className="inline-flex items-center gap-1.5 text-sm font-medium text-ink-muted underline-offset-4 hover:text-ink hover:underline"
+          >
+            <ArrowLeft size={15} aria-hidden="true" />
+            {t("auth:backSignInCapital")}
+          </Link>
+        </div>
+      </form>
+    </LoginShell>
   );
 }

@@ -30,7 +30,8 @@ public sealed record ProficiencyEvidence(
     ActivityEvidence Activity,
     IReadOnlyList<string> Goals,
     IReadOnlyList<string> FocusSkills,
-    string Fingerprint)
+    string Fingerprint,
+    RecommendedFocusEvidence? RecommendedFocus = null)
 {
     /// <summary>Every evidence id in the pack, for checking the ids a summary cites.</summary>
     public IReadOnlySet<string> Ids() => SkillOfIds().Keys.Concat(SpeakingPatterns.Select(p => p.Id))
@@ -83,6 +84,9 @@ public sealed record MentorEvidence(string Id, string Text, DateTimeOffset At);
 
 public sealed record ActivityEvidence(int SpeakingSessions, int ListeningQuizzes, int DictationGames);
 
+/// <summary>The top recommendation decided by the deterministic planner, passed to the AI summary so prose and buttons agree.</summary>
+public sealed record RecommendedFocusEvidence(string Kind, string Reason, string? Skill, string? DetailTopic);
+
 /// <summary>One graded placement answer as the pack needs it.</summary>
 /// <param name="Key">The delivery item id (0 when unknown); <paramref name="TestOrder"/> is 0 for the newest test.</param>
 public sealed record AnsweredItem(string Skill, string? Cefr, string? Label, bool Correct, long Key = 0, string? Question = null,
@@ -99,7 +103,8 @@ public sealed record ProficiencyEvidenceInput(
     ActivityEvidence Activity,
     IReadOnlyList<string> Goals,
     IReadOnlyList<string> FocusSkills,
-    DateTimeOffset Now);
+    DateTimeOffset Now,
+    RecommendedFocusEvidence? RecommendedFocus = null);
 
 public static class ProficiencyEvidenceRules
 {
@@ -193,9 +198,9 @@ public static class ProficiencyEvidenceRules
         var dates = input.TestDates.OrderDescending().ToList();
         var enough = dates.Count > 0 && input.Answers.Count > 0;
         var fingerprint = Fingerprint(dates.Count, dates.FirstOrDefault(), input.Answers.Count, skills, bands, topics, patterns, mentor,
-            input.Goals, input.FocusSkills, items.Select(i => i.Id));
+            input.Goals, input.FocusSkills, items.Select(i => i.Id), input.RecommendedFocus);
         return new ProficiencyEvidence(enough, dates.Count, dates.Count > 0 ? dates[0] : null, input.Answers.Count, skills, bands, topics, items,
-            patterns, mentor, input.Activity, input.Goals, input.FocusSkills, fingerprint);
+            patterns, mentor, input.Activity, input.Goals, input.FocusSkills, fingerprint, input.RecommendedFocus);
     }
 
     /// <summary>The topic of a detail label: the part before a colon ("Detail: reason" is a Detail question), trimmed. Null when empty.</summary>
@@ -228,16 +233,23 @@ public static class ProficiencyEvidenceRules
 
     private static string Fingerprint(int tests, DateTimeOffset latest, int answers, IReadOnlyList<SkillEvidence> skills,
         IReadOnlyList<BandEvidence> bands, IReadOnlyList<TopicEvidence> topics, IReadOnlyList<PatternEvidence> patterns, MentorEvidence? mentor,
-        IReadOnlyList<string> goals, IReadOnlyList<string> focus, IEnumerable<string>? items = null)
+        IReadOnlyList<string> goals, IReadOnlyList<string> focus, IEnumerable<string>? items = null,
+        RecommendedFocusEvidence? recommendedFocus = null)
     {
         // Confidence is left out: it is recomputed with ageing whenever the state is rebuilt, which is not new evidence.
         var canonical = new
         {
             tests, latest = latest.ToUniversalTime().ToString("O"), answers,
-            skills = skills.Select(s => new { s.Id, s.Level, s.HeldLevel, s.Status, s.EvidenceCount }),
+            // How many rows a skill has is left out: every practice session adds one, and the summary is only worth rewriting when
+            // what it says (levels, states, test answers, feedback, goals) changes.
+            skills = skills.Select(s => new { s.Id, s.Level, s.HeldLevel, s.Status }),
             bands, topics = topics.Select(t => new { t.Id, t.Correct, t.Total }), patterns,
             mentor = mentor is null ? null : new { mentor.Text, at = mentor.At.ToUniversalTime().ToString("O") },
-            goals, focus, items = items?.ToArray() ?? []
+            goals, focus, items = items?.ToArray() ?? [],
+            // Only what the student is sent to do (the kind of step and its skill), not why or which knowledge point: the planner may
+            // reword either without the student's picture changing, and each change would send the summary to the AI again. The prompt
+            // still receives the whole recommendation.
+            recommended = recommendedFocus is null ? null : new { recommendedFocus.Kind, recommendedFocus.Skill }
         };
         var bytes = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(canonical, FingerprintJson));
         return Convert.ToHexString(SHA256.HashData(bytes));

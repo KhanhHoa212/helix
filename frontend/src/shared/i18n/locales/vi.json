@@ -275,7 +275,22 @@
         "featuredTitle": "Word Quest Arcade: Nghe & Điền Ô Trống _____",
         "featuredDesc": "2 chế độ game gõ phím cực cuốn: Giải Mã Âm Thanh (nghe -> gõ -> hiện nghĩa tiếng Việt) & Thử Thách Nghĩa Việt (nhìn nghĩa -> điền ô trống _____). Tích Combo, Sao & XP!",
         "featuredCta": "Vào Game Ngay",
-        "dashboardSubtitle": "Luyện nghe chép chính tả & nhìn nghĩa tiếng Việt điền ô trống _____ dạng game leo sao."
+        "dashboardSubtitle": "Luyện nghe chép chính tả & nhìn nghĩa tiếng Việt điền ô trống _____ dạng game leo sao.",
+        "todayCoinsAvailable": "Hôm nay còn tối đa 40 xu",
+        "todayCoinsPartial": "Hôm nay: {{earned}}/40 xu",
+        "todayCoinsFull": "Đã nhận đủ 40/40 xu hôm nay",
+        "historyFilterAll": "Tất cả chế độ",
+        "historyFilterListen": "Nghe & Gõ",
+        "historyFilterMeaning": "Đoán nghĩa & Phản xạ",
+        "historyViewWords": "Từ đã chơi ({{count}})",
+        "historyHideWords": "Thu gọn từ",
+        "historyWrongOnly": "Chỉ từ sai ({{count}})",
+        "historyAllWords": "Tất cả ({{count}})",
+        "historyNotebookHint": "Muốn xem sổ từ vựng học tập lâu dài?",
+        "historyNotebookCta": "Mở Sổ Tay Từ Vựng",
+        "historyReplay": "Chơi lại",
+        "historyAccuracy": "{{correct}}/{{total}} ({{percent}}%)",
+        "clearSearch": "Xóa tìm kiếm"
       },
       "arena": {
         "backToMap": "Bản đồ",
@@ -455,6 +470,11 @@
         "countStandard10": "10 từ (Chuẩn)",
         "countChallenging15": "15 từ (Thách thức)",
         "countMaxAll": "Tất cả",
+        "countQuick10": "10 từ",
+        "countAllCount": "Cả bộ ({{count}})",
+        "roundLengthLabel": "Độ dài:",
+        "focusWrongBadge": "Đang ôn {{count}} từ vừa sai",
+        "playFullDeckBtn": "Chơi cả bộ",
         "countBadge": "{{count}} câu",
         "openCustomModalBtn": "Tự nhập bộ của bạn",
         "customDeckTag": "Tự tạo",
@@ -512,6 +532,7 @@
         "itemsCount": "câu",
         "yourAnswerLabel": "Bạn đã gõ:",
         "playAgain": "Chơi Lại",
+        "retryWrongWords": "Ôn lại {{count}} từ vừa sai",
         "backToMap": "Bản Đồ Màn Chơi",
         "switchToMeaning": "Thử tiếp: Nghĩa Việt Điền _____",
         "switchToListen": "Thử tiếp: Nghe Giải Mã Âm Thanh",
@@ -684,6 +705,7 @@
     "importStudents": "Nhập danh sách học viên",
     "systemAudit": "Hệ thống và nhật ký",
     "auditTrail": "Nhật ký hoạt động",
+    "aiReports": "Báo cáo AI",
     "importReviews": "Duyệt danh sách nhập",
     "systemSchedule": "Lịch toàn hệ thống",
     "systemSettings": "Thiết lập hệ thống",
@@ -742,6 +764,7 @@
     "usersDescription": "Quản lý tài khoản, vai trò và trạng thái",
     "bulkImportDescription": "Tạo tài khoản học viên từ danh sách Excel",
     "auditDescription": "Theo dõi sự kiện bảo mật và hoạt động tài khoản",
+    "aiReportsDescription": "Mức sử dụng, token và lỗi của mọi tác vụ AI",
     "importReviewsDescription": "Duyệt các yêu cầu nhập dữ liệu trong hệ thống",
     "scheduleDescription": "Xem thời khóa biểu và phân công phòng học",
     "settingsDescription": "Quản lý thiết lập và tham số hệ thống",
@@ -3563,7 +3586,9 @@
         "Manual": "Tự biên soạn",
         "AI": "AI tạo từ tài liệu",
         "Import": "Nhập từ tệp",
-        "LegacyReconstructed": "Chuyển từ dữ liệu cũ"
+        "LegacyReconstructed": "Chuyển từ dữ liệu cũ",
+        "SelfStudyAi": "AI soạn cho tự học",
+        "Reported": "Có học sinh báo lỗi"
       },
       "tabApprovedBadge": "{{count, number}} đã duyệt",
       "activeScopeLabel": "Đang xem:",
@@ -3604,6 +3629,7 @@
         "importFile": "Nhập từ tệp",
         "fastApproveSelected": "Duyệt mục đã chọn ({{count, number}})…",
         "fastApproveAllInView": "Duyệt bản nháp đang hiển thị",
+        "selectedCountLabel": "Đã chọn {{count, number}} mục",
         "clearSelection": "Bỏ chọn",
         "previewStudent": "Góc nhìn Học viên",
         "previewCoordinator": "Góc nhìn Điều phối viên",
@@ -3730,7 +3756,8 @@
         "readingPassageShort": "Đoạn văn bài đọc ngắn hơn 25 từ; hãy kiểm tra lại ngữ cảnh.",
         "listeningAudioRequired": "Bộ câu hỏi Nghe hiểu bắt buộc có tệp âm thanh đính kèm.",
         "listeningTranscriptRecommended": "Nên bổ sung lời thoại bài nghe để kiểm tra nội dung và giải thích đáp án.",
-        "setQuestionsRequired": "Bộ bài đọc hoặc bài nghe cần có ít nhất một câu hỏi."
+        "setQuestionsRequired": "Bộ bài đọc hoặc bài nghe cần có ít nhất một câu hỏi.",
+        "explanationNotVietnamese": "Phần giải thích chưa có tiếng Việt. Phần tự học hiện giải thích ngay sau khi học sinh trả lời, nên hãy bổ sung giải thích tiếng Việt."
       },
       "fastApprove": {
         "modalTitle": "Xác nhận Duyệt nhanh & Tự duyệt nội dung (Fast-Approve)",
@@ -3831,7 +3858,16 @@
       "showPanel": "Hiện danh mục kỹ năng",
       "hidePanel": "Thu gọn danh mục",
       "switchBank": "Đổi ngân hàng",
-      "unitQuestion": "mục"
+      "unitQuestion": "mục",
+      "studentReports": {
+        "systemMade": "Hệ thống tạo (tự học)",
+        "count": "{{count, number}} báo lỗi",
+        "title": "Học sinh báo lỗi",
+        "hint": "Học sinh gửi các báo lỗi này từ phần tự học. Nếu câu không có lỗi thì đóng báo lỗi: câu AI đang bị ẩn sẽ được phát lại. Muốn sửa câu thì chỉnh sửa hoặc xóa câu.",
+        "resolve": "Đóng báo lỗi",
+        "resolved": "Đã đóng báo lỗi",
+        "noNote": "Không có ghi chú"
+      }
     },
     "authoring": {
       "previewNotice": "Bản mẫu dùng dữ liệu minh họa. Thay đổi chỉ giữ trong tab này và mất khi tải lại. Dữ liệu thật không bị cập nhật.",
@@ -4407,6 +4443,7 @@
       "deleteTitle": "Xóa khỏi ngân hàng câu hỏi?",
       "deleteHelp": "Nội dung này sẽ không được chọn cho hoạt động mới. Bài làm, kết quả và các phiên bản đã sử dụng vẫn được giữ.",
       "reviewIncomplete": "Một số mục vẫn là bản nháp. Vui lòng xem các vấn đề sau:",
+      "blockerEvidence": "(liên quan: {{evidence}})",
       "documentFlowPending": "Chức năng xử lý tài liệu chưa sẵn sàng. Bạn vẫn có thể tự soạn câu hỏi.",
       "errors": {
         "DEFAULT": "Chưa thể hoàn tất thao tác. Vui lòng thử lại.",
@@ -4786,7 +4823,7 @@
       "historyAnswered_one": "Đã làm {{count}} câu",
       "historyAnswered_other": "Đã làm {{count}} câu",
       "historyScore": "{{earned}}/{{max}} điểm",
-      "backToHub": "Về Góc học tập",
+      "backToHub": "Về Trung tâm học tập",
       "takeTestPrompt": "Làm bài kiểm tra thích ứng (~30 phút) để AI xác định chính xác trình độ và mở khóa bản đồ kỹ năng.",
       "startTestButton": "Làm bài kiểm tra năng lực",
       "inProgressNotice": "Bạn đang có bài kiểm tra chưa hoàn thành.",
@@ -4811,13 +4848,34 @@
         "title": "Hồ sơ năng lực",
         "intro": "Mức tiếng Anh hiện tại của bạn và căn cứ của nó.",
         "loadError": "Không tải được hồ sơ năng lực của bạn.",
-        "currentLevel": "Mức hiện tại",
+        "currentLevel": "Trình độ chung",
+        "practiceNowTitle": "Bước luyện tiếp theo",
+        "practiceSkillCta": "Luyện {{skill}} ngay",
+        "ceilingRetakeTitle": "Bạn đã luyện vượt mức xếp lớp hiện tại",
+        "ceilingRetakeBody": "Bạn đã nắm vững mức luyện trần ở kỹ năng {{skill}}. Hãy làm lại bài kiểm tra để mở mức cao hơn.",
+        "ceilingRetakeCta": "Làm lại bài kiểm tra để mở mức cao hơn",
+        "practisingTag": "Đang luyện {{level}}",
+        "assessedLevelLabel": "Trình độ đã đo",
+        "assessedAndPractising": "Trình độ {{measured}} · Đang luyện {{practice}}",
+        "practiceProgressTitle": "Tiến độ tự luyện",
+        "priorityToday": "Ưu tiên hôm nay",
         "notMeasured": "Chưa đo",
         "notMeasuredHelp": "Làm bài kiểm tra đầu vào để thấy mức và các kỹ năng của bạn ở đây. Hệ thống không đoán mức trước khi bạn làm bài.",
         "goToHub": "Đến Learning Hub",
         "measuredOn": "Bài gần nhất vào {{date}}",
         "basedOn_one": "dựa trên {{count}} bài",
         "basedOn_other": "dựa trên {{count}} bài",
+        "trustChip_one": "Dựa trên {{count}} bài",
+        "trustChip_other": "Dựa trên {{count}} bài",
+        "goalsChip": "Mục tiêu",
+        "goalsDrawerClose": "Đóng mục tiêu",
+        "nextTargetShort": "Đích: {{level}}",
+        "planThenLabel": "Sau đó:",
+        "matrixViewDetails": "Chi tiết",
+        "matrixViewRadar": "Bản đồ Radar",
+        "historyToggleOpen": "Xem bảng",
+        "historyToggleClose": "Thu gọn",
+        "historyLatestCompact": "Gần nhất: {{date}}",
         "overall": "Tổng thể",
         "overallHelp": "Mức tổng thể là trung bình các kỹ năng đã đo. Nó mô tả toàn bộ hồ sơ của bạn, không phải từng kỹ năng.",
         "canDoTitle": "Khả năng ứng dụng thực tế",
@@ -4849,6 +4907,9 @@
         "coreVerified": "3/3 kỹ năng cốt lõi đạt chuẩn",
         "currentMilestone": "Bạn đang ở đây",
         "nextMilestone": "Mục tiêu kế tiếp",
+        "nextBandLabel": "Đích kế tiếp",
+        "cefrPathLabel": "Lộ trình CEFR",
+        "topLevelReached": "Đã đạt mốc cao nhất C2",
         "stageProgress": "Bậc {{current}}/{{total}} ({{level}})",
         "unlockedBadge": "Đã mở khóa",
         "lockedBadge": "Chưa mở khóa",
@@ -4889,10 +4950,35 @@
         "trackLabelNone": "{{skill}}: chưa đo",
         "historyTitle": "Các bài kiểm tra của bạn",
         "historyEmpty": "Bạn chưa làm bài kiểm tra đầu vào nào.",
+        "practiceGrammar": "Luyện ngữ pháp",
+        "practiceVocabulary": "Luyện từ vựng",
+        "practiceReading": "Luyện đọc hiểu",
         "practiceListening": "Luyện nghe",
         "practiceSpeaking": "Luyện nói",
         "practicePronunciation": "Luyện phát âm",
         "practiceWriting": "Luyện viết",
+        "measuredSkillsCount": "Đã đo {{measured}}/{{total}} kỹ năng",
+        "measuredGroup": "Đã đánh giá",
+        "unmeasuredGroup": "Chưa đo",
+        "matrixCoverageTitle": "Độ phủ hồ sơ kỹ năng",
+        "matrixCoverageHint_one": "Còn {{count}} kỹ năng chưa đo để hoàn thiện hồ sơ.",
+        "matrixCoverageHint_other": "Còn {{count}} kỹ năng chưa đo để hoàn thiện hồ sơ.",
+        "matrixCoverageComplete": "Đã đánh giá đầy đủ cả 7 kỹ năng.",
+        "unlockSkillHint": "Luyện tập hoặc hoàn thành bài đánh giá có kỹ năng này để mở khóa mức CEFR và nhận xét chi tiết.",
+        "unlockBenefits": {
+          "cefr": "Xác định mức CEFR",
+          "feedback": "Nhận xét AI chi tiết",
+          "topics": "Chủ đề cần ưu tiên"
+        },
+        "historyCols": {
+          "date": "Thời gian",
+          "result": "Kết quả",
+          "accuracy": "Độ chính xác",
+          "action": "Báo cáo"
+        },
+        "viewDetails": "Chi tiết",
+        "historyShowMore": "Xem thêm {{count}} bài nữa",
+        "historyShowLess": "Thu gọn còn 5 bài gần nhất",
         "trendSteady": "Duy trì phong độ",
         "trendImproving": "Đang tiến bộ",
         "scoreTrend": "Xu hướng kết quả",
@@ -4900,15 +4986,31 @@
         "retakeSubtext": "Cập nhật lại hồ sơ năng lực bất cứ lúc nào.",
         "goals": {
           "title": "Mục tiêu của bạn",
-          "help": "Trung tâm học tập ưu tiên gợi ý các kỹ năng bạn chọn, và AI luyện tập dựa vào mục tiêu này. Cả hai đều không bắt buộc.",
+          "help": "Ưu tiên gợi ý ở Trung tâm học tập & luyện AI.",
           "edit": "Sửa mục tiêu",
-          "skillsLabel": "Kỹ năng muốn ưu tiên",
+          "moreGoals": "+{{count}} mục tiêu khác",
+          "lessGoals": "Thu gọn",
+          "skillsLabel": "Kỹ năng ưu tiên",
           "goalsLabel": "Mục tiêu học tập",
           "noSkills": "Chưa chọn kỹ năng nào.",
           "noGoals": "Chưa có mục tiêu.",
+          "emptyTitle": "Cá nhân hóa lộ trình học của bạn",
+          "emptyBody": "Chọn kỹ năng ưu tiên và mục tiêu học tập để HELIX gợi ý bài luyện phù hợp nhất cho bạn.",
+          "setupAction": "Thiết lập mục tiêu",
+          "addSkills": "Chọn kỹ năng",
+          "addGoals": "Thêm mục tiêu",
           "skillsQuestion": "Bạn muốn ưu tiên kỹ năng nào?",
           "goalsQuestion": "Bạn học tiếng Anh để làm gì?",
+          "customLabel": "Mục tiêu riêng khác (không bắt buộc)",
           "placeholder": "Ví dụ: tự tin nói chuyện với người nước ngoài, đạt điểm cao bài thi ở trường…",
+          "presets": {
+            "conversation": "Giao tiếp tự tin hằng ngày",
+            "grades": "Nâng điểm tiếng Anh ở trường",
+            "media": "Hiểu nhạc & phim tiếng Anh",
+            "vocabulary": "Mở rộng từ vựng hằng ngày",
+            "pronunciation": "Phát âm chuẩn và rõ ràng",
+            "exams": "Ôn luyện kỳ thi tiếng Anh"
+          },
           "save": "Lưu mục tiêu",
           "cancel": "Huỷ",
           "loadError": "Không tải được mục tiêu của bạn."
@@ -4940,7 +5042,9 @@
             "band": "{{skill}} ở câu mức {{level}}: đúng {{correct}}/{{total}} câu",
             "speaking": "Lỗi hay lặp khi luyện nói: {{pattern}}"
           },
-          "picksIdle": "Đây là phần hệ thống tự tổng hợp từ kết quả của bạn; nhận xét của AI sẽ hiện ở đây khi sẵn sàng."
+          "picksIdle": "Đây là phần hệ thống tự tổng hợp từ kết quả của bạn; nhận xét của AI sẽ hiện ở đây khi sẵn sàng.",
+          "expand": "Xem nhận xét đầy đủ",
+          "collapse": "Thu gọn"
         },
         "review": {
           "verdict": {
@@ -4953,12 +5057,27 @@
           "workOn": "Cần cải thiện",
           "nextGoal": "Mục tiêu tiếp theo",
           "basisTitle": "Căn cứ đánh giá",
+          "basisCollapsedHint": "Xem chi tiết theo từng mức",
           "band": "câu mức {{level}}: đúng {{correct}}/{{total}}",
           "strongTopics": "Làm tốt: {{topics}}",
           "weakTopics": "Còn sai nhiều: {{topics}}",
+          "strongTopicsLabel": "Làm tốt",
+          "weakTopicsLabel": "Còn sai nhiều",
+          "showAllBasis": "Xem căn cứ đánh giá",
+          "hideAllBasis": "Thu gọn căn cứ",
           "strongest": "Thế mạnh: {{skill}}",
           "priority": "Ưu tiên: {{skill}}",
-          "practice": "Luyện tập"
+          "practice": "Luyện tập",
+          "readMore": "Xem thêm",
+          "readLess": "Thu gọn"
+        },
+        "radar": {
+          "title": "Bản đồ 7 kỹ năng",
+          "ariaLabel": "Biểu đồ radar năng lực 7 kỹ năng theo khung CEFR",
+          "measured": "Đã đo",
+          "practising": "Đang tự luyện",
+          "unmeasured": "Chưa đo",
+          "clickHint": "Bấm kỹ năng để xem chi tiết"
         }
       },
       "noSkillsData": "Chưa có dữ liệu kỹ năng. Hãy hoàn thành bài kiểm tra để xem chi tiết.",
@@ -7256,7 +7375,10 @@
   },
   "admin": {
     "classWorkspace": {
-      "attendanceNote": "Điểm danh do mentor ghi nhận. Ở đây chỉ để xem.",
+      "attendanceNote": "Quản trị viên có thể ghi nhận hoặc sửa điểm danh bất kỳ lúc nào; mọi thay đổi đều được ghi vào nhật ký hệ thống.",
+      "attendanceNotStarted": "Buổi học chưa bắt đầu nên chưa thể ghi nhận điểm danh.",
+      "attendanceLockedHint": "Đã khóa với mentor",
+      "attendanceSaved": "Đã lưu điểm danh của {{name}}.",
       "assignmentsIntro": "Mọi bài tập của lớp cùng hạn nộp, thang điểm và tiến độ nộp bài. Chỉ để xem.",
       "noLessonsHelp": "Hãy tạo các buổi học từ lịch học hằng tuần trong phần Cài đặt."
     },
@@ -7729,7 +7851,8 @@
         "systemAction": "Thao tác hệ thống",
         "authLoginSucceeded": "Đăng nhập thành công",
         "authRefreshTokenReuse": "Phát hiện dùng lại token phiên đăng nhập",
-        "submissionAiFeedbackReEvaluationRequested": "Yêu cầu AI đánh giá lại bài nộp"
+        "submissionAiFeedbackReEvaluationRequested": "Yêu cầu AI đánh giá lại bài nộp",
+        "catalogStudentReportsResolved": "Đóng báo lỗi của học sinh"
       },
       "entities": {
         "user": "Tài khoản",
@@ -8069,8 +8192,7 @@
         "overview": "Tổng quan",
         "queues": "Hàng đợi",
         "security": "Bảo mật",
-        "server": "Máy chủ",
-        "assistant": "Trợ lý AI"
+        "server": "Máy chủ"
       },
       "attention": {
         "title": "Cần chú ý",
@@ -8231,7 +8353,10 @@
           "sessionCleanup": "Dọn phiên đăng nhập",
           "googleCalendar": "Đồng bộ Google Calendar",
           "pronunciation": "Chấm phát âm",
-          "assistantRetention": "Dọn nội dung trò chuyện trợ lý AI"
+          "assistantRetention": "Dọn nội dung trò chuyện trợ lý AI",
+          "selfStudyAi": "AI soạn câu hỏi tự học",
+          "selfStudyBankWarmer": "Làm nóng bộ đệm ngân hàng tự học",
+          "aiUsage": "Ghi nhận mức dùng AI"
         },
         "reasons": {
           "stopped": "Đã dừng hẳn, cần khởi động lại máy chủ",
@@ -8804,6 +8929,214 @@
         },
         "priorityTitle": "Nên xử lý trước"
       }
+    },
+    "aiReports": {
+      "eyebrow": "AI",
+      "title": "Báo cáo AI",
+      "description": "Mức sử dụng, token và lỗi của mọi tác vụ AI trong hệ thống. Chỉ có số liệu tổng hợp, không có nội dung câu hỏi hay câu trả lời.",
+      "backToOverview": "Báo cáo AI",
+      "periodLabel": "Khoảng thời gian",
+      "periodOption": "{{days}} ngày",
+      "periodSummary": "{{days}} ngày gần nhất.",
+      "dataSince": "Dữ liệu từ {{date}}.",
+      "dataNone": "Chưa ghi nhận lượt chạy nào.",
+      "configured": "Đã cấu hình",
+      "notConfigured": "Chưa cấu hình",
+      "lastUsedAt": "Dùng lần cuối {{date}}",
+      "neverUsed": "Chưa từng dùng",
+      "provider": {
+        "Gemini": "Gemini",
+        "SelfHosted": "Dịch vụ tự vận hành"
+      },
+      "status": {
+        "Healthy": "Ổn định",
+        "Attention": "Cần chú ý",
+        "Idle": "Chưa dùng",
+        "NotConfigured": "Chưa cấu hình"
+      },
+      "stats": {
+        "operations": "Lượt chạy",
+        "successRate": "Tỷ lệ thành công",
+        "requests": "Yêu cầu gửi AI",
+        "inputTokens": "Token vào",
+        "outputTokens": "Token ra",
+        "thinkingTokens": "Token suy luận",
+        "averageLatency": "Độ trễ TB",
+        "users": "Người dùng",
+        "noValue": "—",
+        "seconds": "{{value}} giây"
+      },
+      "trend": {
+        "title": "Lượt chạy theo ngày",
+        "description": "Số lượt chạy mỗi ngày và số lượt lỗi, theo ngày giờ Việt Nam.",
+        "chartLabel": "Biểu đồ lượt chạy và lượt lỗi theo ngày",
+        "noActivity": "Chưa có lượt chạy nào trong khoảng thời gian này.",
+        "operations": "Lượt chạy",
+        "failed": "Lượt lỗi",
+        "tokens": "Token",
+        "date": "Ngày",
+        "showTable": "Xem dạng bảng"
+      },
+      "columns": {
+        "feature": "Tác vụ",
+        "provider": "Nhà cung cấp và mô hình",
+        "status": "Trạng thái",
+        "operations": "Lượt chạy",
+        "successRate": "Thành công",
+        "averageLatency": "Độ trễ TB",
+        "tokens": "Token",
+        "users": "Người dùng",
+        "lastUsed": "Dùng lần cuối",
+        "open": "Xem báo cáo"
+      },
+      "overview": {
+        "emptyGroup": "Chưa có tác vụ nào"
+      },
+      "groups": {
+        "academic": {
+          "title": "Học vụ",
+          "description": "Trợ lý AI tạo chương trình, khóa học và lớp học."
+        },
+        "content": {
+          "title": "Nội dung và ngân hàng câu hỏi",
+          "description": "Tạo, bổ sung và rà soát câu hỏi, giải thích đáp án."
+        },
+        "assessment": {
+          "title": "Đánh giá và chấm bài",
+          "description": "Nhận xét xếp lớp, tổng hợp trình độ và gợi ý nhận xét bài nộp."
+        },
+        "practice": {
+          "title": "Học viên luyện tập",
+          "description": "Hội thoại, bài luyện và bài nghe do AI tạo cho học viên."
+        },
+        "speech": {
+          "title": "Giọng nói (tự vận hành)",
+          "description": "Chấm phát âm và đọc văn bản bằng dịch vụ riêng của HELIX."
+        }
+      },
+      "models": {
+        "title": "Theo mô hình",
+        "description": "Mỗi dòng là một mô hình đã xử lý yêu cầu. Cột token: vào / ra / suy luận.",
+        "model": "Mô hình",
+        "unknown": "Không xác định",
+        "p95Latency": "Độ trễ P95",
+        "tokens": "Token vào / ra / suy luận",
+        "fallbacks": "Dùng mô hình dự phòng",
+        "empty": "Chưa có dữ liệu theo mô hình",
+        "emptyDescription": "Chưa có lượt chạy nào trong khoảng thời gian này."
+      },
+      "errors": {
+        "title": "Lỗi",
+        "label": "Loại lỗi",
+        "code": "Mã lỗi",
+        "count": "Số lượt",
+        "empty": "Không có lỗi",
+        "emptyDescription": "Không có lượt chạy nào thất bại trong khoảng thời gian này.",
+        "labels": {
+          "AI_TIMEOUT": "Quá thời gian chờ",
+          "AI_RATE_LIMITED": "Bị giới hạn tốc độ",
+          "AI_QUOTA_EXHAUSTED": "Hết hạn mức trong ngày",
+          "AI_UNAVAILABLE": "Dịch vụ AI không khả dụng",
+          "AI_ACCESS_DENIED": "Bị từ chối truy cập",
+          "AI_MODEL_UNAVAILABLE": "Mô hình không khả dụng",
+          "AI_REQUEST_FAILED": "Yêu cầu bị từ chối",
+          "AI_INVALID_RESPONSE": "Câu trả lời không hợp lệ",
+          "AI_NOT_SENT": "Chưa gửi được yêu cầu",
+          "AI_FAILED": "Lỗi khác"
+        }
+      },
+      "users": {
+        "title": "Người dùng",
+        "description": "Người đã kích hoạt tác vụ này, nhiều nhất lên đầu.",
+        "user": "Người dùng",
+        "role": "Vai trò",
+        "failed": "Lượt lỗi",
+        "unknownUser": "Người dùng không xác định",
+        "empty": "Chưa có người dùng nào",
+        "emptyDescription": "Chưa có ai dùng tác vụ này trong khoảng thời gian này.",
+        "background": "Tác vụ nền hệ thống: {{value}} lượt"
+      },
+      "roles": {
+        "Admin": "Quản trị viên",
+        "Coordinator": "Điều phối viên",
+        "Mentor": "Giảng viên",
+        "Student": "Học viên",
+        "HopeSchoolRepresentative": "Đại diện Hope School"
+      },
+      "notFound": {
+        "title": "Không tìm thấy báo cáo",
+        "description": "Tác vụ AI này không tồn tại. Hãy quay lại danh sách báo cáo AI."
+      },
+      "features": {
+        "AcademicAssistant": {
+          "name": "Trợ lý học vụ",
+          "description": "Trò chuyện để tạo chương trình, khóa học và lớp học cho Điều phối viên và Quản trị viên."
+        },
+        "ExerciseExtraction": {
+          "name": "Trích xuất bài tập",
+          "description": "Giảng viên tải đề lên và AI tách thành các câu hỏi."
+        },
+        "QuestionExplanation": {
+          "name": "Giải thích đáp án",
+          "description": "AI soạn lời giải thích cho câu hỏi khi giảng viên viết nhận xét bài tập."
+        },
+        "CatalogGeneration": {
+          "name": "Tạo câu hỏi ngân hàng",
+          "description": "AI sinh câu hỏi mới cho ngân hàng câu hỏi."
+        },
+        "CatalogCompletion": {
+          "name": "Hoàn thiện câu hỏi",
+          "description": "AI điền các phần còn thiếu của câu hỏi đang soạn."
+        },
+        "CatalogReview": {
+          "name": "Rà soát câu hỏi",
+          "description": "AI kiểm tra chất lượng câu hỏi trước khi đưa vào ngân hàng."
+        },
+        "PlacementFeedback": {
+          "name": "Nhận xét xếp lớp",
+          "description": "AI viết nhận xét cho học viên sau bài kiểm tra xếp lớp."
+        },
+        "ProficiencySummary": {
+          "name": "Tổng hợp trình độ",
+          "description": "AI tóm tắt trình độ hiện tại của học viên."
+        },
+        "SubmissionFeedback": {
+          "name": "Nhận xét bài nộp",
+          "description": "Tác vụ nền gợi ý nhận xét bài luận để giảng viên duyệt."
+        },
+        "PracticeConversation": {
+          "name": "Hội thoại luyện tập",
+          "description": "Học viên trò chuyện với bạn luyện AI; mỗi lượt được đánh giá và phản hồi."
+        },
+        "PracticeSummary": {
+          "name": "Tổng kết buổi luyện",
+          "description": "AI tổng kết điểm mạnh và điểm yếu sau buổi luyện."
+        },
+        "SkillWorkout": {
+          "name": "Bài luyện kỹ năng",
+          "description": "AI tạo bài luyện theo kỹ năng học viên chọn."
+        },
+        "MistakeWorkout": {
+          "name": "Bài luyện lỗi sai",
+          "description": "AI tạo bài luyện từ các lỗi học viên hay gặp."
+        },
+        "DictationDeck": {
+          "name": "Bộ bài chép chính tả",
+          "description": "AI tạo bộ câu để nghe và chép chính tả."
+        },
+        "ListeningQuiz": {
+          "name": "Bài nghe hiểu",
+          "description": "AI viết và kiểm tra câu hỏi nghe khi học viên mở một cấp độ lần đầu."
+        },
+        "PronunciationScoring": {
+          "name": "Chấm phát âm",
+          "description": "Dịch vụ tự vận hành chấm phát âm của học viên."
+        },
+        "SpeechSynthesis": {
+          "name": "Đọc văn bản",
+          "description": "Dịch vụ tự vận hành chuyển văn bản thành giọng nói."
+        }
+      }
     }
   },
   "attendanceSheet": {
@@ -9085,6 +9418,8 @@
       "daysOfSeven": "{{active}}/7 ngày",
       "coachNote": "Ghi chú từ trợ lý AI",
       "mentorPrefix": "Mentor: ",
+      "mentorFeedbackTitle": "Nhận xét gần nhất từ giảng viên",
+      "mentorFeedbackSub": "Từ bài tập trên lớp",
       "levelNotMeasured": "Chưa đo",
       "levelPillUnknown": "Chưa có mức",
       "aiPracticeTitle": "Luyện tập cùng AI",
@@ -9340,6 +9675,7 @@
       "startNew": "Bắt đầu cuộc mới",
       "resume": "Tiếp tục",
       "unfinishedTitle": "Bạn có một cuộc hội thoại chưa xong",
+      "unfinishedBody_one": "Đã nói {{count}} lượt. Tiếp tục từ chỗ đã dừng hoặc bắt đầu cuộc mới.",
       "unfinishedBody_other": "Đã nói {{count}} lượt. Tiếp tục từ chỗ đã dừng hoặc bắt đầu cuộc mới.",
       "openersTitle": "Hoặc bắt đầu bằng…",
       "openers": {
@@ -10146,6 +10482,7 @@
         "play": "Chơi",
         "playGame": "Chơi {{game}}",
         "backToArcade": "Về Góc chơi",
+        "history": "Lịch sử chơi",
         "statsUnavailable": "Chưa tải được thành tích. Bạn vẫn chơi được bình thường.",
         "wordTitle": "Bắn Từ",
         "wordBody": "Chữ tiếng Anh rơi từ vũ trụ. Gõ đúng để bắn hạ và xem nghĩa của từ.",
@@ -10159,6 +10496,7 @@
       "title": "Góc chơi",
       "intro": "Học thêm một chút, kiếm xu nuôi cá mỗi ngày.",
       "back": "Về hồ cá",
+      "vocabMode": "Từ vựng",
       "wordTitle": "Săn từ",
       "wordBody": "Học từ vựng theo chủ đề bằng thẻ lật, rồi thử sức với câu hỏi để kiếm xu.",
       "study": "Chọn chủ đề",
@@ -10542,6 +10880,279 @@
     "replay": "Xem lại hướng dẫn",
     "hasNote": "Phin có lời nhắn"
   },
+  "selfStudy": {
+    "title": "Tự học",
+    "companion": {
+      "home": "Chọn một kỹ năng, mình luyện cùng bạn nhé!",
+      "homeNotReady": "Bài tự học chưa mở. Hẹn gặp bạn sau nhé!",
+      "streak": "{{count}} ngày",
+      "streakLabel": "Chuỗi ngày học: {{count}} ngày",
+      "snapshotTitle": "Tổng quan tự học",
+      "sessionsDone": "Bài đã làm",
+      "recentAccuracy": "Độ chính xác",
+      "scored": "Câu tính điểm",
+      "levelsTitle": "Mức luyện theo kỹ năng",
+      "notEnough": "Chưa mở",
+      "scoredHint": "Bài được tính khi có từ {{min}} câu",
+      "reviewOnlyHint": "Bạn đã làm hết câu mới ở mức {{level}}, nên bài ngắn này là câu ôn và không tính điểm. Câu mới sẽ được bổ sung cho các bài sau."
+    },
+    "tips": {
+      "Grammar": "Đọc hết câu trước khi chọn: chủ ngữ và từ chỉ thời gian thường cho biết dạng đúng.",
+      "Vocabulary": "Đoán nghĩa từ các từ xung quanh trước, rồi mới xem đáp án.",
+      "Reading": "Với mỗi đáp án, hãy tìm câu trong bài đọc làm bằng chứng.",
+      "home": "Mỗi ngày làm một bài ngắn giúp bạn nhớ lâu hơn là dồn vào một lần."
+    },
+    "subtitle": "Luyện ngắn ngữ pháp, từ vựng và đọc hiểu bằng câu hỏi trong kho của trường. Kết quả giúp hồ sơ năng lực và các gợi ý sát với bạn hơn.",
+    "card": {
+      "tag": "Kho câu hỏi",
+      "title": "Tự học",
+      "description": "Luyện ngữ pháp, từ vựng, đọc hiểu và ôn lại lỗi sai."
+    },
+    "hub": {
+      "description": "Chọn một kỹ năng, câu hỏi đầu tiên sẽ mở ngay.",
+      "suggested": "Gợi ý",
+      "continue": "Làm tiếp bài đang dở",
+      "more": "Lịch sử và lựa chọn khác",
+      "mistakes": "Ôn {{count}} lỗi sai",
+      "measuredShort": "Trình độ đo: {{level}}",
+      "minutesShort": "~{{count}} phút",
+      "progressCollecting": "{{answered}}/{{window}} câu · mức {{level}}",
+      "progressNeedCorrect": "Đúng {{correct}}/{{needed}} · lên {{next}}",
+      "progressNeedSession": "{{sessions}}/{{minSessions}} bài · lên {{next}}",
+      "progressCeiling": "Đã chạm trần mức luyện",
+      "progressReadyRetake": "Sẵn sàng thi nâng mức",
+      "progressTop": "Đã ở mức cao nhất"
+    },
+    "plan": {
+      "label": "Kế hoạch hôm nay",
+      "progress": "Đã xong {{done}}/{{total}} bước hôm nay",
+      "ringLabel": "Tiến độ kế hoạch hôm nay: đã xong {{done}}/{{total}} bước",
+      "stepsLabel": "Các bước của kế hoạch hôm nay",
+      "stepDone": "đã xong",
+      "stepTodo": "chưa làm",
+      "continue": "Học tiếp",
+      "doneTitle": "Bạn đã hoàn thành kế hoạch hôm nay!",
+      "doneBody": "Làm tốt lắm. Bạn có thể luyện thêm một chút, hoặc quay lại vào ngày mai để có kế hoạch mới.",
+      "practiseMore": "Luyện thêm",
+      "goalLabel": "Số phút mỗi ngày",
+      "goalOption": "{{count}} phút",
+      "goalOptionLabel": "{{count}} phút mỗi ngày",
+      "station": {
+        "next": "Bước tiếp theo: {{skill}}",
+        "mistakesFirst": "Xem {{count}} câu sai trước",
+        "allDoneTitle": "Hoàn thành hôm nay!",
+        "allDoneBody": "Bạn đã xong mọi bước của kế hoạch. Luyện thêm nếu muốn, hoặc quay lại vào ngày mai.",
+        "perfect": "Bộ này không sai câu nào nên danh sách câu hỏi được thu gọn.",
+        "showQuestions": "Hiện các câu hỏi",
+        "hideQuestions": "Ẩn các câu hỏi",
+        "backToHub": "Về Trung tâm học tập"
+      }
+    },
+    "starting": {
+      "title": "Đang chuẩn bị bộ {{skill}} cho bạn",
+      "hint": "Đang chọn câu hỏi đúng mức của bạn.",
+      "failedTitle": "Chưa bắt đầu được bộ câu hỏi",
+      "retry": "Thử lại"
+    },
+    "backToHub": "Về Trung tâm học tập",
+    "backToSelfStudy": "Về trang tự học",
+    "backToSpeaking": "Về phần luyện nói",
+    "skills": {
+      "Grammar": "Ngữ pháp",
+      "Vocabulary": "Từ vựng",
+      "Reading": "Đọc hiểu"
+    },
+    "skillHints": {
+      "Grammar": "Cấu trúc câu và dạng của động từ.",
+      "Vocabulary": "Nghĩa của từ và cách dùng từ.",
+      "Reading": "Một đoạn đọc kèm các câu hỏi."
+    },
+    "today": "Gợi ý hôm nay",
+    "suggestTitle": "Luyện {{skill}}",
+    "suggestTitleDetail": "Luyện {{skill}}: {{label}}",
+    "minutes": "Khoảng {{count}} phút",
+    "start": "Bắt đầu",
+    "continue": "Làm tiếp",
+    "reasons": {
+      "PlacementInProgress": "Bạn có bài kiểm tra xếp trình độ đang làm dở.",
+      "PlacementNeeded": "Làm bài kiểm tra xếp trình độ để luyện đúng mức của bạn.",
+      "PracticeCeilingReached": "Bạn đã nắm vững mức luyện tối đa cho trình độ hiện tại ở {{skill}}. Hãy làm lại bài kiểm tra để mở mức cao hơn.",
+      "WeakestSkill": "{{skill}} đang là kỹ năng yếu nhất của bạn.",
+      "LowestLevel": "{{skill}} là kỹ năng có trình độ đo được thấp nhất của bạn.",
+      "SkillIdle": "{{skill}} là mục tiêu của bạn nhưng đã lâu bạn chưa luyện.",
+      "PlacementRecheck": "Bài kiểm tra trước chưa đo được đủ các kỹ năng. Bạn có thể làm lại.",
+      "PlacementStale": "Trình độ của bạn được đo đã lâu. Làm lại bài kiểm tra để cập nhật.",
+      "FirstSteps": "Một bài luyện ngắn đầu tiên để làm quen.",
+      "KeepSharp": "Một bài luyện ngắn giúp bạn giữ vững {{skill}}."
+    },
+    "placement": {
+      "title": "Làm bài kiểm tra xếp trình độ",
+      "inProgressTitle": "Làm nốt bài kiểm tra xếp trình độ",
+      "ceilingTitle": "Làm lại bài kiểm tra để mở mức cao hơn",
+      "action": "Đến bài kiểm tra",
+      "link": "Đến bài kiểm tra xếp trình độ"
+    },
+    "chooseTitle": "Chọn kỹ năng",
+    "level": "Mức {{level}}",
+    "practisingLevel": "Đang luyện {{level}}",
+    "assessedAndPractising": "Trình độ {{measured}} · Đang luyện {{practice}}",
+    "notEnough": "Chưa đủ câu hỏi.",
+    "open": "Đang làm dở",
+    "mistakesTitle_one": "{{count}} lỗi khi luyện nói cần ôn",
+    "mistakesTitle_other": "{{count}} lỗi khi luyện nói cần ôn",
+    "mistakesBody": "AI soạn một bài ngắn từ những lỗi ghi lại khi bạn luyện nói.",
+    "reviewMistakes": "Ôn lỗi sai",
+    "historyTitle": "Các bài đã làm",
+    "historyEmpty": "Các bài bạn hoàn thành sẽ hiện ở đây.",
+    "historyScore": "Đúng {{correct}}/{{answered}}",
+    "historyShowAll": "Xem tất cả ({{count}} bài)",
+    "historyShowFewer": "Thu gọn",
+    "notReadyTitle": "Chưa mở bài tự học",
+    "notReadyBody": "Máy chủ chưa lưu được bài tự học. Bạn hãy quay lại sau.",
+    "nothingTitle": "Chưa có gợi ý",
+    "nothingBody": "Chưa đủ câu hỏi để tạo bài luyện.",
+    "player": {
+      "progress": "Câu {{current}} / {{total}}",
+      "focus": "Trọng tâm: {{label}}",
+      "reviewBadge": "Câu ôn · không tính điểm",
+      "easierBadge": "Câu mức {{level}} · không tính điểm",
+      "aiBadge": "Câu do AI soạn, chưa được duyệt",
+      "chooseMany": "Chọn tất cả đáp án đúng.",
+      "check": "Kiểm tra",
+      "next": "Câu tiếp",
+      "previous": "Câu trước",
+      "seeResult": "Xem kết quả",
+      "shortcutHint": "Phím 1–4 chọn · Enter tiếp tục",
+      "finishEarly": "Kết thúc bài",
+      "finishTitle": "Kết thúc bài luyện ngay?",
+      "finishBody": "Những câu đã kiểm tra được giữ lại. Nếu bạn chưa kiểm tra câu nào, bài luyện sẽ đóng và không có kết quả.",
+      "keepGoing": "Làm tiếp",
+      "answeredSoFar": "Bạn đã kiểm tra {{answered}}/{{total}} câu.",
+      "correct": "Đúng",
+      "incorrect": "Chưa đúng",
+      "skipped": "Chưa làm",
+      "rightAnswer": "Đáp án đúng: {{answer}}",
+      "knowledgePoint": "Điểm kiến thức: {{label}}",
+      "evidence": "Trích bài đọc:",
+      "commonMistake": "Lỗi hay gặp:",
+      "noExplanation": "Câu này chưa có lời giải thích.",
+      "passage": "Đoạn đọc",
+      "decreaseTextSize": "Giảm cỡ chữ",
+      "increaseTextSize": "Tăng cỡ chữ",
+      "evidenceHighlight": "Bằng chứng câu {{number}}",
+      "report": "Báo lỗi câu hỏi",
+      "reported": "Bạn đã báo lỗi câu này.",
+      "resultScore": "Bạn đúng {{correct}}/{{answered}} câu",
+      "resultCounted": "Đã lưu. Bài luyện được tính vào hồ sơ năng lực khi bạn làm ít nhất 3 câu chưa gặp trước đó.",
+      "resultSkipped_one": "Còn {{count}} câu chưa làm.",
+      "resultSkipped_other": "Còn {{count}} câu chưa làm.",
+      "closedTitle": "Bài luyện này đã đóng",
+      "closedBody": "Chưa có câu nào được kiểm tra nên không có kết quả.",
+      "reviewQuestion": "Xem lại",
+      "another": "Luyện tiếp {{skill}}"
+    },
+    "report": {
+      "title": "Báo lỗi câu hỏi",
+      "body": "Cho biết câu này sai ở đâu. Báo lỗi được lưu kèm câu hỏi.",
+      "cancel": "Hủy",
+      "send": "Gửi báo lỗi",
+      "sent": "Đã gửi báo lỗi.",
+      "note": "Ghi chú (không bắt buộc)",
+      "reasons": {
+        "WrongAnswer": "Đáp án được chấm là đúng bị sai",
+        "Ambiguous": "Có vẻ có hơn một đáp án đúng",
+        "BadExplanation": "Lời giải thích sai hoặc khó hiểu",
+        "Typo": "Lỗi chính tả hoặc đánh máy",
+        "Other": "Lý do khác"
+      }
+    },
+    "review": {
+      "title": "Ôn lại lỗi sai",
+      "notScored": "AI soạn các câu này từ lỗi khi bạn luyện nói. Chúng giúp bạn sửa lỗi và không làm đổi trình độ.",
+      "fromSession": "Từ một lượt luyện nói",
+      "loading": "Đang soạn câu hỏi…",
+      "emptyTitle": "Chưa có câu ôn lúc này",
+      "emptyBody": "Có thể bạn không còn lỗi nói nào cần ôn, hoặc AI chưa soạn được câu hỏi. Bạn có thể thử lại sau.",
+      "newSet": "Bộ câu mới",
+      "score": "Đúng {{correct}}/{{total}} câu",
+      "mastered": "Những lỗi bạn đã khắc phục",
+      "lookAgain": "Xem lại các câu",
+      "mistakeTag": "Lỗi của bạn: {{rule}}"
+    },
+    "errors": {
+      "unavailable": "Phần tự học chưa sẵn sàng.",
+      "noContent": "Chưa có câu luyện cho phần này.",
+      "alreadyAnswered": "Câu này đã được trả lời.",
+      "sessionClosed": "Bài luyện này đã kết thúc.",
+      "notAnswered": "Hãy kiểm tra câu trả lời trước khi báo lỗi.",
+      "alreadyReported": "Bạn đã báo lỗi câu này rồi.",
+      "reportLimit": "Bạn đã gửi đủ số báo lỗi trong hôm nay. Hãy thử lại vào ngày mai.",
+      "changed": "Bài luyện vừa thay đổi ở nơi khác. Hãy tải lại trang rồi thử lại.",
+      "nothingToRetry": "Bài này bạn đúng hết nên không có câu sai để làm lại."
+    },
+    "notices": {
+      "NewQuestionsPreparing": "Câu hỏi mới đang được chuẩn bị cho bài sau. Hôm nay có vài câu ôn hoặc câu ở mức khác nhé.",
+      "NewQuestionsLimit": "Bạn đã làm hết câu mới ở mức này. Bài hôm nay có cả câu ôn hoặc câu ở mức khác.",
+      "FewNewQuestions": "Chỉ còn {{count}} câu mới ở mức {{level}}. Phần còn lại là câu ôn hoặc câu ở mức khác."
+    },
+    "size": {
+      "label": "Số câu mỗi bài",
+      "shortLabel": "Số câu:",
+      "hint": "Áp dụng cho Ngữ pháp và Từ vựng · Đọc hiểu luôn là 1 bài đọc.",
+      "option": "{{count}} câu",
+      "optionLabel": "{{count}} câu",
+      "readingMeta": "1 bài đọc"
+    },
+    "combo": {
+      "title": "Combo Ngữ pháp + Từ vựng",
+      "description": "2 bài nối tiếp · mỗi kỹ năng {{count}} câu.",
+      "action": "Bắt đầu combo"
+    },
+    "result": {
+      "summaryTitle": "Tóm tắt bài luyện",
+      "mistakesLabel": "Chưa đúng",
+      "counted": "Bài này đã được tính vào tiến độ lên mức và hồ sơ năng lực của bạn.",
+      "countedLevelOnly": "Bài này được tính vào tiến độ lên mức. Câu AI chưa được duyệt không ghi vào hồ sơ năng lực.",
+      "notCounted": "Bài này chưa được tính: cần ít nhất {{min}} câu mới đúng mức của bạn, bài này có {{scored}} câu.",
+      "retryNote": "Bài làm lại câu sai chỉ để ôn, không tính vào hồ sơ.",
+      "levelTitle": "Mức luyện",
+      "levelCollecting": "Đã làm {{answered}}/{{window}} câu ở mức {{level}}. Làm thêm {{remaining}} câu để được xét lên {{next}}.",
+      "levelNeedCorrect": "{{window}} câu {{level}} gần nhất: đúng {{correct}}. Cần đúng {{needed}}/{{window}} để lên {{next}}.",
+      "levelNeedSession": "Đúng {{correct}}/{{window}} câu. Làm thêm một bài ở mức {{level}} để lên {{next}}.",
+      "levelMovedUp": "Bạn đã lên mức {{level}}! Làm đủ {{window}} câu ở mức này để được xét tiếp.",
+      "levelMovedDown": "Mức luyện chuyển về {{level}} để bạn củng cố thêm. Làm đủ {{window}} câu ở mức này để được xét lại.",
+      "levelTop": "Bạn đang ở mức luyện cao nhất của phần tự học cho kỹ năng này ({{level}}).",
+      "levelAtCeiling": "Bạn đang luyện ở mức {{level}} — mức tự học cao nhất cho trình độ {{measured}}. Hãy làm vững mức này để sẵn sàng kiểm tra lại.",
+      "levelReadyForRetake": "Bạn đã nắm vững mức {{level}}! Hãy làm lại bài kiểm tra xếp lớp để mở mức cao hơn.",
+      "levelMoveBadge": "Đang luyện: {{from}} → {{to}}",
+      "retakeForHigher": "Làm lại bài kiểm tra",
+      "retakeWaiting": "Bạn đã luyện vượt mức. Có thể làm lại bài kiểm tra từ {{date}}.",
+      "labelsTitle": "Theo điểm kiến thức",
+      "questionsTitle": "Các câu trong bài",
+      "filterAll": "Tất cả ({{count}})",
+      "filterIncorrect": "Chưa đúng ({{count}})",
+      "filterCorrect": "Đúng ({{count}})",
+      "filterSkipped": "Chưa làm ({{count}})",
+      "showAllQuestions": "Xem tất cả ({{count}} câu)",
+      "showExplanation": "Giải thích",
+      "hideExplanation": "Thu gọn",
+      "yourAnswer": "Bạn chọn: {{answer}}",
+      "rightAnswer": "Đáp án: {{answer}}",
+      "nextTitle": "Luyện tiếp",
+      "other": "Luyện {{skill}}",
+      "combo": "Combo Ngữ pháp + Từ vựng",
+      "comboNext": "Tiếp: {{skill}}",
+      "comboPart": "Phần {{part}}/2",
+      "comboSummary": "Kết quả combo",
+      "retry_one": "Làm lại {{count}} câu sai",
+      "retry_other": "Làm lại {{count}} câu sai",
+      "aiBadge": "AI soạn",
+      "phinPerfect": "Xuất sắc! Bạn làm đúng trọn vẹn cả bài!",
+      "phinGreat": "Tuyệt vời! Bạn làm đúng gần hết rồi.",
+      "phinGood": "Làm tốt lắm! Xem lại các câu sai rồi luyện tiếp nhé.",
+      "phinKeep": "Mỗi bài luyện đều có ích. Làm lại các câu sai để nhớ quy tắc nhé."
+    }
+  },
   "classAssistant": {
     "launcher": "Mở trợ lý học vụ",
     "title": "Trợ lý học vụ",
@@ -10606,20 +11217,16 @@
       "courseRemoved": "Khóa học đã bị xóa",
       "interrupted": "Tin nhắn chưa nhận được phản hồi do gián đoạn.",
       "retry": "Thử lại",
-      "thinking": "Đang trả lời…",
-      "progress": {
-        "thinking": "Đang đọc yêu cầu…",
-        "catalog": "Đang tra chương trình và khóa học…",
-        "mentors": "Đang kiểm tra lịch mentor…",
-        "draft": "Đang cập nhật bản nháp…",
-        "flow": "Đang chuyển bước…",
-        "saving": "Đang lưu…",
-        "working": "Đang xử lý…"
-      }
+      "processing": "Hệ thống đang xử lý…"
     },
     "feedback": {
+      "groupLabel": "Đánh giá câu trả lời",
       "helpful": "Câu trả lời hữu ích",
-      "notHelpful": "Câu trả lời chưa hữu ích"
+      "notHelpful": "Câu trả lời chưa hữu ích",
+      "clearHelpful": "Bỏ đánh giá hữu ích",
+      "clearNotHelpful": "Bỏ đánh giá chưa hữu ích",
+      "ratedHelpful": "Hữu ích",
+      "ratedNotHelpful": "Chưa hữu ích"
     },
     "draft": {
       "programTitle": "Bản nháp chương trình",
@@ -10657,8 +11264,8 @@
       "cancel": "Hủy",
       "hopeSchoolLink": "Liên kết Hope School",
       "courseGoal": "Mục tiêu khóa học",
-      "willGenerate": "→ Sẽ sinh {{count}} buổi học",
-      "noSessionsYet": "→ Chưa sinh buổi học vì chưa có mentor",
+      "willGenerate": "Sẽ sinh {{count}} buổi học",
+      "noSessionsYet": "Chưa sinh buổi học vì chưa có mentor",
       "incomplete": "Bản nháp còn thiếu thông tin",
       "blocked": "Kiểm tra vấn đề ở trên trước khi xác nhận.",
       "notices": "Vấn đề của bản nháp",

@@ -27,28 +27,53 @@ export const insetPanel = "rounded-xl border border-line bg-slate-50";
 const focusRing =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500";
 
-/** Status colours of the bento; text and fill pairs meet contrast on their own background. */
+/** Status colours of the bento; CSS tokens adapt cleanly between daylight and dim themes. */
 export const TONE: Record<
   MonitoringStatus,
   { fg: string; bg: string; dot: string; fill: string }
 > = {
-  Healthy: { fg: "#047857", bg: "#ecfdf5", dot: "#047857", fill: "#10b981" },
-  Warning: { fg: "#b45309", bg: "#fffbeb", dot: "#b45309", fill: "#d97706" },
-  Critical: { fg: "#b91c1c", bg: "#fef2f2", dot: "#b91c1c", fill: "#dc2626" },
-  Off: { fg: "#475569", bg: "#f1f5f9", dot: "#94a3b8", fill: "#94a3b8" },
-  Unknown: { fg: "#475569", bg: "#f1f5f9", dot: "#cbd5e1", fill: "#cbd5e1" },
+  Healthy: {
+    fg: "var(--tone-healthy-fg)",
+    bg: "var(--tone-healthy-bg)",
+    dot: "var(--tone-healthy-dot)",
+    fill: "var(--tone-healthy-fill)",
+  },
+  Warning: {
+    fg: "var(--tone-warning-fg)",
+    bg: "var(--tone-warning-bg)",
+    dot: "var(--tone-warning-dot)",
+    fill: "var(--tone-warning-fill)",
+  },
+  Critical: {
+    fg: "var(--tone-critical-fg)",
+    bg: "var(--tone-critical-bg)",
+    dot: "var(--tone-critical-dot)",
+    fill: "var(--tone-critical-fill)",
+  },
+  Off: {
+    fg: "var(--tone-off-fg)",
+    bg: "var(--tone-off-bg)",
+    dot: "var(--tone-off-dot)",
+    fill: "var(--tone-off-fill)",
+  },
+  Unknown: {
+    fg: "var(--tone-off-fg)",
+    bg: "var(--tone-off-bg)",
+    dot: "var(--tone-unknown-dot)",
+    fill: "var(--tone-unknown-dot)",
+  },
 };
 
-/** Brand shades for parts of one whole (donut, legend), darkest first. */
+/** Brand shades for parts of one whole (donut, legend), adapting to active theme accent. */
 export const PART_COLORS = [
-  "#0d79c7",
-  "rgba(13, 121, 199, 0.62)",
-  "rgba(13, 121, 199, 0.38)",
-  "rgba(13, 121, 199, 0.2)",
+  "var(--blue-500)",
+  "color-mix(in srgb, var(--blue-500) 64%, transparent)",
+  "color-mix(in srgb, var(--blue-500) 40%, transparent)",
+  "color-mix(in srgb, var(--blue-500) 22%, transparent)",
   "#94a3b8",
 ];
 
-const SERIES_A = "#0d79c7";
+const SERIES_A = "var(--blue-500)";
 const SERIES_B = "#10b981";
 
 /** Keyframes and hover rules the pieces share; render once per page. */
@@ -65,7 +90,7 @@ export function BentoStyles() {
         .bento-tick-line{transition:stroke-width .14s ease}
       }
       @keyframes bento-pulse{0%,100%{transform:scale(1);opacity:.75}50%{transform:scale(1.85);opacity:0}}
-      @keyframes bento-tick{from{stroke:#e2e8f0}}
+      @keyframes bento-tick{from{stroke:var(--track-muted)}}
       @keyframes bento-rise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
       @keyframes bento-panel-enter{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}
       .bento-tick-line:hover{stroke-width:10.5}
@@ -385,7 +410,7 @@ export function ArcGauge({
 }) {
   const total = 21;
   const lit = value === null ? 0 : Math.round((value / 100) * total);
-  const color = value === null ? "#e2e8f0" : gaugeColor(value);
+  const color = value === null ? "var(--track-muted)" : gaugeColor(value);
   const cx = 130;
   const cy = 122;
   return (
@@ -406,7 +431,7 @@ export function ArcGauge({
               y1={cy + Math.sin(rad) * 75}
               x2={cx + Math.cos(rad) * 102}
               y2={cy + Math.sin(rad) * 102}
-              stroke={on ? color : "#e2e8f0"}
+              stroke={on ? color : "var(--track-muted)"}
               strokeWidth={7.5}
               strokeLinecap="round"
               className={cn("bento-tick-line", on && "bento-tick")}
@@ -807,7 +832,7 @@ export function TelemetryChart({
             cy={y(bv)}
             r={3.5}
             fill={SERIES_B}
-            stroke="#fff"
+            stroke="var(--surface)"
             strokeWidth={1.5}
           />
           <circle
@@ -815,7 +840,7 @@ export function TelemetryChart({
             cy={y(av)}
             r={5}
             fill={SERIES_A}
-            stroke="#fff"
+            stroke="var(--surface)"
             strokeWidth={2}
           />
         </g>
@@ -829,9 +854,9 @@ export function TelemetryChart({
             width={cardW}
             height={cardH}
             rx={10}
-            fill="#fff"
+            fill="var(--surface)"
             stroke="var(--line)"
-            style={{ filter: "drop-shadow(0 6px 14px rgba(15,23,42,0.08))" }}
+            style={{ filter: "drop-shadow(0 8px 18px rgba(4,10,20,0.22))" }}
           />
           <text x={11} y={18} fontSize={11} fontWeight={600} fill="var(--ink)">
             {fullLabels[index]}
@@ -1006,7 +1031,7 @@ export function MicroMeter({
           <span
             key={i}
             className="bento-seg block h-3.5 w-[3.5px] rounded-[1.5px]"
-            style={{ background: i < lit ? fill : "#e2e8f0" }}
+            style={{ background: i < lit ? fill : "var(--track-muted)" }}
           />
         ))}
       </span>
@@ -1077,7 +1102,7 @@ export function LinkedDonut({
             cy={70}
             r={r}
             fill="none"
-            stroke="#f1f5f9"
+            stroke="var(--donut-track)"
             strokeWidth={15}
           />
           {visible.map((part, index) => {

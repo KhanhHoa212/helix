@@ -351,7 +351,8 @@ export function LiveLearning({
               style={{
                 background: TONE.Warning.bg,
                 color: TONE.Warning.fg,
-                borderColor: "#fde68a",
+                borderColor:
+                  "color-mix(in srgb, var(--tone-warning-fg) 30%, transparent)",
               }}
             >
               <strong className="font-semibold">

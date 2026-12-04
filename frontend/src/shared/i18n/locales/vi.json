@@ -82,6 +82,21 @@
     "language": {
       "choose": "Chọn ngôn ngữ"
     },
+    "appearance": {
+      "label": "Giao diện & bố cục",
+      "themeTitle": "Màu giao diện",
+      "layoutTitle": "Kiểu thanh điều hướng",
+      "themes": {
+        "light": "Sáng",
+        "paper": "Giấy ấm",
+        "dusk": "Xanh đêm dịu",
+        "lagoon": "Biển ngọc"
+      },
+      "layouts": {
+        "header": "Thanh trên",
+        "sidebar": "Thanh bên"
+      }
+    },
     "actions": {
       "cancel": "Hủy",
       "more": "Thao tác khác",

@@ -92,7 +92,7 @@ const ROLE_MIX_META = [
     role: "Admin",
     count: "adminCount",
     label: "dashboard.roleAdministrators",
-    color: "#082e4f",
+    color: "var(--chart-admin)",
   },
 ] as const;
 

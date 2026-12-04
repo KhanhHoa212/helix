@@ -4717,6 +4717,7 @@
         "ceilingRetakeBody": "Bạn đã nắm vững mức luyện trần ở kỹ năng {{skill}}. Hãy làm lại bài kiểm tra để mở mức cao hơn.",
         "ceilingRetakeCta": "Làm lại bài kiểm tra để mở mức cao hơn",
         "practisingTag": "Đang luyện {{level}}",
+        "assessedLevelLabel": "Trình độ đã đo",
         "assessedAndPractising": "Trình độ {{measured}} · Đang luyện {{practice}}",
         "practiceProgressTitle": "Tiến độ tự luyện",
         "priorityToday": "Ưu tiên hôm nay",
@@ -4726,6 +4727,17 @@
         "measuredOn": "Bài gần nhất vào {{date}}",
         "basedOn_one": "dựa trên {{count}} bài",
         "basedOn_other": "dựa trên {{count}} bài",
+        "trustChip_one": "Dựa trên {{count}} bài",
+        "trustChip_other": "Dựa trên {{count}} bài",
+        "goalsChip": "Mục tiêu",
+        "goalsDrawerClose": "Đóng mục tiêu",
+        "nextTargetShort": "Đích: {{level}}",
+        "planThenLabel": "Sau đó:",
+        "matrixViewDetails": "Chi tiết",
+        "matrixViewRadar": "Bản đồ Radar",
+        "historyToggleOpen": "Xem bảng",
+        "historyToggleClose": "Thu gọn",
+        "historyLatestCompact": "Gần nhất: {{date}}",
         "overall": "Tổng thể",
         "overallHelp": "Mức tổng thể là trung bình các kỹ năng đã đo. Nó mô tả toàn bộ hồ sơ của bạn, không phải từng kỹ năng.",
         "canDoTitle": "Khả năng ứng dụng thực tế",
@@ -4843,6 +4855,11 @@
           "goalsLabel": "Mục tiêu học tập",
           "noSkills": "Chưa chọn kỹ năng nào.",
           "noGoals": "Chưa có mục tiêu.",
+          "emptyTitle": "Cá nhân hóa lộ trình học của bạn",
+          "emptyBody": "Chọn kỹ năng ưu tiên và mục tiêu học tập để HELIX gợi ý bài luyện phù hợp nhất cho bạn.",
+          "setupAction": "Thiết lập mục tiêu",
+          "addSkills": "Chọn kỹ năng",
+          "addGoals": "Thêm mục tiêu",
           "skillsQuestion": "Bạn muốn ưu tiên kỹ năng nào?",
           "goalsQuestion": "Bạn học tiếng Anh để làm gì?",
           "customLabel": "Mục tiêu riêng khác (không bắt buộc)",
@@ -4886,7 +4903,9 @@
             "band": "{{skill}} ở câu mức {{level}}: đúng {{correct}}/{{total}} câu",
             "speaking": "Lỗi hay lặp khi luyện nói: {{pattern}}"
           },
-          "picksIdle": "Đây là phần hệ thống tự tổng hợp từ kết quả của bạn; nhận xét của AI sẽ hiện ở đây khi sẵn sàng."
+          "picksIdle": "Đây là phần hệ thống tự tổng hợp từ kết quả của bạn; nhận xét của AI sẽ hiện ở đây khi sẵn sàng.",
+          "expand": "Xem nhận xét đầy đủ",
+          "collapse": "Thu gọn"
         },
         "review": {
           "verdict": {
@@ -4899,6 +4918,7 @@
           "workOn": "Cần cải thiện",
           "nextGoal": "Mục tiêu tiếp theo",
           "basisTitle": "Căn cứ đánh giá",
+          "basisCollapsedHint": "Xem chi tiết theo từng mức",
           "band": "câu mức {{level}}: đúng {{correct}}/{{total}}",
           "strongTopics": "Làm tốt: {{topics}}",
           "weakTopics": "Còn sai nhiều: {{topics}}",
@@ -4908,7 +4928,17 @@
           "hideAllBasis": "Thu gọn căn cứ",
           "strongest": "Thế mạnh: {{skill}}",
           "priority": "Ưu tiên: {{skill}}",
-          "practice": "Luyện tập"
+          "practice": "Luyện tập",
+          "readMore": "Xem thêm",
+          "readLess": "Thu gọn"
+        },
+        "radar": {
+          "title": "Bản đồ 7 kỹ năng",
+          "ariaLabel": "Biểu đồ radar năng lực 7 kỹ năng theo khung CEFR",
+          "measured": "Đã đo",
+          "practising": "Đang tự luyện",
+          "unmeasured": "Chưa đo",
+          "clickHint": "Bấm kỹ năng để xem chi tiết"
         }
       },
       "noSkillsData": "Chưa có dữ liệu kỹ năng. Hãy hoàn thành bài kiểm tra để xem chi tiết.",

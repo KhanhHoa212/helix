@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -6,9 +6,13 @@ import {
   ArrowRight,
   ChevronDown,
   Clock,
+  Info,
+  SlidersHorizontal,
   Sparkles,
+  X,
 } from "lucide-react";
 import { Button } from "@/components/ui";
+import { DolphinMascot } from "@/components/common/DolphinMascot";
 import Pagination from "@/components/common/Pagination";
 import { useAuth } from "@/features/auth/AuthContext";
 import {
@@ -20,6 +24,11 @@ import { getErrorMessage } from "@/shared/i18n/errorMessages";
 import { adaptivePlacementApi } from "@/features/assessments/api/adaptivePlacementApi";
 import { aiPracticeApi } from "@/features/student/ai-practice/api/aiPracticeApi";
 import { selfStudyApi } from "@/features/student/self-study/api/selfStudyApi";
+import { SELF_STUDY_SKILL_THEMES } from "@/features/student/self-study/levelProgressVisual";
+import { SELF_STUDY_SKILL_ICONS } from "@/features/student/self-study/components/PracticeStage";
+import { ProgressRing } from "@/features/student/self-study/components/ProgressRing";
+import { DailyGoalPicker } from "@/features/student/self-study/components/DailyGoalPicker";
+import { useDailyPlan } from "@/features/student/self-study/hooks/useDailyPlan";
 import { sessionKey } from "@/features/student/self-study/components/SelfStudyPlayer";
 import { readSessionSize } from "@/features/student/self-study/sessionSize";
 import type {
@@ -33,8 +42,7 @@ import { useWaitParts } from "@/features/student/placement/useWaitParts";
 import { useTranslation } from "@/shared/i18n";
 import { formatDate, formatDateTime } from "@/shared/utils/date";
 import { cn } from "@/shared/utils/cn";
-import { skillRows, splitSkills } from "../proficiencyModel";
-import { SkillLevelTrack } from "../components/SkillLevelTrack";
+import { CEFR_LEVELS, skillRows, splitSkills } from "../proficiencyModel";
 import { LearningGoalsCard } from "../components/LearningGoalsCard";
 import { ProficiencySummaryCard } from "../components/ProficiencySummaryCard";
 import { SkillMatrixWorkspace } from "../components/SkillMatrixWorkspace";
@@ -43,9 +51,6 @@ import { useProficiencySummary } from "../useProficiencySummary";
 const PAGE_SIZE = 10;
 const INITIAL_VISIBLE_TESTS = 5;
 
-/** Crisp Light Modern elevation tokens — Hero shares the luminous Suggested Next Step gradient. */
-const HERO_SURFACE =
-  "rounded-2xl border border-sky-200/60 bg-gradient-to-br from-white via-sky-50/35 to-amber-50/25 shadow-[0_1px_2px_rgb(8,46,79,0.04),0_12px_32px_-12px_rgb(8,46,79,0.08)]";
 const QUIET_SURFACE =
   "rounded-2xl border border-slate-900/[0.07] bg-white shadow-[0_1px_2px_rgb(8,46,79,0.03)]";
 
@@ -55,11 +60,25 @@ export default function ProficiencyProfilePage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [page, setPage] = useState(1);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [historyExpanded, setHistoryExpanded] = useState(false);
+  const [goalsOpen, setGoalsOpen] = useState(false);
+  const [trustOpen, setTrustOpen] = useState(false);
   const [startingSkill, setStartingSkill] = useState<SelfStudySkill | null>(
     null,
   );
+  const [inspectedSkill, setInspectedSkill] = useState<string>("");
   const student = user?.role === "Student";
+  const { plan } = useDailyPlan();
+
+  useEffect(() => {
+    if (!goalsOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setGoalsOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [goalsOpen]);
 
   // The AI review: its overview card, and each skill's assessment inside the Master–Detail workspace.
   const review = useProficiencySummary(student);
@@ -203,10 +222,24 @@ export default function ProficiencyProfilePage() {
   );
   const prioritySkill =
     recommendedPractice?.skill ?? ceilingRetake?.detailTag ?? null;
+  const allSkillRows = [...measuredRows, ...otherRows];
+  const levelStep = level
+    ? CEFR_LEVELS.indexOf(level as (typeof CEFR_LEVELS)[number]) + 1
+    : 0;
+  const levelPercent =
+    levelStep > 0 ? Math.round((levelStep / CEFR_LEVELS.length) * 100) : 0;
+  const nextCefrLevel =
+    levelStep > 0 && levelStep < CEFR_LEVELS.length
+      ? CEFR_LEVELS[levelStep]
+      : null;
+  const remainingPlanSkills = (plan?.steps ?? [])
+    .filter((step, idx) => !step.done && idx !== plan?.nextStepIndex)
+    .map((step) => step.skill);
+  const showHeroActionPanel = Boolean((hasTest && availability) || plan);
 
   return (
     <main
-      className="mx-auto max-w-6xl space-y-7 sm:space-y-8 px-4 sm:px-6 pt-4 sm:pt-6 pb-16"
+      className="mx-auto max-w-6xl space-y-6 sm:space-y-7 px-4 sm:px-6 pt-4 sm:pt-5 pb-16"
       data-proficiency-page
     >
       {/* Clean Editorial Header & Breadcrumb */}
@@ -273,223 +306,417 @@ export default function ProficiencyProfilePage() {
         </div>
       ) : (
         <>
-          {/* TIER 1: Hero Level & Learning Goals side-by-side (natural heights, crisp elevation) */}
-          <div className="grid gap-6 lg:grid-cols-12 lg:items-start">
-            <section
-              aria-labelledby="proficiency-current"
+          {/* TIER 1 + 2: Compact Full-Width Ocean Hero uniting "Where I stand" & "What to study next" */}
+          <section
+            aria-labelledby="proficiency-current"
+            className="relative overflow-hidden rounded-[24px] border border-sky-400/25 bg-gradient-to-br from-[#082e4f] via-[#0c4a7a] to-[#0369a1] p-5 sm:p-6 text-white shadow-[0_14px_36px_rgb(8,46,79,0.16)]"
+          >
+            <div
+              aria-hidden
+              className="pointer-events-none absolute -right-14 -top-14 size-52 rounded-full bg-sky-300/20 blur-3xl"
+            />
+            <div
+              aria-hidden
+              className="pointer-events-none absolute -left-10 bottom-0 size-44 rounded-full bg-cyan-300/10 blur-2xl"
+            />
+
+            <div
               className={cn(
-                student && user ? "lg:col-span-8" : "lg:col-span-12",
-                HERO_SURFACE,
-                "p-6 sm:p-7 space-y-6",
+                "relative grid gap-5 lg:items-center",
+                showHeroActionPanel ? "lg:grid-cols-12" : "grid-cols-1",
               )}
             >
-              <div className="space-y-5">
-                {/* Level Headline & Meta */}
-                <div className="space-y-2.5">
+              {/* Left Half: "Where I stand" — compact CEFR ring, inline 7-dot trail, trust & goals chips */}
+              <div
+                className={cn(
+                  "space-y-3",
+                  showHeroActionPanel ? "lg:col-span-6" : "max-w-2xl",
+                )}
+              >
+                <div className="flex flex-wrap items-center gap-2">
                   <p
                     id="proficiency-current"
-                    className="text-xs font-semibold text-brand-700"
+                    className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-sky-100"
                   >
                     {t("assessments:adaptive.profile.currentLevel")}
                   </p>
-
-                  <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                    <p
-                      data-current-level={level ?? "none"}
-                      className="text-[32px] sm:text-[38px] font-bold tracking-[-0.03em] leading-none text-slate-950"
-                    >
-                      {level
-                        ? t("assessments:adaptive.levelLabel", { level })
-                        : t("assessments:adaptive.profile.notMeasured")}
-                    </p>
-                    {level && (
-                      <span className="text-sm font-medium text-slate-500">
-                        ·{" "}
-                        {t(`assessments:adaptive.profile.levelTitle.${level}`, {
-                          defaultValue: level,
-                        })}
-                      </span>
-                    )}
-                  </div>
-
-                  {level && (
-                    <p className="text-sm leading-6 text-slate-600 max-w-[60ch]">
-                      {t(`assessments:adaptive.profile.canDo.${level}`, {
-                        defaultValue: "",
+                  {level && nextCefrLevel && (
+                    <span className="inline-flex items-center rounded-full border border-sky-300/30 bg-sky-400/15 px-2.5 py-0.5 text-[11px] font-semibold text-sky-100">
+                      {t("assessments:adaptive.profile.nextTargetShort", {
+                        level: nextCefrLevel,
                       })}
-                    </p>
-                  )}
-
-                  {level && evidence && (
-                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-400 tabular-nums pt-0.5">
-                      <span>
-                        {t("assessments:adaptive.profile.measuredOn", {
-                          date: formatDateTime(evidence.completedAt),
-                        })}
-                      </span>
-                      <span aria-hidden>·</span>
-                      <span>
-                        {t("assessments:adaptive.profile.measuredSkillsCount", {
-                          measured: assessedCount,
-                          total: measuredRows.length + otherRows.length,
-                        })}
-                      </span>
-                      {totalTests > 0 && (
-                        <>
-                          <span aria-hidden>·</span>
-                          <span>
-                            {t("assessments:adaptive.profile.basedOn", {
-                              count: totalTests,
-                            })}
-                          </span>
-                        </>
-                      )}
-                    </div>
-                  )}
-
-                  {/* Holding Status Callout (borderless amber accent strip) */}
-                  {holding && level && (
-                    <div
-                      role="note"
-                      data-level-holding
-                      className="flex items-start sm:items-center gap-2.5 rounded-xl border-l-[3px] border-l-amber-400 bg-amber-50/70 px-3.5 py-2.5 text-xs text-amber-950"
-                    >
-                      <Clock
-                        size={14}
-                        strokeWidth={1.75}
-                        className="mt-0.5 sm:mt-0 shrink-0 text-amber-600"
-                        aria-hidden
-                      />
-                      <span className="font-medium leading-5">
-                        {t("assessments:adaptive.levelHolding", {
-                          level,
-                          latest: availability?.latestLevel ?? "",
-                        })}
-                      </span>
-                    </div>
-                  )}
-
-                  {!level && (
-                    <div className="space-y-3.5 pt-1">
-                      <p className="max-w-xl text-sm text-slate-600 leading-6">
-                        {t("assessments:adaptive.profile.notMeasuredHelp")}
-                      </p>
-                      {!availability?.resumeAttemptId && (
-                        <Button
-                          variant="primary"
-                          className="font-semibold active:scale-[0.985]"
-                          onClick={() => navigate(placementRoutes.hub)}
-                        >
-                          <Sparkles
-                            size={14}
-                            strokeWidth={1.75}
-                            className="mr-1.5"
-                          />
-                          {t("assessments:adaptive.profile.goToHub")}
-                        </Button>
-                      )}
-                    </div>
+                    </span>
                   )}
                 </div>
 
-                {/* Connected Milestone CEFR Rail */}
-                {level && (
-                  <div className="space-y-2.5 pt-1">
-                    <SkillLevelTrack
-                      level={level}
-                      emphasis
-                      label={t("assessments:adaptive.profile.trackLabel", {
-                        skill: t("assessments:adaptive.profile.overall"),
-                        level,
-                      })}
+                {level ? (
+                  <div className="flex items-center gap-4">
+                    <ProgressRing
+                      percent={levelPercent}
+                      size={74}
+                      strokeWidth={6}
+                      trackClassName="stroke-white/20"
+                      fillClassName="stroke-sky-300"
+                    >
+                      <span className="text-base font-extrabold tracking-tight text-white leading-none tabular-nums">
+                        {level}
+                      </span>
+                      <span className="mt-0.5 text-[10px] font-bold text-sky-200 tabular-nums">
+                        {levelStep}/{CEFR_LEVELS.length}
+                      </span>
+                    </ProgressRing>
+
+                    <div className="min-w-0 flex-1 space-y-1.5">
+                      <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
+                        <p
+                          data-current-level={level}
+                          className="text-2xl sm:text-[26px] font-extrabold tracking-[-0.025em] leading-none text-white"
+                        >
+                          {t("assessments:adaptive.levelLabel", { level })}
+                        </p>
+                        <span className="text-xs font-semibold text-sky-200">
+                          ·{" "}
+                          {t(
+                            `assessments:adaptive.profile.levelTitle.${level}`,
+                            { defaultValue: level },
+                          )}
+                        </span>
+                      </div>
+
+                      {/* Compact inline 7-dot CEFR position strip (eliminates the redundant 130px rail) */}
+                      <div
+                        className="flex items-center gap-1.5 pt-0.5"
+                        aria-hidden
+                      >
+                        {CEFR_LEVELS.map((cefr, idx) => {
+                          const current = idx + 1 === levelStep;
+                          const done = idx + 1 < levelStep;
+                          return (
+                            <span
+                              key={cefr}
+                              title={cefr}
+                              className={cn(
+                                "rounded-full transition-all",
+                                current
+                                  ? "h-2.5 w-6 bg-white shadow-[0_0_0_2px_rgba(125,211,252,0.5)]"
+                                  : done
+                                    ? "size-2 bg-sky-300"
+                                    : "size-2 bg-white/25",
+                              )}
+                            />
+                          );
+                        })}
+                      </div>
+
+                      <p className="text-xs leading-5 text-sky-100/90 line-clamp-2">
+                        {t(`assessments:adaptive.profile.canDo.${level}`, {
+                          defaultValue: "",
+                        })}
+                      </p>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="flex items-center gap-4">
+                    <div className="hidden shrink-0 sm:grid size-18 place-items-center rounded-full border border-white/20 bg-white/10">
+                      <DolphinMascot size={54} mood="happy" swim pop />
+                    </div>
+                    <div className="space-y-1.5">
+                      <p
+                        data-current-level="none"
+                        className="text-2xl sm:text-[26px] font-extrabold tracking-[-0.025em] leading-tight text-white"
+                      >
+                        {t("assessments:adaptive.profile.notMeasured")}
+                      </p>
+                      <p className="text-xs sm:text-sm leading-relaxed text-sky-100/90">
+                        {t("assessments:adaptive.profile.notMeasuredHelp")}
+                      </p>
+                    </div>
+                  </div>
+                )}
+
+                {holding && level && (
+                  <div
+                    role="note"
+                    data-level-holding
+                    className="flex items-start gap-2 rounded-xl border-l-[3px] border-l-amber-300 bg-amber-400/20 px-3 py-2 text-xs text-amber-50 backdrop-blur-xs"
+                  >
+                    <Clock
+                      size={14}
+                      strokeWidth={1.75}
+                      className="mt-0.5 shrink-0 text-amber-300"
+                      aria-hidden
                     />
-                    <p className="text-xs leading-5 text-slate-400">
+                    <span className="font-medium leading-5">
+                      {t("assessments:adaptive.levelHolding", {
+                        level,
+                        latest: availability?.latestLevel ?? "",
+                      })}
+                    </span>
+                  </div>
+                )}
+
+                {/* Compact utility chips: Evidence trust popover + Goals slide-over drawer trigger */}
+                <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                  {level && (totalTests > 0 || evidence) && (
+                    <button
+                      type="button"
+                      aria-expanded={trustOpen}
+                      onClick={() => setTrustOpen((prev) => !prev)}
+                      className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-3 py-1 text-xs font-semibold text-sky-50 transition-colors hover:bg-white/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
+                    >
+                      <Info size={12} className="text-sky-200" aria-hidden />
+                      <span>
+                        {totalTests > 0
+                          ? t("assessments:adaptive.profile.trustChip", {
+                              count: totalTests,
+                            })
+                          : t(
+                              "assessments:adaptive.profile.measuredSkillsCount",
+                              {
+                                measured: assessedCount,
+                                total: allSkillRows.length,
+                              },
+                            )}
+                      </span>
+                    </button>
+                  )}
+
+                  {student && user && (
+                    <button
+                      type="button"
+                      data-goals-trigger
+                      aria-expanded={goalsOpen}
+                      onClick={() => setGoalsOpen(true)}
+                      className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-white/25 bg-white/15 px-3 py-1 text-xs font-semibold text-white transition-colors hover:bg-white/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
+                    >
+                      <SlidersHorizontal size={12} aria-hidden />
+                      <span>{t("assessments:adaptive.profile.goalsChip")}</span>
+                    </button>
+                  )}
+
+                  {!level && !availability?.resumeAttemptId && (
+                    <button
+                      type="button"
+                      onClick={() => navigate(placementRoutes.hub)}
+                      className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-xl border-b-[3px] border-sky-200 bg-white px-4 py-1.5 text-xs font-extrabold text-[#082e4f] shadow-[0_6px_18px_rgba(4,24,43,0.28)] transition-all hover:-translate-y-0.5 hover:bg-sky-50 active:translate-y-[1px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                    >
+                      <Sparkles size={13} aria-hidden />
+                      <span>{t("assessments:adaptive.profile.goToHub")}</span>
+                    </button>
+                  )}
+                </div>
+
+                {/* Expandable inline trust details (keeps CEFR average explanation & dates 1 click away) */}
+                {trustOpen && level && (
+                  <div className="rounded-xl border border-white/20 bg-[#06233d]/55 p-3 text-xs leading-5 text-sky-100 space-y-1 backdrop-blur-xs">
+                    {evidence && (
+                      <p className="font-semibold text-white tabular-nums">
+                        {t("assessments:adaptive.profile.measuredOn", {
+                          date: formatDateTime(evidence.completedAt),
+                        })}{" "}
+                        ·{" "}
+                        {t(
+                          "assessments:adaptive.profile.measuredSkillsCount",
+                          {
+                            measured: assessedCount,
+                            total: allSkillRows.length,
+                          },
+                        )}
+                      </p>
+                    )}
+                    <p className="text-sky-100/85">
                       {t("assessments:adaptive.profile.overallHelp")}
                     </p>
                   </div>
                 )}
               </div>
 
-              {/* Situational Hero Action Strip: Practice is primary normally; Retake becomes primary when ceiling is mastered or a test is open */}
-              {hasTest && availability && (
-                <div className="space-y-4 border-t border-sky-100/80 pt-5">
-                  {!retakeIsPrimary &&
-                    overview?.sessionsReady &&
-                    recommendedPractice && (
-                      <div className="flex flex-col gap-3 rounded-xl border border-brand-200/70 bg-white/90 p-3.5 sm:flex-row sm:items-center sm:justify-between">
-                        <div className="min-w-0 space-y-0.5">
-                          <p className="text-[11px] font-bold uppercase tracking-wider text-brand-700">
-                            {t("assessments:adaptive.profile.practiceNowTitle")}
-                          </p>
-                          <p className="text-xs leading-5 text-slate-600">
-                            {t(`selfStudy:reasons.${recommendedPractice.reason}`, {
-                              skill: t(
-                                `selfStudy:skills.${recommendedPractice.skill}`,
-                              ),
-                            })}
-                          </p>
+              {/* Right Half: "What to study next" — single high-contrast white action panel from Planner/DailyPlan */}
+              {showHeroActionPanel && (
+                <div className="lg:col-span-6">
+                  <div className="rounded-2xl bg-white p-4 sm:p-5 text-slate-900 shadow-[0_10px_28px_rgba(4,24,43,0.22)] space-y-3.5">
+                    {!retakeIsPrimary &&
+                      overview?.sessionsReady &&
+                      recommendedPractice &&
+                      (() => {
+                        const SkillIcon =
+                          SELF_STUDY_SKILL_ICONS[recommendedPractice.skill];
+                        const skillTheme =
+                          SELF_STUDY_SKILL_THEMES[recommendedPractice.skill];
+                        return (
+                          <div className="space-y-3">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-brand-700">
+                                <span
+                                  className={cn(
+                                    "grid size-6 place-items-center rounded-lg",
+                                    skillTheme.iconBg,
+                                    skillTheme.iconText,
+                                  )}
+                                >
+                                  <SkillIcon size={13} aria-hidden />
+                                </span>
+                                <span>
+                                  {t(
+                                    "assessments:adaptive.profile.practiceNowTitle",
+                                  )}
+                                </span>
+                              </span>
+                              {plan && <DailyGoalPicker compact />}
+                            </div>
+
+                            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                              <p className="min-w-0 text-xs sm:text-[13px] font-medium leading-5 text-slate-700">
+                                {t(
+                                  `selfStudy:reasons.${recommendedPractice.reason}`,
+                                  {
+                                    skill: t(
+                                      `selfStudy:skills.${recommendedPractice.skill}`,
+                                    ),
+                                  },
+                                )}
+                              </p>
+                              <Button
+                                variant="primary"
+                                icon={ArrowRight}
+                                isLoading={
+                                  startPractice.isPending &&
+                                  startingSkill === recommendedPractice.skill
+                                }
+                                disabled={startPractice.isPending}
+                                className="w-full justify-center whitespace-nowrap text-xs font-bold sm:w-auto sm:shrink-0 sm:px-5"
+                                onClick={() =>
+                                  startPractice.mutate({
+                                    skill: recommendedPractice.skill,
+                                    detailLabel: recommendedPractice.detailTag,
+                                    reason: recommendedPractice.reason,
+                                  })
+                                }
+                              >
+                                {t(
+                                  "assessments:adaptive.profile.practiceSkillCta",
+                                  {
+                                    skill: t(
+                                      `selfStudy:skills.${recommendedPractice.skill}`,
+                                    ),
+                                  },
+                                )}
+                              </Button>
+                            </div>
+
+                            {remainingPlanSkills.length > 0 && (
+                              <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500">
+                                <span className="font-semibold">
+                                  {t(
+                                    "assessments:adaptive.profile.planThenLabel",
+                                  )}
+                                </span>
+                                {remainingPlanSkills.map((skill, idx) => (
+                                  <span
+                                    key={`${skill}-${idx}`}
+                                    className="rounded-md bg-slate-100 px-2 py-0.5 font-semibold text-slate-700"
+                                  >
+                                    {t(`selfStudy:skills.${skill}`)}
+                                  </span>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })()}
+
+                    {!(
+                      !retakeIsPrimary &&
+                      overview?.sessionsReady &&
+                      recommendedPractice
+                    ) &&
+                      plan && (
+                        <div className="flex items-center justify-end">
+                          <DailyGoalPicker compact />
                         </div>
-                        <Button
-                          variant="primary"
-                          icon={ArrowRight}
-                          isLoading={
-                            startPractice.isPending &&
-                            startingSkill === recommendedPractice.skill
+                      )}
+
+                    {hasTest && availability && (
+                      <div
+                        className={cn(
+                          !retakeIsPrimary &&
+                            overview?.sessionsReady &&
+                            recommendedPractice &&
+                            "border-t border-slate-100 pt-3",
+                        )}
+                      >
+                        <PlacementRetakePanel
+                          availability={availability}
+                          layout="inline"
+                          buttonVariant={
+                            retakeIsPrimary ? "primary" : "outline"
                           }
-                          disabled={startPractice.isPending}
-                          className="w-full justify-center text-xs font-semibold sm:w-auto sm:shrink-0 sm:px-5"
-                          onClick={() =>
-                            startPractice.mutate({
-                              skill: recommendedPractice.skill,
-                              detailLabel: recommendedPractice.detailTag,
-                              reason: recommendedPractice.reason,
-                            })
+                          readyTitle={
+                            ceilingRetake
+                              ? t(
+                                  "assessments:adaptive.profile.ceilingRetakeTitle",
+                                )
+                              : undefined
                           }
-                        >
-                          {t("assessments:adaptive.profile.practiceSkillCta", {
-                            skill: t(
-                              `selfStudy:skills.${recommendedPractice.skill}`,
-                            ),
-                          })}
-                        </Button>
+                          readyBody={
+                            ceilingRetake
+                              ? t(
+                                  "assessments:adaptive.profile.ceilingRetakeBody",
+                                  {
+                                    skill: ceilingSkillLabel,
+                                  },
+                                )
+                              : undefined
+                          }
+                          buttonLabel={
+                            ceilingRetake
+                              ? t(
+                                  "assessments:adaptive.profile.ceilingRetakeCta",
+                                )
+                              : undefined
+                          }
+                        />
                       </div>
                     )}
-
-                  <PlacementRetakePanel
-                    availability={availability}
-                    layout="inline"
-                    buttonVariant={retakeIsPrimary ? "primary" : "outline"}
-                    readyTitle={
-                      ceilingRetake
-                        ? t("assessments:adaptive.profile.ceilingRetakeTitle")
-                        : undefined
-                    }
-                    readyBody={
-                      ceilingRetake
-                        ? t("assessments:adaptive.profile.ceilingRetakeBody", {
-                            skill: ceilingSkillLabel,
-                          })
-                        : undefined
-                    }
-                    buttonLabel={
-                      ceilingRetake
-                        ? t("assessments:adaptive.profile.ceilingRetakeCta")
-                        : undefined
-                    }
-                  />
+                  </div>
                 </div>
               )}
-            </section>
+            </div>
+          </section>
 
-            {/* Goals Card right beside the Hero (Tier 1 Right Column) */}
-            {student && user && (
-              <LearningGoalsCard
-                userId={user.id}
-                prioritySkill={prioritySkill}
-                className="lg:col-span-4"
+          {/* Slide-over Drawer for Learning Goals & Focus Skills (keeps settings out of the first viewport) */}
+          {student && user && goalsOpen && (
+            <div className="fixed inset-0 z-[75] flex justify-end">
+              <div
+                aria-hidden
+                onClick={() => setGoalsOpen(false)}
+                className="fixed inset-0 bg-slate-950/35 backdrop-blur-[1px]"
               />
-            )}
-          </div>
+              <aside
+                aria-label={t("assessments:adaptive.profile.goals.title")}
+                className="relative z-10 flex h-full w-full max-w-md flex-col overflow-y-auto bg-white p-6 shadow-2xl"
+              >
+                <div className="mb-3 flex justify-end">
+                  <button
+                    type="button"
+                    aria-label={t(
+                      "assessments:adaptive.profile.goalsDrawerClose",
+                    )}
+                    onClick={() => setGoalsOpen(false)}
+                    className="inline-flex size-8 cursor-pointer items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/35"
+                  >
+                    <X size={16} aria-hidden />
+                  </button>
+                </div>
+                <LearningGoalsCard
+                  userId={user.id}
+                  prioritySkill={prioritySkill}
+                  showDailyGoal={false}
+                  embedded
+                />
+              </aside>
+            </div>
+          )}
 
           {/* TIER 2: Unified AI Coach Summary & 3-Column Horizontal Next Steps */}
           {student && <ProficiencySummaryCard state={review} />}
@@ -503,6 +730,8 @@ export default function ProficiencyProfilePage() {
             writing={review.writing && review.view?.status !== "Unavailable"}
             selfStudySkills={overview?.skills}
             startingSkill={startingSkill}
+            selectedSkill={inspectedSkill || undefined}
+            onSelectSkill={setInspectedSkill}
             onStartPractice={
               overview?.sessionsReady
                 ? (skill) => startPractice.mutate({ skill })
@@ -512,39 +741,83 @@ export default function ProficiencyProfilePage() {
         </>
       )}
 
-      {/* TIER 4: Clean Quiet 4-Column Grid Table for Test History */}
+      {/* TIER 4: Collapsible 1-line Test History (expands to full paged table on click) */}
       <section
         aria-labelledby="proficiency-history"
         className={cn(QUIET_SURFACE, "overflow-hidden")}
       >
-        <div className="flex flex-wrap items-baseline justify-between gap-2 px-5 py-4 sm:px-6">
-          <h2
-            id="proficiency-history"
-            className="text-base sm:text-[17px] font-semibold tracking-[-0.015em] text-slate-950"
+        {historyItems.length > 0 ? (
+          <button
+            type="button"
+            data-history-toggle
+            aria-expanded={historyOpen}
+            onClick={() => setHistoryOpen((prev) => !prev)}
+            className="flex w-full cursor-pointer flex-wrap items-center justify-between gap-3 px-5 py-3.5 sm:px-6 text-left transition-colors hover:bg-slate-50/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-500/35"
           >
-            {t("assessments:adaptive.profile.historyTitle")}
-          </h2>
+            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 min-w-0">
+              <h2
+                id="proficiency-history"
+                className="text-sm sm:text-[15px] font-semibold tracking-[-0.015em] text-slate-950"
+              >
+                {t("assessments:adaptive.profile.historyTitle")}
+              </h2>
+              {totalTests > 0 && (
+                <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600 tabular-nums">
+                  {totalTests}
+                </span>
+              )}
+              {!historyOpen && historyItems[0] && (
+                <span className="inline-flex items-center gap-2 text-xs text-slate-500 tabular-nums">
+                  <span aria-hidden>·</span>
+                  <span>
+                    {t("assessments:adaptive.profile.historyLatestCompact", {
+                      date: formatDateTime(historyItems[0].testedAt),
+                    })}
+                  </span>
+                  <AttemptStatusChip row={historyItems[0]} />
+                </span>
+              )}
+            </div>
 
-          {totalTests > 0 && (
-            <span className="text-xs font-medium text-slate-400 tabular-nums">
-              {t("assessments:adaptive.profile.basedOn", {
-                count: totalTests,
-              })}
+            <span className="inline-flex items-center gap-1 text-xs font-semibold text-brand-700 shrink-0">
+              <span>
+                {historyOpen
+                  ? t("assessments:adaptive.profile.historyToggleClose")
+                  : t("assessments:adaptive.profile.historyToggleOpen")}
+              </span>
+              <ChevronDown
+                size={14}
+                strokeWidth={2}
+                className={cn(
+                  "transition-transform duration-150",
+                  historyOpen && "rotate-180",
+                )}
+                aria-hidden
+              />
             </span>
-          )}
-        </div>
+          </button>
+        ) : (
+          <div className="flex flex-wrap items-baseline justify-between gap-2 px-5 py-3.5 sm:px-6">
+            <h2
+              id="proficiency-history"
+              className="text-sm sm:text-[15px] font-semibold tracking-[-0.015em] text-slate-950"
+            >
+              {t("assessments:adaptive.profile.historyTitle")}
+            </h2>
+          </div>
+        )}
 
         {historyQuery.isLoading ? (
           <p
             role="status"
-            className="border-t border-slate-100 px-6 py-8 text-center text-sm text-slate-500"
+            className="border-t border-slate-100 px-6 py-6 text-center text-sm text-slate-500"
           >
             {t("assessments:adaptive.loading")}
           </p>
         ) : historyQuery.isError && !historyQuery.data ? (
           <div
             role="alert"
-            className="border-t border-slate-100 px-6 py-6 space-y-2"
+            className="border-t border-slate-100 px-6 py-5 space-y-2"
           >
             <p className="text-sm text-red-800">
               {t("assessments:adaptive.historyError")}
@@ -557,10 +830,10 @@ export default function ProficiencyProfilePage() {
             </Button>
           </div>
         ) : !historyItems.length ? (
-          <p className="border-t border-slate-100 px-6 py-8 text-center text-sm text-slate-500">
+          <p className="border-t border-slate-100 px-6 py-5 text-center text-xs sm:text-sm text-slate-500">
             {t("assessments:adaptive.profile.historyEmpty")}
           </p>
-        ) : (
+        ) : historyOpen ? (
           <>
             {/* Desktop Table Column Headers */}
             <div className="hidden sm:grid sm:grid-cols-[minmax(155px,1.15fr)_minmax(120px,0.9fr)_minmax(215px,1.45fr)_auto] items-center gap-4 border-y border-slate-100 bg-slate-50/60 px-6 py-2.5 text-[11px] font-medium uppercase tracking-[0.06em] text-slate-400">
@@ -716,7 +989,7 @@ export default function ProficiencyProfilePage() {
               </div>
             )}
           </>
-        )}
+        ) : null}
       </section>
     </main>
   );

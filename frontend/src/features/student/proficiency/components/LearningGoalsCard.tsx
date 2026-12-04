@@ -9,8 +9,10 @@ import {
   MessageCircle,
   NotebookPen,
   Pencil,
+  Plus,
   Save,
   Sparkles,
+  Target,
   type LucideIcon,
 } from "lucide-react";
 import { Button } from "@/components/ui";
@@ -142,11 +144,17 @@ const serializeGoals = (form: GoalsForm): string | null => {
 export function LearningGoalsCard({
   userId,
   prioritySkill,
+  showDailyGoal = true,
+  embedded = false,
   className,
 }: {
   userId: number;
   /** The skill currently prioritised by the recommendation planner, highlighted without hiding other chosen skills. */
   prioritySkill?: string | null;
+  /** Hide the embedded daily goal picker when the parent surface already places it in the Hero action tier. */
+  showDailyGoal?: boolean;
+  /** When rendered inside a slide-over drawer, omit outer card chrome. */
+  embedded?: boolean;
   className?: string;
 }) {
   const { t } = useTranslation();
@@ -236,7 +244,9 @@ export function LearningGoalsCard({
       aria-labelledby="proficiency-goals"
       data-learning-goals
       className={cn(
-        "flex flex-col rounded-2xl border border-slate-900/[0.07] bg-white p-6 shadow-[0_1px_2px_rgb(8,46,79,0.03)] space-y-4",
+        embedded
+          ? "flex flex-col space-y-4"
+          : "flex flex-col rounded-2xl border border-slate-900/[0.07] bg-white p-6 shadow-[0_1px_2px_rgb(8,46,79,0.03)] space-y-4",
         className,
       )}
     >
@@ -292,118 +302,153 @@ export function LearningGoalsCard({
           </Button>
         </div>
       ) : !editing ? (
-        <dl className="flex-1 space-y-4">
-          <div className="space-y-2">
-            <dt className="text-[11px] font-medium uppercase tracking-[0.06em] text-slate-400">
-              {t("assessments:adaptive.profile.goals.skillsLabel")}
-            </dt>
-            <dd className="flex flex-wrap gap-1.5">
-              {chosenAreas.length ? (
-                chosenAreas.map((area) => {
-                  const isPriority =
-                    Boolean(prioritySkill) &&
-                    area.name.toLowerCase() === prioritySkill!.toLowerCase();
-                  return (
-                    <span
-                      key={area.id}
-                      className={cn(
-                        "inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium",
-                        isPriority
-                          ? "border border-brand-200 bg-brand-50 font-semibold text-brand-900"
-                          : "bg-slate-100/85 text-slate-700",
-                      )}
-                    >
-                      <span>{skillName(area.name)}</span>
-                      {isPriority && (
-                        <span className="rounded bg-white px-1.5 py-0.5 text-[10px] font-bold text-brand-700">
-                          {t("assessments:adaptive.profile.priorityToday")}
-                        </span>
-                      )}
-                    </span>
-                  );
-                })
-              ) : (
-                <span className="text-xs text-slate-400">
-                  {t("assessments:adaptive.profile.goals.noSkills")}
-                </span>
-              )}
-            </dd>
+        chosenAreas.length === 0 && savedGoalEntries.length === 0 ? (
+          <div className="flex flex-1 flex-col items-center justify-center rounded-xl border border-dashed border-brand-200/90 bg-sky-50/45 px-4 py-5 text-center space-y-2.5">
+            <span className="grid size-10 place-items-center rounded-xl bg-white text-brand-600 shadow-2xs border border-sky-100">
+              <Target size={18} strokeWidth={1.75} aria-hidden />
+            </span>
+            <div className="space-y-1 max-w-[26ch]">
+              <p className="text-xs font-bold text-slate-900">
+                {t("assessments:adaptive.profile.goals.emptyTitle")}
+              </p>
+              <p className="text-xs leading-5 text-slate-500">
+                {t("assessments:adaptive.profile.goals.emptyBody")}
+              </p>
+            </div>
+            <Button
+              variant="outline"
+              size="sm"
+              className="mt-1 bg-white text-xs font-semibold border-brand-200 text-brand-800 hover:bg-brand-50"
+              onClick={() => setDraft(saved)}
+            >
+              <Sparkles size={12} className="mr-1.5 text-brand-600" aria-hidden />
+              {t("assessments:adaptive.profile.goals.setupAction")}
+            </Button>
           </div>
-
-          <div className="space-y-2 border-t border-slate-100 pt-3.5">
-            <dt className="text-[11px] font-medium uppercase tracking-[0.06em] text-slate-400">
-              {t("assessments:adaptive.profile.goals.goalsLabel")}
-            </dt>
-            <dd>
-              {savedGoalEntries.length ? (
-                <div className="space-y-2">
-                  <ul className="space-y-1.5">
-                    {(showAllGoals
-                      ? savedGoalEntries
-                      : savedGoalEntries.slice(0, MAX_VISIBLE_GOALS)
-                    ).map((entry) => {
-                      const PresetIcon = entry.preset?.Icon ?? null;
-                      return (
-                        <li
-                          key={entry.key}
-                          className="flex items-start gap-2.5 rounded-xl bg-slate-50/75 px-3 py-2 text-[13px] text-slate-700 leading-5"
-                        >
-                          {PresetIcon ? (
-                            <PresetIcon
-                              size={14}
-                              strokeWidth={1.75}
-                              className="mt-0.5 shrink-0 text-slate-400"
-                              aria-hidden
-                            />
-                          ) : (
-                            <span
-                              className="mt-2 size-1.5 shrink-0 rounded-full bg-brand-500"
-                              aria-hidden
-                            />
-                          )}
-                          <span className="min-w-0 break-words">
-                            {entry.preset
-                              ? t(entry.preset.labelKey)
-                              : entry.text}
-                          </span>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                  {savedGoalEntries.length > MAX_VISIBLE_GOALS && (
-                    <button
-                      type="button"
-                      onClick={() => setShowAllGoals((prev) => !prev)}
-                      className="inline-flex items-center gap-1 text-xs font-medium text-brand-700 hover:text-brand-900 transition-colors"
-                    >
-                      <span>
-                        {showAllGoals
-                          ? t("assessments:adaptive.profile.goals.lessGoals")
-                          : t("assessments:adaptive.profile.goals.moreGoals", {
-                              count:
-                                savedGoalEntries.length - MAX_VISIBLE_GOALS,
-                            })}
-                      </span>
-                      <ChevronDown
-                        size={13}
-                        strokeWidth={1.75}
+        ) : (
+          <dl className="flex-1 space-y-4">
+            <div className="space-y-2">
+              <dt className="text-[11px] font-medium uppercase tracking-[0.06em] text-slate-400">
+                {t("assessments:adaptive.profile.goals.skillsLabel")}
+              </dt>
+              <dd className="flex flex-wrap gap-1.5">
+                {chosenAreas.length ? (
+                  chosenAreas.map((area) => {
+                    const isPriority =
+                      Boolean(prioritySkill) &&
+                      area.name.toLowerCase() === prioritySkill!.toLowerCase();
+                    return (
+                      <span
+                        key={area.id}
                         className={cn(
-                          "transition-transform duration-150",
-                          showAllGoals && "rotate-180",
+                          "inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium",
+                          isPriority
+                            ? "border border-brand-200 bg-brand-50 font-semibold text-brand-900"
+                            : "bg-slate-100/85 text-slate-700",
                         )}
-                        aria-hidden
-                      />
-                    </button>
-                  )}
-                </div>
-              ) : (
-                <span className="text-xs text-slate-400">
-                  {t("assessments:adaptive.profile.goals.noGoals")}
-                </span>
-              )}
-            </dd>
-          </div>
-        </dl>
+                      >
+                        <span>{skillName(area.name)}</span>
+                        {isPriority && (
+                          <span className="rounded bg-white px-1.5 py-0.5 text-[10px] font-bold text-brand-700">
+                            {t("assessments:adaptive.profile.priorityToday")}
+                          </span>
+                        )}
+                      </span>
+                    );
+                  })
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setDraft(saved)}
+                    className="inline-flex items-center gap-1 rounded-lg border border-dashed border-slate-300 px-2.5 py-1 text-xs font-medium text-brand-700 hover:border-brand-300 hover:bg-brand-50/50 transition-colors cursor-pointer"
+                  >
+                    <Plus size={12} aria-hidden />
+                    {t("assessments:adaptive.profile.goals.addSkills")}
+                  </button>
+                )}
+              </dd>
+            </div>
+
+            <div className="space-y-2 border-t border-slate-100 pt-3.5">
+              <dt className="text-[11px] font-medium uppercase tracking-[0.06em] text-slate-400">
+                {t("assessments:adaptive.profile.goals.goalsLabel")}
+              </dt>
+              <dd>
+                {savedGoalEntries.length ? (
+                  <div className="space-y-2">
+                    <ul className="space-y-1.5">
+                      {(showAllGoals
+                        ? savedGoalEntries
+                        : savedGoalEntries.slice(0, MAX_VISIBLE_GOALS)
+                      ).map((entry) => {
+                        const PresetIcon = entry.preset?.Icon ?? null;
+                        return (
+                          <li
+                            key={entry.key}
+                            className="flex items-start gap-2.5 rounded-xl bg-slate-50/75 px-3 py-2 text-[13px] text-slate-700 leading-5"
+                          >
+                            {PresetIcon ? (
+                              <PresetIcon
+                                size={14}
+                                strokeWidth={1.75}
+                                className="mt-0.5 shrink-0 text-slate-400"
+                                aria-hidden
+                              />
+                            ) : (
+                              <span
+                                className="mt-2 size-1.5 shrink-0 rounded-full bg-brand-500"
+                                aria-hidden
+                              />
+                            )}
+                            <span className="min-w-0 break-words">
+                              {entry.preset
+                                ? t(entry.preset.labelKey)
+                                : entry.text}
+                            </span>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                    {savedGoalEntries.length > MAX_VISIBLE_GOALS && (
+                      <button
+                        type="button"
+                        onClick={() => setShowAllGoals((prev) => !prev)}
+                        className="inline-flex items-center gap-1 text-xs font-medium text-brand-700 hover:text-brand-900 transition-colors"
+                      >
+                        <span>
+                          {showAllGoals
+                            ? t("assessments:adaptive.profile.goals.lessGoals")
+                            : t("assessments:adaptive.profile.goals.moreGoals", {
+                                count:
+                                  savedGoalEntries.length - MAX_VISIBLE_GOALS,
+                              })}
+                        </span>
+                        <ChevronDown
+                          size={13}
+                          strokeWidth={1.75}
+                          className={cn(
+                            "transition-transform duration-150",
+                            showAllGoals && "rotate-180",
+                          )}
+                          aria-hidden
+                        />
+                      </button>
+                    )}
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setDraft(saved)}
+                    className="inline-flex items-center gap-1 rounded-lg border border-dashed border-slate-300 px-2.5 py-1 text-xs font-medium text-brand-700 hover:border-brand-300 hover:bg-brand-50/50 transition-colors cursor-pointer"
+                  >
+                    <Plus size={12} aria-hidden />
+                    {t("assessments:adaptive.profile.goals.addGoals")}
+                  </button>
+                )}
+              </dd>
+            </div>
+          </dl>
+        )
       ) : (
         <form
           className="space-y-4 border-t border-slate-100 pt-3.5"
@@ -536,7 +581,7 @@ export function LearningGoalsCard({
         </form>
       )}
 
-      {!editing && !loading && !failed && (
+      {showDailyGoal && !editing && !loading && !failed && (
         <DailyGoalPicker className="border-t border-slate-100 pt-3" />
       )}
     </section>

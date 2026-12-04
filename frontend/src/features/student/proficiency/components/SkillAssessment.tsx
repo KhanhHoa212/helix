@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import {
   BarChart3,
   CheckCircle2,
@@ -42,32 +42,10 @@ export function VerdictBadge({ verdict }: { verdict: SkillVerdict }) {
   );
 }
 
-function AssessmentBlock({
-  icon,
-  label,
-  children,
-  className,
-}: {
-  icon: ReactNode;
-  label: string;
-  children: ReactNode;
-  className?: string;
-}) {
-  return (
-    <div className={cn("rounded-xl border-l-[3px] p-4 space-y-1.5", className)}>
-      <p className="flex items-center gap-1.5 text-xs font-semibold text-slate-900">
-        <span className="shrink-0">{icon}</span>
-        <span>{label}</span>
-      </p>
-      <p className="text-sm leading-6 text-slate-600">{children}</p>
-    </div>
-  );
-}
-
 /**
  * Tutor assessment for the currently selected skill in the Detail Inspector:
- * De-boxed side-by-side "You can" & "To work on" surfaces with refined accent bars,
- * followed by a calm "Next goal" strip.
+ * Single clean editorial surface — "Next goal" leads in a soft tinted header,
+ * followed by 2 borderless divided columns for "You can" and "To work on".
  */
 export function SkillAssessment({
   assessment,
@@ -79,67 +57,111 @@ export function SkillAssessment({
   writing: boolean;
 }) {
   const { t } = useTranslation();
+  const [showFull, setShowFull] = useState(false);
+
   if (!assessment && writing)
     return (
       <div
         role="status"
         aria-label={t("assessments:adaptive.profile.summary.writing")}
-        className="grid gap-3 sm:grid-cols-2"
-      >
-        <div className="h-24 animate-pulse rounded-xl bg-slate-100" />
-        <div className="h-24 animate-pulse rounded-xl bg-slate-100" />
-      </div>
+        className="h-28 animate-pulse rounded-xl bg-slate-100"
+      />
     );
   if (!assessment) return null;
 
+  const isLong =
+    (assessment.canDo?.length ?? 0) > 140 ||
+    (assessment.workOn?.length ?? 0) > 140;
+
   return (
-    <div className="space-y-3" data-skill-assessment={basis?.skill}>
-      <div className="grid gap-3 sm:grid-cols-2">
-        <AssessmentBlock
-          icon={
+    <div
+      data-skill-assessment={basis?.skill}
+      className="overflow-hidden rounded-xl border border-slate-200/75 bg-slate-50/45"
+    >
+      {/* Top highlight row: actionable next goal leads first */}
+      {assessment.nextGoal && (
+        <div className="flex items-start gap-2 border-b border-slate-200/65 bg-sky-50/55 px-4 py-3 text-[13px] leading-5">
+          <Flag
+            size={14}
+            strokeWidth={1.75}
+            className="mt-0.5 shrink-0 text-brand-600"
+            aria-hidden
+          />
+          <p className="min-w-0 text-slate-700">
+            <span className="font-semibold text-slate-900">
+              {t("assessments:adaptive.profile.review.nextGoal")}:
+            </span>{" "}
+            {assessment.nextGoal}
+          </p>
+        </div>
+      )}
+
+      {/* Clean 2-column editorial body (single hairline divider, zero competing colored accent bars) */}
+      <div className="grid divide-y divide-slate-200/65 sm:grid-cols-2 sm:divide-x sm:divide-y-0">
+        <div className="p-4 space-y-1">
+          <p className="flex items-center gap-1.5 text-xs font-semibold text-slate-900">
             <CheckCircle2
               size={14}
               strokeWidth={1.75}
-              className="text-emerald-600"
+              className="shrink-0 text-emerald-600"
               aria-hidden
             />
-          }
-          label={t("assessments:adaptive.profile.review.canDo")}
-          className="border-l-emerald-500/80 bg-slate-50/75"
-        >
-          {assessment.canDo}
-        </AssessmentBlock>
-        <AssessmentBlock
-          icon={
+            <span>{t("assessments:adaptive.profile.review.canDo")}</span>
+          </p>
+          <p
+            className={cn(
+              "text-[13px] leading-5 text-slate-600",
+              isLong && !showFull && "line-clamp-3",
+            )}
+          >
+            {assessment.canDo}
+          </p>
+        </div>
+
+        <div className="p-4 space-y-1">
+          <p className="flex items-center gap-1.5 text-xs font-semibold text-slate-900">
             <Wrench
               size={14}
               strokeWidth={1.75}
-              className="text-amber-600"
+              className="shrink-0 text-amber-600"
               aria-hidden
             />
-          }
-          label={t("assessments:adaptive.profile.review.workOn")}
-          className="border-l-amber-400/90 bg-slate-50/75"
-        >
-          {assessment.workOn}
-        </AssessmentBlock>
+            <span>{t("assessments:adaptive.profile.review.workOn")}</span>
+          </p>
+          <p
+            className={cn(
+              "text-[13px] leading-5 text-slate-600",
+              isLong && !showFull && "line-clamp-3",
+            )}
+          >
+            {assessment.workOn}
+          </p>
+        </div>
       </div>
 
-      {assessment.nextGoal && (
-        <AssessmentBlock
-          icon={
-            <Flag
-              size={14}
-              strokeWidth={1.75}
-              className="text-brand-600"
+      {isLong && (
+        <div className="flex justify-end border-t border-slate-200/50 bg-white/60 px-4 py-1.5">
+          <button
+            type="button"
+            onClick={() => setShowFull((prev) => !prev)}
+            className="inline-flex cursor-pointer items-center gap-1 text-xs font-semibold text-brand-700 hover:text-brand-900 transition-colors"
+          >
+            <span>
+              {showFull
+                ? t("assessments:adaptive.profile.review.readLess")
+                : t("assessments:adaptive.profile.review.readMore")}
+            </span>
+            <ChevronDown
+              size={13}
+              strokeWidth={2}
+              className={cn(
+                "transition-transform duration-150",
+                showFull && "rotate-180",
+              )}
               aria-hidden
             />
-          }
-          label={t("assessments:adaptive.profile.review.nextGoal")}
-          className="border-l-brand-600 bg-transparent"
-        >
-          {assessment.nextGoal}
-        </AssessmentBlock>
+          </button>
+        </div>
       )}
     </div>
   );
@@ -191,15 +213,22 @@ export function SkillBasisPanel({
             {t("assessments:adaptive.profile.review.basisTitle")}
           </span>
         </span>
-        <ChevronDown
-          size={14}
-          strokeWidth={1.75}
-          className={cn(
-            "shrink-0 text-slate-400 transition-transform duration-150",
-            open && "rotate-180",
+        <span className="flex items-center gap-2 shrink-0">
+          {!open && (
+            <span className="hidden sm:inline text-[11px] font-medium text-slate-400">
+              {t("assessments:adaptive.profile.review.basisCollapsedHint")}
+            </span>
           )}
-          aria-hidden
-        />
+          <ChevronDown
+            size={14}
+            strokeWidth={1.75}
+            className={cn(
+              "shrink-0 text-slate-400 transition-transform duration-150",
+              open && "rotate-180",
+            )}
+            aria-hidden
+          />
+        </span>
       </button>
 
       {open && (

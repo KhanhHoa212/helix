@@ -644,7 +644,16 @@ try {
     0,
     "the confirming note is said once on this page",
   );
+  // Take the default compact landing screenshot before expanding collapsible history.
+  await page.screenshot({
+    path: path.join(output, "measured-en.png"),
+    fullPage: true,
+  });
+  // Test history starts collapsed as a 1-line summary bar and expands to the full list on click.
   const rows = page.locator("[data-test-history] li");
+  assert.equal(await rows.count(), 0);
+  await page.locator("[data-history-toggle]").click();
+  await rows.first().waitFor();
   assert.equal(await rows.count(), 3);
   assert.equal(await page.locator("[data-attempt-status]").count(), 3);
   await page
@@ -655,10 +664,6 @@ try {
       }),
     })
     .waitFor();
-  await page.screenshot({
-    path: path.join(output, "measured-en.png"),
-    fullPage: true,
-  });
   note(
     "a measured profile shows each skill at its own level, one being confirmed and one still gathering evidence",
   );
@@ -672,9 +677,10 @@ try {
   );
   note("a test in the history opens its report");
 
-  // 5. The history is paged one server page at a time, defaulting to 5 visible rows with an inline expand toggle.
+  // 5. The history is paged one server page at a time, defaulting to 5 visible rows once expanded.
   await load("measured", { history: 23 });
   await ready();
+  await page.locator("[data-history-toggle]").click();
   await rows.first().waitFor();
   assert.equal(await rows.count(), 5);
   assert.deepEqual(historyPages, [1]);
@@ -900,14 +906,14 @@ try {
   await page.setViewportSize({ width: 1440, height: 1000 });
   note("the page fits a phone in both languages");
 
-  // 8b. The daily goal sits at the foot of the goals card, and only where the server keeps a daily plan.
+  // 8b. The daily goal sits directly in the Hero action panel, and only where the server keeps a daily plan.
   await load("measured", { history: 1 });
   await ready();
-  await page.locator("[data-learning-goals]").waitFor();
+  await page.locator("[data-goals-trigger]").waitFor();
   assert.equal(await page.locator("[data-daily-goal]").count(), 0);
   await load("measured", { history: 1, dailyPlan: true });
   await ready();
-  const dailyGoal = page.locator("[data-learning-goals] [data-daily-goal]");
+  const dailyGoal = page.locator("[data-proficiency-page] [data-daily-goal]");
   await dailyGoal.waitFor();
   assert.equal(await dailyGoal.locator("[data-daily-goal-option]").count(), 3);
   assert.equal(
@@ -922,12 +928,13 @@ try {
     .waitFor();
   assert.deepEqual(goalChanges, [5]);
   note(
-    "the goals card offers the daily goal only where the server keeps a plan",
+    "the hero action tier offers the daily goal only where the server keeps a plan",
   );
 
-  // 9. The goals card (it replaced the learning profile page): shows what was saved, edits it and sends goals and skills only.
+  // 9. The goals drawer (opened from the Hero chip): shows what was saved, edits it and sends goals and skills only.
   await load("measured", { history: 1 });
   await ready();
+  await page.locator("[data-goals-trigger]").click();
   const goals = page.locator("[data-learning-goals]");
   await goals.getByText("Pass the school exam").waitFor();
   await goals
@@ -977,17 +984,18 @@ try {
     "the goals card shows, edits and saves goals and focus skills; the old address redirects here",
   );
 
-  // 10. The overall review: a missing one is written once on arrival and shown with where each point comes from.
+  // 10. The overall review: a missing one is written once on arrival; starts as a 1-line summary and expands on demand.
   summaryGet = summaryView("Missing");
   summaryPost = summaryView("Ready", writtenSummary);
   summaryPosts.length = 0;
-  await load("measured", { history: 1 });
+  await load("measured", { history: 1, recommendations: "practice", dailyPlan: true });
   await ready();
   const review = page.locator("[data-proficiency-summary]");
   await review.getByText(writtenSummary.headline).waitFor();
   assert.equal(await review.getAttribute("data-proficiency-summary"), "Ready");
   assert.deepEqual(summaryPosts, ["en"]);
-  await review.getByText("Learn five phrasal verbs a day.").waitFor();
+  // Starts collapsed: full paragraph & next-step tips are hidden until expanded.
+  assert.equal(await review.getByText("Learn five phrasal verbs a day.").count(), 0);
   await review
     .getByText(
       await tr("assessments:adaptive.profile.review.priority", {
@@ -995,6 +1003,13 @@ try {
       }),
     )
     .waitFor();
+  // Capture the clean compact 3-tier layout screenshot in default state.
+  await page.screenshot({
+    path: path.join(output, "review-en.png"),
+    fullPage: true,
+  });
+  await review.locator("[data-summary-toggle]").click();
+  await review.getByText("Learn five phrasal verbs a day.").waitFor();
   // Each skill's assessment sits in the detail inspector when selected, with the verdict on both the list and panel.
   const grammarCard = page.locator('[data-skill-card="Grammar"]');
   const grammarDetail = page.locator('[data-skill-detail="Grammar"]');
@@ -1005,27 +1020,33 @@ try {
       .getAttribute("data-skill-verdict"),
     "NeedsWork",
   );
-  // Basis mini bar chart is visible directly in the detail panel and can be toggled.
-  await grammarDetail.getByText(/B1.*0\/4/).waitFor();
-  await grammarDetail
-    .getByText(await tr("assessments:adaptive.profile.review.basisTitle"))
-    .click();
+  // Basis mini bar chart starts collapsed to reduce clutter and expands on demand.
   assert.equal(await grammarDetail.getByText(/B1.*0\/4/).count(), 0);
   await grammarDetail
     .getByText(await tr("assessments:adaptive.profile.review.basisTitle"))
     .click();
   await grammarDetail.getByText(/B1.*0\/4/).waitFor();
+  await grammarDetail
+    .getByText(await tr("assessments:adaptive.profile.review.basisTitle"))
+    .click();
+  assert.equal(await grammarDetail.getByText(/B1.*0\/4/).count(), 0);
   assert.equal(
     await page
       .locator('[data-skill-card="Vocabulary"] [data-skill-verdict]')
       .getAttribute("data-skill-verdict"),
     "Strong",
   );
-  await noSideOverflow("overall review");
+  // Segmented Radar toggle opens the large 7-skill map and returns cleanly to Details.
+  await page.locator('[data-matrix-view="radar"]').click();
+  await page.locator("[data-skill-radar]").waitFor();
+  await page.evaluate(() => window.scrollTo(0, 0));
   await page.screenshot({
-    path: path.join(output, "review-en.png"),
+    path: path.join(output, "radar-en.png"),
     fullPage: true,
   });
+  await page.locator('[data-matrix-view="details"]').click();
+  await grammarDetail.waitFor();
+  await noSideOverflow("overall review");
   // A current review is shown again without asking for a new one.
   await load("measured", { history: 1 });
   await ready();

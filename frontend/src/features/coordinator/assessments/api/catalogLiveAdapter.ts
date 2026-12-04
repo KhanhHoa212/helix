@@ -2,7 +2,7 @@ import { approvedCatalogEligibility } from "../catalogWorkflowPolicy";
 import { ApiError, normalizeApiError } from "@/shared/api/apiError";
 import { catalogApi, type CatalogQualityCheck } from "./catalogApi";
 import type { catalogPreviewStore } from "../preview/catalogPreviewStore";
-import type { CatalogEntryDto } from "../types/catalog";
+import type { CatalogEntryDto, FastApproveResultDto } from "../types/catalog";
 
 type Adapter = Pick<
   typeof catalogPreviewStore,
@@ -10,6 +10,7 @@ type Adapter = Pick<
   | "saveQuestionDraft"
   | "saveQuestionSetDraft"
   | "updateQuestionDetailLabel"
+  | "resolveStudentReports"
   | "fastApproveBatch"
   | "deleteEntry"
   | "deleteEntriesBatch"
@@ -41,6 +42,8 @@ export function createCatalogLiveAdapter(
       catalogApi.saveQuestionSetDraft(draft, options),
     updateQuestionDetailLabel: (bank, questionId, detailLabel) =>
       catalogApi.updateQuestionDetailLabel(bank, questionId, detailLabel),
+    resolveStudentReports: (bank, questionVersionId) =>
+      catalogApi.resolveStudentReports(bank, questionVersionId),
     deleteEntry: async (bank, id) => {
       await catalogApi.deleteEntry(bank, find(id));
     },
@@ -56,7 +59,7 @@ export function createCatalogLiveAdapter(
     fastApproveBatch: async (payload) => {
       const uniqueIds = Array.from(new Set(payload.entryIds));
       const drafts: CatalogEntryDto[] = [];
-      const failures: Array<{ entryId: string; code: string }> = [];
+      const failures: NonNullable<FastApproveResultDto["failures"]> = [];
       for (const id of uniqueIds) {
         try {
           const entry = find(id);
@@ -89,6 +92,7 @@ export function createCatalogLiveAdapter(
           failures.push({
             entryId: outcome.entryId,
             code: outcome.errorCode || "DEFAULT",
+            blockers: outcome.blockers,
           });
         }
       }

@@ -16,6 +16,9 @@ internal static class GeminiProviderErrors
                 ? "CATALOG_AI_QUOTA_EXHAUSTED" : "CATALOG_AI_RATE_LIMITED";
         return status switch
         {
+            // A prepaid account with no credit left (Gemini prepay, and DeepSeek through the temporary bridge). Only a top-up helps,
+            // so it is never repeated and no fallback model is tried: the balance is the account's, not the model's.
+            HttpStatusCode.PaymentRequired => "CATALOG_AI_BALANCE_EXHAUSTED",
             HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden => "CATALOG_AI_ACCESS_DENIED",
             HttpStatusCode.NotFound => "CATALOG_AI_MODEL_UNAVAILABLE",
             _ when (int)status >= 500 => "CATALOG_AI_UNAVAILABLE",

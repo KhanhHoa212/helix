@@ -188,15 +188,6 @@ export const aiPracticeApi = {
     return done.turns;
   },
 
-  generateSkillWorkout: async (
-    skillAreaId?: number,
-  ): Promise<AiWorkoutQuestion[]> =>
-    (
-      await client.post<AiWorkoutQuestion[]>("/student/ai-practice/workout", {
-        skillAreaId,
-      })
-    ).data,
-
   getFixItItems: async (sessionId: number): Promise<FixItItem[]> =>
     (await client.get<FixItItem[]>(`/student/ai-practice/sessions/${sessionId}/fix-it`)).data,
 

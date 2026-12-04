@@ -2645,6 +2645,54 @@ namespace Helix.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Helix.Domain.Entities.DailyStudyPlan", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityAlwaysColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<int>("GoalMinutes")
+                        .HasColumnType("integer")
+                        .HasColumnName("goal_minutes");
+
+                    b.Property<DateOnly>("PlanDate")
+                        .HasColumnType("date")
+                        .HasColumnName("plan_date");
+
+                    b.Property<string>("StepsJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("steps_json");
+
+                    b.Property<long>("StudentId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("student_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("StudentId", "PlanDate")
+                        .IsUnique()
+                        .HasDatabaseName("uq_daily_study_plans_student_date");
+
+                    b.ToTable("daily_study_plans", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_daily_study_plans_goal", "goal_minutes IN (5, 10, 15)");
+
+                            t.HasCheckConstraint("ck_daily_study_plans_steps_array", "jsonb_typeof(steps_json) = 'array'");
+                        });
+                });
+
             modelBuilder.Entity("Helix.Domain.Entities.DeliveryBlock", b =>
                 {
                     b.Property<long>("Id")
@@ -6400,6 +6448,264 @@ namespace Helix.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Helix.Domain.Entities.SelfStudyItem", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityAlwaysColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTimeOffset?>("AnsweredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("answered_at");
+
+                    b.Property<string>("DetailLabel")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("detail_label");
+
+                    b.Property<string>("DetailLabelKey")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("detail_label_key");
+
+                    b.Property<long>("FamilyId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("family_id");
+
+                    b.Property<bool?>("IsCorrect")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_correct");
+
+                    b.Property<bool>("IsReview")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_review");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("integer")
+                        .HasColumnName("position");
+
+                    b.Property<long>("QuestionVersionId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("question_version_id");
+
+                    b.Property<string>("SelectedKeysJson")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("selected_keys_json");
+
+                    b.Property<long>("SessionId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("session_id");
+
+                    b.Property<string>("SnapshotJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("snapshot_json");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("source");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("FamilyId");
+
+                    b.HasIndex("QuestionVersionId");
+
+                    b.HasIndex("SessionId", "Position")
+                        .IsUnique();
+
+                    b.HasIndex("SessionId", "QuestionVersionId")
+                        .IsUnique();
+
+                    b.ToTable("self_study_items", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_self_study_items_answer_shape", "(answered_at IS NULL) = (selected_keys_json IS NULL) AND (answered_at IS NULL) = (is_correct IS NULL)");
+
+                            t.HasCheckConstraint("ck_self_study_items_label_pair", "(detail_label IS NULL) = (detail_label_key IS NULL)");
+
+                            t.HasCheckConstraint("ck_self_study_items_position", "position >= 1");
+
+                            t.HasCheckConstraint("ck_self_study_items_selected_array", "selected_keys_json IS NULL OR jsonb_typeof(selected_keys_json) = 'array'");
+
+                            t.HasCheckConstraint("ck_self_study_items_snapshot_object", "jsonb_typeof(snapshot_json) = 'object'");
+
+                            t.HasCheckConstraint("ck_self_study_items_source", "source IN ('Approved', 'AiDraft')");
+                        });
+                });
+
+            modelBuilder.Entity("Helix.Domain.Entities.SelfStudyQuestionReport", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityAlwaysColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<long>("ItemId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("item_id");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("note");
+
+                    b.Property<long>("QuestionVersionId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("question_version_id");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("reason");
+
+                    b.Property<DateTimeOffset?>("ResolvedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("resolved_at");
+
+                    b.Property<long?>("ResolvedBy")
+                        .HasColumnType("bigint")
+                        .HasColumnName("resolved_by");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("status");
+
+                    b.Property<long>("StudentId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("student_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ItemId");
+
+                    b.HasIndex("ResolvedBy");
+
+                    b.HasIndex("QuestionVersionId", "Status");
+
+                    b.HasIndex("StudentId", "CreatedAt");
+
+                    b.HasIndex("StudentId", "QuestionVersionId")
+                        .IsUnique();
+
+                    b.ToTable("self_study_question_reports", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_self_study_question_reports_reason", "reason IN ('WrongAnswer', 'Ambiguous', 'BadExplanation', 'Typo', 'Other')");
+
+                            t.HasCheckConstraint("ck_self_study_question_reports_resolved", "(status = 'Resolved') = (resolved_at IS NOT NULL)");
+
+                            t.HasCheckConstraint("ck_self_study_question_reports_status", "status IN ('Open', 'Resolved')");
+                        });
+                });
+
+            modelBuilder.Entity("Helix.Domain.Entities.SelfStudySession", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityAlwaysColumn(b.Property<long>("Id"));
+
+                    b.Property<int>("CorrectCount")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("correct_count");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<DateTimeOffset?>("EndedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("ended_at");
+
+                    b.Property<string>("FocusLabelKey")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("focus_label_key");
+
+                    b.Property<string>("PassageJson")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("passage_json");
+
+                    b.Property<string>("PracticeLevel")
+                        .IsRequired()
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)")
+                        .HasColumnName("practice_level");
+
+                    b.Property<int>("QuestionCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("question_count");
+
+                    b.Property<string>("ReasonCode")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("reason_code");
+
+                    b.Property<string>("Skill")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)")
+                        .HasColumnName("skill");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(12)
+                        .HasColumnType("character varying(12)")
+                        .HasColumnName("status");
+
+                    b.Property<long>("StudentId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("student_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .IsConcurrencyToken()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("StudentId", "Skill")
+                        .IsUnique()
+                        .HasDatabaseName("uq_self_study_sessions_open")
+                        .HasFilter("status = 'InProgress'");
+
+                    b.HasIndex("StudentId", "Status", "EndedAt")
+                        .IsDescending(false, false, true);
+
+                    b.ToTable("self_study_sessions", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_self_study_sessions_counts", "question_count > 0 AND correct_count >= 0 AND correct_count <= question_count");
+
+                            t.HasCheckConstraint("ck_self_study_sessions_ended", "(status = 'InProgress') = (ended_at IS NULL)");
+
+                            t.HasCheckConstraint("ck_self_study_sessions_level", "practice_level IN ('PreA1', 'A1', 'A2', 'B1', 'B2', 'C1', 'C2')");
+
+                            t.HasCheckConstraint("ck_self_study_sessions_passage_object", "passage_json IS NULL OR jsonb_typeof(passage_json) = 'object'");
+
+                            t.HasCheckConstraint("ck_self_study_sessions_skill", "skill IN ('Grammar', 'Vocabulary', 'Reading')");
+
+                            t.HasCheckConstraint("ck_self_study_sessions_status", "status IN ('InProgress', 'Completed', 'Abandoned')");
+                        });
+                });
+
             modelBuilder.Entity("Helix.Domain.Entities.Session", b =>
                 {
                     b.Property<long>("Id")
@@ -8616,6 +8922,15 @@ namespace Helix.Infrastructure.Persistence.Migrations
                     b.Navigation("Updater");
                 });
 
+            modelBuilder.Entity("Helix.Domain.Entities.DailyStudyPlan", b =>
+                {
+                    b.HasOne("Helix.Domain.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("StudentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Helix.Domain.Entities.DeliveryBlock", b =>
                 {
                     b.HasOne("Helix.Domain.Entities.LearningActivityStep", null)
@@ -9478,6 +9793,64 @@ namespace Helix.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict);
                 });
 
+            modelBuilder.Entity("Helix.Domain.Entities.SelfStudyItem", b =>
+                {
+                    b.HasOne("Helix.Domain.Entities.QuestionFamily", null)
+                        .WithMany()
+                        .HasForeignKey("FamilyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Helix.Domain.Entities.QuestionContentVersion", null)
+                        .WithMany()
+                        .HasForeignKey("QuestionVersionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Helix.Domain.Entities.SelfStudySession", "Session")
+                        .WithMany("Items")
+                        .HasForeignKey("SessionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Session");
+                });
+
+            modelBuilder.Entity("Helix.Domain.Entities.SelfStudyQuestionReport", b =>
+                {
+                    b.HasOne("Helix.Domain.Entities.SelfStudyItem", null)
+                        .WithMany()
+                        .HasForeignKey("ItemId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Helix.Domain.Entities.QuestionContentVersion", null)
+                        .WithMany()
+                        .HasForeignKey("QuestionVersionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Helix.Domain.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("ResolvedBy")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Helix.Domain.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("StudentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Helix.Domain.Entities.SelfStudySession", b =>
+                {
+                    b.HasOne("Helix.Domain.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("StudentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Helix.Domain.Entities.Session", b =>
                 {
                     b.HasOne("Helix.Domain.Entities.Class", "Class")
@@ -9855,6 +10228,11 @@ namespace Helix.Infrastructure.Persistence.Migrations
                 });
 
             modelBuilder.Entity("Helix.Domain.Entities.QuestionSetVersion", b =>
+                {
+                    b.Navigation("Items");
+                });
+
+            modelBuilder.Entity("Helix.Domain.Entities.SelfStudySession", b =>
                 {
                     b.Navigation("Items");
                 });

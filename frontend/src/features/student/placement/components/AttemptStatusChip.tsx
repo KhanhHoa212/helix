@@ -15,7 +15,13 @@ const ATTEMPT_CHIP_TONE: Record<PlacementAttemptKind, string> = {
 };
 
 /** One word on what came of an attempt: a level, or why there is none. */
-export function AttemptStatusChip({ row }: { row: PlacementHistoryRow }) {
+export function AttemptStatusChip({
+  row,
+  className,
+}: {
+  row: PlacementHistoryRow;
+  className?: string;
+}) {
   const { t } = useTranslation();
   const kind = placementAttemptKind(row);
   const label =
@@ -34,8 +40,9 @@ export function AttemptStatusChip({ row }: { row: PlacementHistoryRow }) {
     <span
       data-attempt-status={kind}
       className={cn(
-        "rounded-full border px-2.5 py-0.5 font-semibold",
+        "inline-flex items-center whitespace-nowrap rounded-full border px-2.5 py-0.5 text-xs font-semibold",
         ATTEMPT_CHIP_TONE[kind],
+        className,
       )}
     >
       {label}

@@ -23,6 +23,8 @@ public sealed class WorkerHeartbeat(IServiceProvider services, IDateTimeService 
     public const string GoogleCalendar = "googleCalendar";
     public const string Pronunciation = "pronunciation";
     public const string AssistantRetention = "assistantRetention";
+    public const string SelfStudyAi = "selfStudyAi";
+    public const string SelfStudyBankWarmer = "selfStudyBankWarmer";
     public const string AiUsage = "aiUsage";
 
     /// <summary>Every worker with the wait between its rounds, read from its loop. Pronunciation and AI usage only wake for work.</summary>
@@ -39,6 +41,8 @@ public sealed class WorkerHeartbeat(IServiceProvider services, IDateTimeService 
         (AssistantRetention, typeof(AssistantConversationRetentionWorker), TimeSpan.FromHours(1)),
         (AiUsage, typeof(AiUsageWriter), null),
         (Pronunciation, typeof(PronunciationScoringWorker), null),
+        (SelfStudyAi, typeof(SelfStudyAiWorker), null),
+        (SelfStudyBankWarmer, typeof(SelfStudyBankWarmer), Services.SelfStudyBankWarmer.Interval),
     ];
 
     private readonly ConcurrentDictionary<string, Beat> _beats = new(StringComparer.Ordinal);

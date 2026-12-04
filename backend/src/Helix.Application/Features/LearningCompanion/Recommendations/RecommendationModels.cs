@@ -17,6 +17,7 @@ public enum RecommendationReason
 {
     PlacementInProgress,
     PlacementNeeded,
+    PracticeCeilingReached,
     WeakestSkill,
     LowestLevel,
     SkillIdle,
@@ -39,7 +40,7 @@ public sealed record WeakDetail(string Skill, string Tag, decimal Ratio, int Ans
 /// <param name="PlacementCoolingDown">The wait after the last saved result has not passed, so a new test cannot start yet.</param>
 /// <param name="TargetSkills">The skills the student chose in their profile, as companion skills.</param>
 /// <param name="StudiableSkills">Skills that have enough approved questions in the self-study bank for a session.</param>
-/// <param name="WeakDetails">Weak points by skill. Empty until a source records them.</param>
+/// <param name="WeakDetails">Knowledge points the student answered in self-study lately, by skill, with how well.</param>
 public sealed record RecommendationInput(
     CompanionState State,
     bool HasPlacementResult,
@@ -48,7 +49,30 @@ public sealed record RecommendationInput(
     IReadOnlyCollection<string> TargetSkills,
     IReadOnlyCollection<string> StudiableSkills,
     IReadOnlyCollection<WeakDetail> WeakDetails,
-    DateTimeOffset Now);
+    DateTimeOffset Now)
+{
+    /// <summary>Recorded mistakes (from speaking) a written review still has to work on. The planner ignores it.</summary>
+    public int OpenMistakeCount { get; init; }
+
+    /// <summary>Skills whose practice has hit the +LevelReach ceiling below C2 and already passed the level-up bar there.</summary>
+    public IReadOnlyCollection<string> CeilingReadySkills { get; init; } = [];
+
+    /// <summary>When the placement retake wait ends, or null when nothing is holding a new placement back.</summary>
+    public DateTimeOffset? RetakeAvailableAt { get; init; }
+}
+
+/// <summary>What <see cref="RecommendationInputReader.ReadSnapshotAsync"/> read and decided, so a caller does not read any of it again.</summary>
+/// <param name="Input">What the planner was given, including the skills that reached the practice ceiling.</param>
+/// <param name="SessionsReady">False until the self-study tables exist.</param>
+/// <param name="Sessions">The student's open and recent finished self-study sessions (empty while the tables do not exist).</param>
+/// <param name="Standings">Where the practice of each self-study skill stands.</param>
+/// <param name="Items">The planner's answer: the main recommendation first.</param>
+public sealed record RecommendationSnapshot(
+    RecommendationInput Input,
+    bool SessionsReady,
+    Helix.Application.Features.SelfStudy.SelfStudyOverview Sessions,
+    IReadOnlyDictionary<string, Helix.Application.Features.SelfStudy.LevelStanding> Standings,
+    IReadOnlyList<Recommendation> Items);
 
 /// <summary>
 /// Every number behind the recommendations, in one place. They are a rule-based starting point nobody has calibrated against real

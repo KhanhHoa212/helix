@@ -2,8 +2,10 @@ import {
   BrainCircuit,
   ChartColumn,
   ClipboardCheck,
+  DatabaseZap,
   Eraser,
   HeartPulse,
+  Sparkles,
   type LucideIcon,
 } from "lucide-react";
 import type {
@@ -35,6 +37,8 @@ const WORKER_ICONS: Record<MonitoringWorkerKey, LucideIcon> = {
   ...QUEUE_ICONS,
   attendanceFinalization: ClipboardCheck,
   assistantRetention: Eraser,
+  selfStudyAi: Sparkles,
+  selfStudyBankWarmer: DatabaseZap,
   aiUsage: ChartColumn,
 };
 

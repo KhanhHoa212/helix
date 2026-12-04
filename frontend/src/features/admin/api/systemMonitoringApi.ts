@@ -98,6 +98,8 @@ export type MonitoringWorkerKey =
   | "googleCalendar"
   | "pronunciation"
   | "assistantRetention"
+  | "selfStudyAi"
+  | "selfStudyBankWarmer"
   | "aiUsage";
 
 /** One background worker of the server that answered. */

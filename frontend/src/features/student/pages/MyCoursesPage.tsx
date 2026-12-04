@@ -253,7 +253,7 @@ export default function MyCoursesPage() {
           </>
         }
       />
-      <section className="min-w-0 rounded-2xl border border-line bg-surface p-4 sm:p-5">
+      <section className="min-w-0 rounded-[22px] border border-[var(--blue-100)] bg-white p-4 shadow-[0_1px_2px_rgb(8,46,79,0.04),0_10px_30px_rgb(8,46,79,0.05)] sm:p-5">
         <div className="flex min-w-0 flex-col justify-between gap-3 lg:flex-row lg:items-center">
           <Tabs
             label={t("workspaceClasses")}
@@ -299,14 +299,14 @@ export default function MyCoursesPage() {
             {filteredEnrolled.map((item) => (
               <article
                 key={item.classId}
-                className="group relative flex min-w-0 flex-col rounded-2xl border border-line bg-white p-5 transition-all hover:border-brand-400 hover:shadow-sm"
+                className="group relative flex min-w-0 flex-col rounded-[22px] border border-[var(--blue-100)] bg-white p-5 transition-all hover:border-brand-300 hover:shadow-[0_4px_16px_rgb(8,46,79,0.08)]"
               >
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
                     <button
                       type="button"
                       onClick={() => openClass(item)}
-                      className="min-w-0 cursor-pointer break-words text-left text-base font-bold text-ink transition-colors group-hover:text-brand-700"
+                      className="min-w-0 cursor-pointer break-words text-left text-base font-bold text-[var(--blue-950)] transition-colors group-hover:text-brand-700"
                     >
                       {item.className}
                     </button>

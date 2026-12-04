@@ -75,6 +75,11 @@ const errorKeys = {
   EXERCISE_AI_RATE_LIMITED: "mentor:exerciseErrorAiBusy",
   EXERCISE_AI_INVALID_OUTPUT: "mentor:exerciseErrorAiInvalid",
   EXERCISE_AI_UNAVAILABLE: "mentor:exerciseErrorAiUnavailable",
+  ASSISTANT_NOT_CONFIGURED: "errors:assistantNotConfigured",
+  ASSISTANT_CONVERSATION_FULL: "errors:assistantConversationFull",
+  ASSISTANT_CONVERSATION_COMPLETED: "errors:assistantConversationCompleted",
+  ASSISTANT_CONVERSATION_CHANGED: "errors:assistantConversationChanged",
+  ASSISTANT_DUPLICATE_MESSAGE: "errors:assistantDuplicateMessage",
 } as const;
 
 const validationFields = {

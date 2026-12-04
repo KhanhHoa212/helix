@@ -1,12 +1,8 @@
-using Helix.Application.Features.Classes.Common;
-using Helix.Application.Common.Exceptions;
 using Helix.Application.Common.Security;
 using Helix.Application.Contracts.Persistence;
+using Helix.Application.Features.Courses.Common;
 using Helix.Application.Features.Courses.DTOs;
-using Helix.Domain.Entities;
-using Helix.Domain.Enums;
 using MediatR;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 
 namespace Helix.Application.Features.Courses.Commands.CreateCourse;
@@ -29,33 +25,11 @@ public class CreateCourseCommandHandler : IRequestHandler<CreateCourseCommand, C
 
     public async Task<CourseDto> Handle(CreateCourseCommand request, CancellationToken cancellationToken)
     {
-        var program = await _context.Programs
-            .AsNoTracking()
-            .FirstOrDefaultAsync(p => p.Id == request.ProgramId, cancellationToken);
-
-        if (program == null)
-        {
-            throw new NotFoundException(nameof(Domain.Entities.Program), request.ProgramId);
-        }
-
-        if (program.Status == ProgramStatus.Archived)
-        {
-            throw new ConflictException("Không thể tạo khóa học cho chương trình đã lưu trữ (Archived).");
-        }
-
-        AcademicDeliveryPolicy.RequireOpenProgram(program.Status);
-
-        var course = new Course
-        {
-            ProgramId = request.ProgramId,
-            Name = request.Name.Trim(),
-            Level = request.Level,
-            Goal = request.Goal?.Trim(),
-            Description = request.Description?.Trim(),
-            Status = CourseStatus.Active
-        };
-
-        _context.Courses.Add(course);
+        var created = await CourseCreationCore.CreateAsync(_context,
+            new NewCourseInput(request.ProgramId, request.Name, request.Level, request.Goal, request.Description),
+            cancellationToken);
+        var course = created.Entity;
+        var program = created.Program;
         await _context.SaveChangesAsync(cancellationToken);
 
         if (_auditScope?.Current is not null)

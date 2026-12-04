@@ -3,12 +3,12 @@ import {
   ChevronLeft,
   ChevronRight,
   Coins,
-  Flame,
   Trophy,
   UtensilsCrossed,
 } from "lucide-react";
 import { useTranslation } from "@/shared/i18n";
 import { cn } from "@/shared/utils/cn";
+import { StreakFlame } from "@/features/student/components/StreakFlame";
 import { ItemPreview } from "./PondArt";
 import { CoinLedger } from "./PondPanels";
 import { STAGES, formatKg, stageProgress } from "./pondCatalog";
@@ -143,18 +143,43 @@ export function PondWalletHud({
   rank,
   total,
   onRank,
+  onStreak,
 }: {
   dolphin: PondDolphin;
   rank: number | null;
   total: number;
   onRank: () => void;
+  onStreak?: () => void;
 }) {
   const { t } = useTranslation("pond");
   const coins = useAnimatedCoins(dolphin.coinBalance);
+  const hot = dolphin.checkInStreak > 0;
+  const streakPill = (
+    <span
+      className={cn(
+        "inline-flex items-center gap-1.5 rounded-full border py-0.5 pl-1 pr-2.5 text-xs font-bold text-white backdrop-blur-sm transition",
+        hot
+          ? "border-amber-200/60 bg-[var(--blue-950)]/70 shadow-[0_4px_12px_rgba(8,46,79,0.28)] hover:bg-[var(--blue-950)]/85"
+          : "border-white/25 bg-[var(--blue-950)]/50 hover:bg-[var(--blue-950)]/70",
+      )}
+    >
+      <span
+        className={cn(
+          "grid h-7 w-7 place-items-center overflow-visible rounded-full",
+          hot
+            ? "bg-[var(--blue-900)]/90 ring-1 ring-amber-300/55"
+            : "bg-white/10",
+        )}
+      >
+        <StreakFlame size={22} active={hot} />
+      </span>
+      <span>{t("streak", { count: dolphin.checkInStreak })}</span>
+    </span>
+  );
   return (
     <div
       className={cn(
-        "absolute right-3 top-3 flex flex-col items-end gap-1 text-xs font-semibold text-white sm:right-4 sm:top-4 sm:flex-row sm:items-center sm:gap-3",
+        "absolute right-3 top-3 flex flex-col items-end gap-1.5 text-xs font-semibold text-white sm:right-4 sm:top-4 sm:flex-row sm:items-center sm:gap-2.5",
         ON_WATER,
       )}
     >
@@ -165,10 +190,18 @@ export function PondWalletHud({
         <Coins className="h-5 w-5 drop-shadow" aria-hidden />
         {coins.toLocaleString()}
       </span>
-      <span className="flex items-center gap-1">
-        <Flame className="h-4 w-4 text-orange-300 drop-shadow" aria-hidden />
-        {t("streak", { count: dolphin.checkInStreak })}
-      </span>
+      {onStreak ? (
+        <button
+          type="button"
+          onClick={onStreak}
+          title={t("earn.streakTitle")}
+          className="cursor-pointer rounded-full transition-transform hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+        >
+          {streakPill}
+        </button>
+      ) : (
+        streakPill
+      )}
       {rank && (
         <button
           type="button"

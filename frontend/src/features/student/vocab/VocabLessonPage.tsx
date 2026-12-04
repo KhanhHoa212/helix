@@ -89,7 +89,7 @@ function LessonView() {
     <div className="mx-auto w-full max-w-4xl space-y-5 pb-28 lg:pb-24">
       <style>{VOCAB_CSS}</style>
       <div
-        className="relative flex min-h-[132px] flex-wrap items-end justify-between gap-3 overflow-hidden rounded-3xl bg-cover px-5 py-4 text-white shadow-lg"
+        className="relative flex min-h-[132px] flex-wrap items-end justify-between gap-3 overflow-hidden rounded-[22px] bg-cover px-5 py-4 text-white shadow-lg"
         style={stageBackground(stage)}
       >
         <Link
@@ -154,7 +154,7 @@ function Intro({
     lesson.summary.bestCorrect > 0 ||
     lesson.words.some((w) => w.correctCount + w.wrongCount > 0);
   return (
-    <section className="vocab-rise space-y-5 rounded-3xl bg-white p-5 shadow-sm ring-1 ring-slate-100 sm:p-7">
+    <section className="vocab-rise space-y-5 rounded-[22px] border border-[var(--blue-100)] bg-white p-5 shadow-[0_1px_2px_rgb(8,46,79,0.04),0_10px_30px_rgb(8,46,79,0.05)] sm:p-7">
       <VocabPhin
         text={
           studiedBefore
@@ -220,7 +220,7 @@ function RestScreen({ lesson }: { lesson: VocabLesson }) {
   const navigate = useNavigate();
   const next = nextLesson(lesson.list, lesson.lesson);
   return (
-    <section className="vocab-rise space-y-5 rounded-3xl bg-gradient-to-b from-brand-50 to-white p-6 text-center ring-1 ring-brand-100">
+    <section className="vocab-rise space-y-5 rounded-[22px] border border-[var(--blue-100)] bg-gradient-to-b from-brand-50 to-white p-6 text-center shadow-[0_1px_2px_rgb(8,46,79,0.04),0_10px_30px_rgb(8,46,79,0.05)]">
       <VocabPhin
         text={t("phin.rest")}
         mood="sleepy"
@@ -346,7 +346,7 @@ function StudyDeck({
 
   if (!card) {
     return (
-      <section className="vocab-pop space-y-5 rounded-3xl bg-white p-6 text-center shadow-sm ring-1 ring-slate-100">
+      <section className="vocab-pop space-y-5 rounded-[22px] border border-[var(--blue-100)] bg-white p-6 text-center shadow-[0_1px_2px_rgb(8,46,79,0.04),0_10px_30px_rgb(8,46,79,0.05)]">
         <VocabPhin
           text={t("phin.deckDone")}
           mood="excited"

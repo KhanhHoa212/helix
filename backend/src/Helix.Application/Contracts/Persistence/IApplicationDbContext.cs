@@ -72,6 +72,24 @@ public interface IApplicationDbContext
     /// <summary>Whether the self-study tables exist (their migration is applied). Until they do, self-study answers
     /// "unavailable" and everything else behaves as before.</summary>
     Task<bool> HasSelfStudySchemaAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Saves a new self-study session with all its items in one statement and one round trip, assigning the ids the database made.
+    /// Returns false, having written nothing, when the student already has an open session of that skill (or another writer got in
+    /// the way): the caller then starts again under <see cref="ExecuteSelfStudyAsync"/>, which finds the open session.
+    /// </summary>
+    Task<bool> InsertSelfStudySessionAsync(Helix.Domain.Entities.SelfStudySession session, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Writes one answer of a self-study set that does not end it, in a single statement and one round trip, and says whether it did:
+    /// false when the session is no longer as it was read (<paramref name="previousUpdatedAt"/>), already answered, or no longer open,
+    /// in which case nothing was written and the caller takes the answer again under <see cref="ExecuteSelfStudyAsync"/>.
+    /// </summary>
+    Task<bool> RecordSelfStudyAnswerAsync(long studentId, long sessionId, long itemId, string selectedKeysJson, bool isCorrect,
+        DateTimeOffset previousUpdatedAt, DateTimeOffset now, CancellationToken cancellationToken = default);
+
+    /// <summary>False until the <c>daily_study_plans</c> table exists, so a server that has not been upgraded yet shows no plan.</summary>
+    Task<bool> HasDailyPlanSchemaAsync(CancellationToken cancellationToken = default);
     /// <summary>Runs a self-study write in one transaction, one at a time per student.</summary>
     Task ExecuteSelfStudyAsync(long studentId, Func<CancellationToken, Task> operation,
         CancellationToken cancellationToken = default);
@@ -134,6 +152,7 @@ public interface IApplicationDbContext
     DbSet<SelfStudySession> SelfStudySessions { get; }
     DbSet<SelfStudyItem> SelfStudyItems { get; }
     DbSet<SelfStudyQuestionReport> SelfStudyQuestionReports { get; }
+    DbSet<DailyStudyPlan> DailyStudyPlans { get; }
     DbSet<DeliveryBlock> DeliveryBlocks { get; }
     DbSet<DeliveryItem> DeliveryItems { get; }
     DbSet<DeliveryResponseDraft> DeliveryResponseDrafts { get; }

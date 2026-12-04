@@ -43,12 +43,21 @@ internal sealed class SelfStudyFixture
     public List<ResultEstimate> Estimates { get; } = [];
     public List<AttemptDeliverySnapshot> Snapshots { get; } = [];
     public List<LearningProfile> Profiles { get; } = [];
+    public List<DailyStudyPlan> Plans { get; } = [];
     public Mock<IApplicationDbContext> Context { get; } = new();
     public int Saves { get; private set; }
+
+    /// <summary>How many answers went through the one-statement write, and whether it succeeds (false: another writer was first).</summary>
+    public int FastAnswers { get; private set; }
+
+    /// <summary>How many starts went through the one-statement session write, and whether it succeeds (false: the session was opened already).</summary>
+    public int FastStarts { get; private set; }
+    public bool StartWriteWins { get; set; } = true;
+    public bool AnswerWriteWins { get; set; } = true;
     public long SignedIn { get; set; } = StudentId;
     private long _nextId = 100;
 
-    public SelfStudyFixture(bool schema = true)
+    public SelfStudyFixture(bool schema = true, bool planSchema = true)
     {
         Context.Setup(c => c.Users).Returns(MockDbSetFactory.Create(Users).Object);
         Context.Setup(c => c.SkillAreas).Returns(MockDbSetFactory.Create(Areas).Object);
@@ -64,18 +73,55 @@ internal sealed class SelfStudyFixture
         sessions.Setup(s => s.Add(It.IsAny<SelfStudySession>())).Callback<SelfStudySession>(Store);
         Context.Setup(c => c.SelfStudySessions).Returns(sessions.Object);
         Context.Setup(c => c.SelfStudyItems).Returns(MockDbSetFactory.Create(Items).Object);
+        // Nothing is usable until a test exposes the sets (ExposeSetItems): the start reads usability together with the question text.
+        Context.Setup(c => c.QuestionSetItems).Returns(MockDbSetFactory.Create(new List<QuestionSetItem>()).Object);
         Context.Setup(c => c.SelfStudyQuestionReports).Returns(MockDbSetFactory.Create(Reports).Object);
         Context.Setup(c => c.LearningEvidenceLedger).Returns(MockDbSetFactory.Create(Ledger).Object);
         Context.Setup(c => c.AssessmentAttempts).Returns(MockDbSetFactory.Create(Attempts).Object);
         Context.Setup(c => c.ResultEstimates).Returns(MockDbSetFactory.Create(Estimates).Object);
         Context.Setup(c => c.AttemptDeliverySnapshots).Returns(MockDbSetFactory.Create(Snapshots).Object);
         Context.Setup(c => c.LearningProfiles).Returns(MockDbSetFactory.Create(Profiles).Object);
+        var plans = MockDbSetFactory.Create(Plans);
+        plans.Setup(p => p.Add(It.IsAny<DailyStudyPlan>())).Callback<DailyStudyPlan>(plan => { plan.Id = ++_nextId; Plans.Add(plan); });
+        Context.Setup(c => c.DailyStudyPlans).Returns(plans.Object);
+        Context.Setup(c => c.HasDailyPlanSchemaAsync(It.IsAny<CancellationToken>())).ReturnsAsync(planSchema);
 
         Context.Setup(c => c.HasSelfStudySchemaAsync(It.IsAny<CancellationToken>())).ReturnsAsync(schema);
         Context.Setup(c => c.HasLearningLedgerSchemaAsync(It.IsAny<CancellationToken>())).ReturnsAsync(true);
         Context.Setup(c => c.ExecuteSelfStudyAsync(It.IsAny<long>(), It.IsAny<Func<CancellationToken, Task>>(), It.IsAny<CancellationToken>()))
             .Returns((long _, Func<CancellationToken, Task> operation, CancellationToken token) => operation(token));
         Context.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => { Saves++; return 1; });
+        // The one-statement session write: what Add and SaveChanges did, in one call. A test sets StartWriteWins to false to play a
+        // second tap that opened the session first.
+        Context.Setup(c => c.InsertSelfStudySessionAsync(It.IsAny<SelfStudySession>(), It.IsAny<CancellationToken>()))
+            .Returns((SelfStudySession session, CancellationToken _) =>
+            {
+                FastStarts++;
+                if (!StartWriteWins) return Task.FromResult(false);
+                Store(session);
+                return Task.FromResult(true);
+            });
+        // The one-statement answer write: the handler has already changed the entities, so only the save is counted. A test sets
+        // AnswerWriteWins to false to play a second tab that got there first.
+        Context.Setup(c => c.RecordSelfStudyAnswerAsync(It.IsAny<long>(), It.IsAny<long>(), It.IsAny<long>(), It.IsAny<string>(),
+                It.IsAny<bool>(), It.IsAny<DateTimeOffset>(), It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()))
+            .Returns((long _, long sessionId, long itemId, string _, bool correct, DateTimeOffset previous, DateTimeOffset _,
+                CancellationToken _) =>
+            {
+                FastAnswers++;
+                if (!AnswerWriteWins)
+                {
+                    // Nothing was written, as in the database: the rows stay as the other writer left them (here: unanswered).
+                    var item = Items.Single(i => i.Id == itemId);
+                    item.SelectedKeysJson = null;
+                    item.IsCorrect = null;
+                    item.AnsweredAt = null;
+                    var session = Sessions.Single(x => x.Id == sessionId);
+                    if (correct) session.CorrectCount--;
+                    session.UpdatedAt = previous;
+                }
+                return Task.FromResult(AnswerWriteWins);
+            });
     }
 
     private ICurrentUserService CurrentUser()
@@ -94,6 +140,10 @@ internal sealed class SelfStudyFixture
     }
 
     public StartSelfStudySessionCommandHandler Start => new(Context.Object, CurrentUser(), Clock());
+
+    /// <summary>Today's plan and the daily goal, as the API serves them.</summary>
+    public Helix.Application.Features.LearningCompanion.DailyPlan.DailyPlanHandler DailyPlan =>
+        new(Context.Object, CurrentUser(), Clock());
 
     /// <summary>A start handler with the placement retake wait the API was configured with.</summary>
     public StartSelfStudySessionCommandHandler StartWithRetakeWait(TimeSpan wait) =>

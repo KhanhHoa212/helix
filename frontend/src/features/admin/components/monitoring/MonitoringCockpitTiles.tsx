@@ -115,7 +115,10 @@ export function QueueThroughputChart({
       }
     >
       {!data ? (
-        <div aria-busy="true" className="flex min-h-[13rem] items-end gap-3">
+        <div
+          aria-busy="true"
+          className="flex min-h-[13rem] flex-1 items-end gap-3"
+        >
           {[55, 75, 40, 85, 35, 65].map((h, i) => (
             <span
               key={i}
@@ -125,15 +128,15 @@ export function QueueThroughputChart({
           ))}
         </div>
       ) : rows.length === 0 ? (
-        <div className="grid min-h-[13rem] place-items-center px-4 text-center text-sm text-ink-muted">
+        <div className="grid min-h-[13rem] flex-1 place-items-center px-4 text-center text-sm text-ink-muted">
           {t("monitoring.workersOffShort")}
         </div>
       ) : (
-        <div>
+        <div className="flex min-h-0 flex-1 flex-col">
           <figure
             role="img"
             aria-label={t("monitoring.workload.throughputAria")}
-            className="h-[224px] w-full [&_*]:outline-none"
+            className="min-h-[224px] w-full flex-1 [&_*]:outline-none"
             onMouseLeave={() => setHoveredKey(null)}
           >
             <ResponsiveContainer width="100%" height="100%">

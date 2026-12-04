@@ -75,7 +75,7 @@ export function Panel({
         </div>
         {action && <div className="shrink-0">{action}</div>}
       </header>
-      <div className="min-h-0 flex-1">{children}</div>
+      <div className="flex min-h-0 flex-1 flex-col">{children}</div>
     </section>
   );
 }
@@ -131,8 +131,18 @@ const SECURITY_ROWS: {
   warnAt: number;
   critical?: boolean;
 }[] = [
-  { key: "loginFailed", action: "Auth.LoginFailed", icon: KeyRound, warnAt: 10 },
-  { key: "accountLocked", action: "Auth.AccountLocked", icon: LockKeyhole, warnAt: 1 },
+  {
+    key: "loginFailed",
+    action: "Auth.LoginFailed",
+    icon: KeyRound,
+    warnAt: 10,
+  },
+  {
+    key: "accountLocked",
+    action: "Auth.AccountLocked",
+    icon: LockKeyhole,
+    warnAt: 1,
+  },
   {
     key: "tokenReuse",
     action: "Auth.RefreshTokenReuse",
@@ -311,7 +321,10 @@ export function RecentFailures({
       {!failures ? (
         <div aria-busy="true" className="space-y-3 px-4 sm:px-5">
           {[0, 1, 2].map((i) => (
-            <Skeleton key={i} className={cn("h-3", i === 1 ? "w-1/2" : "w-3/4")} />
+            <Skeleton
+              key={i}
+              className={cn("h-3", i === 1 ? "w-1/2" : "w-3/4")}
+            />
           ))}
         </div>
       ) : failures.length === 0 ? (
@@ -329,7 +342,8 @@ export function RecentFailures({
       ) : (
         <ol className="px-2 sm:px-3">
           {failures.map((failure, index) => {
-            const Icon = QUEUE_ICONS[failure.source] ?? QUEUE_ICONS.catalogImport;
+            const Icon =
+              QUEUE_ICONS[failure.source] ?? QUEUE_ICONS.catalogImport;
             return (
               <li
                 key={`${failure.source}-${failure.occurredAt}-${index}`}
@@ -432,18 +446,27 @@ export function SignInChart({
       action={
         <div className="flex items-center gap-3 pt-1 text-xs text-ink-muted">
           <span className="inline-flex items-center gap-1.5">
-            <span aria-hidden="true" className="size-2.5 rounded-sm bg-brand-600" />
+            <span
+              aria-hidden="true"
+              className="size-2.5 rounded-sm bg-brand-600"
+            />
             {t("monitoring.chart.succeeded")}
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span aria-hidden="true" className="size-2.5 rounded-sm bg-amber-500" />
+            <span
+              aria-hidden="true"
+              className="size-2.5 rounded-sm bg-amber-500"
+            />
             {t("monitoring.chart.failed")}
           </span>
         </div>
       }
     >
       {!days ? (
-        <div aria-busy="true" className="flex min-h-[13rem] items-end gap-3">
+        <div
+          aria-busy="true"
+          className="flex min-h-[13rem] flex-1 items-end gap-3"
+        >
           {[40, 65, 30, 80, 55, 70, 25].map((h, i) => (
             <span
               key={i}
@@ -453,11 +476,11 @@ export function SignInChart({
           ))}
         </div>
       ) : (
-        <div>
+        <div className="flex min-h-0 flex-1 flex-col">
           <figure
             role="img"
             aria-label={t("monitoring.chart.aria", { total, failed })}
-            className="h-[224px] w-full [&_*]:outline-none"
+            className="min-h-[224px] w-full flex-1 [&_*]:outline-none"
             onMouseLeave={() => setHoveredDay(null)}
           >
             <ResponsiveContainer width="100%" height="100%">
@@ -469,7 +492,11 @@ export function SignInChart({
               >
                 <YAxis
                   hide
-                  domain={[0, (dataMax: number) => Math.max(10, Math.ceil(dataMax * 1.16))]}
+                  domain={[
+                    0,
+                    (dataMax: number) =>
+                      Math.max(10, Math.ceil(dataMax * 1.16)),
+                  ]}
                 />
                 <XAxis
                   dataKey="label"
@@ -490,7 +517,9 @@ export function SignInChart({
                   onClick={(_, idx) => {
                     const hit = chartData[idx];
                     if (hit) {
-                      setSelectedDay((prev) => (prev === hit.day ? null : hit.day));
+                      setSelectedDay((prev) =>
+                        prev === hit.day ? null : hit.day,
+                      );
                     }
                   }}
                 >
@@ -526,7 +555,9 @@ export function SignInChart({
                   onClick={(_, idx) => {
                     const hit = chartData[idx];
                     if (hit) {
-                      setSelectedDay((prev) => (prev === hit.day ? null : hit.day));
+                      setSelectedDay((prev) =>
+                        prev === hit.day ? null : hit.day,
+                      );
                     }
                   }}
                 >
@@ -582,7 +613,10 @@ export function SignInChart({
                     </span>
                     <span className="tabular-nums text-ink-muted">
                       {t("monitoring.chart.successRate", {
-                        rate: dayRate(selectedEntry.succeeded, selectedEntry.failed),
+                        rate: dayRate(
+                          selectedEntry.succeeded,
+                          selectedEntry.failed,
+                        ),
                       })}
                     </span>
                   </div>

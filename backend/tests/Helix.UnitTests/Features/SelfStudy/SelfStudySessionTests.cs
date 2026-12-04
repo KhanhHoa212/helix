@@ -63,7 +63,34 @@ public class SelfStudySessionTests
         // What is kept is a copy of the question with its key.
         var stored = Assert.Single(fixture.Sessions);
         Assert.All(stored.Items, item => Assert.Equal(["A"], SelfStudySnapshots.Question(item.SnapshotJson).CorrectKeys));
-        Assert.Equal(1, fixture.Saves);
+        // The usual start is one statement of its own: no transaction, no separate save.
+        Assert.Equal((1, 0), (fixture.FastStarts, fixture.Saves));
+    }
+
+    [Fact]
+    public async Task Start_WhenTheOneStatementWriteLoses_IsTakenAgainUnderTheLock()
+    {
+        var fixture = new SelfStudyFixture();
+        for (var id = 1; id <= 8; id++) fixture.AddQuestion(id);
+        fixture.StartWriteWins = false;
+
+        var session = await fixture.Start.Handle(new StartSelfStudySessionCommand("Grammar"), CancellationToken.None);
+
+        Assert.Equal((1, 1), (fixture.FastStarts, fixture.Saves));
+        Assert.Equal(5, session.Items.Count);
+        Assert.Single(fixture.Sessions);
+    }
+
+    [Fact]
+    public async Task Start_WithASetOfThatSkillOpen_StaysUnderTheLock()
+    {
+        var fixture = new SelfStudyFixture();
+        for (var id = 1; id <= 8; id++) fixture.AddQuestion(id);
+        fixture.AddSession(answers: [true, null]);
+
+        await fixture.Start.Handle(new StartSelfStudySessionCommand("Grammar"), CancellationToken.None);
+
+        Assert.Equal(0, fixture.FastStarts);
     }
 
     [Fact]
@@ -229,6 +256,48 @@ public class SelfStudySessionTests
         // Sending the last answer again changes nothing.
         await Answer(fixture, session, 4, "B");
         Assert.Single(fixture.Ledger);
+    }
+
+    [Fact]
+    public async Task Answer_AnAnswerThatDoesNotEndTheSet_IsOneStatementAndNeedsNoTransaction()
+    {
+        var (fixture, session) = await Started();
+        var savesAfterStart = fixture.Saves;
+
+        await Answer(fixture, session, 0, "A");
+        await Answer(fixture, session, 1, "B");
+
+        Assert.Equal(2, fixture.FastAnswers);
+        Assert.Equal(savesAfterStart, fixture.Saves);
+    }
+
+    [Fact]
+    public async Task Answer_TheOneThatEndsTheSet_IsTakenUnderTheLockWithASave()
+    {
+        var (fixture, session) = await Started();
+        for (var i = 0; i < session.Items.Count - 1; i++) await Answer(fixture, session, i, "A");
+        var fast = fixture.FastAnswers;
+        var saves = fixture.Saves;
+
+        await Answer(fixture, session, session.Items.Count - 1, "A");
+
+        Assert.Equal(fast, fixture.FastAnswers);
+        Assert.True(fixture.Saves > saves);
+    }
+
+    [Fact]
+    public async Task Answer_WhenAnotherWriterWasFirst_IsTakenAgainUnderTheLockAndStillCounts()
+    {
+        var (fixture, session) = await Started();
+        fixture.AnswerWriteWins = false;
+        var saves = fixture.Saves;
+
+        var result = await Answer(fixture, session, 0, "A");
+
+        Assert.Equal(1, fixture.FastAnswers);
+        Assert.Equal(saves + 1, fixture.Saves);
+        Assert.True(result.Item.Answer!.IsCorrect);
+        Assert.Equal((1, 1), (result.AnsweredCount, result.CorrectCount));
     }
 
     [Fact]

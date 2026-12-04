@@ -100,34 +100,57 @@ public sealed class StartSelfStudySessionCommandHandler : IRequestHandler<StartS
         SelfStudySession? session = null;
         Shortfall? shortfall = null;
         var leftCounted = false;
-        await _context.ExecuteSelfStudyAsync(studentId, async token =>
-        {
-            shortfall = null; // a retried transaction starts again
-            leftCounted = false;
-            var open = await OpenSessionAsync(studentId, choice.Skill, token);
-            if (open is not null && SelfStudyLifecycle.IsFreshAndUntouched(open, now))
-            {
-                // A second tap on Start: the same session.
-                session = open;
-                return;
-            }
-            if (open is not null)
-            {
-                // The student walked away from it: it ends first, so its unanswered questions are new again for this one.
-                leftCounted = await SelfStudyLifecycle.LeaveAsync(_context, open, now, token);
-                await _context.SaveChangesAsync(token);
-            }
 
-            (session, shortfall) = await BuildAsync(studentId, choice, count, now, token);
-            _context.SelfStudySessions.Add(session);
-            await _context.SaveChangesAsync(token);
-        }, cancellationToken);
+        // The usual start (no set of this skill open) needs no transaction and no lock: the session and its items are written in one
+        // statement (one round trip, all or nothing), and the database's one-open-session-per-skill rule is what stops two taps from
+        // making two. The tap that loses (or any other conflict) starts again below under the lock, which finds the session the first
+        // one made and returns it, as a second tap always did. Starting a skill that has a set open ends that set first and stays
+        // under the lock, because that is two writes that must stand or fall together.
+        var firstLook = await SelfStudyHistory.LevelInputAsync(_context, studentId, choice.Skill, now, SelfStudyPolicy.Default,
+            cancellationToken);
+        if (!firstLook.Overview.OpenSessions.ContainsKey(choice.Skill))
+        {
+            var (built, builtShortfall) = await BuildAsync(studentId, choice, count, now, firstLook, cancellationToken);
+            if (await _context.InsertSelfStudySessionAsync(built, cancellationToken))
+                (session, shortfall) = (built, builtShortfall);
+        }
+
+        if (session is null)
+        {
+            await _context.ExecuteSelfStudyAsync(studentId, async token =>
+            {
+                shortfall = null; // a retried transaction starts again
+                leftCounted = false;
+                // The level inputs are read first because they also say whether this skill has a session open: the usual start (none
+                // open) then does not ask for it separately. After a session is ended here they are read again, as it may count.
+                var levelInput = await SelfStudyHistory.LevelInputAsync(_context, studentId, choice.Skill, now, SelfStudyPolicy.Default, token);
+                var open = levelInput.Overview.OpenSessions.ContainsKey(choice.Skill)
+                    ? await OpenSessionAsync(studentId, choice.Skill, token)
+                    : null;
+                if (open is not null && SelfStudyLifecycle.IsFreshAndUntouched(open, now))
+                {
+                    // A second tap on Start: the same session.
+                    session = open;
+                    return;
+                }
+                if (open is not null)
+                {
+                    // The student walked away from it: it ends first, so its unanswered questions are new again for this one.
+                    leftCounted = await SelfStudyLifecycle.LeaveAsync(_context, open, now, token);
+                    await _context.SaveChangesAsync(token);
+                    levelInput = null;
+                }
+
+                (session, shortfall) = await BuildAsync(studentId, choice, count, now, levelInput, token);
+                _context.SelfStudySessions.Add(session);
+                await _context.SaveChangesAsync(token);
+            }, cancellationToken);
+        }
 
         // A session ended here added evidence: the skill state is rebuilt from the ledger, as when it ends on its own.
         if (leftCounted) await LearningStateWriter.RefreshAsync(_context, studentId, now, cancellationToken, _logger);
         var notice = shortfall is null ? null : await NoticeAsync(studentId, choice.Skill, shortfall, now, cancellationToken);
-        var reported = await SelfStudyViews.ReportedAsync(_context, studentId, session!.Items.Select(i => i.QuestionVersionId),
-            cancellationToken);
+        var reported = await SelfStudyViews.ReportedAmongReviewAsync(_context, studentId, session!.Items, cancellationToken);
         return SelfStudyViews.Session(session, reported) with
         {
             Notice = notice,
@@ -253,20 +276,33 @@ public sealed class StartSelfStudySessionCommandHandler : IRequestHandler<StartS
     }
 
     private async Task<(SelfStudySession Session, Shortfall? Shortfall)> BuildAsync(long studentId, Choice choice, int count,
-        DateTimeOffset now, CancellationToken cancellationToken)
+        DateTimeOffset now, SelfStudyHistory.LevelInput? levelInput, CancellationToken cancellationToken)
     {
         var policy = SelfStudyPolicy.Default;
-        var areas = await _context.SkillAreas.AsNoTracking().Select(a => new { a.Id, a.Name }).ToListAsync(cancellationToken);
-        var areaIds = SelfStudyBank.AreaIds(areas.Select(a => (a.Id, a.Name)), choice.Skill);
-        var level = await SelfStudyHistory.PracticeLevelAsync(_context, studentId, choice.Skill, now, policy, cancellationToken);
+        var areas = await SelfStudyBankReads.SkillAreasAsync(_context, _bankCache, cancellationToken);
+        var areaIds = SelfStudyBank.AreaIds(areas, choice.Skill);
+        var level = levelInput is not null
+            ? SelfStudyHistory.PracticeLevel(levelInput, choice.Skill, policy)
+            : await SelfStudyHistory.PracticeLevelAsync(_context, studentId, choice.Skill, now, policy, cancellationToken);
         Shortfall? shortfall = null;
 
         var focusKey = CatalogDetailLabel.ToKey(choice.DetailLabel) is { Length: > 0 } key ? key : null;
-        var weakKeys = focusKey is not null
-            ? new HashSet<string>(StringComparer.Ordinal) { focusKey }
-            : SelfStudyHistory.WeakKeys(await SelfStudyHistory.DetailsAsync(_context, studentId, now, policy, cancellationToken),
-                choice.Skill, RecommendationPolicy.Default);
-        var (seen, everWrong) = await SelfStudyHistory.SeenAsync(_context, studentId, cancellationToken);
+        // The questions already met, and (when no knowledge point was asked for) the weak ones: one read of the answered items.
+        Dictionary<long, DateTimeOffset> seen;
+        HashSet<long> everWrong;
+        HashSet<string> weakKeys;
+        if (focusKey is not null)
+        {
+            weakKeys = new HashSet<string>(StringComparer.Ordinal) { focusKey };
+            (seen, everWrong) = await SelfStudyHistory.SeenAsync(_context, studentId, cancellationToken);
+        }
+        else
+        {
+            var (lastSeen, lastWrongFamilies, details) =
+                await SelfStudyHistory.SeenWithDetailsAsync(_context, studentId, now, policy, cancellationToken);
+            (seen, everWrong) = (lastSeen, lastWrongFamilies);
+            weakKeys = SelfStudyHistory.WeakKeys(details, choice.Skill, RecommendationPolicy.Default);
+        }
         // A question answered wrong comes back for review only after a while, never in the very next session.
         var lastWrong = everWrong.Where(family => seen.TryGetValue(family, out var given) && now - given >= policy.ReviewAfter)
             .ToHashSet();
@@ -274,6 +310,7 @@ public sealed class StartSelfStudySessionCommandHandler : IRequestHandler<StartS
 
         IReadOnlyList<PickedQuestion> picked;
         Dictionary<long, QuestionSnapshot>? snapshots = null;
+        HashSet<long> usable = [];
         PassageSnapshot? passage = null;
         if (choice.Skill == CompanionSkills.Reading)
         {
@@ -301,13 +338,16 @@ public sealed class StartSelfStudySessionCommandHandler : IRequestHandler<StartS
                 var chosen = SelfStudySelector.Questions(from, seen, level, weakKeys, seed, count, lastWrong, policy);
                 var backups = SelfStudySelector.Questions(from, seen, level, weakKeys, seed, Math.Min(2 * count, count + 20), lastWrong,
                     policy);
-                var texts = await SelfStudyBank.SnapshotsAsync(_context,
+                // The same read says which of them the cached bank still rightly offers, so no read of its own is needed for that.
+                var (texts, stillUsable) = await SelfStudyBank.SnapshotsWithUsabilityAsync(_context,
                     chosen.Concat(backups).Select(p => p.Question.VersionId).Distinct().ToList(), cancellationToken);
+                usable = stillUsable;
                 return (SelfStudyNearDuplicates.Spread(chosen, backups, texts), texts);
             }
             var bank = await ReadBank();
             (picked, snapshots) = await Choose(bank);
-            if (_bankCache is not null && !await AllStillUsableAsync(picked.Select(p => p.Question), cancellationToken))
+            // Drafts are read fresh each time, so only approved questions can have gone from the cached bank.
+            if (_bankCache is not null && picked.Any(p => !p.Question.IsDraft && !usable.Contains(p.Question.VersionId)))
             {
                 // The cached bank was out of date: read it again and choose again, once.
                 _bankCache.Invalidate();

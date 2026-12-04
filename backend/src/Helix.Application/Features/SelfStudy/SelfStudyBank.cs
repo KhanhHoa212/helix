@@ -108,6 +108,39 @@ public static class SelfStudyBank
             SelfStudySnapshots.Explanation(r.ExplanationJson)));
     }
 
+    /// <summary>
+    /// <see cref="SnapshotsAsync"/> and, in the same read, which of those questions are still usable
+    /// (<see cref="StillUsableAsync"/> asks the same of the database, with the same conditions, one round trip later). A
+    /// question that is not in the usable set has been retired, edited or unsealed since the cached bank was read.
+    /// </summary>
+    public static async Task<(Dictionary<long, QuestionSnapshot> Snapshots, HashSet<long> Usable)> SnapshotsWithUsabilityAsync(
+        IApplicationDbContext db, IReadOnlyCollection<long> versionIds, CancellationToken cancellationToken)
+    {
+        var ids = versionIds.ToList();
+        var rows = await db.QuestionContentVersions.AsNoTracking()
+            .Where(question => ids.Contains(question.Id))
+            .Select(question => new
+            {
+                question.Id, question.Prompt, question.Instructions, question.Type, question.TargetCefr, question.ExplanationJson,
+                Options = question.Options.OrderBy(o => o.DisplayOrder)
+                    .Select(o => new { o.OptionKey, o.Content, o.IsCorrect }).ToList(),
+                Usable = db.QuestionSetItems.Any(item => item.QuestionVersionId == question.Id &&
+                    item.SetVersion.DeletedAt == null && item.SetVersion.ReviewStatus == "Approved" &&
+                    item.SetVersion.EligibilityStatus == "Eligible" && item.SetVersion.IsCurrentForSelection &&
+                    item.SetVersion.SealedAt != null &&
+                    question.DeletedAt == null && question.ReviewStatus == "Approved" && question.EligibilityStatus == "Eligible" &&
+                    question.SealedAt != null),
+            })
+            .ToListAsync(cancellationToken);
+
+        var snapshots = rows.ToDictionary(r => r.Id, r => new QuestionSnapshot(
+            r.Prompt, r.Instructions, r.Type, r.TargetCefr,
+            r.Options.Select(o => new SnapshotOption(o.OptionKey, o.Content)).ToList(),
+            r.Options.Where(o => o.IsCorrect).Select(o => o.OptionKey).ToList(),
+            SelfStudySnapshots.Explanation(r.ExplanationJson)));
+        return (snapshots, rows.Where(r => r.Usable).Select(r => r.Id).ToHashSet());
+    }
+
     public static async Task<PassageSnapshot> PassageAsync(IApplicationDbContext db, long stimulusVersionId,
         CancellationToken cancellationToken)
     {

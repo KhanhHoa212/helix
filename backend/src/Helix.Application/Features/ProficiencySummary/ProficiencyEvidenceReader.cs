@@ -57,7 +57,7 @@ public static class ProficiencyEvidenceReader
             .ToListAsync(ct);
         var window = tests.Take(ProficiencyEvidenceRules.TestWindow).Select(t => t.AttemptId).ToList();
 
-        var areas = await db.SkillAreas.AsNoTracking().Select(a => new { a.Id, a.Name }).ToListAsync(ct);
+        var areas = await SelfStudyBankReads.SkillAreasAsync(db, bankCache, ct);
         var skillOf = areas.ToDictionary(a => a.Id, a => SkillName(a.Name));
 
         List<AnsweredItem> answers = [];

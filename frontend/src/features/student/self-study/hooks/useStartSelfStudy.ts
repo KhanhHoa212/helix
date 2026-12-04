@@ -8,16 +8,22 @@ import { sessionKey } from "../components/SelfStudyPlayer";
 import { readSessionSize } from "../sessionSize";
 import type { StartSelfStudyInput } from "../types";
 
+/** The key every start of a set from outside the self-study page runs under, so the screen waiting for it can follow it. */
+export const startMutationKey = ["self-study", "start"] as const;
+
 /**
  * Starts a self-study session from outside the self-study page (the Learning Hub) and opens it at its first question:
- * one tap, no stop on the self-study home. The server returns the skill's open session when there is one, so this also
- * continues a set that was left open. The size is the one the student chose last; the server ignores it for Reading.
+ * one tap, no stop on the self-study home. The tap moves to the practice screen at once (`StartingSet`, which waits for the
+ * session and then replaces itself with it), so the 1-2 seconds the server needs are spent on the screen the student is going
+ * to. The server returns the skill's open session when there is one, so this also continues a set that was left open. The size
+ * is the one the student chose last; the server ignores it for Reading.
  */
 export function useStartSelfStudy() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const start = useMutation({
+    mutationKey: startMutationKey,
     mutationFn: (input: StartSelfStudyInput) =>
       selfStudyApi.start({
         ...input,
@@ -36,12 +42,15 @@ export function useStartSelfStudy() {
       void queryClient.invalidateQueries({
         queryKey: ["self-study", "overview"],
       });
-      navigate(`/student/self-study?session=${session.id}`);
     },
     onError: (error) => toast.error(getErrorMessage(error)),
   });
   return {
-    start: (input: StartSelfStudyInput) => start.mutate(input),
+    start: (input: StartSelfStudyInput) => {
+      // The practice screen first, the answer of the server when it comes: nothing is waited for on the page being left.
+      navigate(`/student/self-study?starting=${input.skill}`);
+      start.mutate(input);
+    },
     isStarting: start.isPending,
     /** The skill being started, so only its card shows the wait. */
     startingSkill: start.isPending ? (start.variables?.skill ?? null) : null,

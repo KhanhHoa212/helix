@@ -167,7 +167,12 @@ let contextMode = "empty"; // hold | error | empty | mistake | measured
 let availabilityMode = "ok"; // ok | error | resume | cooldown
 let historyMode = "empty"; // empty | mixed | skipped | belowRange
 let selfStudyReady = false; // the server can keep self-study sessions: the hub shows a card per skill
+let dailyPlanMode = "none"; // none (an older server) | open | half | done
+let placementFirst = false; // the planner's first step is a placement test
+let planGoal = 10;
+const goalChanges = []; // minutes the student chose
 const selfStudyStarts = []; // bodies of the sets the hub started
+let startMode = "ok"; // ok | hold | error: how the server answers the start of a self-study set
 let levelHoldMode = false; // the newest result is lower than the confirmed level and waits for a second one
 const held = [];
 const release = () => {
@@ -181,6 +186,35 @@ function note(text) {
   checks.push(text);
   console.log("PASS " + text);
 }
+const dailyPlanBody = () => {
+  const done = dailyPlanMode === "done" ? 2 : dailyPlanMode === "half" ? 1 : 0;
+  return {
+    ready: true,
+    planDate: "2026-12-04",
+    goalMinutes: planGoal,
+    steps: [
+      {
+        kind: "Practice",
+        skill: "Vocabulary",
+        detailTag: null,
+        reason: "WeakestSkill",
+        minutes: 5,
+        done: done >= 1,
+      },
+      {
+        kind: "Practice",
+        skill: "Grammar",
+        detailTag: "articles",
+        reason: "KeepSharp",
+        minutes: 5,
+        done: done >= 2,
+      },
+    ],
+    doneCount: done,
+    completed: done === 2,
+    nextStepIndex: done === 2 ? null : done,
+  };
+};
 const selfStudySession = {
   id: 501,
   skill: "Vocabulary",
@@ -360,11 +394,36 @@ try {
         });
       }
       if (
+        dailyPlanMode !== "none" &&
+        url.pathname === "/api/student/self-study/daily-plan"
+      )
+        return reply(route, dailyPlanBody());
+      if (
+        dailyPlanMode !== "none" &&
+        url.pathname === "/api/student/self-study/daily-goal" &&
+        route.request().method() === "PUT"
+      ) {
+        planGoal = route.request().postDataJSON().minutes;
+        goalChanges.push(planGoal);
+        return reply(route, dailyPlanBody());
+      }
+      if (
         selfStudyReady &&
         url.pathname === "/api/student/self-study/recommendations"
       )
         return reply(route, {
           items: [
+            ...(placementFirst
+              ? [
+                  {
+                    kind: "Placement",
+                    reason: "PlacementNeeded",
+                    skill: null,
+                    minutes: 20,
+                    target: "placement",
+                  },
+                ]
+              : []),
             {
               kind: "Practice",
               reason: "WeakestSkill",
@@ -394,6 +453,9 @@ try {
         route.request().method() === "POST"
       ) {
         selfStudyStarts.push(route.request().postDataJSON());
+        if (startMode === "hold") await new Promise((done) => held.push(done));
+        if (startMode === "error")
+          return reply(route, { message: "No set" }, 500);
         return reply(route, selfStudySession);
       }
       if (url.pathname.startsWith("/api/student/self-study/sessions/"))
@@ -959,6 +1021,50 @@ try {
     window.hubTest.router.navigate("/student/learning"),
   );
   await waitState("ready");
+  // The tap moves to the practice screen at once and the session replaces it when the server answers.
+  startMode = "hold";
+  await page.locator('[data-hub-skill="Grammar"]').click();
+  await page.locator('[data-self-study-starting="Grammar"]').waitFor();
+  await atAddress("/student/self-study?starting=Grammar");
+  startMode = "ok";
+  release();
+  await atAddress("/student/self-study?session=501");
+  await page.getByText("Pick the word that means happy.").waitFor();
+  // Going back from the starting screen leaves the hub, not a dead address.
+  startMode = "hold";
+  await page.evaluate(() =>
+    window.hubTest.router.navigate("/student/learning"),
+  );
+  await waitState("ready");
+  await page.locator('[data-hub-skill="Grammar"]').click();
+  await page.locator('[data-self-study-starting="Grammar"]').waitFor();
+  startMode = "ok";
+  release();
+  await atAddress("/student/self-study?session=501");
+  // A set the server refuses says so, with a way to try again.
+  startMode = "error";
+  await page.evaluate(() =>
+    window.hubTest.router.navigate("/student/learning"),
+  );
+  await waitState("ready");
+  await page.locator('[data-hub-skill="Grammar"]').click();
+  const startRetry = page.getByRole("button", {
+    name: await tr("common:actions.retry"),
+    exact: true,
+  });
+  await startRetry.waitFor();
+  assert.equal(
+    await page.locator("[data-self-study-starting]").count(),
+    0,
+    "the starting screen stayed after the set failed",
+  );
+  startMode = "ok";
+  await startRetry.click();
+  await atAddress("/student/self-study?session=501");
+  await page.evaluate(() =>
+    window.hubTest.router.navigate("/student/learning"),
+  );
+  await waitState("ready");
   await page.locator("[data-hub-mistakes]").click();
   await atAddress("/student/self-study?review=1");
   await page.evaluate(() =>
@@ -970,6 +1076,107 @@ try {
   selfStudyReady = false;
   note(
     "the hub starts written practice in one tap, from a skill card or the main button, and keeps links to mistakes and history",
+  );
+
+  // Today's plan sits in the mission card: how far the student is, a button for the next step, and the daily goal.
+  selfStudyReady = true;
+  dailyPlanMode = "half";
+  historyMode = "empty";
+  await load("mistake");
+  await waitState("ready");
+  const plan = page.locator("[data-daily-plan]");
+  await plan.waitFor();
+  assert.equal(await plan.getAttribute("data-daily-plan-done"), "no");
+  assert.equal(await plan.locator("[data-plan-step]").count(), 2);
+  assert.equal(
+    await plan.locator('[data-plan-step-done="yes"]').count(),
+    1,
+    "the finished step is not marked",
+  );
+  await page
+    .getByText(await tr("selfStudy:plan.progress", { done: 1, total: 2 }))
+    .waitFor();
+  await page
+    .getByRole("heading", {
+      name: await tr("selfStudy:suggestTitleDetail", {
+        skill: await tr("selfStudy:skills.Grammar"),
+        label: "articles",
+      }),
+      exact: true,
+    })
+    .waitFor();
+  assert.equal(
+    await page
+      .locator('[data-daily-goal-option="10"]')
+      .getAttribute("aria-checked"),
+    "true",
+  );
+  await page.locator('[data-daily-goal-option="15"]').click();
+  await page.waitForFunction(
+    () =>
+      document
+        .querySelector('[data-daily-goal-option="15"]')
+        ?.getAttribute("aria-checked") === "true",
+  );
+  assert.deepEqual(goalChanges, [15]);
+  await page.screenshot({ path: path.join(output, "daily-plan-en.png") });
+  await page
+    .getByRole("button", {
+      name: await tr("selfStudy:plan.continue"),
+      exact: true,
+    })
+    .click();
+  await atAddress("/student/self-study?session=501");
+  assert.deepEqual(
+    { ...selfStudyStarts.at(-1), questionCount: undefined },
+    {
+      skill: "Grammar",
+      detailLabel: "articles",
+      reason: "KeepSharp",
+      questionCount: undefined,
+    },
+  );
+  await page.evaluate(() =>
+    window.hubTest.router.navigate("/student/learning"),
+  );
+  await waitState("ready");
+
+  // Every step done: the card says so and offers more practice instead of a step.
+  dailyPlanMode = "done";
+  await page.reload();
+  await waitState("ready");
+  await page.locator('[data-daily-plan-done="yes"]').waitFor();
+  await page
+    .getByRole("heading", {
+      name: await tr("selfStudy:plan.doneTitle"),
+      exact: true,
+    })
+    .waitFor();
+  await page
+    .getByRole("button", { name: await tr("selfStudy:plan.practiseMore") })
+    .click();
+  await atAddress("/student/self-study");
+
+  // A placement test comes before the plan, and a server without the plan shows the usual next step.
+  dailyPlanMode = "open";
+  placementFirst = true;
+  await load("mistake");
+  await waitState("ready");
+  assert.equal(await page.locator("[data-daily-plan]").count(), 0);
+  placementFirst = false;
+  dailyPlanMode = "none";
+  await load("mistake");
+  await waitState("ready");
+  assert.equal(await page.locator("[data-daily-plan]").count(), 0);
+  await page
+    .getByRole("button", {
+      name: await tr("studentHome:hub.start"),
+      exact: true,
+    })
+    .waitFor();
+  selfStudyReady = false;
+  note(
+    "today's plan shows the steps and the next one, takes a daily goal, says when it is done, and gives way to a placement test or an older server",
   );
 
   // A review set is asked for once, and the set on screen is never swapped under the student.

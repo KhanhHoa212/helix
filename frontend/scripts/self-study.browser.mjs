@@ -214,10 +214,54 @@ const ceilingSession = {
     labels: [],
   },
 };
+// Finished today (the day of the plan below): one with a mistake, and one with none.
+const todaySession = (id, correct) => ({
+  ...readingSession,
+  id,
+  skill: "Grammar",
+  passage: null,
+  answeredCount: 1,
+  correctCount: correct ? 1 : 0,
+  createdAt: "2026-11-27T01:00:00Z",
+  endedAt: "2026-11-27T01:09:00Z",
+  items: [
+    {
+      ...readingSession.items[0],
+      answer: {
+        ...readingSession.items[0].answer,
+        selectedKeys: [correct ? "A" : "B"],
+        isCorrect: correct,
+      },
+    },
+  ],
+});
 const sessions = new Map([
   [88, readingSession],
   [89, ceilingSession],
+  [90, todaySession(90, false)],
+  [91, todaySession(91, true)],
 ]);
+// Today's plan as the server answers it; null is a server that has no plan yet.
+let dailyPlan = null;
+const planOf = (done) => ({
+  ready: true,
+  planDate: "2026-11-27",
+  goalMinutes: 10,
+  steps: [
+    ["Grammar", null, "WeakestSkill"],
+    ["Vocabulary", null, "KeepSharp"],
+  ].map(([skill, detailTag, reason], index) => ({
+    kind: "Practice",
+    skill,
+    detailTag,
+    reason,
+    minutes: 5,
+    done: index < done,
+  })),
+  doneCount: done,
+  completed: done === 2,
+  nextStepIndex: done === 2 ? null : done,
+});
 const history = Array.from({ length: 12 }, (_, index) => ({
   id: index === 0 ? 88 : 200 + index,
   skill: index === 0 ? "Reading" : "Grammar",
@@ -259,6 +303,10 @@ function selfStudy(route, url) {
   }
   if (method === "POST") posts.push({ path: rest, body });
   if (rest === "recommendations") return reply(route, overview);
+  if (rest === "daily-plan")
+    return dailyPlan
+      ? reply(route, dailyPlan)
+      : reply(route, { message: "Not found." }, 404);
   if (rest === "sessions" && method === "GET") {
     const pageNumber = Number(url.searchParams.get("pageNumber"));
     const pageSize = Number(url.searchParams.get("pageSize"));
@@ -922,6 +970,96 @@ try {
   );
   note(
     "a result ready for a higher level says when the retake opens, then offers it",
+  );
+
+  // 10c. A set finished today is a station of today's plan: one tap carries on with the next step, the mistakes can be looked
+  // at first, a set with no mistake folds its questions away, and a finished plan says so. An older session is only looked at.
+  const station = page.locator("[data-plan-station]");
+  const openSession = async (id) => {
+    await go(`/student/self-study?session=${id}`);
+    await (
+      await heading("selfStudy:player.resultScore", {
+        correct: id === 90 ? 0 : 1,
+        answered: 1,
+      })
+    ).waitFor();
+  };
+  dailyPlan = planOf(1);
+  await openSession(90);
+  await station.waitFor();
+  assert.equal(await station.getAttribute("data-plan-station"), "next");
+  await (await text("selfStudy:plan.progress", { done: 1, total: 2 }))
+    .first()
+    .waitFor();
+  await (
+    await button("selfStudy:plan.station.mistakesFirst", { count: 1 })
+  ).click();
+  await page.getByText("When does Mina go to the library?").first().waitFor();
+  await shot("result-plan-station-en");
+  const startsBefore = sent(/^sessions$/).length;
+  await (
+    await button("selfStudy:plan.station.next", {
+      skill: await tr("selfStudy:skills.Vocabulary"),
+    })
+  ).click();
+  await page.waitForFunction(() =>
+    window.studyTest.router.state.location.search.startsWith("?session="),
+  );
+  const started = sent(/^sessions$/);
+  assert.equal(started.length, startsBefore + 1);
+  assert.equal(started.at(-1).body.skill, "Vocabulary");
+  assert.equal(started.at(-1).body.reason, "KeepSharp");
+
+  await openSession(91);
+  await station.waitFor();
+  assert.equal(await page.locator("[data-questions-folded]").count(), 1);
+  assert.equal(
+    await page
+      .locator('[aria-labelledby="self-study-questions"] ol > li')
+      .count(),
+    0,
+    "a set with no mistake kept its questions open",
+  );
+  await page.locator("[data-questions-toggle]").click();
+  await page
+    .locator('[aria-labelledby="self-study-questions"] ol > li')
+    .first()
+    .waitFor();
+
+  // Leaving the result and coming back reads the plan again.
+  dailyPlan = planOf(2);
+  await go("/student/self-study");
+  await (await heading("selfStudy:chooseTitle")).waitFor();
+  await openSession(91);
+  await page.locator('[data-plan-station="done"]').waitFor();
+  await (await heading("selfStudy:plan.station.allDoneTitle")).waitFor();
+  await (await button("selfStudy:plan.station.backToHub")).waitFor();
+  await shot("result-plan-done-en");
+
+  // The plan is of another day than the one the session ended on (the mock session ended on the 27th).
+  dailyPlan = { ...planOf(2), planDate: "2026-11-28" };
+  await go("/student/self-study");
+  await (await heading("selfStudy:chooseTitle")).waitFor();
+  await go("/student/self-study?session=89");
+  await (
+    await heading("selfStudy:player.resultScore", { correct: 1, answered: 1 })
+  ).waitFor();
+  // The plan is read again when the result opens; give that read time to arrive before saying nothing is shown.
+  await page.waitForFunction(
+    () => window.studyTest.router.state.location.search === "?session=89",
+  );
+  await page.waitForTimeout(600);
+  assert.equal(
+    await station.count(),
+    0,
+    "a session of another day showed the station",
+  );
+  dailyPlan = null;
+  await page.reload();
+  await openSession(90);
+  assert.equal(await station.count(), 0, "a server without a plan showed one");
+  note(
+    "a set finished today is a station of today's plan: next step, mistakes first, folded questions and the finished plan",
   );
 
   // 11. A session that does not exist says so instead of showing an empty player.

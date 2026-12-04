@@ -36,7 +36,7 @@ export default function AttendanceRiskAlert() {
   const hidden = total - rows.length;
 
   return (
-    <section className="flex h-full flex-col rounded-xl border border-line bg-white shadow-sm">
+    <section className="flex flex-col rounded-xl border border-line bg-white shadow-sm">
       <div className="flex items-start justify-between gap-2 border-b border-line px-5 py-4">
         <div className="min-w-0">
           <h2 className="flex items-center gap-2 text-base font-bold text-ink">

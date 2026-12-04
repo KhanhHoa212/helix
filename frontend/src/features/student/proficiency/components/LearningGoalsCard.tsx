@@ -26,6 +26,7 @@ import {
 } from "@/shared/api/apiError";
 import { useTranslation } from "@/shared/i18n";
 import { cn } from "@/shared/utils/cn";
+import { DailyGoalPicker } from "@/features/student/self-study/components/DailyGoalPicker";
 
 /** The skills a student can pick: one area per skill. Combined areas ("Grammar & Vocabulary") would only repeat two of them. */
 const PICKABLE = new Set([
@@ -533,6 +534,10 @@ export function LearningGoalsCard({
             </Button>
           </div>
         </form>
+      )}
+
+      {!editing && !loading && !failed && (
+        <DailyGoalPicker className="border-t border-slate-100 pt-3" />
       )}
     </section>
   );

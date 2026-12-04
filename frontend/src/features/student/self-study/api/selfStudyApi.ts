@@ -1,6 +1,7 @@
 import client from "@/shared/api/client";
 import type { PagedResponse } from "@/shared/types/api";
 import type {
+  DailyPlan,
   SelfStudyAnswerResult,
   SelfStudyHistoryItem,
   SelfStudyOverview,
@@ -14,6 +15,14 @@ const base = "/student/self-study";
 export const selfStudyApi = {
   getOverview: async (): Promise<SelfStudyOverview> =>
     (await client.get<SelfStudyOverview>(`${base}/recommendations`)).data,
+
+  /** Today's plan: the first read of a day saves it. Not ready until the server has the plan table. */
+  getDailyPlan: async (): Promise<DailyPlan> =>
+    (await client.get<DailyPlan>(`${base}/daily-plan`)).data,
+
+  /** Chooses 5, 10 or 15 minutes a day; the reply is today's plan with that goal. */
+  setDailyGoal: async (minutes: number): Promise<DailyPlan> =>
+    (await client.put<DailyPlan>(`${base}/daily-goal`, { minutes })).data,
 
   /**
    * Starts a new session. An open one of that skill is ended first (counted when it has answers, dropped when it has

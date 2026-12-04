@@ -9465,6 +9465,36 @@
       "more": "Lịch sử và lựa chọn khác",
       "mistakes": "Ôn {{count}} lỗi sai"
     },
+    "plan": {
+      "label": "Kế hoạch hôm nay",
+      "progress": "Đã xong {{done}}/{{total}} bước hôm nay",
+      "stepsLabel": "Các bước của kế hoạch hôm nay",
+      "stepDone": "đã xong",
+      "stepTodo": "chưa làm",
+      "continue": "Học tiếp",
+      "doneTitle": "Bạn đã hoàn thành kế hoạch hôm nay!",
+      "doneBody": "Làm tốt lắm. Bạn có thể luyện thêm một chút, hoặc quay lại vào ngày mai để có kế hoạch mới.",
+      "practiseMore": "Luyện thêm",
+      "goalLabel": "Số phút mỗi ngày",
+      "goalOption": "{{count}} phút",
+      "goalOptionLabel": "{{count}} phút mỗi ngày",
+      "station": {
+        "next": "Bước tiếp theo: {{skill}}",
+        "mistakesFirst": "Xem {{count}} câu sai trước",
+        "allDoneTitle": "Hoàn thành hôm nay!",
+        "allDoneBody": "Bạn đã xong mọi bước của kế hoạch. Luyện thêm nếu muốn, hoặc quay lại vào ngày mai.",
+        "perfect": "Bộ này không sai câu nào nên danh sách câu hỏi được thu gọn.",
+        "showQuestions": "Hiện các câu hỏi",
+        "hideQuestions": "Ẩn các câu hỏi",
+        "backToHub": "Về Trung tâm học tập"
+      }
+    },
+    "starting": {
+      "title": "Đang chuẩn bị bộ {{skill}} cho bạn",
+      "hint": "Đang chọn câu hỏi đúng mức của bạn.",
+      "failedTitle": "Chưa bắt đầu được bộ câu hỏi",
+      "retry": "Thử lại"
+    },
     "backToHub": "Về Trung tâm học tập",
     "backToSelfStudy": "Về trang tự học",
     "backToSpeaking": "Về phần luyện nói",

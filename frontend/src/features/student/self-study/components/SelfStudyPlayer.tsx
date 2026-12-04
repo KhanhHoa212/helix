@@ -124,6 +124,10 @@ function SessionView({
       queryKey: ["self-study", "overview"],
     });
     void queryClient.invalidateQueries({ queryKey: ["self-study", "history"] });
+    // A finished set may finish a step of today's plan.
+    void queryClient.invalidateQueries({
+      queryKey: ["self-study", "daily-plan"],
+    });
     void queryClient.invalidateQueries({
       queryKey: ["ai-practice", "context"],
     });
@@ -227,18 +231,18 @@ function SessionView({
 
   const phin = !item.answer
     ? {
-        mood: "happy" as const,
-        message: t("studentHome:practice.companionDefault"),
-      }
+      mood: "happy" as const,
+      message: t("studentHome:practice.companionDefault"),
+    }
     : item.answer.isCorrect
       ? {
-          mood: "excited" as const,
-          message: t("studentHome:practice.companionCorrect"),
-        }
+        mood: "excited" as const,
+        message: t("studentHome:practice.companionCorrect"),
+      }
       : {
-          mood: "worried" as const,
-          message: t("studentHome:practice.companionWrong"),
-        };
+        mood: "worried" as const,
+        message: t("studentHome:practice.companionWrong"),
+      };
 
   const selectedOptionText =
     !multiple && selected.length === 1
@@ -248,8 +252,8 @@ function SessionView({
   const correctOptionText =
     !multiple && item.answer?.correctKeys.length === 1
       ? (item.options.find(
-          (option) => option.key === item.answer?.correctKeys[0],
-        )?.content ?? null)
+        (option) => option.key === item.answer?.correctKeys[0],
+      )?.content ?? null)
       : null;
 
   return (
@@ -343,38 +347,38 @@ function SessionView({
                   item.isReview ||
                   item.source === "AiDraft" ||
                   isOffLevel(item)) && (
-                  <div className="flex flex-wrap items-center gap-2 pt-0.5">
-                    {session.focusLabel && (
-                      <span className="inline-flex items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1 text-xs font-bold text-amber-900">
-                        <Flame
-                          size={13}
-                          className="text-amber-600"
-                          aria-hidden
-                        />
-                        {t("selfStudy:player.focus", {
-                          label: session.focusLabel,
-                        })}
-                      </span>
-                    )}
-                    {item.isReview && (
-                      <Badge tone="neutral">
-                        {t("selfStudy:player.reviewBadge")}
-                      </Badge>
-                    )}
-                    {isOffLevel(item) && (
-                      <Badge tone="neutral">
-                        {t("selfStudy:player.easierBadge", {
-                          level: item.level,
-                        })}
-                      </Badge>
-                    )}
-                    {item.source === "AiDraft" && (
-                      <Badge tone="warning">
-                        {t("selfStudy:player.aiBadge")}
-                      </Badge>
-                    )}
-                  </div>
-                )}
+                    <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                      {session.focusLabel && (
+                        <span className="inline-flex items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1 text-xs font-bold text-amber-900">
+                          <Flame
+                            size={13}
+                            className="text-amber-600"
+                            aria-hidden
+                          />
+                          {t("selfStudy:player.focus", {
+                            label: session.focusLabel,
+                          })}
+                        </span>
+                      )}
+                      {item.isReview && (
+                        <Badge tone="neutral">
+                          {t("selfStudy:player.reviewBadge")}
+                        </Badge>
+                      )}
+                      {isOffLevel(item) && (
+                        <Badge tone="neutral">
+                          {t("selfStudy:player.easierBadge", {
+                            level: item.level,
+                          })}
+                        </Badge>
+                      )}
+                      {item.source === "AiDraft" && (
+                        <Badge tone="warning">
+                          {t("selfStudy:player.aiBadge")}
+                        </Badge>
+                      )}
+                    </div>
+                  )}
               </div>
 
               <div className="space-y-1.5">

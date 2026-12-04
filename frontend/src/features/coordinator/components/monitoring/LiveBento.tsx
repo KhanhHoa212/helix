@@ -29,7 +29,7 @@ export const rowBase =
 export const rowIcon =
   "bento-row-icon grid size-8 shrink-0 place-items-center rounded-lg border border-line bg-white text-[11px] font-semibold text-ink-muted transition-colors duration-150";
 export const rowAction =
-  "bento-row-action inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-line bg-white px-2.5 text-xs font-medium text-ink transition-colors duration-150 hover:border-brand-600 hover:bg-brand-600 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 motion-reduce:transition-none";
+  "bento-row-action inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-line bg-white px-2.5 text-xs font-medium text-ink transition-[background-color,border-color,color,transform] duration-150 hover:border-brand-600 hover:bg-brand-600 hover:text-white active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 motion-reduce:transition-none sm:h-7";
 export const subtleLink =
   "rounded-sm hover:text-brand-700 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500";
 
@@ -149,10 +149,10 @@ export function MeterCell({
   );
 }
 
-/** Count badge: amber when there is something to do, quiet at zero. */
+/** Count figure: amber text when there is something to do, quiet muted at zero (no pill clutter). */
 export function CountBadge({ value }: { value: number }) {
   return value > 0 ? (
-    <span className="inline-grid h-6 min-w-6 place-items-center rounded-full bg-amber-50 px-2 text-xs font-semibold tabular-nums text-amber-800">
+    <span className="text-xs font-semibold tabular-nums text-amber-700">
       {number(value)}
     </span>
   ) : (

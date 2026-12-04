@@ -26,7 +26,7 @@ import {
   tr,
 } from "./monitoringUi";
 
-const panelCls = "rounded-[22px] border-[var(--blue-100)]";
+const panelCls = "";
 const text = (key: string, options?: Record<string, unknown>) =>
   tr(`admin:${key}`, options);
 

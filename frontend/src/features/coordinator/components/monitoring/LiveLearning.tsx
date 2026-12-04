@@ -368,6 +368,7 @@ export function LiveLearning({
             <>
               <ChartLegend a={series.a} b={series.b} />
               <TelemetryChart
+                key={flow}
                 labels={weeks.map((week) => week.short)}
                 fullLabels={weeks.map((week) =>
                   t("monitoring:weekOf", { date: week.label }),
@@ -604,7 +605,7 @@ export function LiveLearning({
                           <GraduationCap size={15} />
                         </span>
                         <div className="min-w-0 flex-1">
-                          <div className="flex items-baseline justify-between gap-2 text-xs">
+                          <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 text-xs">
                             <span className="truncate font-medium text-ink">
                               {item.name}
                             </span>
@@ -693,7 +694,7 @@ export function LiveLearning({
                       {initials(mentor.name)}
                     </span>
                     <div className="min-w-0 flex-1">
-                      <div className="flex items-baseline justify-between gap-2 text-xs">
+                      <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 text-xs">
                         <span className="truncate font-medium text-ink">
                           {mentor.name}
                         </span>
@@ -787,7 +788,116 @@ export function LiveLearning({
           description={t("monitoring:classLearningHelp")}
           footer={<CardPagination page={page} onChange={changePage} />}
         >
-          <table className={cn(tableBase, "min-w-[760px]")}>
+          {/* Mobile stacked list: all four metrics and the Open button remain visible without horizontal chopping. */}
+          <div className="md:hidden">
+            {!page.items.length ? (
+              <p className="m-0 px-4 py-10 text-center text-sm text-ink-muted">
+                {t("monitoring:noClassEvidence")}
+              </p>
+            ) : !rows.length ? (
+              <p className="m-0 px-4 py-10 text-center text-sm text-ink-muted">
+                {t("monitoring:noRowsOnPage")}
+              </p>
+            ) : (
+              <ul className="m-0 list-none divide-y divide-line p-0">
+                {rows.map((item) => {
+                  const a = attendanceTotals(item.attendance);
+                  const work = assignmentTotal(item.assignments);
+                  const done = work - item.assignments.missing;
+                  const attRate = whole(percentage(a.attended, a.recorded));
+                  const recRate = whole(percentage(a.recorded, a.expected));
+                  const subRate = whole(percentage(done, work));
+                  return (
+                    <li
+                      key={item.classId}
+                      className="space-y-3 px-4 py-3.5 transition-colors active:bg-slate-50"
+                    >
+                      <div className="flex items-start justify-between gap-2.5">
+                        <div className="flex min-w-0 items-center gap-2.5">
+                          <span className={rowIcon}>
+                            <GraduationCap size={15} aria-hidden="true" />
+                          </span>
+                          <div className="min-w-0">
+                            <AcademicEntityLink
+                              to={links.classLearning(item.classId)}
+                              className="block truncate text-[13px] font-semibold text-ink hover:text-brand-700 hover:underline"
+                            >
+                              {item.name}
+                            </AcademicEntityLink>
+                            <p className="m-0 truncate text-[11px] text-ink-subtle">
+                              {item.courseName} · {item.programName}
+                            </p>
+                          </div>
+                        </div>
+                        <AcademicEntityLink
+                          to={links.classLearning(item.classId)}
+                          aria-label={t("monitoring:openClassNamed", {
+                            name: item.name,
+                          })}
+                          className={rowAction}
+                        >
+                          {t("monitoring:openClass")}
+                        </AcademicEntityLink>
+                      </div>
+                      <dl className="m-0 grid grid-cols-2 gap-x-3 gap-y-2 rounded-xl bg-slate-50/80 px-3 py-2.5 text-xs">
+                        <div className="min-w-0">
+                          <dt className="text-[11px] text-ink-subtle">
+                            {t("monitoring:attendance")}
+                          </dt>
+                          <dd className="m-0 mt-0.5 tabular-nums text-ink">
+                            <strong className="font-semibold">
+                              {attRate === null ? "—" : `${attRate}%`}
+                            </strong>{" "}
+                            <span className="text-[11px] text-ink-subtle">
+                              {number(a.attended)}/{number(a.recorded)}
+                            </span>
+                          </dd>
+                        </div>
+                        <div className="min-w-0">
+                          <dt className="text-[11px] text-ink-subtle">
+                            {t("monitoring:recorded")}
+                          </dt>
+                          <dd className="m-0 mt-0.5 tabular-nums text-ink">
+                            <strong className="font-semibold">
+                              {recRate === null ? "—" : `${recRate}%`}
+                            </strong>{" "}
+                            <span className="text-[11px] text-ink-subtle">
+                              {t("monitoring:unknownCount", {
+                                count: item.attendance.unrecorded,
+                              })}
+                            </span>
+                          </dd>
+                        </div>
+                        <div className="min-w-0">
+                          <dt className="text-[11px] text-ink-subtle">
+                            {t("monitoring:submitted")}
+                          </dt>
+                          <dd className="m-0 mt-0.5 tabular-nums text-ink">
+                            <strong className="font-semibold">
+                              {subRate === null ? "—" : `${subRate}%`}
+                            </strong>{" "}
+                            <span className="text-[11px] text-ink-subtle">
+                              {number(done)}/{number(work)}
+                            </span>
+                          </dd>
+                        </div>
+                        <div className="min-w-0">
+                          <dt className="text-[11px] text-ink-subtle">
+                            {t("monitoring:missing")}
+                          </dt>
+                          <dd className="m-0 mt-0.5">
+                            <CountBadge value={item.assignments.missing} />
+                          </dd>
+                        </div>
+                      </dl>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
+
+          <table className={cn(tableBase, "hidden min-w-[760px] md:table")}>
             <caption className="sr-only">
               {t("monitoring:classEvidenceCaption")}
             </caption>

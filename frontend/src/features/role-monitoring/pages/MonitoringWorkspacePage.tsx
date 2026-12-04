@@ -11,6 +11,7 @@ import {
   BentoHeader,
   BentoStyles,
   BentoSwitch,
+  RefreshButton,
 } from "@/features/admin/components/monitoring/bento/TelemetryBento";
 import { needsAttention } from "@/features/admin/components/monitoring/monitoringUi";
 import { dashboardApi } from "@/features/coordinator/api/dashboardApi";
@@ -174,6 +175,19 @@ export default function MonitoringWorkspacePage({
             ? ta(`taskMonitoring.subtitle.${audience}`)
             : t(TAB_INTRO[current])
         }
+        action={
+          <RefreshButton
+            label={ta("monitoring.refresh.now")}
+            busy={
+              current === "tasks"
+                ? work.isFetching
+                : Boolean(live?.loading || live?.refreshing)
+            }
+            onClick={() =>
+              current === "tasks" ? void work.refetch() : live?.reload()
+            }
+          />
+        }
       >
         <BentoSwitch
           label={t("monitoring:views")}
@@ -185,7 +199,14 @@ export default function MonitoringWorkspacePage({
               key === "tasks" && flagged > 0 ? (
                 <span className="inline-flex items-center gap-1.5">
                   <span>{t(TAB_LABEL[key])}</span>
-                  <span className="rounded-full bg-amber-100 px-1.5 py-0.5 text-xs font-medium tabular-nums text-amber-800">
+                  <span
+                    className={cn(
+                      "text-[11px] font-semibold tabular-nums",
+                      work.data?.overall === "Critical"
+                        ? "text-red-700"
+                        : "text-amber-700",
+                    )}
+                  >
                     {flagged}
                   </span>
                 </span>
@@ -194,92 +215,90 @@ export default function MonitoringWorkspacePage({
               ),
           }))}
         />
-        {current === "tasks" ? (
+        {current === "tasks" && (
           <BentoRefreshControls
             refresh={refresh}
             onChangeRefresh={setRefresh}
             busy={work.isFetching}
             onRefreshNow={() => void work.refetch()}
-          />
-        ) : (
-          <BentoRefreshControls
-            busy={Boolean(live?.loading || live?.refreshing)}
-            onRefreshNow={() => live?.reload()}
+            hideButton
           />
         )}
       </BentoHeader>
 
-      {current === "tasks" ? (
-        <RoleBentoMonitoring
-          embedded
-          role={audience}
-          data={work.data}
-          isError={work.isError}
-          isFetching={work.isFetching}
-          onRetry={() => void work.refetch()}
-          refresh={refresh}
-          onChangeRefresh={setRefresh}
-        />
-      ) : (
-        <>
-          <MonitoringScopeFilters
-            period={current !== "operations"}
-            pickers={audience === "coordinator"}
-            note={asOfNote}
+      <div key={current} className="bento-panel-enter grid min-w-0 gap-4">
+        {current === "tasks" ? (
+          <RoleBentoMonitoring
+            embedded
+            role={audience}
+            data={work.data}
+            isError={work.isError}
+            isFetching={work.isFetching}
+            onRetry={() => void work.refetch()}
+            refresh={refresh}
+            onChangeRefresh={setRefresh}
           />
-          {current === "operations" && (
-            <LiveOperations
-              resource={{
-                data: operations.data,
-                loading: operations.loading,
-                error: Boolean(operations.error),
-                retry: operations.reload,
-              }}
+        ) : (
+          <>
+            <MonitoringScopeFilters
+              period={current !== "operations"}
+              pickers={audience === "coordinator"}
+              note={asOfNote}
             />
-          )}
-          {current === "learning" && (
-            <LiveLearning
-              audience={audience}
-              resource={{
-                data: learning.data,
-                loading: learning.loading,
-                error: Boolean(learning.error),
-                retry: learning.reload,
-              }}
-            />
-          )}
-          {current === "students" && (
-            <LiveStudentEvidence
-              audience={audience}
-              resource={{
-                data: students.data,
-                loading: students.loading,
-                error: Boolean(students.error),
-                retry: students.reload,
-              }}
-              inspect={(value, element) => {
-                setTrigger(element);
-                setEvidence(value);
-              }}
-            />
-          )}
-          <footer
-            className={cn(
-              "flex flex-wrap items-start justify-between gap-x-6 gap-y-2 border-t border-line pt-4 text-[11px] leading-relaxed text-ink-subtle",
+            {current === "operations" && (
+              <LiveOperations
+                resource={{
+                  data: operations.data,
+                  loading: operations.loading,
+                  error: Boolean(operations.error),
+                  retry: operations.reload,
+                }}
+              />
             )}
-          >
-            <p className="m-0 max-w-[90ch]">{t(FOOTER[audience])}</p>
-            {audience === "coordinator" && (
-              <Link
-                to={coordinatorRoutes.overview}
-                className="shrink-0 font-semibold text-brand-700 hover:underline"
-              >
-                {t("monitoring:backOverview")}
-              </Link>
+            {current === "learning" && (
+              <LiveLearning
+                audience={audience}
+                resource={{
+                  data: learning.data,
+                  loading: learning.loading,
+                  error: Boolean(learning.error),
+                  retry: learning.reload,
+                }}
+              />
             )}
-          </footer>
-        </>
-      )}
+            {current === "students" && (
+              <LiveStudentEvidence
+                audience={audience}
+                resource={{
+                  data: students.data,
+                  loading: students.loading,
+                  error: Boolean(students.error),
+                  retry: students.reload,
+                }}
+                inspect={(value, element) => {
+                  setTrigger(element);
+                  setEvidence(value);
+                }}
+              />
+            )}
+            <footer
+              className={cn(
+                "flex flex-wrap items-start justify-between gap-x-6 gap-y-2 border-t border-line pt-4 text-[11px] leading-relaxed text-ink-subtle",
+              )}
+            >
+              <p className="m-0 max-w-[90ch]">{t(FOOTER[audience])}</p>
+              {audience === "coordinator" && (
+                <Link
+                  to={coordinatorRoutes.overview}
+                  className="shrink-0 font-semibold text-brand-700 hover:underline"
+                >
+                  {t("monitoring:backOverview")}
+                </Link>
+              )}
+            </footer>
+          </>
+        )}
+      </div>
       <EvidencePanel
         evidence={evidence}
         trigger={trigger}

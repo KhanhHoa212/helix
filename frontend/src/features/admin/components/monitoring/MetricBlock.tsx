@@ -43,7 +43,7 @@ const VALUE_TONE = {
  */
 export function MetricBlock({ items }: { items: Metric[] }) {
   return (
-    <div className="grid grid-cols-2 gap-px overflow-hidden rounded-[22px] border border-[var(--blue-100)] bg-[var(--blue-100)] shadow-[0_3px_14px_rgb(8_47_73/5%)] lg:grid-cols-4">
+    <div className="grid grid-cols-2 gap-px overflow-hidden rounded-2xl border border-line bg-line lg:grid-cols-4">
       {items.map((item) => {
         const Icon = item.icon;
         const tone = item.iconTone ?? "brand";
@@ -86,7 +86,9 @@ export function MetricBlock({ items }: { items: Metric[] }) {
                 <span
                   className={cn(
                     "mt-2 flex items-center gap-1 text-xs font-medium",
-                    item.noteTone ? NOTE_TONE[item.noteTone] : "text-ink-subtle",
+                    item.noteTone
+                      ? NOTE_TONE[item.noteTone]
+                      : "text-ink-subtle",
                   )}
                 >
                   <span className="min-w-0 text-pretty">{item.note}</span>

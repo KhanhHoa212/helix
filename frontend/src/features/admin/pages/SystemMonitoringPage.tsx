@@ -1,10 +1,12 @@
 import { useState } from "react";
 import { useSearchParams } from "react-router-dom";
+import { useQueryClient } from "@tanstack/react-query";
 import type {
   MonitoringQueueKey,
   MonitoringStatus,
   SystemMonitoring,
 } from "@/features/admin/api/systemMonitoringApi";
+import { classAssistantKeys } from "@/features/class-assistant/api/classAssistantKeys";
 import { useSystemMonitoring } from "@/features/admin/hooks/useSystemMonitoring";
 import {
   AssistantReportTab,
@@ -54,7 +56,13 @@ const REFRESH_OPTIONS = [
 ] as const;
 type RefreshValue = (typeof REFRESH_OPTIONS)[number]["value"];
 
-const TABS: readonly MonitoringTabKey[] = ["overview", "queues", "security", "server", "assistant"];
+const TABS: readonly MonitoringTabKey[] = [
+  "overview",
+  "queues",
+  "security",
+  "server",
+  "assistant",
+];
 
 const QUEUE_STATUS_COLORS: Record<MonitoringStatus, string> = {
   Healthy: "#16a34a",
@@ -73,16 +81,27 @@ const bentoCls = "rounded-2xl";
  */
 export default function SystemMonitoringPage() {
   const { t } = useTranslation("admin");
+  const queryClient = useQueryClient();
   const [params, setParams] = useSearchParams();
   const requested = params.get("tab");
-  const tab: MonitoringTabKey = TABS.find((key) => key === requested) ?? "overview";
+  const tab: MonitoringTabKey =
+    TABS.find((key) => key === requested) ?? "overview";
   const [refresh, setRefresh] = useState<RefreshValue>("60");
-  const [inspectedQueueKey, setInspectedQueueKey] = useState<string | null>(null);
+  const [inspectedQueueKey, setInspectedQueueKey] = useState<string | null>(
+    null,
+  );
 
   const refreshMs =
     REFRESH_OPTIONS.find((o) => o.value === refresh)?.ms ?? false;
-  const query = useSystemMonitoring(refreshMs);
+  const query = useSystemMonitoring(tab === "assistant" ? false : refreshMs);
   const data = query.data;
+
+  const refreshActiveTab = () => {
+    void query.refetch();
+    if (tab === "assistant") {
+      void queryClient.invalidateQueries({ queryKey: classAssistantKeys.all });
+    }
+  };
 
   const openTab = (key: MonitoringTabKey) =>
     setParams(key === "overview" ? {} : { tab: key }, { replace: true });
@@ -106,7 +125,10 @@ export default function SystemMonitoringPage() {
     const warnings = parts.filter((p) => p === "Warning").length;
     const verdict =
       critical && warnings
-        ? t("monitoring.strip.criticalAndWarning", { count: critical, warnings })
+        ? t("monitoring.strip.criticalAndWarning", {
+            count: critical,
+            warnings,
+          })
         : critical
           ? t("monitoring.strip.critical", { count: critical })
           : warnings
@@ -114,7 +136,10 @@ export default function SystemMonitoringPage() {
             : t("monitoring.strip.healthy");
     return counted.length
       ? t("monitoring.bento.pill", {
-          pct: Math.round((counted.filter((p) => p === "Healthy").length / counted.length) * 100),
+          pct: Math.round(
+            (counted.filter((p) => p === "Healthy").length / counted.length) *
+              100,
+          ),
           verdict,
         })
       : verdict;
@@ -140,185 +165,205 @@ export default function SystemMonitoringPage() {
     <>
       <BentoStyles />
 
-      <div data-admin-monitoring className="mx-auto grid w-full max-w-[1760px] min-w-0 gap-4 pb-8">
+      <div
+        data-admin-monitoring
+        className="mx-auto grid w-full max-w-[1760px] min-w-0 gap-4 pb-8"
+      >
         <BentoHeader
           pill={
             <StatusPill
               status={data?.overall ?? "Unknown"}
               pulse={needsAttention(data?.overall ?? "Unknown")}
-              label={data ? overallLabel(data) : t("monitoring.bento.pillLoading")}
+              label={
+                data ? overallLabel(data) : t("monitoring.bento.pillLoading")
+              }
             />
           }
           title={t("monitoring.title")}
           subtitle={t("monitoring.description")}
+          action={
+            <RefreshButton
+              label={t("monitoring.refresh.now")}
+              busy={query.isFetching}
+              onClick={refreshActiveTab}
+            />
+          }
         >
           <BentoSwitch
             label={t("monitoring.tabs.label")}
             value={tab}
             onChange={(key) => openTab(key as MonitoringTabKey)}
             options={[
-          { value: "overview", label: t("monitoring.tabs.overview") },
-          {
-            value: "queues",
-            label: (
-              <span className="inline-flex items-center gap-1.5">
-                <span>{t("monitoring.tabs.queues")}</span>
-                {data && (
-                  <span
-                    className={cn(
-                      "rounded-full px-1.5 py-0.5 text-xs font-medium tabular-nums",
-                      attentionQueuesCount > 0
-                        ? "bg-amber-100 text-amber-800"
-                        : "bg-slate-100 text-ink-muted",
+              { value: "overview", label: t("monitoring.tabs.overview") },
+              {
+                value: "queues",
+                label: (
+                  <span className="inline-flex items-center gap-1.5">
+                    <span>{t("monitoring.tabs.queues")}</span>
+                    {attentionQueuesCount > 0 && (
+                      <span className="text-[11px] font-semibold tabular-nums text-amber-700">
+                        {attentionQueuesCount}
+                      </span>
                     )}
-                  >
-                    {data.queues.length}
                   </span>
-                )}
-              </span>
-            ),
-          },
-          {
-            value: "security",
-            label: (
-              <span className="inline-flex items-center gap-1.5">
-                <span>{t("monitoring.tabs.security")}</span>
-                {securityTodayCount > 0 && (
-                  <span className="rounded-full bg-red-100 px-1.5 py-0.5 text-xs font-medium tabular-nums text-red-700">
-                    {securityTodayCount}
+                ),
+              },
+              {
+                value: "security",
+                label: (
+                  <span className="inline-flex items-center gap-1.5">
+                    <span>{t("monitoring.tabs.security")}</span>
+                    {securityTodayCount > 0 && (
+                      <span
+                        className={cn(
+                          "text-[11px] font-semibold tabular-nums",
+                          data?.security.status === "Critical"
+                            ? "text-red-700"
+                            : data?.security.status === "Warning"
+                              ? "text-amber-700"
+                              : "text-ink-subtle",
+                        )}
+                      >
+                        {securityTodayCount}
+                      </span>
+                    )}
                   </span>
-                )}
-              </span>
-            ),
-          },
-          {
-            value: "server",
-            label: (
-              <span className="inline-flex items-center gap-1.5">
-                <span>{t("monitoring.tabs.server")}</span>
-                {serverIssues > 0 && (
-                  <span className="rounded-full bg-amber-100 px-1.5 py-0.5 text-xs font-medium tabular-nums text-amber-800">
-                    {serverIssues}
+                ),
+              },
+              {
+                value: "server",
+                label: (
+                  <span className="inline-flex items-center gap-1.5">
+                    <span>{t("monitoring.tabs.server")}</span>
+                    {serverIssues > 0 && (
+                      <span className="text-[11px] font-semibold tabular-nums text-amber-700">
+                        {serverIssues}
+                      </span>
+                    )}
                   </span>
-                )}
-              </span>
-            ),
-          },
-          { value: "assistant", label: t("monitoring.tabs.assistant") },
-        ]}
+                ),
+              },
+              { value: "assistant", label: t("monitoring.tabs.assistant") },
+            ]}
           />
-          <Segmented
-            value={refresh}
-            onChange={(value) => setRefresh(value as RefreshValue)}
-            label={t("monitoring.refresh.label")}
-            options={REFRESH_OPTIONS.map((option) => ({
-              value: option.value,
-              label: t(`monitoring.refresh.short${option.value === "off" ? "Off" : option.value}`),
-            }))}
-          />
-          <RefreshButton
-            label={t("monitoring.refresh.now")}
-            busy={query.isFetching}
-            onClick={() => void query.refetch()}
-          />
+          {tab !== "assistant" && (
+            <Segmented
+              value={refresh}
+              onChange={(value) => setRefresh(value as RefreshValue)}
+              label={t("monitoring.refresh.label")}
+              options={REFRESH_OPTIONS.map((option) => ({
+                value: option.value,
+                label: t(
+                  `monitoring.refresh.short${option.value === "off" ? "Off" : option.value}`,
+                ),
+              }))}
+            />
+          )}
         </BentoHeader>
 
-        {query.isError && !data ? (
-          <LoadFailed
-            title={t("monitoring.bento.loadFailed")}
-            retrying={query.isFetching}
-            onRetry={() => void query.refetch()}
-            className={cn(bentoCard, "p-5")}
-          />
-        ) : (
-          <>
-            {/* Tab 1: Overview Bento Command */}
-            {tab === "overview" &&
-              (data ? (
-                <AdminOverviewBento
-                  data={data}
-                  isStale={query.isError}
-                  refreshLabel={refresh === "off" ? null : t(`monitoring.refresh.short${refresh}`)}
-                  onOpen={openTab}
-                />
-              ) : (
-                <BentoSkeleton />
-              ))}
-
-            {/* Tab 2: Background Queues & Throughput */}
-            {tab === "queues" && (
-              <div className="grid min-w-0 gap-4">
-                <div className="grid min-w-0 gap-4 lg:grid-cols-12">
-                  <QueueHealthDonut
+        <div key={tab} className="bento-panel-enter grid min-w-0 gap-4">
+          {tab === "assistant" ? (
+            <AssistantReportTab />
+          ) : query.isError && !data ? (
+            <LoadFailed
+              title={t("monitoring.bento.loadFailed")}
+              retrying={query.isFetching}
+              onRetry={() => void query.refetch()}
+              className={cn(bentoCard, "p-5")}
+            />
+          ) : (
+            <>
+              {/* Tab 1: Overview Bento Command */}
+              {tab === "overview" &&
+                (data ? (
+                  <AdminOverviewBento
                     data={data}
-                    onOpenQueues={() => openTab("queues")}
-                    className={cn(bentoCls, "lg:col-span-4")}
+                    isStale={query.isError}
+                    refreshLabel={
+                      refresh === "off"
+                        ? null
+                        : t(`monitoring.refresh.short${refresh}`)
+                    }
+                    onOpen={openTab}
                   />
-                  <QueueThroughputChart
-                    data={data}
-                    onInspectQueue={inspectQueue}
-                    className="lg:col-span-8"
-                  />
-                </div>
+                ) : (
+                  <BentoSkeleton />
+                ))}
 
-                <div className="grid min-w-0 gap-4 lg:grid-cols-12">
-                  <Panel
-                    flush
-                    className={cn(bentoCls, "min-w-0 lg:col-span-8")}
-                    title={t("monitoring.queuesTitle")}
-                    description={t("monitoring.queuesDescription")}
-                  >
-                    <QueueList
-                      queues={data ? [...data.queues].sort(bySeverity) : undefined}
-                      collapseOff
-                      selectedKey={inspectedQueueKey}
-                      onSelectedKeyChange={setInspectedQueueKey}
+              {/* Tab 2: Background Queues & Throughput */}
+              {tab === "queues" && (
+                <div className="grid min-w-0 gap-4">
+                  <div className="grid min-w-0 gap-4 lg:grid-cols-12">
+                    <QueueHealthDonut
+                      data={data}
+                      onInspectQueue={inspectQueue}
+                      className={cn(bentoCls, "lg:col-span-4")}
                     />
-                    {data && (
-                      <p className="mt-3 px-4 text-xs text-ink-subtle sm:px-5">
-                        {t(
-                          data.pronunciationEnabled
-                            ? "monitoring.pronunciationOn"
-                            : "monitoring.pronunciationOff",
-                        )}
-                      </p>
-                    )}
-                  </Panel>
+                    <QueueThroughputChart
+                      data={data}
+                      onInspectQueue={inspectQueue}
+                      className="lg:col-span-8"
+                    />
+                  </div>
 
-                  <div className="min-w-0 lg:col-span-4">
-                    <RecentFailures data={data} />
+                  <div className="grid min-w-0 gap-4 lg:grid-cols-12">
+                    <Panel
+                      flush
+                      className={cn(bentoCls, "min-w-0 lg:col-span-8")}
+                      title={t("monitoring.queuesTitle")}
+                      description={t("monitoring.queuesDescription")}
+                    >
+                      <QueueList
+                        queues={
+                          data ? [...data.queues].sort(bySeverity) : undefined
+                        }
+                        collapseOff
+                        selectedKey={inspectedQueueKey}
+                        onSelectedKeyChange={setInspectedQueueKey}
+                      />
+                      {data && (
+                        <p className="mt-3 px-4 text-xs text-ink-subtle sm:px-5">
+                          {t(
+                            data.pronunciationEnabled
+                              ? "monitoring.pronunciationOn"
+                              : "monitoring.pronunciationOff",
+                          )}
+                        </p>
+                      )}
+                    </Panel>
+
+                    <div className="min-w-0 lg:col-span-4">
+                      <RecentFailures data={data} />
+                    </div>
                   </div>
                 </div>
-              </div>
-            )}
+              )}
 
-            {/* Tab 4: API server and database limits */}
-            {tab === "server" && <ServerHealthTab data={data} />}
+              {/* Tab 4: API server and database limits */}
+              {tab === "server" && <ServerHealthTab data={data} />}
 
-            {/* Tab 3: Security & Sign-Ins */}
-            {tab === "security" && (
-              <div className="grid min-w-0 gap-4">
-                <SecurityCompareStrip data={data} />
-                {/* Chart and donut share a row of similar height; the signal list gets its own full-width row so
+              {/* Tab 3: Security & Sign-Ins */}
+              {tab === "security" && (
+                <div className="grid min-w-0 gap-4">
+                  <SecurityCompareStrip data={data} />
+                  {/* Chart and donut share a row of similar height; the signal list gets its own full-width row so
                     neither column stretches a card into empty space. */}
-                <div className="grid min-w-0 gap-4 lg:grid-cols-12">
-                  <SignInChart
-                    data={data}
-                    className={cn(bentoCls, "min-w-0 lg:col-span-8")}
-                  />
-                  <SecurityMixDonut
-                    data={data}
-                    className={cn(bentoCls, "lg:col-span-4")}
-                  />
+                  <div className="grid min-w-0 gap-4 lg:grid-cols-12">
+                    <SignInChart
+                      data={data}
+                      className={cn(bentoCls, "min-w-0 lg:col-span-8")}
+                    />
+                    <SecurityMixDonut
+                      data={data}
+                      className={cn(bentoCls, "lg:col-span-4")}
+                    />
+                  </div>
+                  <SecuritySignals data={data} />
                 </div>
-                <SecuritySignals data={data} />
-              </div>
-            )}
-
-            {/* Tab 5: Academic AI assistant usage, quality and errors */}
-            {tab === "assistant" && <AssistantReportTab />}
-          </>
-        )}
+              )}
+            </>
+          )}
+        </div>
       </div>
     </>
   );
@@ -327,18 +372,18 @@ export default function SystemMonitoringPage() {
 /** Queue status distribution Donut with per-status queue drill-down. */
 function QueueHealthDonut({
   data,
-  onOpenQueues,
+  onInspectQueue,
   className,
 }: {
   data: SystemMonitoring | undefined;
-  onOpenQueues?: () => void;
+  onInspectQueue: (key: MonitoringQueueKey) => void;
   className?: string;
 }) {
   const { t } = useTranslation("admin");
   const order: MonitoringStatus[] = ["Critical", "Warning", "Healthy", "Off"];
 
   const segments: DonutSegment[] = data
-    ? order
+    ? (order
         .map((st) => {
           const matching = data.queues.filter((q) => q.status === st);
           if (matching.length === 0 && st === "Off") return null;
@@ -347,10 +392,6 @@ function QueueHealthDonut({
             label: t(`monitoring.status.${st}`),
             value: matching.length,
             color: QUEUE_STATUS_COLORS[st],
-            actionLabel: onOpenQueues
-              ? t("monitoring.donuts.openQueuesTab")
-              : undefined,
-            onAction: onOpenQueues,
             detailItems: matching.slice(0, 4).map((q) => ({
               id: q.key,
               label: t(`monitoring.queues.${q.key}.name`),
@@ -373,11 +414,11 @@ function QueueHealthDonut({
                     : st === "Healthy"
                       ? "success"
                       : "neutral",
-              onClick: onOpenQueues,
+              onClick: () => onInspectQueue(q.key),
             })),
           } satisfies DonutSegment;
         })
-        .filter(Boolean) as DonutSegment[]
+        .filter(Boolean) as DonutSegment[])
     : [];
 
   return (
@@ -477,4 +518,3 @@ function SecurityMixDonut({
     />
   );
 }
-

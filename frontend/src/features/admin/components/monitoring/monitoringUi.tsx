@@ -11,7 +11,7 @@ import {
   KeyRound,
   LibraryBig,
   Mail,
-  Sparkles,
+  MessageSquareText,
   TriangleAlert,
   type LucideIcon,
 } from "lucide-react";
@@ -23,7 +23,10 @@ import type {
 import { cn } from "@/shared/utils";
 
 /** Dynamic keys (status, queue and failure codes come from the API), translated like the audit helpers do. */
-export const tr = i18n.t as (key: string, options?: Record<string, unknown>) => string;
+export const tr = i18n.t as (
+  key: string,
+  options?: Record<string, unknown>,
+) => string;
 
 /** One colour language for the whole console: colour, icon and words always travel together. */
 export const STATUS_META: Record<
@@ -69,7 +72,7 @@ export const STATUS_META: Record<
 
 export const QUEUE_ICONS: Record<MonitoringQueueKey, LucideIcon> = {
   email: Mail,
-  aiFeedback: Sparkles,
+  aiFeedback: MessageSquareText,
   scheduledAssignments: CalendarClock,
   attendanceExport: FileSpreadsheet,
   catalogImport: LibraryBig,
@@ -87,10 +90,7 @@ const SEVERITY: Record<MonitoringStatus, number> = {
   Unknown: 0,
 };
 
-export function bySeverity<T extends { status: MonitoringStatus }>(
-  a: T,
-  b: T,
-) {
+export function bySeverity<T extends { status: MonitoringStatus }>(a: T, b: T) {
   return SEVERITY[b.status] - SEVERITY[a.status];
 }
 
@@ -129,9 +129,11 @@ export function StatusLabel({
 /** "18 minutes", "2 hours", "6 days": the age of the oldest waiting job. */
 export function formatAge(seconds: number | null) {
   if (seconds === null) return "—";
-  if (seconds < 60) return tr("admin:monitoring.age.seconds", { count: seconds });
+  if (seconds < 60)
+    return tr("admin:monitoring.age.seconds", { count: seconds });
   const minutes = Math.floor(seconds / 60);
-  if (minutes < 60) return tr("admin:monitoring.age.minutes", { count: minutes });
+  if (minutes < 60)
+    return tr("admin:monitoring.age.minutes", { count: minutes });
   const hours = Math.floor(minutes / 60);
   if (hours < 48) return tr("admin:monitoring.age.hours", { count: hours });
   return tr("admin:monitoring.age.days", { count: Math.floor(hours / 24) });
@@ -139,13 +141,16 @@ export function formatAge(seconds: number | null) {
 
 /** Clock time for "updated at" lines; seconds matter on a page that refreshes every minute. */
 export function formatClock(iso: string, language: string) {
-  return new Intl.DateTimeFormat(language.startsWith("vi") ? "vi-VN" : "en-GB", {
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-    hour12: false,
-    timeZone: "Asia/Ho_Chi_Minh",
-  }).format(new Date(iso));
+  return new Intl.DateTimeFormat(
+    language.startsWith("vi") ? "vi-VN" : "en-GB",
+    {
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hour12: false,
+      timeZone: "Asia/Ho_Chi_Minh",
+    },
+  ).format(new Date(iso));
 }
 
 /** Seconds from an ISO time until now; outside render so components stay pure. */
@@ -180,7 +185,8 @@ export function formatWhen(iso: string, language: string) {
 export function failureLabel(kind: string) {
   const key = `admin:monitoring.failureKinds.${kind}`;
   const translated = tr(key, { defaultValue: "" });
-  if (translated && !translated.startsWith("monitoring.failureKinds.")) return translated;
+  if (translated && !translated.startsWith("monitoring.failureKinds."))
+    return translated;
   const words = kind
     .replace(/^CATALOG_/, "")
     .replace(/_/g, " ")

@@ -131,12 +131,13 @@ function buildGroups(data: SystemMonitoring, language: string): Group[] {
   const flaggedQueues = data.queues.filter((queue) =>
     needsAttention(queue.status),
   );
-  const waiting = data.queues.reduce((sum, queue) => sum + queue.waiting, 0);
-  const completed = data.queues.reduce(
-    (sum, queue) => sum + queue.completed24h,
-    0,
+  const activeQueues = data.queues.filter(
+    (queue) => queue.status !== "Off" && queue.status !== "Unknown",
   );
-  const failed = data.queues.reduce((sum, queue) => sum + queue.failed24h, 0);
+  const healthyQueues = activeQueues.filter(
+    (queue) => queue.status === "Healthy",
+  ).length;
+  const waiting = data.queues.reduce((sum, queue) => sum + queue.waiting, 0);
   const today = data.signIns[data.signIns.length - 1];
 
   const groups: Group[] = [
@@ -211,7 +212,7 @@ function buildGroups(data: SystemMonitoring, language: string): Group[] {
         : copy("sentences.queuesOk"),
       figure: number(waiting),
       figureLabel: copy("figures.queues"),
-      share: percent(completed, completed + failed),
+      share: percent(healthyQueues, activeQueues.length),
       shareTitle: "queues",
     },
     {
@@ -457,7 +458,10 @@ export function AdminOverviewBento({
           </div>
           <FilterTabs
             value={tab}
-            onChange={setTab}
+            onChange={(next) => {
+              setTab(next);
+              if (next !== "all") setStatus(null);
+            }}
             label={t("monitoring.bento.tabsLabel")}
             options={(["all", "attention", "healthy"] as const).map(
               (value) => ({
@@ -511,7 +515,6 @@ export function AdminOverviewBento({
                 rows.map((group) => {
                   const Icon = GROUP_ICONS[group.key];
                   const name = copy(`names.${group.key}`);
-                  const flaggedRow = needsAttention(group.status);
                   const isLit = lit !== null && group.parts.includes(lit);
                   return (
                     <tr
@@ -531,22 +534,22 @@ export function AdminOverviewBento({
                             <p className="m-0 text-[13px] font-medium text-ink">
                               {name}
                             </p>
-                            <p
-                              className="m-0 text-pretty text-[11px] leading-snug"
-                              style={{
-                                color: flaggedRow
-                                  ? TONE[group.status].fg
-                                  : "var(--ink-3)",
-                              }}
-                            >
+                            <p className="m-0 text-pretty text-[11px] leading-snug text-ink-muted">
                               {group.sentence}
                             </p>
-                            <StatusPill
-                              size="sm"
-                              status={group.status}
-                              label={t(`monitoring.status.${group.status}`)}
-                              className="mt-1 sm:hidden"
-                            />
+                            <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 sm:hidden">
+                              <StatusPill
+                                size="sm"
+                                status={group.status}
+                                label={t(`monitoring.status.${group.status}`)}
+                              />
+                              <span className="text-[11px] tabular-nums text-ink-subtle">
+                                <strong className="font-semibold text-ink">
+                                  {group.figure}
+                                </strong>{" "}
+                                {group.figureLabel}
+                              </span>
+                            </div>
                           </div>
                         </div>
                       </td>
@@ -628,7 +631,10 @@ export function AdminOverviewBento({
             color: TONE[key].fill,
           })).filter((part) => part.value > 0 || part.key !== "Unknown")}
           selected={status}
-          onSelect={(key) => setStatus(key as MonitoringStatus | null)}
+          onSelect={(key) => {
+            setTab("all");
+            setStatus(key as MonitoringStatus | null);
+          }}
           onHover={(key) => setLit(key as MonitoringStatus | null)}
           centerLabel={copy("donutCenter")}
           emptyLabel={copy("donutEmpty")}

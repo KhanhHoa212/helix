@@ -21,13 +21,6 @@ export interface GetPracticeStagesParams {
   pageSize?: number;
 }
 
-export interface GenerateAiPracticeQuestInput {
-  topic: string;
-  cefrLevel: string;
-  category: string;
-  sentenceCount: number;
-}
-
 export interface CreateCustomDeckItemInput {
   englishText: string;
   vietnameseMeaning?: string;
@@ -92,16 +85,6 @@ export const dictationPracticeApi = {
       ...config,
       params,
     });
-    return response.data;
-  },
-
-  generateAiQuest: async (
-    input: GenerateAiPracticeQuestInput,
-  ): Promise<PracticeStageDetail> => {
-    const response = await client.post<PracticeStageDetail>(
-      "/student/dictation-practice/generate-quest",
-      input,
-    );
     return response.data;
   },
 

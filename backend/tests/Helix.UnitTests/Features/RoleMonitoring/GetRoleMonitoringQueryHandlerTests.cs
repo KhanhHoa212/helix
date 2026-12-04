@@ -47,7 +47,6 @@ public class GetRoleMonitoringQueryHandlerTests
     [Theory]
     [InlineData(UserRole.Coordinator, RoleMonitoringScope.Coordinator, "coordinator")]
     [InlineData(UserRole.Mentor, RoleMonitoringScope.Mentor, "mentor")]
-    [InlineData(UserRole.Student, RoleMonitoringScope.Student, "student")]
     [InlineData(UserRole.HopeSchoolRepresentative, RoleMonitoringScope.HopeSchool, "hopeSchool")]
     public async Task Handle_ReadsOnlyTheSignedInAccountsOwnScope(UserRole role, RoleMonitoringScope scope, string name)
     {
@@ -60,11 +59,13 @@ public class GetRoleMonitoringQueryHandlerTests
         Assert.Equal(RoleMonitoringPolicy.Keys(scope), result.Items.Select(i => i.Key));
     }
 
-    [Fact]
-    public async Task Handle_AnAdministrator_IsSentToTheSystemPage()
+    [Theory]
+    [InlineData(UserRole.Admin)]
+    [InlineData(UserRole.Student)]
+    public async Task Handle_AnAdministratorOrAStudent_IsRefused(UserRole role)
     {
         await Assert.ThrowsAsync<ForbiddenAccessException>(() =>
-            Handler(UserRole.Admin).Handle(new GetRoleMonitoringQuery(), CancellationToken.None));
+            Handler(role).Handle(new GetRoleMonitoringQuery(), CancellationToken.None));
         _db.Verify(d => d.ReadRoleMonitoringAsync(It.IsAny<RoleMonitoringScope>(), It.IsAny<long>(),
             It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()), Times.Never);
     }
@@ -100,7 +101,6 @@ public class GetRoleMonitoringQueryHandlerTests
     [Theory]
     [InlineData(RoleMonitoringScope.Coordinator)]
     [InlineData(RoleMonitoringScope.Mentor)]
-    [InlineData(RoleMonitoringScope.Student)]
     [InlineData(RoleMonitoringScope.HopeSchool)]
     public void Sql_HasOneBlockForEveryFunctionOfTheRole(RoleMonitoringScope scope)
     {
@@ -112,16 +112,13 @@ public class GetRoleMonitoringQueryHandlerTests
     }
 
     [Fact]
-    public void Sql_MentorAndStudentNumbersStayInsideTheirOwnData()
+    public void Sql_MentorNumbersStayInsideTheirOwnClasses()
     {
         var mentor = ApplicationDbContext.RoleMonitoringSql(RoleMonitoringScope.Mentor);
-        var student = ApplicationDbContext.RoleMonitoringSql(RoleMonitoringScope.Student);
 
         Assert.Contains("s.mentor_id = $4", mentor);
         Assert.Contains("c.mentor_id = $4", mentor);
         Assert.DoesNotContain("TRUE", mentor);
-        Assert.Contains("e.student_id = $4", student);
-        Assert.Contains("s.student_id = $4", student);
     }
 
     [Fact]
@@ -160,18 +157,6 @@ public class GetRoleMonitoringQueryHandlerTests
         Assert.Equal(0, result.Trend[1].Days[^1].First);
     }
 
-    [Fact]
-    public async Task Handle_AStudent_HasNoTrend_AndTheTrendIsNotRead()
-    {
-        Returns();
-
-        var result = await Handler(UserRole.Student).Handle(new GetRoleMonitoringQuery(), CancellationToken.None);
-
-        Assert.Empty(result.Trend);
-        _db.Verify(d => d.ReadRoleMonitoringTrendAsync(It.IsAny<RoleMonitoringScope>(), It.IsAny<long>(),
-            It.IsAny<DateTimeOffset>(), It.IsAny<int>(), It.IsAny<CancellationToken>()), Times.Never);
-    }
-
     [Theory]
     [InlineData(RoleMonitoringScope.Coordinator)]
     [InlineData(RoleMonitoringScope.Mentor)]
@@ -183,7 +168,6 @@ public class GetRoleMonitoringQueryHandlerTests
         foreach (var flow in RoleMonitoringPolicy.Flows(scope))
             Assert.Contains($"SELECT '{flow}',", sql);
         Assert.Equal(RoleMonitoringPolicy.Flows(scope).Count - 1, sql.Split("UNION ALL").Length - 1);
-        Assert.Null(ApplicationDbContext.RoleMonitoringTrendSql(RoleMonitoringScope.Student));
     }
 
     [Fact]
@@ -204,13 +188,13 @@ public class GetRoleMonitoringQueryHandlerTests
     }
 
     [Fact]
-    public void Controller_IsForTheFourNonAdminRoles()
+    public void Controller_IsForCoordinatorsMentorsAndHopeSchool_NotStudents()
     {
         var attribute = typeof(RoleMonitoringController).GetCustomAttribute<AuthorizeAttribute>();
 
         Assert.NotNull(attribute);
         Assert.Equal(
-            [Roles.Coordinator, Roles.Mentor, Roles.Student, Roles.HopeSchoolRepresentative],
+            [Roles.Coordinator, Roles.Mentor, Roles.HopeSchoolRepresentative],
             attribute.Roles!.Split(','));
     }
 }

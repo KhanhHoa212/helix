@@ -7,10 +7,10 @@ using Microsoft.AspNetCore.Mvc;
 namespace Helix.API.Controllers;
 
 /// <summary>
-/// The status of the functions a coordinator, mentor, student or Hope School account uses, scoped to that account's
+/// The status of the functions a coordinator, mentor or Hope School account uses, scoped to that account's
 /// own data. Read-only and never cached: the page polls it.
 /// </summary>
-[Authorize(Roles = Roles.Coordinator + "," + Roles.Mentor + "," + Roles.Student + "," + Roles.HopeSchoolRepresentative)]
+[Authorize(Roles = Roles.Coordinator + "," + Roles.Mentor + "," + Roles.HopeSchoolRepresentative)]
 [Route("api/role-monitoring")]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 public class RoleMonitoringController(IMediator mediator) : BaseApiController

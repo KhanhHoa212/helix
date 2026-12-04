@@ -4,7 +4,7 @@ import { translate } from "@/shared/i18n/config";
 import { useTranslation } from "@/shared/i18n";
 import { useEffect, useId, useState } from "react";
 import { useLocation, useSearchParams } from "react-router-dom";
-import { AlertTriangle, Plus, Search } from "lucide-react";
+import { AlertTriangle, Check, Plus, Search } from "lucide-react";
 import { EmptyState, Button } from "@/components/ui";
 import { ErrorState } from "@/components/common/AsyncStates";
 import Pagination from "@/components/common/Pagination";
@@ -24,11 +24,12 @@ import {
   type DropdownOption,
 } from "@/features/coordinator/components/CoordinatorSelectDropdown";
 
-const STATUS_DOT: Record<string, string> = {
-  Upcoming: "bg-blue-400",
-  InProgress: "bg-emerald-400",
-  Completed: "bg-slate-300",
-  Archived: "bg-slate-300",
+/** Leading circle of a class, read like the session circles of the class workspaces. */
+const STATUS_CIRCLE: Record<string, string> = {
+  Upcoming: "border border-slate-300 bg-white",
+  InProgress: "border-2 border-brand-500 ring-2 ring-brand-100",
+  Completed: "bg-emerald-600 text-white",
+  Archived: "bg-slate-300 text-white",
 };
 
 const getStatusOptions = (): DropdownOption<string>[] => [
@@ -183,84 +184,90 @@ function ClassNavItem({
         aria-pressed={isSelected}
         aria-describedby={setupIssues.length ? setupDescriptionId : undefined}
         className={cn(
-          "relative w-full rounded-lg border-l-2 px-3 py-2 text-left transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-600 min-h-[64px] h-auto",
+          "relative flex h-auto min-h-[60px] w-full items-start gap-2.5 rounded-xl border px-2 py-2 text-left transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-600",
           isSelected
-            ? "border-brand-600 bg-brand-50"
-            : "border-transparent hover:bg-surface-muted",
+            ? "border-brand-100 bg-brand-50"
+            : "border-transparent hover:bg-slate-50",
         )}
       >
-        {/* ── Row 1: Class Name & #ID (left) + Seats & Status dot (right) ── */}
-        <div className="flex items-start justify-between gap-2">
-          <p
-            title={`${item.name} #${item.id}`}
+        <span
+          className={cn(
+            "mt-0.5 grid size-4 shrink-0 place-items-center rounded-full",
+            STATUS_CIRCLE[item.status],
+          )}
+          title={academicStatus(item.status)}
+          aria-label={academicStatus(item.status)}
+        >
+          {(item.status === "Completed" || item.status === "Archived") && (
+            <Check className="size-3" aria-hidden="true" />
+          )}
+        </span>
+        <span className="block min-w-0 flex-1">
+          {/* ── Row 1: Class Name & #ID (left) + Seats (right) ── */}
+          <span className="flex items-start justify-between gap-2">
+            <span
+              title={`${item.name} #${item.id}`}
+              className={cn(
+                "min-w-0 flex-1 line-clamp-2 break-words text-xs leading-4 text-ink",
+                isSelected ? "font-semibold" : "font-medium",
+              )}
+            >
+              <span>{item.name}</span>
+              <span className="ml-1 select-none text-[10px] font-normal text-ink-subtle">
+                #{item.id}
+              </span>
+            </span>
+            <span className="flex shrink-0 items-center pt-px">
+              <span
+                className="text-[11px] font-medium tabular-nums text-ink-muted"
+                aria-label={t("academic:classNav.enrolledAria", {
+                  enrolled: item.activeEnrollmentsCount,
+                  capacity: item.capacity,
+                })}
+                title={t("academic:classNav.studentsRatio", {
+                  enrolled: item.activeEnrollmentsCount,
+                  capacity: item.capacity,
+                })}
+              >
+                {item.activeEnrollmentsCount}/{item.capacity}
+              </span>
+            </span>
+          </span>
+
+          {/* ── Row 2: Course ── */}
+          <span
+            title={item.courseName}
+            className="mt-0.5 block truncate text-[10px] leading-3 text-ink-muted"
+          >
+            {item.courseName}
+          </span>
+
+          {/* ── Row 3: Program & Mentor (left) + Warning Badge (right) ── */}
+          <span
             className={cn(
-              "min-w-0 flex-1 line-clamp-2 break-words text-[13px] font-semibold leading-snug",
-              isSelected ? "text-brand-700" : "text-brand-950",
+              "mt-1 flex items-center justify-between gap-1.5 text-[10px] leading-3 text-ink-muted",
+              setupIssues.length > 0 && "pr-9",
             )}
           >
-            <span>{item.name}</span>
-            <span className="ml-1 font-mono text-[10px] font-normal text-slate-400 select-none">
-              #{item.id}
+            <span className="flex min-w-0 items-center gap-1 truncate">
+              <span className="max-w-[115px] truncate" title={item.programName}>
+                {item.programName}
+              </span>
+              <span className="shrink-0 select-none text-slate-300">·</span>
+              <span
+                title={
+                  item.mentorName || t("academic:classNav.noMentorAssigned")
+                }
+                className={cn(
+                  "truncate",
+                  !item.mentorName && "italic font-medium text-amber-800",
+                )}
+              >
+                {item.mentorName || t("academic:classNav.noMentor")}
+              </span>
             </span>
-          </p>
-          <div className="flex shrink-0 items-center gap-1.5 pt-0.5">
-            <span
-              className="font-medium text-ink tabular-nums text-[11px]"
-              aria-label={t("academic:classNav.enrolledAria", {
-                enrolled: item.activeEnrollmentsCount,
-                capacity: item.capacity,
-              })}
-              title={t("academic:classNav.studentsRatio", {
-                enrolled: item.activeEnrollmentsCount,
-                capacity: item.capacity,
-              })}
-            >
-              {item.activeEnrollmentsCount}/{item.capacity}
-            </span>
-            <span
-              className={cn(
-                "h-1.5 w-1.5 rounded-full shrink-0",
-                STATUS_DOT[item.status],
-              )}
-              title={academicStatus(item.status)}
-              aria-label={academicStatus(item.status)}
-            />
-          </div>
-        </div>
-
-        {/* ── Row 2: Full Course Name (Primary context) ── */}
-        <p
-          title={item.courseName}
-          className="mt-0.5 truncate text-[11px] font-medium text-slate-700 leading-tight"
-        >
-          {item.courseName}
-        </p>
-
-        {/* ── Row 3: Program & Mentor (left) + Warning Badge (right) ── */}
-        <div
-          className={cn(
-            "mt-1 flex items-center justify-between gap-1.5 text-[10px] text-ink-muted leading-tight",
-            setupIssues.length > 0 && "pr-9",
-          )}
-        >
-          <div className="flex min-w-0 items-center gap-1 truncate text-slate-500">
-            <span className="truncate max-w-[125px]" title={item.programName}>
-              {item.programName}
-            </span>
-            <span className="text-slate-300 shrink-0 select-none">·</span>
-            <span
-              title={item.mentorName || t("academic:classNav.noMentorAssigned")}
-              className={cn(
-                "truncate",
-                !item.mentorName
-                  ? "italic font-medium text-amber-800"
-                  : "text-slate-600",
-              )}
-            >
-              {item.mentorName || t("academic:classNav.noMentor")}
-            </span>
-          </div>
-        </div>
+          </span>
+        </span>
       </button>
       {setupIssues.length > 0 && (
         <>
@@ -448,15 +455,15 @@ export default function ClassNavigatorPane({
     <div
       role="region"
       aria-label={t("academic:classNav.directory")}
-      className="flex h-full min-h-0 flex-col border-r border-line bg-white"
+      className="flex h-full min-h-0 flex-col overflow-hidden bg-white md:rounded-2xl md:border md:border-line/70"
     >
       {/* ── Header ── */}
-      <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-3.5">
+      <div className="flex items-center justify-between gap-3 px-4 pb-2 pt-3">
         <div>
-          <h2 className="text-[15px] font-bold text-brand-950">
+          <h2 className="text-sm font-semibold text-ink">
             {t("academic:classWorkspace.title")}
           </h2>
-          <p className="text-[11px] text-ink-muted">
+          <p className="text-[10px] text-ink-muted">
             {t("academic:classNav.count", { count: totalCount })}
           </p>
         </div>
@@ -471,7 +478,7 @@ export default function ClassNavigatorPane({
       </div>
 
       {/* ── Filters ── */}
-      <div className="space-y-2 border-b border-line px-3 py-2.5">
+      <div className="space-y-2 border-b border-line px-4 pb-3">
         {setupIssue && (
           <div className="rounded-lg bg-amber-50 px-2.5 py-2 text-xs">
             <div className="flex items-center justify-between gap-2 text-amber-900">
@@ -660,7 +667,10 @@ export default function ClassNavigatorPane({
       )}
 
       {/* ── Class list ── */}
-      <div className="min-h-0 flex-1 overflow-y-auto p-2" aria-busy={loading}>
+      <div
+        className="min-h-0 flex-1 overflow-y-auto px-2 py-2"
+        aria-busy={loading}
+      >
         {loading ? (
           <div className="space-y-2 p-1">
             {[0, 1, 2, 3, 4].map((i) => (
@@ -677,7 +687,7 @@ export default function ClassNavigatorPane({
             <EmptyState title={t("academic:classNav.none")} />
           </div>
         ) : (
-          <ul className="m-0 flex flex-col gap-0.5 p-0">
+          <ul className="m-0 flex flex-col gap-1 p-0">
             {classes.map((item) => (
               <li key={item.id}>
                 <ClassNavItem

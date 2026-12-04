@@ -26,7 +26,7 @@ import { useTranslation } from "@/shared/i18n";
 import { cn } from "@/shared/utils";
 
 export const monitorTile =
-  "rounded-2xl border border-line bg-white transition-[border-color,box-shadow] duration-200 hover:border-[var(--line-dark)] hover:shadow-[0_8px_24px_-14px_rgba(13,121,199,0.18)] motion-reduce:transition-none";
+  "rounded-2xl border border-line bg-white";
 
 export type MonitoringTabKey = "overview" | "queues" | "security" | "server" | "assistant";
 

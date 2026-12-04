@@ -16,14 +16,21 @@ public class GetCoordinatorStudentEvidenceQueryHandler(IApplicationDbContext db,
     public async Task<CoordinatorStudentEvidenceDto> Handle(GetCoordinatorStudentEvidenceQuery request, CancellationToken ct)
     {
         var actor = await CurrentActorResolver.GetRequiredAsync(db, currentUser, ct);
-        if (actor.Role != UserRole.Coordinator) throw new ForbiddenAccessException("Only coordinators can view monitoring.");
+        var view = MonitoringQueries.LearningReader(actor);
+        var scopeClassIds = MonitoringQueries.LearningClasses(db, request, view).Select(c => c.Id);
+        var students = MonitoringQueries.LearningStudents(db, view);
         var localNow = SessionJoinWindow.LocalNow(clock.UtcNow);
         var today = DateOnly.FromDateTime(localNow);
         var from = today.AddDays(-(((int)today.DayOfWeek + 6) % 7) - 7 * (request.Weeks - 1));
         var fromUtc = new DateTimeOffset(from.ToDateTime(TimeOnly.MinValue), TimeSpan.FromHours(7)).ToUniversalTime();
         var now = new DateTimeOffset(DateTime.SpecifyKind(clock.UtcNow, DateTimeKind.Utc));
-        var attendance = LearningMonitoringQueries.Attendance(db, request, from, today, TimeOnly.FromDateTime(localNow));
-        var assignments = LearningMonitoringQueries.Assignments(db, request, fromUtc, now);
+        var attendance = LearningMonitoringQueries.Attendance(db, scopeClassIds, from, today, TimeOnly.FromDateTime(localNow));
+        var assignments = LearningMonitoringQueries.Assignments(db, scopeClassIds, fromUtc, now);
+        if (students is not null)
+        {
+            attendance = attendance.Where(r => students.Contains(r.StudentId));
+            assignments = assignments.Where(r => students.Contains(r.StudentId));
+        }
         // Union of scalar evidence then one aggregate: no per-student queries or repeated correlated counts.
         var people = attendance.Select(a => new
             {
@@ -43,7 +50,7 @@ public class GetCoordinatorStudentEvidenceQueryHandler(IApplicationDbContext db,
             });
         var rows = from p in people
                    join u in db.Users.AsNoTracking() on p.StudentId equals u.Id
-                   join c in MonitoringQueries.Classes(db, request) on p.ClassId equals c.Id
+                   join c in MonitoringQueries.LearningClasses(db, request, view) on p.ClassId equals c.Id
                    select new
                    {
                        p.StudentId, p.ClassId, Name = u.FullName, ClassName = c.Name, CourseName = c.Course.Name, ProgramName = c.Course.Program.Name,

@@ -1534,7 +1534,18 @@
       "reviewStudents": "Review students",
       "draftPreparation": "Program in draft · preparation",
       "configured": " configured",
-      "notConfigured": " not configured"
+      "notConfigured": " not configured",
+      "roomReady": "Online · link ready",
+      "roomMissing": "Online · no link yet",
+      "classFacts": "Class facts",
+      "periodLabel": "Teaching period",
+      "mentorLabel": "Class mentor",
+      "sessionsLabel": "Sessions",
+      "sessionsValue": "{{done}} / {{total}} sessions completed",
+      "onlineRoom": "Online class",
+      "allSessions": "See all sessions",
+      "roomLinkReady": "Link ready",
+      "roomLinkMissing": "No link yet"
     },
     "classSessions": {
       "none": "No sessions yet",
@@ -1860,11 +1871,6 @@
       "workspace": "Loading class workspace",
       "directory": "Loading class directory",
       "sessions": "Loading sessions"
-    },
-    "classUpcoming": {
-      "none": "No upcoming sessions",
-      "hint": "Upcoming sessions will appear here after the class schedule is generated.",
-      "title": "Upcoming sessions"
     },
     "classContent": {
       "popupBlocked": "Allow pop-ups to open this material.",
@@ -2907,21 +2913,11 @@
   "monitoring": {
     "title": "Monitoring",
     "intro": "Compare delivery and learning signals. Inspect evidence before acting.",
-    "demoOn": "Demo data is on.",
-    "liveHeading": "Live operations and learning evidence.",
     "backOverview": "Back to Overview →",
     "views": "Monitoring views",
-    "demo": "Demo data",
-    "sampleScope": "Sample analytics scope",
-    "sampleProgram": "Sample program",
-    "sampleCourse": "Sample course",
-    "allSamplePrograms": "All sample programs",
-    "allSampleCourses": "All sample courses",
-    "sampleDesign": "Illustrative Risk & Class Health design — sample only",
-    "sampleLimit": "Support labels and health scores are illustrative, not diagnoses or confirmed thresholds. No outreach or intervention is saved.",
-    "footer": "Live and sample data are shown separately. Missing attendance records are not absences. Manage delivery in class Settings; review sessions and student lists in their workspaces. Risk scoring and intervention tracking are not available here.",
+    "footer": "Attendance not yet recorded does not mean absence. Manage how classes run under Setup; see sessions and review student lists in their own areas. This page does not score risk or track interventions yet.",
     "liveScopeAria": "Live monitoring scope",
-    "liveScope": "Live scope",
+    "liveScope": "Data scope",
     "periodAria": "Live analytics period",
     "last4": "Last 4 weeks",
     "last8": "Last 8 weeks",
@@ -3012,19 +3008,12 @@
     "evidence": "Evidence",
     "inspect": "Inspect",
     "studentLimit": "Only students with retained attendance or due-work opportunities appear. A student may appear in multiple classes. Missing enrollment history and unknown attendance are not converted into absence, missing work or risk scores.",
-    "demoTag": "Demo",
-    "liveTag": "Live",
-    "sampleTag": "Sample",
     "loadingLive": "Loading live data",
     "liveFailed": "Live data could not be loaded. No sample replacement is shown.",
     "retryLive": "Retry live data",
     "closeEvidence": "Close evidence panel",
     "liveEvidenceLimit": "Read-only recorded evidence. No risk diagnosis, notification, grade or intervention is saved.",
-    "sampleEvidenceLimit": "Design preview only. These fictional records are not linked to real accounts. No notification, grade or intervention is saved.",
     "notEnough": "Not enough data",
-    "refreshingLive": "Refreshing live data…",
-    "refreshLive": "Refresh live data",
-    "demoSnapshot": "Fictional demo snapshot · not live",
     "noTimestamp": "Live timestamp unavailable",
     "tabOperations": "Operations",
     "tabLearning": "Learning",
@@ -3032,9 +3021,6 @@
     "operationsIntro": "Delivery setup, capacity and teaching load",
     "learningIntro": "Attendance, submitted work and grading queues",
     "studentsIntro": "Evidence for learner support and class health",
-    "demoExplanation": "Every figure below is fictional and for UX review only. Program/course scope filters are not applied; period and paging still work.",
-    "liveExplanation": "Risk labels and Class Health remain illustrative samples; no live risk score or intervention workflow is introduced.",
-    "sampleScopeSummary": "{{count, number}} fictional classes · {{from}} – {{to}}. Sample filters do not affect live evidence.",
     "chooseProgram": "Choose live program",
     "searchAriaProgram": "Search live programs",
     "searchProgram": "Search programs…",
@@ -3073,7 +3059,6 @@
     "rosterNamed": "{{name}} roster",
     "absentCount": "{{count, number}} absent",
     "missingCount": "{{count, number}} missing",
-    "demoEvidence": "Demo evidence for UX review, not a diagnosis.",
     "recordedEvidence": "Recorded evidence for the selected period, not a diagnosis.",
     "attendanceFacts": "Attendance: present / late / absent / excused",
     "unrecordedFacts": "Unrecorded attendance",
@@ -3157,8 +3142,6 @@
       "evidence2": "2 missing assignments · 1 submitted late",
       "evidence3": "6 unrecorded attendance opportunities in class"
     },
-    "demoLearningEligibility": "Demo data: fictional counts generated for UX review. Live evidence only includes ended sessions with retained attendance and due assignments.",
-    "demoStudentsEligibility": "Demo data: fictional learners, not linked to real accounts. Unknown attendance is never converted into absence or risk.",
     "sampleContextByLevel": {
       "Class": "Sample class · {{context}}",
       "Course": "Sample course · {{count, number}} classes",
@@ -3173,7 +3156,117 @@
     "withoutPeriod_one": "{{count, number}} class without a period",
     "withoutPeriod_other": "{{count, number}} classes without a period",
     "withoutSessions_one": "{{count, number}} class without non-cancelled sessions",
-    "withoutSessions_other": "{{count, number}} classes without non-cancelled sessions"
+    "withoutSessions_other": "{{count, number}} classes without non-cancelled sessions",
+    "workspaceTitle": "Monitoring",
+    "tabTasks": "Work",
+    "openGrading": "Open grading",
+    "footerMentor": "Only the classes you teach are counted. Attendance not yet recorded does not mean absence; open a class to take attendance, grade work or see its students.",
+    "updatedAt": "Updated {{time}}",
+    "summaryLabel": "In short:",
+    "filterBy": "Filter: {{label}}",
+    "clearFilterOf": "Clear filter {{label}}",
+    "clear": "Clear filter",
+    "noRowsOnPage": "No row on this page matches the filter.",
+    "filterPage": "Filter the class table on this page",
+    "actions": "Actions",
+    "opsHealth": "Class readiness",
+    "uniqueStudents": "Distinct students",
+    "upcomingSessions": "Upcoming sessions",
+    "scheduleGaugeCaption": "{{done}}/{{total}} classes scheduled",
+    "inProgressClasses": "Classes in progress",
+    "seatsOfCapacity": "{{seats}}/{{capacity}} seats",
+    "seatUse": "Seats used",
+    "draftClasses": "Classes in draft programs",
+    "cancelledSessions": "Cancelled sessions",
+    "mentorAssignedPill": "{{done}}/{{total}} classes have a mentor",
+    "classShareHeader": "Share of running classes",
+    "mentorLoadSummary": "{{done}} of {{total}} running classes have a mentor; {{missing}} do not.",
+    "capacitySetupCount": "Seats and class setup ({{count, number}})",
+    "gapFilter": {
+      "withoutMentor": "No mentor",
+      "withoutPeriod": "No study period",
+      "withoutSessions": "No sessions"
+    },
+    "setupTabs": "Filter classes by setup",
+    "setupTab": {
+      "all": "All",
+      "needsSetup": "Needs setup",
+      "ready": "Ready"
+    },
+    "seatsColumn": "Seats",
+    "sessionsColumn": "Upcoming sessions",
+    "setupColumn": "Setup",
+    "sessionsOfTotal": "of {{total}} sessions",
+    "noSessions": "No sessions yet",
+    "learningHealth": "Learning at a glance",
+    "periodRange": "{{from}} – {{to}}",
+    "attendedLabel": "Present or late",
+    "absentOrExcused": "Absent or excused",
+    "recordingHelp": "Attendance of finished sessions: recorded against not yet recorded. Not recorded is never counted as absent.",
+    "attendanceInsight": "Over {{weeks}} weeks: {{attended}} present or late, {{absent}} absent, {{excused}} excused.",
+    "recordingInsight": "{{recorded}}/{{expected}} attendance records of finished sessions are in; {{unrecorded}} not yet recorded are not counted as absent.",
+    "assignmentInsight": "{{submitted}}/{{due}} due submissions handed in; {{awaiting}} to grade, {{unreleased}} not released, {{returned}} returned.",
+    "weeklyTrend": "Last {{count}} weeks",
+    "trendViews": "Chart data",
+    "flow": {
+      "attendance": "Attendance",
+      "recording": "Recording",
+      "assignments": "Assignments"
+    },
+    "weeklyChartAria": "{{count}}-week chart: {{a}} and {{b}}",
+    "classLearningCount": "Learning evidence by class ({{count, number}})",
+    "classTabs": "Filter classes",
+    "classTab": {
+      "all": "All",
+      "followUp": "Open work",
+      "upToDate": "Up to date"
+    },
+    "openClass": "Open class",
+    "openClassNamed": "Open class {{name}}",
+    "donutFilterHint": "Click a part of the chart to filter the class table on this page.",
+    "dueAssignments": "due submissions",
+    "noDueShort": "No work due yet",
+    "mentorQueueSentence": "You have {{awaiting}} submissions to grade and {{unreleased}} graded but not released.",
+    "pageEvidence": "Evidence on this page",
+    "fact": {
+      "absent": "Absences",
+      "missing": "Work not handed in",
+      "unrecorded": "Not recorded"
+    },
+    "filterStudentsHint": "Filter the student table on this page",
+    "studentsOnPage": "Students on this page",
+    "period": "Period",
+    "evidenceGroups": "Grouped by evidence",
+    "evidenceGroupsHelp": "Rows on this page split by recorded absences and work not handed in. This is not a risk rating.",
+    "group": {
+      "both": "Absences and missing work",
+      "absentOnly": "Absences only",
+      "missingOnly": "Missing work only",
+      "neither": "No absence or missing work"
+    },
+    "rowsOnPage": "rows on this page",
+    "noRowsShort": "No rows yet",
+    "topOfPage": "Top of this page",
+    "sortNote": "Sorted by absences, then by work not handed in.",
+    "noAbsenceOrMissing": "No absence or missing work on this page.",
+    "studentLearningCount": "Student learning evidence ({{count, number}})",
+    "studentTabs": "Filter students",
+    "studentTab": {
+      "all": "All",
+      "followUp": "Absences or missing work",
+      "rest": "Others"
+    },
+    "openClassList": "Open the class list",
+    "openEnrollment": "Open enrollment",
+    "openSessions": "Open the session schedule",
+    "mentorClassesNamed": "See the classes of {{name}}",
+    "viewClasses": "See classes",
+    "setupHint": "Click a tile to open the classes missing that setup. Classes without sessions ignore cancelled sessions.",
+    "attendedShort": "{{attended}}/{{recorded}} present",
+    "footerHope": "Only Hope School students in the classes you can open are counted. Attendance not yet recorded does not mean absence; open a class to see each student's results.",
+    "hopeQueueSentence": "Hope School students have {{awaiting}} submissions waiting for a mentor to grade and {{unreleased}} graded but not released.",
+    "queueByClass": "Classes with the most work waiting",
+    "queueByClassHelp": "Classes on this page, work due in the chosen period."
   },
   "assessments": {
     "eyebrow": "Proficiency Assessment",
@@ -8389,7 +8482,7 @@
       "listTitle": "Status of each function",
       "listDescription": "Click a row to open the page where you handle it.",
       "attentionDescription": "The most serious first, with where to handle it.",
-      "workersOff": "This machine does not run background work; the Azure server still does",
+      "workersOff": "Background work is off on this server",
       "tileNotes": {
         "none": "Nothing waiting"
       },
@@ -8401,10 +8494,6 @@
         "listsToReview": "Lists to review",
         "aiResultsToReview": "AI results to review",
         "gradingLate": "Grading over 3 days",
-        "dueSoon": "Due in 3 days",
-        "overdue": "Overdue work",
-        "waitingGrade": "Waiting for a grade",
-        "absences": "Absences",
         "listsWaiting": "Lists waiting",
         "overLimit": "Over the absence limit",
         "atLimit": "At the absence limit",
@@ -8419,7 +8508,6 @@
       "subtitle": {
         "coordinator": "Lists to review, AI question bank jobs, attendance, grading and scheduled assignments across every class.",
         "mentor": "The work of the classes you teach: attendance, grading, AI feedback, scheduled assignments, exports and Google Calendar.",
-        "student": "Your deadlines, work waiting for a grade, AI feedback and absences in each class.",
         "hopeSchool": "The student lists you sent, students near the absence limit and students missing work."
       },
       "attentionEmpty": {
@@ -8431,7 +8519,6 @@
       "thresholds": {
         "coordinator": "Needs attention when a list waits over 2 days (an incident after 7), an AI result waits for review in the last 7 days, an ended session has no attendance, work waits over 3 days for a grade, or 3 AI feedbacks fail in 24 hours. A late or failed scheduled assignment is an incident.",
         "mentor": "Needs attention when an ended session has no attendance, work waits over 3 days for a grade, or AI feedback fails or waits over 2 days for review. A late or failed scheduled assignment, or an export running over 10 minutes, is an incident.",
-        "student": "Needs attention when work is overdue or was missed in the last 14 days, or when you reach a class's absence limit. Going over the limit is an incident.",
         "hopeSchool": "Needs attention when a list is rejected or waits over 2 days, a student reaches the absence limit, or misses 3 assignments in 14 days. Going over the absence limit is an incident."
       },
       "verdict": {
@@ -8576,67 +8663,6 @@
             "failed_other": "{{count}} jobs failed in the last 24 hours",
             "review_one": "{{count}} AI result is waiting for your review",
             "review_other": "{{count}} AI results are waiting for your review"
-          }
-        },
-        "assignments": {
-          "name": "Assignments",
-          "healthy": "Nothing is overdue",
-          "at": "Next deadline: {{when}}",
-          "action": "Open assignments",
-          "facts": {
-            "waiting": "Due in 3 days",
-            "attention": "Overdue, still open",
-            "failed": "Missed, 14 days",
-            "done": "Sent, 7 days"
-          },
-          "reasons": {
-            "overdue_one": "{{count}} assignment is overdue but still accepts late work",
-            "overdue_other": "{{count}} assignments are overdue but still accept late work",
-            "missed_one": "{{count}} assignment was missed in the last 14 days",
-            "missed_other": "{{count}} assignments were missed in the last 14 days"
-          }
-        },
-        "studentGrading": {
-          "name": "Grades",
-          "healthy": "Your work gets a grade once your teacher marks it",
-          "at": "Your oldest waiting work was sent {{age}} ago",
-          "action": "Open grades",
-          "facts": {
-            "waiting": "Waiting",
-            "done": "Graded, 7 days"
-          }
-        },
-        "studentAiFeedback": {
-          "name": "AI feedback",
-          "healthy": "AI feedback shows once your teacher approves it",
-          "at": "Latest feedback: {{when}}",
-          "action": "Open grades",
-          "facts": {
-            "waiting": "Waiting",
-            "failed": "Failed, 7 days",
-            "done": "Received, 7 days"
-          },
-          "reasons": {
-            "failed_one": "AI could not review {{count}} submission; your teacher will mark it",
-            "failed_other": "AI could not review {{count}} submissions; your teacher will mark them"
-          }
-        },
-        "absences": {
-          "name": "Absences",
-          "healthy": "No class is at its absence limit",
-          "at": "Last absence: {{when}}",
-          "action": "Open attendance",
-          "facts": {
-            "waiting": "Absences",
-            "attention": "At the limit",
-            "failed": "Over the limit",
-            "done": "Attended"
-          },
-          "reasons": {
-            "overLimit_one": "You are over the absence limit in {{count}} class",
-            "overLimit_other": "You are over the absence limit in {{count}} classes",
-            "atLimit_one": "You are at the absence limit in {{count}} class; one more goes over",
-            "atLimit_other": "You are at the absence limit in {{count}} classes; one more goes over"
           }
         },
         "studentLists": {

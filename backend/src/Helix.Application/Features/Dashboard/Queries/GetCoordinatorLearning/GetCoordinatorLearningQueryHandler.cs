@@ -17,15 +17,22 @@ public class GetCoordinatorLearningQueryHandler(IApplicationDbContext db, ICurre
     public async Task<CoordinatorLearningDto> Handle(GetCoordinatorLearningQuery request, CancellationToken ct)
     {
         var actor = await CurrentActorResolver.GetRequiredAsync(db, currentUser, ct);
-        if (actor.Role != UserRole.Coordinator) throw new ForbiddenAccessException("Only coordinators can view monitoring.");
+        var view = MonitoringQueries.LearningReader(actor);
+        var scopeClassIds = MonitoringQueries.LearningClasses(db, request, view).Select(c => c.Id);
+        var students = MonitoringQueries.LearningStudents(db, view);
         var localNow = SessionJoinWindow.LocalNow(clock.UtcNow);
         var today = DateOnly.FromDateTime(localNow);
         var monday = today.AddDays(-(((int)today.DayOfWeek + 6) % 7));
         var from = monday.AddDays(-7 * (request.Weeks - 1));
         var fromUtc = new DateTimeOffset(from.ToDateTime(TimeOnly.MinValue), TimeSpan.FromHours(7)).ToUniversalTime();
         var now = new DateTimeOffset(DateTime.SpecifyKind(clock.UtcNow, DateTimeKind.Utc));
-        var attendance = LearningMonitoringQueries.Attendance(db, request, from, today, TimeOnly.FromDateTime(localNow));
-        var assignments = LearningMonitoringQueries.Assignments(db, request, fromUtc, now);
+        var attendance = LearningMonitoringQueries.Attendance(db, scopeClassIds, from, today, TimeOnly.FromDateTime(localNow));
+        var assignments = LearningMonitoringQueries.Assignments(db, scopeClassIds, fromUtc, now);
+        if (students is not null)
+        {
+            attendance = attendance.Where(r => students.Contains(r.StudentId));
+            assignments = assignments.Where(r => students.Contains(r.StudentId));
+        }
         var days = await attendance.GroupBy(r => r.Date).Select(g => new
         {
             Date = g.Key, Present = g.Count(r => r.Status == AttendanceStatus.Present), Late = g.Count(r => r.Status == AttendanceStatus.Late),
@@ -52,7 +59,7 @@ public class GetCoordinatorLearningQueryHandler(IApplicationDbContext db, ICurre
         {
             Id = g.Key, Missing = g.Count(r => r.Missing), AwaitingGrade = g.Count(r => r.AwaitingGrade), Unreleased = g.Count(r => r.Unreleased), Returned = g.Count(r => r.Returned)
         });
-        var classes = MonitoringQueries.Classes(db, request).Where(c => attendance.Any(r => r.ClassId == c.Id) || assignments.Any(r => r.ClassId == c.Id));
+        var classes = MonitoringQueries.LearningClasses(db, request, view).Where(c => attendance.Any(r => r.ClassId == c.Id) || assignments.Any(r => r.ClassId == c.Id));
         var totalClasses = await classes.CountAsync(ct);
         var page = classes.OrderBy(c => c.Name).ThenBy(c => c.Id).Skip((request.PageNumber - 1) * request.PageSize).Take(request.PageSize);
         // The page and its per-class counts are read separately and joined in memory: a left join onto
@@ -69,16 +76,18 @@ public class GetCoordinatorLearningQueryHandler(IApplicationDbContext db, ICurre
                 new(a?.Present ?? 0, a?.Late ?? 0, a?.Absent ?? 0, a?.Excused ?? 0, a?.Unrecorded ?? 0),
                 new(w?.Missing ?? 0, w?.AwaitingGrade ?? 0, w?.Unreleased ?? 0, w?.Returned ?? 0));
         }).ToList();
-        var ids = MonitoringQueries.Classes(db, request).Select(c => c.Id);
+        var ids = MonitoringQueries.LearningClasses(db, request, view).Select(c => c.Id);
         // Queue follows grading-handler eligibility: deadline reached and no newer attempt (even a withdrawn attempt).
         var queue = db.Submissions.AsNoTracking().Where(s => ids.Contains(s.Assignment.ClassId)
             && s.Assignment.Status != AssignmentStatus.Draft && s.Assignment.Deadline <= now
             && s.SubmittedAt != null && s.Status != SubmissionStatus.NotSubmitted
             && !db.Submissions.Any(other => other.AssignmentId == s.AssignmentId && other.StudentId == s.StudentId
                 && other.AttemptNumber > s.AttemptNumber));
+        if (students is not null) queue = queue.Where(s => students.Contains(s.StudentId));
         var awaiting = await queue.CountAsync(s => !s.Grades.Any(g => g.IsCurrent), ct);
         var unreleased = await queue.CountAsync(s => s.Status != SubmissionStatus.Returned && s.Grades.Any(g => g.IsCurrent), ct);
-        var mentorQueue = await (from s in queue
+        // Hope School sees how much work waits, not which staff member holds it.
+        var mentorQueue = view.HopeSchoolOnly ? [] : await (from s in queue
                                  join g in db.Grades.AsNoTracking().Where(g => g.IsCurrent) on s.Id equals g.SubmissionId into grades
                                  from g in grades.DefaultIfEmpty()
                                  where g == null || s.Status != SubmissionStatus.Returned

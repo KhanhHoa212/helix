@@ -98,35 +98,9 @@ function rowCount(
   return field ? { field, value: item[field] } : null;
 }
 
-/**
- * Task monitoring of coordinators, mentors and Hope School as a telemetry bento: health of the role's functions, a
- * 14-day trend of the role's main work, every function in a ruler table, and the to-dos as a donut that filters it.
- * Every number is the signed-in account's own data from the database.
- */
-export function RoleBentoMonitoring({
-  role,
-  data,
-  isError,
-  isFetching,
-  onRetry,
-  refresh,
-  onChangeRefresh,
-}: {
-  role: Exclude<RoleMonitoringRole, "student">;
-  data: RoleMonitoring | undefined;
-  isError: boolean;
-  isFetching: boolean;
-  onRetry: () => void;
-  refresh: BentoRefresh;
-  onChangeRefresh: (value: BentoRefresh) => void;
-}) {
-  const { t, i18n } = useTranslation("admin");
-  const [filter, setFilter] = useState<RowFilter>(null);
-  const [tab, setTab] = useState<RowTab>("all");
-  const [lit, setLit] = useState<RoleMonitoringKey | null>(null);
-  const config = ROLE_CONFIG[role];
-  const number = (value: number) => value.toLocaleString(i18n.language);
-
+/** The page's status pill: share of the role's functions running normally and what needs a look. */
+export function RolePill({ data }: { data: RoleMonitoring | undefined }) {
+  const { t } = useTranslation("admin");
   const counted =
     data?.items.filter(
       (item) => item.status !== "Off" && item.status !== "Unknown",
@@ -146,47 +120,87 @@ export function RoleBentoMonitoring({
         ? t("taskMonitoring.verdict.warning", { count: flagged.length })
         : t("taskMonitoring.verdict.healthy");
   const overall = data?.overall ?? "Unknown";
+  return (
+    <StatusPill
+      status={overall}
+      pulse={needsAttention(overall)}
+      label={
+        !data
+          ? t("monitoring.bento.pillLoading")
+          : pct === null
+            ? verdict
+            : t("monitoring.bento.pill", { pct, verdict })
+      }
+    />
+  );
+}
+
+/**
+ * Task monitoring of coordinators, mentors and Hope School as a telemetry bento: health of the role's functions, a
+ * 14-day trend of the role's main work, every function in a ruler table, and the to-dos as a donut that filters it.
+ * Every number is the signed-in account's own data from the database.
+ */
+export function RoleBentoMonitoring({
+  role,
+  data,
+  isError,
+  isFetching,
+  onRetry,
+  refresh,
+  onChangeRefresh,
+  embedded = false,
+}: {
+  role: RoleMonitoringRole;
+  data: RoleMonitoring | undefined;
+  isError: boolean;
+  isFetching: boolean;
+  onRetry: () => void;
+  refresh: BentoRefresh;
+  onChangeRefresh: (value: BentoRefresh) => void;
+  /** Inside a page that draws its own header (the coordinator monitoring page). */
+  embedded?: boolean;
+}) {
+  const { t, i18n } = useTranslation("admin");
+  const [filter, setFilter] = useState<RowFilter>(null);
+  const [tab, setTab] = useState<RowTab>("all");
+  const [lit, setLit] = useState<RoleMonitoringKey | null>(null);
+  const config = ROLE_CONFIG[role];
+  const number = (value: number) => value.toLocaleString(i18n.language);
+
+  const counted =
+    data?.items.filter(
+      (item) => item.status !== "Off" && item.status !== "Unknown",
+    ) ?? [];
+  const healthy = counted.filter((item) => item.status === "Healthy").length;
+  const pct = counted.length
+    ? Math.round((healthy / counted.length) * 100)
+    : null;
 
   return (
     <div
-      className="mx-auto grid w-full max-w-[1760px] min-w-0 gap-4 pb-8"
+      className={cn(
+        "grid w-full min-w-0 gap-4",
+        !embedded && "mx-auto max-w-[1760px] pb-8",
+      )}
       data-role-monitoring={role}
     >
-      <BentoStyles />
-      <BentoHeader
-        pill={
-          <StatusPill
-            status={overall}
-            pulse={needsAttention(overall)}
-            label={
-              !data
-                ? t("monitoring.bento.pillLoading")
-                : pct === null
-                  ? verdict
-                  : t("monitoring.bento.pill", { pct, verdict })
-            }
-          />
-        }
-        title={t(`taskMonitoring.eyebrow.${role}`)}
-        subtitle={t(`taskMonitoring.subtitle.${role}`)}
-      >
-        <Segmented
-          value={refresh}
-          onChange={onChangeRefresh}
-          label={t("monitoring.refresh.label")}
-          options={BENTO_REFRESH.map((option) => ({
-            value: option.value,
-            label: t(
-              `monitoring.refresh.short${option.value === "off" ? "Off" : option.value}`,
-            ),
-          }))}
-        />
-        <RefreshButton
-          label={t("monitoring.refresh.now")}
-          busy={isFetching}
-          onClick={onRetry}
-        />
-      </BentoHeader>
+      {!embedded && (
+        <>
+          <BentoStyles />
+          <BentoHeader
+            pill={<RolePill data={data} />}
+            title={t(`taskMonitoring.eyebrow.${role}`)}
+            subtitle={t(`taskMonitoring.subtitle.${role}`)}
+          >
+            <BentoRefreshControls
+              refresh={refresh}
+              onChangeRefresh={onChangeRefresh}
+              busy={isFetching}
+              onRefreshNow={onRetry}
+            />
+          </BentoHeader>
+        </>
+      )}
 
       {isError && !data ? (
         <LoadFailed
@@ -306,6 +320,43 @@ export function RoleBentoMonitoring({
   );
 }
 
+/** Auto-refresh choice and the refresh button of a monitoring header. */
+export function BentoRefreshControls({
+  refresh,
+  onChangeRefresh,
+  busy,
+  onRefreshNow,
+}: {
+  refresh?: BentoRefresh;
+  onChangeRefresh?: (value: BentoRefresh) => void;
+  busy: boolean;
+  onRefreshNow: () => void;
+}) {
+  const { t } = useTranslation("admin");
+  return (
+    <>
+      {refresh && onChangeRefresh && (
+        <Segmented
+          value={refresh}
+          onChange={onChangeRefresh}
+          label={t("monitoring.refresh.label")}
+          options={BENTO_REFRESH.map((option) => ({
+            value: option.value,
+            label: t(
+              `monitoring.refresh.short${option.value === "off" ? "Off" : option.value}`,
+            ),
+          }))}
+        />
+      )}
+      <RefreshButton
+        label={t("monitoring.refresh.now")}
+        busy={busy}
+        onClick={onRefreshNow}
+      />
+    </>
+  );
+}
+
 function HealthCard({
   role,
   data,
@@ -319,7 +370,7 @@ function HealthCard({
   className,
   style,
 }: {
-  role: Exclude<RoleMonitoringRole, "student">;
+  role: RoleMonitoringRole;
   data: RoleMonitoring;
   pct: number | null;
   healthy: number;
@@ -414,9 +465,11 @@ function HealthCard({
                 value: bento("specs.studentsValue", {
                   count: students?.waiting ?? 0,
                 }),
+                to: ROLE_CONFIG[role].items.attendanceRisk?.to,
               }
             : {
                 label: bento("specs.calendar"),
+                to: ROLE_CONFIG[role].items.googleCalendar?.to,
                 value: bento(
                   `specs.calendarState.${
                     calendar?.status === "Healthy"
@@ -433,6 +486,7 @@ function HealthCard({
                     data.items.find((item) => item.key === "missedWork")
                       ?.done ?? 0,
                 }),
+                to: ROLE_CONFIG[role].items.missedWork?.to,
               }
             : {
                 label: bento("specs.todaySessions"),
@@ -441,6 +495,7 @@ function HealthCard({
                     data.items.find((item) => item.key === "attendance")
                       ?.waiting ?? 0,
                 }),
+                to: TODAY_SESSIONS[role],
               },
         ]}
       />
@@ -448,12 +503,18 @@ function HealthCard({
   );
 }
 
+/** Where the "sessions today" fact opens: the role's own timetable. */
+const TODAY_SESSIONS: Partial<Record<RoleMonitoringRole, string>> = {
+  coordinator: "/coordinator/sessions",
+  mentor: "/mentor/timetable",
+};
+
 /** The functions to handle first, worst at the top, each with the page that handles it. */
 function PriorityList({
   role,
   data,
 }: {
-  role: Exclude<RoleMonitoringRole, "student">;
+  role: RoleMonitoringRole;
   data: RoleMonitoring;
 }) {
   const { t, i18n } = useTranslation("admin");
@@ -527,7 +588,7 @@ function TrendCard({
   className,
   style,
 }: {
-  role: Exclude<RoleMonitoringRole, "student">;
+  role: RoleMonitoringRole;
   data: RoleMonitoring;
   className?: string;
   style?: CSSProperties;
@@ -640,7 +701,7 @@ function ItemsTable({
   className,
   style,
 }: {
-  role: Exclude<RoleMonitoringRole, "student">;
+  role: RoleMonitoringRole;
   data: RoleMonitoring;
   filter: RowFilter;
   onClearFilter: () => void;

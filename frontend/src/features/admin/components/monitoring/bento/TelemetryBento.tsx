@@ -7,6 +7,7 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from "react";
+import { Link } from "react-router-dom";
 import { Activity, RefreshCw, X, type LucideIcon } from "lucide-react";
 import type { MonitoringStatus } from "@/features/admin/api/systemMonitoringApi";
 import { Skeleton } from "@/features/admin/components/monitoring/monitoringUi";
@@ -19,7 +20,7 @@ import { cn } from "@/shared/utils";
  */
 
 export const bentoCard =
-  "min-w-0 rounded-2xl border border-line bg-white transition-[border-color,box-shadow] duration-200 hover:border-[var(--line-dark)] hover:shadow-[0_8px_24px_-14px_rgba(13,121,199,0.18)] motion-reduce:transition-none";
+  "min-w-0 rounded-2xl border border-line bg-white";
 
 export const insetPanel = "rounded-xl border border-line bg-slate-50";
 
@@ -399,6 +400,7 @@ export function ArcGauge({
   );
 }
 
+/** Small count: static, a filter (onClick) or a way to the page that lists what it counts (to). */
 export function MiniKpi({
   icon: Icon,
   iconColor,
@@ -406,6 +408,7 @@ export function MiniKpi({
   label,
   active,
   onClick,
+  to,
   title,
 }: {
   icon: LucideIcon;
@@ -414,6 +417,7 @@ export function MiniKpi({
   label: string;
   active?: boolean;
   onClick?: () => void;
+  to?: string;
   title?: string;
 }) {
   const body = (
@@ -441,6 +445,17 @@ export function MiniKpi({
     "min-w-0 px-2.5 py-2 text-center",
     active && "border-brand-600 bg-[var(--blue-50)]",
   );
+  const live = cn(
+    cls,
+    "transition-[border-color,background-color,transform] duration-150 hover:-translate-y-px hover:border-brand-600 hover:bg-[var(--blue-50)] motion-reduce:transition-none motion-reduce:hover:translate-y-0",
+    focusRing,
+  );
+  if (to)
+    return (
+      <Link to={to} title={title} className={cn(live, "block")}>
+        {body}
+      </Link>
+    );
   if (!onClick) return <div className={cls}>{body}</div>;
   return (
     <button
@@ -448,32 +463,45 @@ export function MiniKpi({
       aria-pressed={active}
       title={title}
       onClick={onClick}
-      className={cn(
-        cls,
-        "transition-[border-color,background-color,transform] duration-150 hover:-translate-y-px hover:border-brand-600 hover:bg-[var(--blue-50)] motion-reduce:transition-none motion-reduce:hover:translate-y-0",
-        focusRing,
-      )}
+      className={live}
     >
       {body}
     </button>
   );
 }
 
+/** Facts list; a fact with `to` opens the page behind it (the whole row is the link). */
 export function SpecList({
   items,
 }: {
-  items: { label: string; value: ReactNode }[];
+  items: { label: string; value: ReactNode; to?: string }[];
 }) {
   return (
     <dl className="m-0 grid grid-cols-1 gap-x-4 gap-y-0.5 border-t border-line pt-3 text-xs sm:grid-cols-2">
       {items.map((item) => (
         <div
           key={item.label}
-          className="-mx-2 flex min-w-0 items-center justify-between gap-2 rounded-lg px-2 py-1.5 transition-colors duration-150 hover:bg-slate-100"
+          className={cn(
+            "-mx-2 flex min-w-0 items-center justify-between gap-2 rounded-lg px-2 py-1.5",
+            item.to &&
+              "group relative transition-colors duration-150 hover:bg-slate-100 motion-reduce:transition-none",
+          )}
         >
           <dt className="truncate text-ink-muted">{item.label}</dt>
           <dd className="m-0 truncate text-right font-semibold text-ink">
-            {item.value}
+            {item.to ? (
+              <Link
+                to={item.to}
+                className={cn(
+                  "rounded-sm text-brand-700 after:absolute after:inset-0 after:rounded-lg group-hover:underline",
+                  focusRing,
+                )}
+              >
+                {item.value}
+              </Link>
+            ) : (
+              item.value
+            )}
           </dd>
         </div>
       ))}

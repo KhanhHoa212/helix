@@ -34,7 +34,6 @@ public static class RoleMonitoringPolicy
         ],
         RoleMonitoringScope.Mentor =>
             ["attendance", "grading", "aiFeedback", "scheduledAssignments", "attendanceExports", "googleCalendar"],
-        RoleMonitoringScope.Student => ["assignments", "grading", "aiFeedback", "absences", "googleCalendar"],
         RoleMonitoringScope.HopeSchool => ["studentLists", "attendanceRisk", "missedWork"],
         _ => [],
     };
@@ -45,9 +44,7 @@ public static class RoleMonitoringPolicy
         var (status, reason) = c.Key switch
         {
             "attendance" => Attendance(c, jobsEnabled),
-            "grading" => scope == RoleMonitoringScope.Student
-                ? (MonitoringStatus.Healthy, null)
-                : c.Attention > 0 ? (MonitoringStatus.Warning, "gradingLate") : (MonitoringStatus.Healthy, null),
+            "grading" => c.Attention > 0 ? (MonitoringStatus.Warning, "gradingLate") : (MonitoringStatus.Healthy, null),
             "aiFeedback" => AiFeedback(scope, c, now, jobsEnabled),
             "scheduledAssignments" => !jobsEnabled ? Off
                 : c.Failed > 0 ? (MonitoringStatus.Critical, "scheduleFailed")
@@ -68,10 +65,7 @@ public static class RoleMonitoringPolicy
                 : c.Failed > 0 ? (MonitoringStatus.Warning, "failed")
                 : c.Attention > 0 ? (MonitoringStatus.Warning, "review")
                 : (MonitoringStatus.Healthy, null),
-            "assignments" => c.Attention > 0 ? (MonitoringStatus.Warning, "overdue")
-                : c.Failed > 0 ? (MonitoringStatus.Warning, "missed")
-                : (MonitoringStatus.Healthy, null),
-            "absences" or "attendanceRisk" => c.Failed > 0 ? (MonitoringStatus.Critical, "overLimit")
+            "attendanceRisk" => c.Failed > 0 ? (MonitoringStatus.Critical, "overLimit")
                 : c.Attention > 0 ? (MonitoringStatus.Warning, "atLimit")
                 : (MonitoringStatus.Healthy, null),
             "missedWork" => c.Attention > 0 ? (MonitoringStatus.Warning, "manyMissed") : (MonitoringStatus.Healthy, null),
@@ -103,8 +97,6 @@ public static class RoleMonitoringPolicy
         RoleMonitoringScope scope, RoleMonitoringCounts c, DateTimeOffset now, bool jobsEnabled)
     {
         if (!jobsEnabled) return Off;
-        if (scope == RoleMonitoringScope.Student)
-            return c.Failed > 0 ? (MonitoringStatus.Warning, "failed") : (MonitoringStatus.Healthy, null);
         if (c.Stuck > 0) return (MonitoringStatus.Critical, "stuck");
         var failedLimit = scope == RoleMonitoringScope.Mentor ? 1 : AiFailuresWarning;
         if (c.Failed >= failedLimit) return (MonitoringStatus.Warning, "failed");

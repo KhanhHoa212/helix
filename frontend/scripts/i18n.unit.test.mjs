@@ -1179,10 +1179,7 @@ test("import review uses contextual statuses while preserving authored feedback 
   await runtime.changeLanguage("en");
 });
 
-test("monitoring translates live/demo boundaries and preserves weighted counts, unknown attendance and authored evidence", async () => {
-  const demo = await vite.ssrLoadModule(
-    "/src/features/coordinator/components/monitoring/demoData.ts",
-  );
+test("monitoring translates the live readings and preserves weighted counts, unknown attendance and authored evidence", async () => {
   const { LiveOperations } = await vite.ssrLoadModule(
     "/src/features/coordinator/components/monitoring/LiveOperations.tsx",
   );
@@ -1195,12 +1192,128 @@ test("monitoring translates live/demo boundaries and preserves weighted counts, 
   const { WidgetState } = await vite.ssrLoadModule(
     "/src/features/coordinator/components/dashboard-preview/PreviewPrimitives.tsx",
   );
-  const scope = { weeks: 4, pageNumber: 1, pageSize: 20 };
-  const data = [
-    demo.demoOperations(scope),
-    demo.demoLearning(scope),
-    demo.demoStudents(scope),
-  ];
+  const page = (items) => ({
+    items,
+    totalCount: items.length,
+    totalPages: 1,
+    pageNumber: 1,
+    pageSize: 20,
+  });
+  const attendance = {
+    present: 30,
+    late: 4,
+    absent: 3,
+    excused: 1,
+    unrecorded: 2,
+  };
+  const assignments = {
+    missing: 2,
+    awaitingGrade: 3,
+    unreleased: 1,
+    returned: 9,
+  };
+  const period = {
+    asOfUtc: "2026-11-30T00:00:00Z",
+    fromDate: "2026-11-02",
+    toDate: "2026-11-29",
+  };
+  const operations = {
+    asOfUtc: period.asOfUtc,
+    operationalClasses: 2,
+    inProgressClasses: 1,
+    preparationClasses: 1,
+    enrollmentSeats: 23,
+    uniqueStudents: 22,
+    capacity: 40,
+    mentorAssigned: 1,
+    scheduleConfigured: 1,
+    missingPeriod: 1,
+    withoutSessions: 1,
+    upcomingSessions: 6,
+    completedSessions: 8,
+    cancelledSessions: 1,
+    classes: page([
+      {
+        classId: 11,
+        name: "Sample class A",
+        courseId: 3,
+        courseName: "Sample course",
+        programId: 2,
+        programName: "Sample program",
+        status: "InProgress",
+        enrollmentSeats: 18,
+        capacity: 20,
+        mentorName: "Sample mentor",
+        missingMentor: false,
+        missingSchedule: false,
+        missingPeriod: false,
+        sessions: 14,
+        upcomingSessions: 6,
+      },
+      {
+        classId: 12,
+        name: "Sample class B",
+        courseId: 3,
+        courseName: "Sample course",
+        programId: 2,
+        programName: "Sample program",
+        status: "Upcoming",
+        enrollmentSeats: 5,
+        capacity: 20,
+        mentorName: null,
+        missingMentor: true,
+        missingSchedule: true,
+        missingPeriod: true,
+        sessions: 0,
+        upcomingSessions: 0,
+      },
+    ]),
+    mentorLoad: [
+      { mentorId: 7, name: "Sample mentor", classes: 1, enrollmentSeats: 18 },
+    ],
+  };
+  const learning = {
+    ...period,
+    attendance,
+    assignments,
+    trend: [
+      { weekStart: "2026-11-02", attendance, assignments },
+      { weekStart: "2026-11-09", attendance, assignments },
+    ],
+    classes: page([
+      {
+        classId: 11,
+        name: "Sample class A",
+        courseName: "Sample course",
+        programName: "Sample program",
+        attendance,
+        assignments,
+      },
+    ]),
+    awaitingGrade: 3,
+    unreleased: 1,
+    mentorQueue: [
+      { mentorId: 7, name: "Sample mentor", awaitingGrade: 3, unreleased: 1 },
+    ],
+    eligibilityNote: "Server note written by the school, kept as written.",
+  };
+  const students = {
+    ...period,
+    students: page([
+      {
+        studentId: 21,
+        name: "Sample student",
+        classId: 11,
+        className: "Sample class A",
+        courseName: "Sample course",
+        programName: "Sample program",
+        attendance,
+        assignments,
+      },
+    ]),
+    eligibilityNote: "Server note written by the school, kept as written.",
+  };
+  const data = [operations, learning, students];
   const snapshot = structuredClone(data);
   const render = (Component, value) =>
     renderToStaticMarkup(
@@ -1217,9 +1330,9 @@ test("monitoring translates live/demo boundaries and preserves weighted counts, 
   for (const lang of ["en", "vi"]) {
     await runtime.changeLanguage(lang);
     for (const [Component, value, title] of [
-      [LiveOperations, data[0], "monitoring:capacitySetup"],
-      [LiveLearning, data[1], "monitoring:attendanceTrend"],
-      [LiveStudentEvidence, data[2], "monitoring:studentLearning"],
+      [LiveOperations, data[0], "monitoring:opsHealth"],
+      [LiveLearning, data[1], "monitoring:learningHealth"],
+      [LiveStudentEvidence, data[2], "monitoring:pageEvidence"],
     ]) {
       const html = render(Component, value);
       assert.ok(

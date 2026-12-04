@@ -151,42 +151,6 @@ public partial class ApplicationDbContext
         WHERE status IN ('Queued', 'Processing', 'Review') OR updated_at >= $2
         """;
 
-    private const string StudentAssignmentsSql = $"""
-        SELECT 'assignments',
-               count(*) FILTER (WHERE a.deadline > $1 AND a.deadline <= $1 + interval '3 days' AND NOT x.submitted)::int,
-               count(*) FILTER (WHERE a.deadline <= $1 AND a.deadline > $1 - interval '14 days' AND NOT x.submitted
-                                  AND a.allow_late_submission AND a.status IN ('published', 'past_due'))::int,
-               count(*) FILTER (WHERE a.deadline <= $1 AND a.deadline > $1 - interval '14 days' AND NOT x.submitted
-                                  AND NOT (a.allow_late_submission AND a.status IN ('published', 'past_due')))::int,
-               count(*) FILTER (WHERE x.recent)::int,
-               0,
-               min(a.deadline) FILTER (WHERE a.deadline > $1 AND NOT x.submitted)
-        FROM assignments a
-        JOIN enrollments e ON e.class_id = a.class_id AND e.student_id = $4 AND e.status = 'active'
-        CROSS JOIN LATERAL (
-            SELECT EXISTS (SELECT 1 FROM submissions s WHERE s.assignment_id = a.assignment_id AND s.student_id = $4
-                             AND s.status IN {Submitted}) AS submitted,
-                   EXISTS (SELECT 1 FROM submissions s WHERE s.assignment_id = a.assignment_id AND s.student_id = $4
-                             AND s.submitted_at >= $3) AS recent
-        ) x
-        WHERE a.status IN ('published', 'past_due', 'closed')
-        """;
-
-    private const string StudentAiFeedbackSql = """
-        SELECT 'aiFeedback',
-               count(*) FILTER (WHERE f.generation_status IN ('pending', 'processing')
-                                  OR (f.generation_status = 'generated' AND f.review_status = 'pending'
-                                      AND s.status IN ('submitted', 'late')))::int,
-               0,
-               count(*) FILTER (WHERE f.generation_status = 'failed' AND f.updated_at >= $3)::int,
-               count(*) FILTER (WHERE f.review_status = 'approved' AND f.reviewed_at >= $3)::int,
-               count(*) FILTER (WHERE f.generation_status = 'processing' AND f.claimed_at < $1 - interval '15 minutes')::int,
-               max(f.reviewed_at) FILTER (WHERE f.review_status = 'approved')
-        FROM submission_ai_feedbacks f
-        JOIN submissions s ON s.submission_id = f.submission_id
-        WHERE s.student_id = $4
-        """;
-
     /// <summary>Same limit rule as the class attendance summary: over is more absences than allowed, at is exactly that many.</summary>
     private static string AbsencesSql(string key, string studentFilter, string waiting) => $"""
         SELECT '{key}',
@@ -234,18 +198,6 @@ public partial class ApplicationDbContext
         ) m
         """;
 
-    private static string StudentGradingSql => $"""
-        SELECT 'grading',
-               count(*) FILTER (WHERE s.status IN ('submitted', 'late'))::int,
-               0,
-               0,
-               count(*) FILTER (WHERE s.status IN ('graded', 'returned') AND s.updated_at >= $3)::int,
-               0,
-               min(s.submitted_at) FILTER (WHERE s.status IN ('submitted', 'late'))
-        FROM submissions s
-        WHERE s.student_id = $4 AND {LatestAttempt}
-        """;
-
     /// <summary>The statement of one role; internal so a test can check every block is there.</summary>
     internal static string RoleMonitoringSql(RoleMonitoringScope scope)
     {
@@ -260,11 +212,6 @@ public partial class ApplicationDbContext
             [
                 ImportReviewsSql, QuestionBankSql, AttendanceSql("TRUE"), GradingSql("TRUE"), AiFeedbackSql("TRUE"),
                 ScheduledSql("TRUE"), ExportsSql, CalendarSql,
-            ],
-            RoleMonitoringScope.Student =>
-            [
-                StudentAssignmentsSql, StudentGradingSql, StudentAiFeedbackSql,
-                AbsencesSql("absences", "e.student_id = $4", "coalesce(sum(x.absent), 0)::int"), CalendarSql,
             ],
             RoleMonitoringScope.HopeSchool =>
             [

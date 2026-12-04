@@ -1,6 +1,6 @@
 import { useTranslation } from "@/shared/i18n";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useSearchParams } from "react-router-dom";
 import { ChevronDown } from "lucide-react";
 import { programsApi } from "@/features/coordinator/api/programsApi";
@@ -10,8 +10,14 @@ import { readMonitoringScope } from "@/features/coordinator/types/monitoring";
 import { Button } from "@/components/ui";
 export function MonitoringScopeFilters({
   period = false,
+  pickers = true,
+  note,
 }: {
   period?: boolean;
+  /** Program and course choices; a mentor's scope is already their own classes. */
+  pickers?: boolean;
+  /** Shown under the label, e.g. when the numbers were read. */
+  note?: ReactNode;
 }) {
   const { t } = useTranslation();
 
@@ -28,24 +34,33 @@ export function MonitoringScopeFilters({
   return (
     <section
       aria-label={t("monitoring:liveScopeAria")}
-      className="relative flex flex-wrap items-center gap-3 rounded-xl border border-line bg-white px-4 py-3"
+      className="relative flex flex-wrap items-center gap-3 rounded-2xl border border-line bg-white px-4 py-3"
     >
-      <span className="mr-auto text-xs font-semibold text-brand-950">
-        {t("monitoring:liveScope")}
-      </span>
-      <ScopePicker
-        key={`program-${scope.programId}`}
-        kind="program"
-        selected={scope.programId}
-        onChange={(id) => update("programId", id)}
-      />
-      <ScopePicker
-        key={`course-${scope.programId}-${scope.courseId}`}
-        kind="course"
-        programId={scope.programId}
-        selected={scope.courseId}
-        onChange={(id) => update("courseId", id)}
-      />
+      <div className="mr-auto min-w-0">
+        <p className="m-0 text-xs font-semibold text-brand-950">
+          {t("monitoring:liveScope")}
+        </p>
+        {note && (
+          <p className="m-0 mt-0.5 text-[11px] text-ink-subtle">{note}</p>
+        )}
+      </div>
+      {pickers && (
+        <>
+          <ScopePicker
+            key={`program-${scope.programId}`}
+            kind="program"
+            selected={scope.programId}
+            onChange={(id) => update("programId", id)}
+          />
+          <ScopePicker
+            key={`course-${scope.programId}-${scope.courseId}`}
+            kind="course"
+            programId={scope.programId}
+            selected={scope.courseId}
+            onChange={(id) => update("courseId", id)}
+          />
+        </>
+      )}
       {period && (
         <select
           aria-label={t("monitoring:periodAria")}
@@ -57,17 +72,21 @@ export function MonitoringScopeFilters({
           <option value={8}>{t("monitoring:last8")}</option>
         </select>
       )}
-      <Button
-        variant="ghost"
-        size="sm"
-        onClick={() => {
-          const next = new URLSearchParams(params);
-          ["programId", "courseId", "page"].forEach((key) => next.delete(key));
-          setParams(next, { replace: true });
-        }}
-      >
-        {t("monitoring:clearScope")}
-      </Button>
+      {pickers && (
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={() => {
+            const next = new URLSearchParams(params);
+            ["programId", "courseId", "page"].forEach((key) =>
+              next.delete(key),
+            );
+            setParams(next, { replace: true });
+          }}
+        >
+          {t("monitoring:clearScope")}
+        </Button>
+      )}
     </section>
   );
 }

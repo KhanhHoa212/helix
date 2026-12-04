@@ -20,10 +20,9 @@ public sealed class GetRoleMonitoringQueryHandler(
         {
             UserRole.Coordinator => (RoleMonitoringScope.Coordinator, "coordinator"),
             UserRole.Mentor => (RoleMonitoringScope.Mentor, "mentor"),
-            UserRole.Student => (RoleMonitoringScope.Student, "student"),
             UserRole.HopeSchoolRepresentative => (RoleMonitoringScope.HopeSchool, "hopeSchool"),
-            // Administrators have the system monitoring page, which already covers every queue.
-            _ => throw new ForbiddenAccessException("Task monitoring is for coordinators, mentors, students and Hope School."),
+            // Administrators have the system monitoring page, which already covers every queue; students have none.
+            _ => throw new ForbiddenAccessException("Task monitoring is for coordinators, mentors and Hope School."),
         };
 
         var now = new DateTimeOffset(DateTime.SpecifyKind(clock.UtcNow, DateTimeKind.Utc));

@@ -11,7 +11,6 @@ import {
   Archive,
   CalendarClock,
   CalendarDays,
-  ChevronRight,
   Copy,
   Home,
   Pencil,
@@ -243,260 +242,219 @@ export default function ClassWorkspacePane({
 
   return (
     <div className="flex h-full flex-col overflow-hidden">
-      {/* ─── Sticky header ─── */}
-      {/* ─── Compact Sticky header ─── */}
+      {/* Header in the shape of the mentor and student class workspaces: path, class, roster, then the views. */}
       <header
         aria-label={t("academic:classWorkspace.identity")}
-        className="shrink-0 border-b border-line bg-white pt-2.5"
+        className="shrink-0 px-4 pb-2 pt-3 sm:px-6"
       >
-        <div className="px-4 sm:px-6">
-          {/* 1. Integrated Navigation: Stateful BackLink + Breadcrumbs */}
-          <div className="mb-2 flex min-w-0 items-center gap-2 overflow-x-auto text-[11px] font-medium text-ink-muted">
-            <WorkspaceBackLink className="shrink-0" />
-            <nav
-              className="flex min-w-0 items-center gap-1.5 overflow-x-auto text-[11px] font-medium text-ink-muted [&>a]:shrink-0 [&>a]:inline-flex [&>a]:items-center [&>svg]:shrink-0"
-              aria-label={t("academic:classWorkspace.breadcrumb")}
+        <div className="mb-1.5 flex min-w-0 items-center gap-2 overflow-x-auto text-xs text-ink-muted">
+          <WorkspaceBackLink className="shrink-0" />
+          <nav
+            className="flex min-w-0 items-center gap-1.5 overflow-x-auto [&>a]:inline-flex [&>a]:shrink-0 [&>a]:items-center"
+            aria-label={t("academic:classWorkspace.breadcrumb")}
+          >
+            <Link to={routes.programs} className="hover:text-brand-700">
+              {t("academic:programs.title")}
+            </Link>
+            <span aria-hidden="true">/</span>
+            <Link
+              to={routes.program(classDetail.programId)}
+              className="max-w-[180px] truncate hover:text-brand-700"
+              title={classDetail.programName}
             >
-              <Link
-                to={routes.programs}
-                className="hover:text-brand-600"
-              >
-                {t("academic:programs.title")}
-              </Link>
-              <ChevronRight size={10} className="text-ink-muted/50" />
-              <Link
-                to={routes.program(classDetail.programId)}
-                className="max-w-[150px] truncate hover:text-brand-600"
-                title={classDetail.programName}
-              >
-                {classDetail.programName}
-              </Link>
-              <ChevronRight size={10} className="text-ink-muted/50" />
-              <Link
-                to={`${routes.course(classDetail.courseId)}?programId=${classDetail.programId}`}
-                className="max-w-[150px] truncate hover:text-brand-600"
-                title={classDetail.courseName}
-              >
-                {classDetail.courseName}
-              </Link>
-              <ChevronRight size={10} className="text-ink-muted/50" />
-              <span
-                className="max-w-[150px] truncate text-ink-muted"
-                title={classDetail.name}
-              >
-                {classDetail.name}
-              </span>
-            </nav>
-          </div>
+              {classDetail.programName}
+            </Link>
+            <span aria-hidden="true">/</span>
+            <Link
+              to={`${routes.course(classDetail.courseId)}?programId=${classDetail.programId}`}
+              className="max-w-[180px] truncate hover:text-brand-700"
+              title={classDetail.courseName}
+            >
+              {classDetail.courseName}
+            </Link>
+          </nav>
+        </div>
 
-          {/* 2. Class Identity & Actions */}
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-2.5 min-w-0">
-              <h1 className="min-w-0 max-w-full [overflow-wrap:anywhere] text-[18px] font-extrabold leading-snug text-brand-950 tracking-tight">
-                {classDetail.name}
-              </h1>
-              <StatusBadge status={classDetail.status} />
-              <AcademicPeriodHint
-                progress={classDetail.timeProgress}
-                status={classDetail.status}
-              />
-            </div>
-
-            <div className="flex shrink-0 items-center gap-2">
-              {!workspace.closed && (
-                <Button
-                  variant="secondary"
-                  icon={Pencil}
-                  size="sm"
-                  onClick={() => setEditingClass(true)}
-                  className="h-8 text-xs font-bold"
-                >
-                  {t("academic:classes.edit")}
-                </Button>
-              )}
-              <ActionMenu
-                items={[
-                  {
-                    label: t("academic:classWorkspace.duplicate"),
-                    icon: Copy,
-                    onSelect: () => setDuplicatingClass(true),
-                  },
-                  ...(classDetail.canDeletePermanently
-                    ? [
-                        {
-                          label: t("academic:actions.delete"),
-                          icon: Trash2,
-                          tone: "danger" as const,
-                          onSelect: () => {
-                            setRemovalError(null);
-                            setRemovalAction("delete");
-                          },
-                        },
-                      ]
-                    : !archived
-                      ? [
-                          {
-                            label:
-                              classDetail.activeEnrollmentsCount > 0
-                                ? t(
-                                    "academic:classWorkspace.archiveUnavailable",
-                                  )
-                                : t("academic:classWorkspace.archive"),
-                            icon: Archive,
-                            disabled: classDetail.activeEnrollmentsCount > 0,
-                            onSelect: () => {
-                              setRemovalError(null);
-                              setRemovalAction("archive");
-                            },
-                          },
-                        ]
-                      : canDeleteWithContents
-                        ? []
-                        : [
-                            {
-                              label: t("academic:classWorkspace.deleteBlocked"),
-                              icon: Trash2,
-                              tone: "danger" as const,
-                              disabled: true,
-                              onSelect: () => {},
-                            },
-                          ]),
-                  // A class with history cannot be deleted plainly; Admin and Coordinator may delete it with its contents.
-                  ...(offersDeleteWithContents(
-                    canDeleteWithContents,
-                    classDetail.canDeletePermanently,
-                    !classDetail.canDeletePermanently,
-                  )
-                    ? [
-                        {
-                          label: t("academic:deleteAll.menu.class"),
-                          icon: Trash2,
-                          tone: "danger" as const,
-                          onSelect: () => setDeletingWithContents(true),
-                        },
-                      ]
-                    : []),
-                ]}
-              />
-            </div>
-          </div>
-
-          {/* 3. Compact Meta Line */}
-          <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-ink-muted">
+        <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
+            <h1 className="min-w-0 max-w-full text-xl font-semibold text-ink [overflow-wrap:anywhere]">
+              {classDetail.name}
+            </h1>
+            <StatusBadge status={classDetail.status} />
             <button
               type="button"
               onClick={() => openTab("students")}
-              className="inline-flex items-center gap-1.5 hover:text-brand-700 transition-colors"
+              className="inline-flex items-center gap-1.5 rounded-md text-xs text-ink-muted transition-colors hover:text-brand-700"
             >
-              <Users size={12} className="text-slate-400" />
-              <span className="font-semibold text-slate-700">
-                {classDetail.activeEnrollmentsCount}/{classDetail.capacity}
-              </span>{" "}
+              <Users className="size-4" />
+              {classDetail.activeEnrollmentsCount} / {classDetail.capacity}{" "}
               {t("academic:classWorkspace.enrolledLabel")}
             </button>
-            <span className="text-slate-300">·</span>
-            <button
-              type="button"
-              onClick={() => openTab("sessions")}
-              className="inline-flex items-center gap-1.5 hover:text-brand-700 transition-colors"
-            >
-              <CalendarDays size={12} className="text-slate-400" />
-              <span className="font-semibold text-slate-700">
-                {classDetail.nonCancelledSessionsCount}
-              </span>{" "}
+          </div>
+          <div className="flex shrink-0 items-center gap-2">
+            {!workspace.closed && (
+              <Button
+                variant="secondary"
+                icon={Pencil}
+                size="sm"
+                onClick={() => setEditingClass(true)}
+                className="h-10 rounded-xl text-xs"
+              >
+                {t("academic:classes.edit")}
+              </Button>
+            )}
+            <ActionMenu
+              items={[
+                {
+                  label: t("academic:classWorkspace.duplicate"),
+                  icon: Copy,
+                  onSelect: () => setDuplicatingClass(true),
+                },
+                ...(classDetail.canDeletePermanently
+                  ? [
+                      {
+                        label: t("academic:actions.delete"),
+                        icon: Trash2,
+                        tone: "danger" as const,
+                        onSelect: () => {
+                          setRemovalError(null);
+                          setRemovalAction("delete");
+                        },
+                      },
+                    ]
+                  : !archived
+                    ? [
+                        {
+                          label:
+                            classDetail.activeEnrollmentsCount > 0
+                              ? t("academic:classWorkspace.archiveUnavailable")
+                              : t("academic:classWorkspace.archive"),
+                          icon: Archive,
+                          disabled: classDetail.activeEnrollmentsCount > 0,
+                          onSelect: () => {
+                            setRemovalError(null);
+                            setRemovalAction("archive");
+                          },
+                        },
+                      ]
+                    : canDeleteWithContents
+                      ? []
+                      : [
+                          {
+                            label: t("academic:classWorkspace.deleteBlocked"),
+                            icon: Trash2,
+                            tone: "danger" as const,
+                            disabled: true,
+                            onSelect: () => {},
+                          },
+                        ]),
+                // A class with history cannot be deleted plainly; Admin and Coordinator may delete it with its contents.
+                ...(offersDeleteWithContents(
+                  canDeleteWithContents,
+                  classDetail.canDeletePermanently,
+                  !classDetail.canDeletePermanently,
+                )
+                  ? [
+                      {
+                        label: t("academic:deleteAll.menu.class"),
+                        icon: Trash2,
+                        tone: "danger" as const,
+                        onSelect: () => setDeletingWithContents(true),
+                      },
+                    ]
+                  : []),
+              ]}
+            />
+          </div>
+        </div>
+        <div className="mt-1 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-muted">
+            <span className="inline-flex items-center gap-1.5">
+              <CalendarDays className="size-3.5" />
+              {classDetail.nonCancelledSessionsCount}{" "}
               {t("academic:classWorkspace.sessionWord", {
                 count: classDetail.nonCancelledSessionsCount,
               })}
               {classDetail.cancelledSessionsCount > 0 && (
-                <span className="text-[11px] text-slate-400">
+                <span className="text-ink-subtle">
                   {t("academic:classWorkspace.cancelledCount", {
                     count: classDetail.cancelledSessionsCount,
                   })}
                 </span>
               )}
-            </button>
-            <span className="text-slate-300">·</span>
-            <button
-              type="button"
-              onClick={() =>
-                !workspace.closed ? openTab("settings", "period") : undefined
-              }
-              className={cn(
-                "inline-flex items-center gap-1.5 transition-colors",
-                !workspace.closed && "hover:text-brand-700",
-              )}
-            >
-              <CalendarClock size={12} className="text-slate-400" />
-              <span
-                className={cn(
-                  classDetail.startDate && classDetail.endDate
-                    ? "text-slate-700 font-medium"
-                    : "text-amber-800 font-medium bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200/60",
-                )}
-              >
+            </span>
+            {workspace.closed ? (
+              <span className="inline-flex items-center gap-1.5">
+                <CalendarClock className="size-3.5" />
                 {classDetail.startDate && classDetail.endDate
                   ? `${formatDate(classDetail.startDate, "DD MMM YYYY")} – ${formatDate(classDetail.endDate, "DD MMM YYYY")}`
                   : t("academic:classWorkspace.periodMissing")}
               </span>
-            </button>
-          </div>
-        </div>
-
-        {/* 4. Tab navigation */}
-        <nav
-          className="mt-2 flex min-w-0 gap-1 overflow-x-auto px-4 sm:px-6"
-          aria-label={t("academic:classWorkspace.navigation")}
-        >
-          {getTabs().map((tab) => {
-            const Icon = tab.icon;
-            const isActive = activeTab === tab.key;
-            return (
+            ) : (
               <button
-                key={tab.key}
                 type="button"
-                onClick={() => {
-                  openTab(tab.key);
-                }}
-                aria-current={isActive ? "page" : undefined}
+                onClick={() => openTab("settings", "period")}
                 className={cn(
-                  "relative flex shrink-0 items-center gap-2 whitespace-nowrap px-3 py-2.5 text-[13px] font-semibold transition-colors",
-                  "after:absolute after:inset-x-0 after:bottom-0 after:h-[2.5px] after:rounded-t-full",
-                  isActive
-                    ? "text-brand-700 after:bg-brand-600"
-                    : "text-ink-muted hover:text-brand-950 hover:bg-brand-50/50 rounded-t-lg after:bg-transparent",
+                  "inline-flex items-center gap-1.5 rounded-md transition-colors hover:text-brand-700",
+                  !(classDetail.startDate && classDetail.endDate) &&
+                    "rounded border border-amber-200/60 bg-amber-50 px-1.5 py-0.5 text-amber-800",
                 )}
               >
-                <Icon size={14} strokeWidth={2} />
-                {tab.label}
-                {tab.key === "sessions" && classDetail.sessionsCount > 0 && (
-                  <span
-                    className={cn(
-                      "ml-1 rounded-full px-2 py-0.5 text-[11px] font-bold",
-                      isActive
-                        ? "bg-brand-100 text-brand-700"
-                        : "bg-surface-muted text-ink-muted",
-                    )}
-                  >
-                    {classDetail.sessionsCount}
-                  </span>
-                )}
-                {tab.key === "students" &&
-                  classDetail.activeEnrollmentsCount > 0 && (
+                <CalendarClock className="size-3.5" />
+                {classDetail.startDate && classDetail.endDate
+                  ? `${formatDate(classDetail.startDate, "DD MMM YYYY")} – ${formatDate(classDetail.endDate, "DD MMM YYYY")}`
+                  : t("academic:classWorkspace.periodMissing")}
+              </button>
+            )}
+            <AcademicPeriodHint
+              progress={classDetail.timeProgress}
+              status={classDetail.status}
+            />
+          </div>
+
+          <nav
+            aria-label={t("academic:classWorkspace.navigation")}
+            className="flex min-w-0 max-w-full items-center gap-1 overflow-x-auto rounded-xl border border-line bg-white p-1"
+          >
+            {getTabs().map((tab) => {
+              const Icon = tab.icon;
+              const isActive = activeTab === tab.key;
+              const count =
+                tab.key === "sessions"
+                  ? classDetail.sessionsCount
+                  : tab.key === "students"
+                    ? classDetail.activeEnrollmentsCount
+                    : null;
+              return (
+                <button
+                  key={tab.key}
+                  type="button"
+                  onClick={() => openTab(tab.key)}
+                  aria-current={isActive ? "page" : undefined}
+                  className={cn(
+                    "inline-flex min-h-9 shrink-0 items-center gap-2 whitespace-nowrap rounded-lg px-2 text-xs transition-colors sm:px-3",
+                    isActive
+                      ? "bg-brand-50 font-semibold text-brand-800"
+                      : "text-ink-muted hover:bg-slate-100",
+                  )}
+                >
+                  <Icon className="size-4 shrink-0" />
+                  <span>{tab.label}</span>
+                  {count !== null && (
                     <span
                       className={cn(
-                        "ml-1 rounded-full px-2 py-0.5 text-[11px] font-bold",
-                        isActive
-                          ? "bg-brand-100 text-brand-700"
-                          : "bg-surface-muted text-ink-muted",
+                        "text-xs tabular-nums",
+                        !isActive && "hidden sm:inline",
                       )}
                     >
-                      {classDetail.activeEnrollmentsCount}
+                      {count}
                     </span>
                   )}
-              </button>
-            );
-          })}
-        </nav>
+                </button>
+              );
+            })}
+          </nav>
+        </div>
       </header>
 
       {/* ─── Tab content area ─── */}
@@ -579,10 +537,9 @@ export default function ClassWorkspacePane({
             nextScope.delete("programId");
           nextScope.set("courseId", String(result.targetCourseId));
           ["search", "status", "page"].forEach((key) => nextScope.delete(key));
-          navigate(
-            `${routes.classSetup(result.createdClassId)}?${nextScope}`,
-            { state: location.state },
-          );
+          navigate(`${routes.classSetup(result.createdClassId)}?${nextScope}`, {
+            state: location.state,
+          });
         }}
       />
 

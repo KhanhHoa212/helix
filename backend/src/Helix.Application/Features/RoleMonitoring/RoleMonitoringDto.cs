@@ -11,9 +11,6 @@ public enum RoleMonitoringScope
     /// <summary>The classes and sessions the mentor teaches.</summary>
     Mentor,
 
-    /// <summary>The student's own classes, submissions and attendance.</summary>
-    Student,
-
     /// <summary>Every Hope School student (all Hope School accounts share one dataset) and the lists sent for review.</summary>
     HopeSchool,
 }

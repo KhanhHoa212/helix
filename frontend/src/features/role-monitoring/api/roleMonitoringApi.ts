@@ -2,11 +2,8 @@ import client from "@/shared/api/client";
 import type { MonitoringStatus } from "@/features/admin/api/systemMonitoringApi";
 import type { ApiRequestConfig } from "@/shared/types/api";
 
-export type RoleMonitoringRole =
-  | "coordinator"
-  | "mentor"
-  | "student"
-  | "hopeSchool";
+/** Roles with a monitoring page; administrators use the system page and students have none. */
+export type RoleMonitoringRole = "coordinator" | "mentor" | "hopeSchool";
 
 export type RoleMonitoringKey =
   | "attendance"
@@ -17,8 +14,6 @@ export type RoleMonitoringKey =
   | "googleCalendar"
   | "importReviews"
   | "questionBank"
-  | "assignments"
-  | "absences"
   | "studentLists"
   | "attendanceRisk"
   | "missedWork";
@@ -61,7 +56,7 @@ export interface RoleMonitoring {
   /** False on a server without background workers (local development): their functions read Off. */
   workersEnabled: boolean;
   items: RoleMonitoringItem[];
-  /** Daily trends of the role; empty for students. */
+  /** Daily trends of the role. */
   trend: RoleMonitoringFlow[];
 }
 

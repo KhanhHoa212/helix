@@ -365,15 +365,22 @@ export function AdminOverviewBento({
               value: data.server.commit
                 ? `${data.server.version} · ${data.server.commit.slice(0, 7)}`
                 : data.server.version,
+              to: "/admin/monitoring?tab=server",
             },
             {
               label: copy("specs.environment"),
               value: data.server.environment,
+              to: "/admin/monitoring?tab=server",
             },
-            { label: copy("specs.uptime"), value: formatAge(uptime) },
+            {
+              label: copy("specs.uptime"),
+              value: formatAge(uptime),
+              to: "/admin/monitoring?tab=server",
+            },
             {
               label: copy("specs.users"),
               value: number(data.people.activeUsers),
+              to: "/admin/users",
             },
           ]}
         />

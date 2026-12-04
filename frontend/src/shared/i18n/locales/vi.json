@@ -683,7 +683,7 @@
     "enrollments": "Ghi danh",
     "mentors": "Giảng viên",
     "timetable": "Thời khóa biểu",
-    "monitoring": "Theo dõi",
+    "monitoring": "Giám sát",
     "placementTest": "Kiểm tra đầu vào",
     "manageTests": "Ngân hàng câu hỏi",
     "placementResults": "Kết quả đầu vào",
@@ -1534,7 +1534,18 @@
       "reviewStudents": "Xem học viên",
       "draftPreparation": "Chương trình còn là bản nháp · đang chuẩn bị",
       "configured": " đã thiết lập",
-      "notConfigured": " chưa thiết lập"
+      "notConfigured": " chưa thiết lập",
+      "roomReady": "Trực tuyến · đã có link",
+      "roomMissing": "Trực tuyến · chưa có link",
+      "classFacts": "Thông tin lớp",
+      "periodLabel": "Thời gian triển khai",
+      "mentorLabel": "Giảng viên phụ trách",
+      "sessionsLabel": "Buổi học",
+      "sessionsValue": "{{done}} / {{total}} buổi đã hoàn thành",
+      "onlineRoom": "Lớp học trực tuyến",
+      "allSessions": "Xem tất cả buổi học",
+      "roomLinkReady": "Đã có liên kết",
+      "roomLinkMissing": "Chưa có liên kết"
     },
     "classSessions": {
       "none": "Chưa có buổi học",
@@ -1860,11 +1871,6 @@
       "workspace": "Đang tải không gian quản lý lớp",
       "directory": "Đang tải danh sách lớp",
       "sessions": "Đang tải buổi học"
-    },
-    "classUpcoming": {
-      "none": "Chưa có buổi học sắp tới",
-      "hint": "Buổi học sắp tới sẽ xuất hiện tại đây sau khi tạo lịch lớp.",
-      "title": "Buổi học sắp tới"
     },
     "classContent": {
       "popupBlocked": "Cho phép mở cửa sổ bật lên để xem tài liệu này.",
@@ -2907,21 +2913,11 @@
   "monitoring": {
     "title": "Theo dõi",
     "intro": "So sánh tình hình giảng dạy và học tập. Xem minh chứng trước khi xử lý.",
-    "demoOn": "Đang bật dữ liệu minh họa.",
-    "liveHeading": "Dữ liệu vận hành và học tập thực tế.",
     "backOverview": "Về trang tổng quan →",
     "views": "Các chế độ theo dõi",
-    "demo": "Dữ liệu minh họa",
-    "sampleScope": "Phạm vi phân tích minh họa",
-    "sampleProgram": "Chương trình minh họa",
-    "sampleCourse": "Khóa học minh họa",
-    "allSamplePrograms": "Tất cả chương trình minh họa",
-    "allSampleCourses": "Tất cả khóa học minh họa",
-    "sampleDesign": "Minh họa mức cần hỗ trợ và tình hình lớp — chỉ dùng dữ liệu mẫu",
-    "sampleLimit": "Nhãn hỗ trợ và điểm tình hình lớp chỉ dùng để minh họa, chưa phải kết luận hay ngưỡng đã thống nhất. Hệ thống không lưu thao tác liên hệ hoặc can thiệp.",
-    "footer": "Dữ liệu thực và dữ liệu mẫu được hiển thị riêng. Chưa ghi nhận điểm danh không có nghĩa là vắng học. Quản lý việc triển khai lớp tại mục Thiết lập; xem buổi học và duyệt danh sách học viên ở các khu vực tương ứng. Trang này chưa hỗ trợ chấm điểm rủi ro hoặc theo dõi can thiệp.",
+    "footer": "Chưa ghi nhận điểm danh không có nghĩa là vắng học. Quản lý việc triển khai lớp tại mục Thiết lập; xem buổi học và duyệt danh sách học viên ở các khu vực tương ứng. Trang này chưa hỗ trợ chấm điểm rủi ro hoặc theo dõi can thiệp.",
     "liveScopeAria": "Phạm vi theo dõi dữ liệu thực",
-    "liveScope": "Phạm vi dữ liệu thực",
+    "liveScope": "Phạm vi dữ liệu",
     "periodAria": "Khoảng thời gian phân tích dữ liệu thực",
     "last4": "4 tuần gần nhất",
     "last8": "8 tuần gần nhất",
@@ -3012,19 +3008,12 @@
     "evidence": "Minh chứng",
     "inspect": "Xem minh chứng",
     "studentLimit": "Chỉ hiển thị học viên có bản ghi điểm danh được lưu hoặc có lượt bài tập đã đến hạn. Một học viên có thể xuất hiện ở nhiều lớp. Thiếu lịch sử ghi danh và điểm danh chưa rõ không được chuyển thành vắng học, bài chưa nộp hay điểm rủi ro.",
-    "demoTag": "Minh họa",
-    "liveTag": "Dữ liệu thực",
-    "sampleTag": "Dữ liệu mẫu",
     "loadingLive": "Đang tải dữ liệu thực",
     "liveFailed": "Không thể tải dữ liệu thực. Hệ thống không hiển thị dữ liệu mẫu để thay thế.",
     "retryLive": "Tải lại dữ liệu thực",
     "closeEvidence": "Đóng bảng minh chứng",
     "liveEvidenceLimit": "Minh chứng đã ghi nhận, chỉ để xem. Hệ thống không lưu kết luận rủi ro, thông báo, điểm số hay biện pháp hỗ trợ.",
-    "sampleEvidenceLimit": "Chỉ dùng để xem trước thiết kế. Dữ liệu giả lập không liên kết với tài khoản thật. Hệ thống không lưu thông báo, điểm số hay biện pháp hỗ trợ.",
     "notEnough": "Chưa đủ dữ liệu",
-    "refreshingLive": "Đang làm mới dữ liệu thực…",
-    "refreshLive": "Làm mới dữ liệu thực",
-    "demoSnapshot": "Ảnh chụp dữ liệu minh họa · không phải dữ liệu thực",
     "noTimestamp": "Chưa có thời điểm cập nhật dữ liệu thực",
     "tabOperations": "Vận hành",
     "tabLearning": "Học tập",
@@ -3032,9 +3021,6 @@
     "operationsIntro": "Cấu hình giảng dạy, sĩ số và phân công lớp",
     "learningIntro": "Điểm danh, bài nộp và bài chờ xử lý điểm",
     "studentsIntro": "Minh chứng để hỗ trợ học viên và theo dõi tình hình lớp",
-    "demoExplanation": "Mọi số liệu bên dưới đều giả lập để xem xét trải nghiệm. Bộ lọc chương trình và khóa học không áp dụng; khoảng thời gian và phân trang vẫn hoạt động.",
-    "liveExplanation": "Nhãn rủi ro và điểm tình hình lớp vẫn là minh họa. Trang này chưa triển khai điểm rủi ro thực hay quy trình can thiệp.",
-    "sampleScopeSummary": "{{count, number}} lớp giả lập · {{from}} – {{to}}. Bộ lọc mẫu không ảnh hưởng đến minh chứng thực.",
     "chooseProgram": "Chọn chương trình cho dữ liệu thực",
     "searchAriaProgram": "Tìm chương trình cho dữ liệu thực",
     "searchProgram": "Tìm chương trình…",
@@ -3073,7 +3059,6 @@
     "rosterNamed": "Danh sách lớp {{name}}",
     "absentCount": "{{count, number}} lượt vắng",
     "missingCount": "{{count, number}} chưa nộp",
-    "demoEvidence": "Minh chứng minh họa để xem xét trải nghiệm, chưa phải kết luận.",
     "recordedEvidence": "Minh chứng đã ghi nhận trong khoảng thời gian được chọn, chưa phải kết luận.",
     "attendanceFacts": "Điểm danh: có mặt / đi muộn / vắng / có phép",
     "unrecordedFacts": "Điểm danh chưa ghi nhận",
@@ -3157,8 +3142,6 @@
       "evidence2": "2 bài tập chưa nộp · 1 bài nộp muộn",
       "evidence3": "6 lượt điểm danh trong lớp chưa được ghi nhận"
     },
-    "demoLearningEligibility": "Dữ liệu minh họa: số liệu giả lập để xem xét trải nghiệm. Minh chứng thực chỉ gồm buổi học đã kết thúc có bản ghi điểm danh được lưu và bài tập đã đến hạn.",
-    "demoStudentsEligibility": "Dữ liệu minh họa: học viên giả lập, không liên kết với tài khoản thực. Điểm danh chưa rõ không được tính là vắng hay rủi ro.",
     "sampleContextByLevel": {
       "Class": "Lớp minh họa · {{context}}",
       "Course": "Khóa học minh họa · {{count, number}} lớp",
@@ -3173,7 +3156,117 @@
     "withoutPeriod_one": "{{count, number}} lớp chưa có thời gian học",
     "withoutPeriod_other": "{{count, number}} lớp chưa có thời gian học",
     "withoutSessions_one": "{{count, number}} lớp chưa có buổi học (không tính buổi đã hủy)",
-    "withoutSessions_other": "{{count, number}} lớp chưa có buổi học (không tính buổi đã hủy)"
+    "withoutSessions_other": "{{count, number}} lớp chưa có buổi học (không tính buổi đã hủy)",
+    "workspaceTitle": "Giám sát",
+    "tabTasks": "Công việc",
+    "openGrading": "Mở trang chấm bài",
+    "footerMentor": "Số liệu chỉ tính các lớp bạn phụ trách. Chưa ghi nhận điểm danh không có nghĩa là vắng học; mở lớp để điểm danh, chấm bài hoặc xem danh sách học viên.",
+    "updatedAt": "Cập nhật {{time}}",
+    "summaryLabel": "Tóm tắt nhanh:",
+    "filterBy": "Lọc: {{label}}",
+    "clearFilterOf": "Bỏ lọc {{label}}",
+    "clear": "Bỏ lọc",
+    "noRowsOnPage": "Không có dòng nào trên trang này khớp bộ lọc.",
+    "filterPage": "Lọc bảng lớp ở trang này",
+    "actions": "Thao tác",
+    "opsHealth": "Mức sẵn sàng của lớp",
+    "uniqueStudents": "Học viên riêng biệt",
+    "upcomingSessions": "Buổi sắp diễn ra",
+    "scheduleGaugeCaption": "{{done}}/{{total}} lớp đã có lịch học",
+    "inProgressClasses": "Lớp đang học",
+    "seatsOfCapacity": "{{seats}}/{{capacity}} chỗ",
+    "seatUse": "Chỗ đã dùng",
+    "draftClasses": "Lớp thuộc chương trình nháp",
+    "cancelledSessions": "Buổi đã hủy",
+    "mentorAssignedPill": "{{done}}/{{total}} lớp có giảng viên",
+    "classShareHeader": "Tỷ trọng lớp đang vận hành",
+    "mentorLoadSummary": "{{done}}/{{total}} lớp đang vận hành đã có giảng viên, {{missing}} lớp chưa có.",
+    "capacitySetupCount": "Sĩ số và cấu hình lớp ({{count, number}})",
+    "gapFilter": {
+      "withoutMentor": "Chưa có giảng viên",
+      "withoutPeriod": "Chưa có thời gian học",
+      "withoutSessions": "Chưa có buổi học"
+    },
+    "setupTabs": "Lọc lớp theo cấu hình",
+    "setupTab": {
+      "all": "Tất cả",
+      "needsSetup": "Cần cấu hình",
+      "ready": "Đủ cấu hình"
+    },
+    "seatsColumn": "Sĩ số",
+    "sessionsColumn": "Buổi sắp diễn ra",
+    "setupColumn": "Cấu hình",
+    "sessionsOfTotal": "trên tổng {{total}} buổi",
+    "noSessions": "Chưa có buổi học",
+    "learningHealth": "Tình hình học tập",
+    "periodRange": "{{from}} – {{to}}",
+    "attendedLabel": "Có mặt hoặc đi muộn",
+    "absentOrExcused": "Vắng hoặc có phép",
+    "recordingHelp": "Lượt điểm danh của buổi học đã kết thúc: đã ghi nhận so với chưa ghi nhận. Chưa ghi nhận không được tính là vắng.",
+    "attendanceInsight": "Trong {{weeks}} tuần: {{attended}} lượt có mặt hoặc đi muộn, {{absent}} lượt vắng, {{excused}} lượt có phép.",
+    "recordingInsight": "{{recorded}}/{{expected}} lượt điểm danh của buổi đã kết thúc đã được ghi nhận; {{unrecorded}} lượt chưa ghi nhận không tính là vắng.",
+    "assignmentInsight": "Đã nộp {{submitted}}/{{due}} lượt đến hạn; {{awaiting}} chờ chấm, {{unreleased}} chưa công bố điểm, {{returned}} đã trả điểm.",
+    "weeklyTrend": "Diễn biến {{count}} tuần",
+    "trendViews": "Số liệu của biểu đồ",
+    "flow": {
+      "attendance": "Tham dự",
+      "recording": "Ghi nhận điểm danh",
+      "assignments": "Bài tập"
+    },
+    "weeklyChartAria": "Biểu đồ {{count}} tuần: {{a}} và {{b}}",
+    "classLearningCount": "Minh chứng học tập theo lớp ({{count, number}})",
+    "classTabs": "Lọc lớp",
+    "classTab": {
+      "all": "Tất cả",
+      "followUp": "Còn việc cần xử lý",
+      "upToDate": "Đã cập nhật đủ"
+    },
+    "openClass": "Mở lớp",
+    "openClassNamed": "Mở lớp {{name}}",
+    "donutFilterHint": "Bấm một phần của biểu đồ để lọc bảng lớp ở trang này.",
+    "dueAssignments": "lượt bài đến hạn",
+    "noDueShort": "Chưa có bài đến hạn",
+    "mentorQueueSentence": "Bạn có {{awaiting}} bài chờ chấm và {{unreleased}} bài đã chấm nhưng chưa công bố điểm.",
+    "pageEvidence": "Minh chứng trên trang này",
+    "fact": {
+      "absent": "Lượt vắng",
+      "missing": "Bài chưa nộp",
+      "unrecorded": "Chưa ghi nhận"
+    },
+    "filterStudentsHint": "Lọc bảng học viên ở trang này",
+    "studentsOnPage": "Học viên trên trang",
+    "period": "Khoảng thời gian",
+    "evidenceGroups": "Nhóm theo minh chứng",
+    "evidenceGroupsHelp": "Chia các dòng của trang này theo lượt vắng và bài chưa nộp đã ghi nhận. Đây không phải phân loại rủi ro.",
+    "group": {
+      "both": "Có vắng và bài chưa nộp",
+      "absentOnly": "Chỉ có lượt vắng",
+      "missingOnly": "Chỉ có bài chưa nộp",
+      "neither": "Không có vắng hay bài chưa nộp"
+    },
+    "rowsOnPage": "dòng trên trang",
+    "noRowsShort": "Chưa có dòng nào",
+    "topOfPage": "Đầu danh sách trang này",
+    "sortNote": "Sắp theo số lượt vắng, sau đó đến bài chưa nộp.",
+    "noAbsenceOrMissing": "Trang này không có lượt vắng hay bài chưa nộp.",
+    "studentLearningCount": "Minh chứng học tập của học viên ({{count, number}})",
+    "studentTabs": "Lọc học viên",
+    "studentTab": {
+      "all": "Tất cả",
+      "followUp": "Có vắng hoặc bài chưa nộp",
+      "rest": "Còn lại"
+    },
+    "openClassList": "Mở danh sách lớp",
+    "openEnrollment": "Mở trang ghi danh",
+    "openSessions": "Mở lịch buổi học",
+    "mentorClassesNamed": "Xem các lớp của {{name}}",
+    "viewClasses": "Xem lớp",
+    "setupHint": "Bấm một ô để mở danh sách lớp còn thiếu cấu hình đó. Lớp chưa có buổi học không tính buổi đã hủy.",
+    "attendedShort": "{{attended}}/{{recorded}} lượt có mặt",
+    "footerHope": "Số liệu chỉ tính học viên Hope School trong các lớp bạn được xem. Chưa ghi nhận điểm danh không có nghĩa là vắng học; mở lớp để xem kết quả từng học viên.",
+    "hopeQueueSentence": "Học viên Hope School có {{awaiting}} bài đang chờ giảng viên chấm và {{unreleased}} bài đã chấm nhưng chưa công bố điểm.",
+    "queueByClass": "Lớp có nhiều bài chờ xử lý nhất",
+    "queueByClassHelp": "Tính trên các lớp của trang này, bài đến hạn trong khoảng thời gian đã chọn."
   },
   "assessments": {
     "eyebrow": "Đánh giá năng lực",
@@ -8389,7 +8482,7 @@
       "listTitle": "Tình trạng từng tác vụ",
       "listDescription": "Bấm vào một dòng để mở trang xử lý việc đó.",
       "attentionDescription": "Việc nặng nhất ở trên cùng, kèm chỗ để xử lý.",
-      "workersOff": "Máy này không tự chạy việc nền; máy chủ Azure vẫn xử lý",
+      "workersOff": "Việc nền đang tắt trên máy chủ này",
       "tileNotes": {
         "none": "Không có việc tồn"
       },
@@ -8401,10 +8494,6 @@
         "listsToReview": "Danh sách chờ duyệt",
         "aiResultsToReview": "Kết quả AI chờ duyệt",
         "gradingLate": "Bài chờ chấm quá 3 ngày",
-        "dueSoon": "Bài hạn trong 3 ngày",
-        "overdue": "Bài quá hạn",
-        "waitingGrade": "Bài đang chờ chấm",
-        "absences": "Số buổi vắng",
         "listsWaiting": "Danh sách chờ duyệt",
         "overLimit": "Vượt giới hạn vắng",
         "atLimit": "Chạm giới hạn vắng",
@@ -8419,7 +8508,6 @@
       "subtitle": {
         "coordinator": "Danh sách chờ duyệt, job ngân hàng câu hỏi AI, điểm danh, chấm bài và giao bài theo lịch của toàn bộ các lớp.",
         "mentor": "Các việc ở lớp bạn dạy: điểm danh, chấm bài, nhận xét AI, bài hẹn giờ, file điểm danh và lịch Google.",
-        "student": "Bài sắp tới hạn, bài chờ chấm, nhận xét AI và số buổi vắng của bạn ở từng lớp.",
         "hopeSchool": "Danh sách học sinh đã gửi, học sinh sắp vắng quá buổi và học sinh bỏ bài tập."
       },
       "attentionEmpty": {
@@ -8431,7 +8519,6 @@
       "thresholds": {
         "coordinator": "Cần chú ý khi danh sách chờ quá 2 ngày (có sự cố khi quá 7 ngày), có kết quả AI chờ duyệt trong 7 ngày, buổi đã kết thúc mà chưa điểm danh, bài chờ chấm quá 3 ngày hoặc từ 3 nhận xét AI lỗi trong 24 giờ. Bài hẹn giờ trễ hoặc giao lỗi là sự cố.",
         "mentor": "Cần chú ý khi buổi đã kết thúc mà chưa điểm danh, bài chờ chấm quá 3 ngày, nhận xét AI lỗi hoặc chờ duyệt quá 2 ngày. Bài hẹn giờ trễ, giao lỗi hoặc file điểm danh xuất quá 10 phút là sự cố.",
-        "student": "Cần chú ý khi có bài quá hạn hoặc đã lỡ trong 14 ngày, hoặc khi bạn vắng đúng số buổi cho phép. Vắng quá số buổi cho phép là sự cố.",
         "hopeSchool": "Cần chú ý khi danh sách bị từ chối hoặc chờ duyệt quá 2 ngày, khi học sinh chạm giới hạn vắng, hoặc bỏ từ 3 bài trong 14 ngày. Vượt giới hạn vắng là sự cố."
       },
       "verdict": {
@@ -8576,67 +8663,6 @@
             "failed_other": "{{count}} job lỗi trong 24 giờ qua",
             "review_one": "{{count}} kết quả AI đang chờ bạn duyệt",
             "review_other": "{{count}} kết quả AI đang chờ bạn duyệt"
-          }
-        },
-        "assignments": {
-          "name": "Bài tập",
-          "healthy": "Không có bài nào quá hạn",
-          "at": "Hạn gần nhất: {{when}}",
-          "action": "Mở bài tập",
-          "facts": {
-            "waiting": "Hạn trong 3 ngày",
-            "attention": "Quá hạn, còn nộp được",
-            "failed": "Đã lỡ 14 ngày",
-            "done": "Đã nộp 7 ngày"
-          },
-          "reasons": {
-            "overdue_one": "{{count}} bài đã quá hạn nhưng vẫn còn nộp trễ được",
-            "overdue_other": "{{count}} bài đã quá hạn nhưng vẫn còn nộp trễ được",
-            "missed_one": "{{count}} bài đã lỡ hạn trong 14 ngày qua",
-            "missed_other": "{{count}} bài đã lỡ hạn trong 14 ngày qua"
-          }
-        },
-        "studentGrading": {
-          "name": "Điểm và chấm bài",
-          "healthy": "Bài đã nộp sẽ có điểm sau khi giáo viên chấm",
-          "at": "Bài chờ lâu nhất nộp {{age}} trước",
-          "action": "Mở bảng điểm",
-          "facts": {
-            "waiting": "Đang chờ chấm",
-            "done": "Có điểm 7 ngày"
-          }
-        },
-        "studentAiFeedback": {
-          "name": "Nhận xét AI",
-          "healthy": "Nhận xét AI sẽ hiện sau khi giáo viên duyệt",
-          "at": "Nhận xét gần nhất: {{when}}",
-          "action": "Mở bảng điểm",
-          "facts": {
-            "waiting": "Đang chờ",
-            "failed": "Lỗi 7 ngày",
-            "done": "Đã nhận 7 ngày"
-          },
-          "reasons": {
-            "failed_one": "AI chưa nhận xét được {{count}} bài, giáo viên sẽ chấm tay",
-            "failed_other": "AI chưa nhận xét được {{count}} bài, giáo viên sẽ chấm tay"
-          }
-        },
-        "absences": {
-          "name": "Số buổi vắng",
-          "healthy": "Chưa lớp nào chạm giới hạn vắng",
-          "at": "Vắng gần nhất: {{when}}",
-          "action": "Mở lịch sử điểm danh",
-          "facts": {
-            "waiting": "Buổi vắng",
-            "attention": "Lớp chạm giới hạn",
-            "failed": "Lớp vượt giới hạn",
-            "done": "Buổi có mặt"
-          },
-          "reasons": {
-            "overLimit_one": "Bạn đã vắng quá số buổi cho phép ở {{count}} lớp",
-            "overLimit_other": "Bạn đã vắng quá số buổi cho phép ở {{count}} lớp",
-            "atLimit_one": "Bạn đã vắng đúng số buổi cho phép ở {{count}} lớp, vắng thêm sẽ vượt",
-            "atLimit_other": "Bạn đã vắng đúng số buổi cho phép ở {{count}} lớp, vắng thêm sẽ vượt"
           }
         },
         "studentLists": {

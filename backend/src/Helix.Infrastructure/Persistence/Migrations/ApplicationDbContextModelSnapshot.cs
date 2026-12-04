@@ -169,6 +169,100 @@ namespace Helix.Infrastructure.Persistence.Migrations
                     b.ToTable("ai_practice_turns", (string)null);
                 });
 
+            modelBuilder.Entity("Helix.Domain.Entities.AiUsageEvent", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("event_id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityAlwaysColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("ErrorCode")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("error_code");
+
+                    b.Property<string>("Feature")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("feature");
+
+                    b.Property<int?>("InputTokens")
+                        .HasColumnType("integer")
+                        .HasColumnName("input_tokens");
+
+                    b.Property<int>("LatencyMs")
+                        .HasColumnType("integer")
+                        .HasColumnName("latency_ms");
+
+                    b.Property<DateOnly>("LocalDay")
+                        .HasColumnType("date")
+                        .HasColumnName("local_day");
+
+                    b.Property<string>("Model")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("model");
+
+                    b.Property<DateTimeOffset>("OccurredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("occurred_at");
+
+                    b.Property<string>("Outcome")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("outcome");
+
+                    b.Property<int?>("OutputTokens")
+                        .HasColumnType("integer")
+                        .HasColumnName("output_tokens");
+
+                    b.Property<short>("Requests")
+                        .HasColumnType("smallint")
+                        .HasColumnName("requests");
+
+                    b.Property<int?>("ThinkingTokens")
+                        .HasColumnType("integer")
+                        .HasColumnName("thinking_tokens");
+
+                    b.Property<bool>("UsedFallbackModel")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("used_fallback_model");
+
+                    b.Property<long?>("UserId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("LocalDay")
+                        .HasDatabaseName("idx_ai_usage_events_day");
+
+                    b.HasIndex("OccurredAt")
+                        .HasDatabaseName("idx_ai_usage_events_occurred");
+
+                    b.HasIndex("UserId")
+                        .HasDatabaseName("idx_ai_usage_events_user");
+
+                    b.HasIndex("Feature", "LocalDay")
+                        .HasDatabaseName("idx_ai_usage_events_feature_day");
+
+                    b.HasIndex("Feature", "OccurredAt")
+                        .HasDatabaseName("idx_ai_usage_events_feature_occurred");
+
+                    b.ToTable("ai_usage_events", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_ai_usage_events_feature", "feature IN ('academic_assistant', 'exercise_extraction', 'question_explanation', 'catalog_generation', 'catalog_completion', 'catalog_review', 'placement_feedback', 'proficiency_summary', 'submission_feedback', 'practice_conversation', 'practice_summary', 'skill_workout', 'mistake_workout', 'dictation_deck', 'listening_quiz', 'pronunciation_scoring', 'speech_synthesis')");
+
+                            t.HasCheckConstraint("ck_ai_usage_events_outcome", "outcome IN ('succeeded', 'failed', 'canceled')");
+                        });
+                });
+
             modelBuilder.Entity("Helix.Domain.Entities.Assessment", b =>
                 {
                     b.Property<long>("Id")
@@ -7953,6 +8047,16 @@ namespace Helix.Infrastructure.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("Session");
+                });
+
+            modelBuilder.Entity("Helix.Domain.Entities.AiUsageEvent", b =>
+                {
+                    b.HasOne("Helix.Domain.Entities.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("User");
                 });
 
             modelBuilder.Entity("Helix.Domain.Entities.Assessment", b =>

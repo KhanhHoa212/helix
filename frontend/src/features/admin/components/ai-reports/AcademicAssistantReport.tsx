@@ -1,12 +1,10 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import {
-  AlertTriangle,
   ArrowDown,
   ArrowUp,
   Coins,
   Minus,
-  RotateCcw,
   ThumbsDown,
   ThumbsUp,
 } from "lucide-react";
@@ -33,8 +31,15 @@ import { useTranslation } from "@/shared/i18n";
 import { formatNumber, formatPercent } from "@/shared/i18n/formatting";
 import { cn } from "@/shared/utils";
 import { formatDate, formatDateTime } from "@/shared/utils/date";
-import { Panel, Segmented } from "./MonitoringBlocks";
-import { Skeleton, formatAge } from "./monitoringUi";
+import { LoadFailed } from "@/features/admin/components/monitoring/LoadFailed";
+import {
+  Panel,
+  Segmented,
+} from "@/features/admin/components/monitoring/MonitoringBlocks";
+import {
+  Skeleton,
+  formatAge,
+} from "@/features/admin/components/monitoring/monitoringUi";
 
 const PERIODS = ["7", "30", "90", "365"] as const;
 type Period = (typeof PERIODS)[number];
@@ -45,7 +50,7 @@ const FILTER_PARSERS = {
 };
 const FILTER_DEFAULTS: ReportFilters = { days: "30" };
 
-/** Same surface as every monitoring panel, so the tab reads as part of the page. */
+/** Same surface as every monitoring panel, so the report reads as part of the page. */
 const cardCls = "rounded-2xl border border-line bg-white";
 const bentoCls = "";
 const thCls =
@@ -77,11 +82,11 @@ interface ChartRow {
 }
 
 /**
- * Monitoring tab for the academic assistant: activity by day, answer quality, models and people over a chosen period,
+ * Detailed report of the academic assistant: activity by day, answer quality, models and people over a chosen period,
  * each headline compared with the previous period of the same length. Counts, timings and tokens only, never any
  * conversation content.
  */
-export function AssistantReportTab() {
+export function AcademicAssistantReport() {
   const { t } = useTranslation("classAssistant");
   const list = useUrlListState(FILTER_PARSERS, FILTER_DEFAULTS);
   const days = Number(list.filters.days);
@@ -165,14 +170,8 @@ function ReportHeader({
       )}
     >
       <div className="min-w-0 flex-1 basis-80">
-        <h2 className="text-balance text-base font-semibold text-ink">
-          {t("report.title")}
-        </h2>
-        <p className="mt-0.5 max-w-3xl text-pretty text-sm text-ink-muted">
-          {t("report.description")}
-        </p>
         {report ? (
-          <p className="mt-2 text-pretty text-xs leading-relaxed text-ink-subtle">
+          <p className="text-pretty text-xs leading-relaxed text-ink-subtle">
             {t("report.periodCompare", {
               days: report.days,
               date: formatDate(report.periodStart),
@@ -191,7 +190,7 @@ function ReportHeader({
             ) : null}
           </p>
         ) : pending ? (
-          <Skeleton className="mt-2.5 h-3 w-64" />
+          <Skeleton className="h-3 w-64" />
         ) : null}
       </div>
       <Segmented
@@ -204,55 +203,6 @@ function ReportHeader({
         }))}
       />
     </section>
-  );
-}
-
-/** A quiet, one-line notice with a retry, in place of numbers the server could not give. */
-export function LoadFailed({
-  title,
-  retrying,
-  onRetry,
-  className,
-}: {
-  title: string;
-  retrying?: boolean;
-  onRetry: () => void;
-  className?: string;
-}) {
-  const { t } = useTranslation("classAssistant");
-  return (
-    <div
-      role="alert"
-      className={cn(
-        "flex flex-wrap items-center justify-between gap-3",
-        className,
-      )}
-    >
-      <div className="flex min-w-0 items-start gap-3">
-        <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-amber-50 text-amber-700">
-          <AlertTriangle size={17} aria-hidden="true" />
-        </span>
-        <div className="min-w-0">
-          <p className="text-sm font-semibold text-ink">{title}</p>
-          <p className="mt-0.5 text-pretty text-xs text-ink-muted">
-            {t("report.loadErrorHint")}
-          </p>
-        </div>
-      </div>
-      <button
-        type="button"
-        onClick={onRetry}
-        disabled={retrying}
-        className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl border border-[var(--blue-100)] bg-white px-3 text-sm font-semibold text-brand-700 transition-colors hover:bg-[var(--blue-50)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 disabled:opacity-60 motion-reduce:transition-none"
-      >
-        <RotateCcw
-          size={14}
-          aria-hidden="true"
-          className={cn(retrying && "animate-spin motion-reduce:animate-none")}
-        />
-        {t("report.retry")}
-      </button>
-    </div>
   );
 }
 

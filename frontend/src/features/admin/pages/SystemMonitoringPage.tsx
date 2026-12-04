@@ -1,17 +1,12 @@
 import { useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { useQueryClient } from "@tanstack/react-query";
 import type {
   MonitoringQueueKey,
   MonitoringStatus,
   SystemMonitoring,
 } from "@/features/admin/api/systemMonitoringApi";
-import { classAssistantKeys } from "@/features/class-assistant/api/classAssistantKeys";
 import { useSystemMonitoring } from "@/features/admin/hooks/useSystemMonitoring";
-import {
-  AssistantReportTab,
-  LoadFailed,
-} from "@/features/admin/components/monitoring/AssistantReportTab";
+import { LoadFailed } from "@/features/admin/components/monitoring/LoadFailed";
 import { AdminOverviewBento } from "@/features/admin/components/monitoring/bento/AdminOverviewBento";
 import {
   BentoHeader,
@@ -61,7 +56,6 @@ const TABS: readonly MonitoringTabKey[] = [
   "queues",
   "security",
   "server",
-  "assistant",
 ];
 
 const QUEUE_STATUS_COLORS: Record<MonitoringStatus, string> = {
@@ -75,13 +69,12 @@ const QUEUE_STATUS_COLORS: Record<MonitoringStatus, string> = {
 const bentoCls = "rounded-2xl";
 
 /**
- * Admin system monitoring: a bento header (overall status, sections, refresh) over five sections. The overview is the
- * telemetry bento (health, sign-ins of 7 days, one row per part of the system, parts by status); queues, security,
- * server and the AI assistant keep their own detail views.
+ * Admin system monitoring: a bento header (overall status, sections, refresh) over four sections. The overview is the
+ * telemetry bento (health, sign-ins of 7 days, one row per part of the system, parts by status); queues, security
+ * and server keep their own detail views.
  */
 export default function SystemMonitoringPage() {
   const { t } = useTranslation("admin");
-  const queryClient = useQueryClient();
   const [params, setParams] = useSearchParams();
   const requested = params.get("tab");
   const tab: MonitoringTabKey =
@@ -93,14 +86,11 @@ export default function SystemMonitoringPage() {
 
   const refreshMs =
     REFRESH_OPTIONS.find((o) => o.value === refresh)?.ms ?? false;
-  const query = useSystemMonitoring(tab === "assistant" ? false : refreshMs);
+  const query = useSystemMonitoring(refreshMs);
   const data = query.data;
 
   const refreshActiveTab = () => {
     void query.refetch();
-    if (tab === "assistant") {
-      void queryClient.invalidateQueries({ queryKey: classAssistantKeys.all });
-    }
   };
 
   const openTab = (key: MonitoringTabKey) =>
@@ -243,28 +233,23 @@ export default function SystemMonitoringPage() {
                   </span>
                 ),
               },
-              { value: "assistant", label: t("monitoring.tabs.assistant") },
             ]}
           />
-          {tab !== "assistant" && (
-            <Segmented
-              value={refresh}
-              onChange={(value) => setRefresh(value as RefreshValue)}
-              label={t("monitoring.refresh.label")}
-              options={REFRESH_OPTIONS.map((option) => ({
-                value: option.value,
-                label: t(
-                  `monitoring.refresh.short${option.value === "off" ? "Off" : option.value}`,
-                ),
-              }))}
-            />
-          )}
+          <Segmented
+            value={refresh}
+            onChange={(value) => setRefresh(value as RefreshValue)}
+            label={t("monitoring.refresh.label")}
+            options={REFRESH_OPTIONS.map((option) => ({
+              value: option.value,
+              label: t(
+                `monitoring.refresh.short${option.value === "off" ? "Off" : option.value}`,
+              ),
+            }))}
+          />
         </BentoHeader>
 
         <div key={tab} className="bento-panel-enter grid min-w-0 gap-4">
-          {tab === "assistant" ? (
-            <AssistantReportTab />
-          ) : query.isError && !data ? (
+          {query.isError && !data ? (
             <LoadFailed
               title={t("monitoring.bento.loadFailed")}
               retrying={query.isFetching}

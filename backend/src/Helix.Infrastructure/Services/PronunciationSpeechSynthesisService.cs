@@ -1,6 +1,8 @@
 using System.Net.Http.Json;
 using Helix.Application.Contracts.Services;
+using Helix.Domain.Enums;
 using Helix.Infrastructure.Options;
+using Helix.Infrastructure.Services.AiUsage;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
@@ -19,12 +21,15 @@ public sealed class PronunciationSpeechSynthesisService : ISpeechSynthesisServic
     private readonly HttpClient _httpClient;
     private readonly PronunciationServiceOptions _options;
     private readonly ILogger<PronunciationSpeechSynthesisService> _logger;
+    private readonly IAiUsageTracker _usage;
 
     public PronunciationSpeechSynthesisService(
         HttpClient httpClient,
         IOptions<PronunciationServiceOptions> options,
-        ILogger<PronunciationSpeechSynthesisService> logger)
+        ILogger<PronunciationSpeechSynthesisService> logger,
+        IAiUsageTracker? usageTracker = null)
     {
+        _usage = usageTracker ?? NullAiUsageTracker.Instance;
         _httpClient = httpClient;
         _options = options.Value;
         _logger = logger;
@@ -32,9 +37,19 @@ public sealed class PronunciationSpeechSynthesisService : ISpeechSynthesisServic
 
     private bool Available => _options.Enabled && _httpClient.BaseAddress is not null;
 
-    public async Task<SpeechAudio?> SynthesizeAsync(
+    public Task<SpeechAudio?> SynthesizeAsync(
         SpeechSynthesisRequest request,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        // Service off or nothing to say: not an AI operation, so nothing is tracked.
+        !Available || string.IsNullOrWhiteSpace(request.Text)
+            ? Task.FromResult<SpeechAudio?>(null)
+            : _usage.TrackAsync(AiFeature.SpeechSynthesis, cancellationToken,
+                () => SynthesizeCoreAsync(request, cancellationToken),
+                result => result is null);
+
+    private async Task<SpeechAudio?> SynthesizeCoreAsync(
+        SpeechSynthesisRequest request,
+        CancellationToken cancellationToken)
     {
         if (!Available || string.IsNullOrWhiteSpace(request.Text))
             return null;
@@ -74,9 +89,18 @@ public sealed class PronunciationSpeechSynthesisService : ISpeechSynthesisServic
         }
     }
 
-    public async Task<bool> WarmupAsync(
+    public Task<bool> WarmupAsync(
         IReadOnlyList<SpeechSynthesisRequest> items,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        !Available || items.Count == 0
+            ? Task.FromResult(false)
+            : _usage.TrackAsync(AiFeature.SpeechSynthesis, cancellationToken,
+                () => WarmupCoreAsync(items, cancellationToken),
+                result => !result);
+
+    private async Task<bool> WarmupCoreAsync(
+        IReadOnlyList<SpeechSynthesisRequest> items,
+        CancellationToken cancellationToken)
     {
         if (!Available || items.Count == 0)
             return false;

@@ -160,6 +160,8 @@ export interface AiPronunciationScores {
   durationSeconds: number;
   referenceText: string;
   source: "gop";
+  /** "uncertain": the recording does not fit its transcript, so these scores are shown but not counted. Anything else counts. */
+  reliability?: "unverified" | "reliable" | "uncertain";
 }
 
 export interface AiTurnFeedback {

@@ -165,6 +165,7 @@ public sealed class GetStudentAiContextQueryHandler
             WeakestSkill: masteryData.WeakestSkill,
             ActiveWeaknesses: memoryData.ActiveWeaknesses,
             LastMentorFeedback: latestFeedback,
+            MemoryNotes: memoryData.MemoryNotes,
             StreakDays: streak,
             WeeklyActiveDays: weeklyActiveDays,
             PlacementEvidence: placementEvidence,
@@ -193,5 +194,6 @@ public sealed class GetStudentAiContextQueryHandler
     {
         public List<string> ActiveWeaknesses { get; set; } = [];
         public string? LastMentorFeedback { get; set; }
+        public List<string> MemoryNotes { get; set; } = [];
     }
 }

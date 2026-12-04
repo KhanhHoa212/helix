@@ -103,7 +103,6 @@ public sealed class GetStudentAiPracticeSessionDetailQueryHandler
             ScenarioTitle: session.ScenarioTitle,
             AiRole: session.AiRole,
             CefrLevel: session.CefrLevel,
-            TargetSkillName: session.TargetSkillName,
             Status: session.Status,
             OverallScore: session.OverallScore,
             CreatedAt: session.CreatedAt,

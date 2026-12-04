@@ -66,7 +66,7 @@ public sealed class GetStudentAiPracticeSessionsQueryHandler
             .Take(size)
             .Select(s => new
             {
-                s.Id, s.ScenarioId, s.ScenarioTitle, s.AiRole, s.CefrLevel, s.TargetSkillName,
+                s.Id, s.ScenarioId, s.ScenarioTitle, s.AiRole, s.CefrLevel,
                 s.Status, s.OverallScore, TurnsCount = s.Turns.Count, s.CreatedAt, s.CompletedAt,
                 s.MaxUserTurns, s.ObjectivesJson
             })
@@ -77,7 +77,7 @@ public sealed class GetStudentAiPracticeSessionsQueryHandler
         {
             var goals = AiCallPlan.ParseObjectives(r.ObjectivesJson);
             return new StudentAiPracticeSessionSummaryDto(
-                r.Id, r.ScenarioId, r.ScenarioTitle, r.AiRole, r.CefrLevel, r.TargetSkillName,
+                r.Id, r.ScenarioId, r.ScenarioTitle, r.AiRole, r.CefrLevel,
                 r.Status, r.OverallScore, r.TurnsCount, r.CreatedAt, r.CompletedAt,
                 r.MaxUserTurns, goals.Count(g => g.Completed), goals.Count);
         }).ToList();

@@ -19,6 +19,7 @@ import {
 import { cn } from "@/shared/utils/cn";
 import { useTranslation } from "@/shared/i18n";
 import { getScenarioPersona } from "../data/scenarios";
+import { isFreeChat } from "../data/freeChat";
 import type {
   AiCallState,
   AiConversationTurn,
@@ -132,6 +133,8 @@ export function AiVoiceCallView({
 }: AiVoiceCallViewProps) {
   const { t } = useTranslation();
   const persona = getScenarioPersona(scenario);
+  // Free chat: no goals or limit, so the call has no mission to announce and only the learner ends it.
+  const freeChat = isFreeChat(scenario?.id);
   const [isConfirmEndOpen, setIsConfirmEndOpen] = useState(false);
 
   const getStatusText = (): string => {
@@ -404,12 +407,19 @@ export function AiVoiceCallView({
               <Mic size={24} />
             </div>
             <h3 className="text-base sm:text-lg font-bold text-slate-900">
-              Ready to practice speaking?
+              {freeChat
+                ? t("studentHome:freeChat.introTitle", "Say anything you like")
+                : "Ready to practice speaking?"}
             </h3>
             <p className="mt-1 text-xs sm:text-sm text-slate-600 leading-relaxed">
-              {mode === "handsFree"
-                ? `Talk naturally. ${persona.name} will listen and respond smoothly as you speak.`
-                : "Tap the microphone, speak your response, then tap again to send."}
+              {freeChat
+                ? t("studentHome:freeChat.introBody", {
+                    name: persona.name,
+                    defaultValue: `No topic, no goals, no time limit. ${persona.name} is happy to listen. Tap the microphone, speak, then tap again to send. End the chat whenever you want.`,
+                  })
+                : mode === "handsFree"
+                  ? `Talk naturally. ${persona.name} will listen and respond smoothly as you speak.`
+                  : "Tap the microphone, speak your response, then tap again to send."}
             </p>
 
             {objectives.length > 0 && (
@@ -445,7 +455,9 @@ export function AiVoiceCallView({
               className="mt-5 inline-flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-brand-600 px-6 text-sm font-bold text-white shadow-md transition hover:bg-brand-700 active:scale-[0.98]"
             >
               <Mic size={17} />
-              Start speaking session
+              {freeChat
+                ? t("studentHome:freeChat.introButton", "Start chatting")
+                : "Start speaking session"}
             </button>
           </div>
         ) : isEnded ? (

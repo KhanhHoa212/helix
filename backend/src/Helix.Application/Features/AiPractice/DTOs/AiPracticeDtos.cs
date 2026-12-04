@@ -25,7 +25,9 @@ public sealed record StudentAiContextSummaryDto(
     // none were chosen.
     IReadOnlyList<string>? TargetSkills = null,
     // The level the student's next speaking call is held at, read from the learning ledger (A1 until the progression rule moves it up).
-    string SpeakingLevel = "A1");
+    string SpeakingLevel = "A1",
+    // What the partner remembers about the student from earlier calls (short facts, oldest first).
+    IReadOnlyList<string>? MemoryNotes = null);
 
 /// <summary>Where a finished speaking call left the student's level: the level after it, whether it just went up, and how many valid calls (of 3) count toward the next level, with their average.</summary>
 public sealed record SpeakingLevelProgressDto(string Level, bool Promoted, int ValidSessions, int? AverageScore);
@@ -195,7 +197,6 @@ public sealed record AiPracticeSessionDto(
     string ScenarioId,
     string ScenarioTitle,
     string CefrLevel,
-    string TargetSkillName,
     IReadOnlyList<AiConversationTurnDto> Turns,
     string Status = "Active",
     int? OverallScore = null,
@@ -234,7 +235,11 @@ public sealed record AiRoleplayPromptContext(
     // The character's name and a few facts about them (built-in scenarios only).
     Common.ScenarioPersona? Persona = null,
     // How many of the learner's latest turns in a row were silent or in Vietnamese (the partner then makes its question easier).
-    int StuckTurns = 0);
+    int StuckTurns = 0,
+    // Free chat: no scenario, goals or limit; the partner is a friend who follows the learner's lead (see FreeChat).
+    bool IsFreeChat = false,
+    // What the partner remembers about the student from earlier calls.
+    IReadOnlyList<string>? MemoryNotes = null);
 
 public sealed record GeminiRoleplayEvaluationResult(
     string StudentTranscript,
@@ -271,6 +276,9 @@ public sealed class LearningMemoryPayload
     public List<string> ActiveWeaknesses { get; set; } = [];
     public string? LastMentorFeedback { get; set; }
     public List<AiRecordedMistakeItem> RecordedMistakes { get; set; } = [];
+
+    /// <summary>Short facts the partner learned about the student in past calls (see <see cref="Common.MemoryNotes"/>).</summary>
+    public List<string> MemoryNotes { get; set; } = [];
 }
 
 /// <summary>
@@ -288,7 +296,9 @@ public sealed record GeminiSessionSummaryResult(
     int? GoalsScore = null,
     AiSessionPronunciationDto? Pronunciation = null,
     bool ScoresMeasured = false,
-    SpeakingLevelProgressDto? LevelProgress = null);
+    SpeakingLevelProgressDto? LevelProgress = null,
+    // Facts about the student worth remembering next time (name, family, interests, plans); not shown in the report.
+    IReadOnlyList<string>? MemoryNotes = null);
 
 public sealed record GeminiExtractedMistake(
     string MistakeType,
@@ -436,7 +446,6 @@ public sealed record StudentAiPracticeSessionSummaryDto(
     string ScenarioTitle,
     string AiRole,
     string CefrLevel,
-    string TargetSkillName,
     string Status,
     int? OverallScore,
     int TurnsCount,
@@ -452,7 +461,6 @@ public sealed record StudentAiPracticeSessionDetailDto(
     string ScenarioTitle,
     string AiRole,
     string CefrLevel,
-    string TargetSkillName,
     string Status,
     int? OverallScore,
     DateTimeOffset CreatedAt,

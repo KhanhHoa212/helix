@@ -22,7 +22,6 @@ public sealed record StartAiPracticeSessionCommand(
     string? ScenarioTitle = null,
     string? AiRole = null,
     string? CefrLevel = null,
-    string? TargetSkillName = null,
     string? OpeningPrompt = null,
     IReadOnlyList<string>? SuggestedStarters = null,
     bool ForceNew = false,
@@ -36,7 +35,6 @@ public sealed class StartAiPracticeSessionCommandValidator : AbstractValidator<S
         RuleFor(x => x.ScenarioTitle).NotEmpty().MaximumLength(200);
         RuleFor(x => x.AiRole).NotEmpty().MaximumLength(100);
         RuleFor(x => x.OpeningPrompt).NotEmpty().MaximumLength(1000);
-        RuleFor(x => x.TargetSkillName).MaximumLength(100);
         RuleFor(x => x.Objectives)
             .Must(o => o is null || o.Count <= AiCallPlan.MaxObjectives)
             .WithMessage($"A scenario can have at most {AiCallPlan.MaxObjectives} goals.");
@@ -100,17 +98,20 @@ public sealed class StartAiPracticeSessionCommandHandler
 
         // The call is held at the student's speaking level; a level sent with the request (older clients send the scenario's) is ignored.
         var cefr = await SpeakingProgression.LevelAsync(_context, studentId, cancellationToken);
+        // A free chat has no goals and no turn limit, whatever the request says (MaxUserTurns 0 = no limit).
+        var isFreeChat = FreeChat.Is(request.ScenarioId);
         var session = new AiPracticeSession
         {
             StudentId = studentId,
-            ScenarioId = request.ScenarioId,
+            ScenarioId = isFreeChat ? FreeChat.ScenarioId : request.ScenarioId,
             ScenarioTitle = request.ScenarioTitle?.Trim() ?? request.ScenarioId,
             AiRole = request.AiRole?.Trim() ?? "English partner",
             CefrLevel = cefr,
-            TargetSkillName = string.IsNullOrWhiteSpace(request.TargetSkillName) ? "Speaking & Listening" : request.TargetSkillName.Trim(),
-            ObjectivesJson = AiCallPlan.SerializeObjectives(
-                AiCallPlan.CreateObjectives(request.Objectives, AiCallPlan.BaseTurnsForLevel(cefr))),
-            MaxUserTurns = AiCallPlan.BaseTurnsForLevel(cefr),
+            ObjectivesJson = isFreeChat
+                ? null
+                : AiCallPlan.SerializeObjectives(
+                    AiCallPlan.CreateObjectives(request.Objectives, AiCallPlan.BaseTurnsForLevel(cefr))),
+            MaxUserTurns = isFreeChat ? 0 : AiCallPlan.BaseTurnsForLevel(cefr),
             CreatedAt = now,
             UpdatedAt = now
         };
@@ -165,7 +166,6 @@ public sealed class StartAiPracticeSessionCommandHandler
             session.ScenarioId,
             session.ScenarioTitle,
             session.CefrLevel,
-            session.TargetSkillName,
             turns,
             session.Status,
             session.OverallScore,

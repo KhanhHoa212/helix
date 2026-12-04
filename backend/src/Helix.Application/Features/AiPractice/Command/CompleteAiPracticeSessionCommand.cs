@@ -148,10 +148,14 @@ public sealed class CompleteAiPracticeSessionCommandHandler
         }
 
         // Scores are computed here from measured data; Gemini only writes the feedback and the mistakes.
-        var scores = SessionScoreCalculator.Compute(
-            pronunciation,
-            userTurns.Select(t => (t.Content, t.Feedback)),
-            AiCallPlan.ParseObjectives(session.ObjectivesJson));
+        // A free chat is practice without pressure: it gets feedback and its mistakes are kept, but no score and no level change.
+        var isFreeChat = FreeChat.Is(session.ScenarioId);
+        var scores = isFreeChat
+            ? null
+            : SessionScoreCalculator.Compute(
+                pronunciation,
+                userTurns.Select(t => (t.Content, t.Feedback)),
+                AiCallPlan.ParseObjectives(session.ObjectivesJson));
 
         var studentContext = await _sender.Send(new GetStudentAiContextQuery(), cancellationToken);
         var promptContext = new AiRoleplayPromptContext(
@@ -162,7 +166,8 @@ public sealed class CompleteAiPracticeSessionCommandHandler
             LearningGoals: studentContext.LearningGoals,
             ActiveWeaknesses: studentContext.ActiveWeaknesses,
             RecentTurns: allTurns.TakeLast(8).Select(t => (t.Role, t.Content)).ToList(),
-            MeasuredScores: scores);
+            MeasuredScores: scores,
+            IsFreeChat: isFreeChat);
 
         var summaryResult = await _aiService.AnalyzeSessionSummaryAsync(promptContext, allTurns, cancellationToken);
 
@@ -170,11 +175,13 @@ public sealed class CompleteAiPracticeSessionCommandHandler
         // how a word sounded, so any the LLM still returns are dropped, scored or not.
         summaryResult = summaryResult with
         {
-            OverallScore = scores.Overall,
-            FluencyScore = scores.Fluency,
-            AccuracyScore = scores.Grammar,
-            GoalsScore = scores.Goals,
+            OverallScore = scores?.Overall ?? 0,
+            FluencyScore = scores?.Fluency,
+            AccuracyScore = scores?.Grammar,
+            GoalsScore = scores?.Goals,
             Pronunciation = pronunciation,
+            // "Measured" also freezes the report at completion (see the idempotent path above and the detail query): a free chat has
+            // no numbers to show, but its pronunciation stats must not change after it ended either.
             ScoresMeasured = true,
             ExtractedMistakes = summaryResult.ExtractedMistakes
                 .Where(m => !string.Equals(m.MistakeType, "Pronunciation", StringComparison.OrdinalIgnoreCase))
@@ -191,6 +198,7 @@ public sealed class CompleteAiPracticeSessionCommandHandler
         {
             learningPayload = AiPracticeJson.Memory(row.LearningMemoryJson);
             newlyAddedMistakes = RecordMistakes(learningPayload, summaryResult.ExtractedMistakes, session.Id, now);
+            learningPayload.MemoryNotes = MemoryNotes.Merge(learningPayload.MemoryNotes, summaryResult.MemoryNotes);
             row.LearningMemoryJson = JsonSerializer.Serialize(learningPayload);
             row.UpdatedAt = now;
         }
@@ -201,12 +209,15 @@ public sealed class CompleteAiPracticeSessionCommandHandler
         var gate = await SpeakingProgression.EnterAsync(studentId, cancellationToken);
         try
         {
-            levelProgress = await SpeakingProgression.AssessAsync(_context, session, scores, pronunciation, userTurns.Select(t => t.Feedback).ToList(), now, cancellationToken);
+            levelProgress = scores is null
+                ? null
+                : await SpeakingProgression.AssessAsync(_context, session, scores, pronunciation, userTurns.Select(t => t.Feedback).ToList(), now, cancellationToken);
             summaryResult = summaryResult with { LevelProgress = levelProgress };
 
             session.Status = "Completed";
             session.CompletedAt = now;
-            session.OverallScore = summaryResult.OverallScore;
+            // No score for a free chat: it stays null, which also keeps it out of the pond's practice coins.
+            session.OverallScore = isFreeChat ? null : summaryResult.OverallScore;
             session.SummaryFeedbackJson = JsonSerializer.Serialize(summaryResult);
             session.UpdatedAt = now;
 
@@ -234,7 +245,7 @@ public sealed class CompleteAiPracticeSessionCommandHandler
             AllUnmasteredMistakes: allUnmasteredMistakes,
             Pronunciation: pronunciation,
             Objectives: AiCallPlan.ObjectiveDtos(session.ObjectivesJson),
-            GoalsScore: scores.Goals,
+            GoalsScore: scores?.Goals,
             ScoresMeasured: true,
             LevelProgress: levelProgress);
     }

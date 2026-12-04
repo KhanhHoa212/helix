@@ -59,7 +59,6 @@ export interface StartAiPracticeSessionInput {
   scenarioId: string;
   scenarioTitle?: string;
   aiRole?: string;
-  targetSkillName?: string;
   openingPrompt?: string;
   suggestedStarters?: string[];
   forceNew?: boolean;

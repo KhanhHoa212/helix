@@ -85,9 +85,6 @@ export interface AiScenarioPreset {
   titleVi?: string;
   descriptionVi?: string;
   goalCategory: string;
-  targetSkill: string;
-  /** A hint for which topics to suggest first. The call itself is held at the student's speaking level, not this one. */
-  cefrLevel: CefrLevel;
   aiRole: string;
   characterName?: string;
   avatarUrl?: string;
@@ -108,7 +105,6 @@ export interface StudentAiPracticeSessionSummary {
   scenarioTitle: string;
   aiRole: string;
   cefrLevel: CefrLevel;
-  targetSkillName: string;
   status: "Active" | "Completed" | "Abandoned";
   overallScore?: number | null;
   turnsCount: number;
@@ -126,7 +122,6 @@ export interface StudentAiPracticeSessionDetail {
   scenarioTitle: string;
   aiRole: string;
   cefrLevel: CefrLevel;
-  targetSkillName: string;
   status: "Active" | "Completed" | "Abandoned";
   overallScore?: number | null;
   createdAt: string;
@@ -199,7 +194,6 @@ export interface AiPracticeSession {
   scenarioId: string;
   scenarioTitle: string;
   cefrLevel: CefrLevel;
-  targetSkillName: string;
   status?: "Active" | "Completed" | "Abandoned";
   overallScore?: number | null;
   completedAt?: string | null;

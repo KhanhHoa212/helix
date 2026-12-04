@@ -18,7 +18,7 @@ import {
 import { FixItView } from "./FixItView";
 import { CallTranscriptDrawer } from "./CallTranscriptDrawer";
 import { AiSessionReportView } from "./AiSessionReportView";
-import { AiTopicLobby } from "./AiTopicLobby";
+import { AiTopicLobby, type LobbyTab } from "./AiTopicLobby";
 import { AiContextPopover } from "./AiContextPopover";
 import type {
   AiCallState,
@@ -50,6 +50,8 @@ interface AiRoleplayWorkspaceProps {
     text?: string;
     usedHint?: boolean;
   }) => Promise<void>;
+  /** The lobby's first tab when no call is open (the free chat tab when the learner came for it). */
+  lobbyTab?: LobbyTab;
   onResetSession: () => Promise<void>;
   onCompleteSession?: () => Promise<unknown>;
   onClearSummary?: () => void;
@@ -115,6 +117,7 @@ export function AiRoleplayWorkspace({
   sessionError,
   onStartSession,
   onSendTurn,
+  lobbyTab,
   onResetSession,
   onCompleteSession,
   onNavigateToWorkout,
@@ -735,6 +738,7 @@ export function AiRoleplayWorkspace({
 
         <main className="flex-1 min-h-0 overflow-y-auto">
           <AiTopicLobby
+            initialTab={lobbyTab}
             context={context}
             isLoadingSession={isLoadingSession}
             errorMessage={sessionError}

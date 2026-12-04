@@ -8170,6 +8170,8 @@
       "subtitle": "Practice realistic English conversations with AI partners and receive structured pronunciation and grammar coaching.",
       "tabScenarios": "Roleplay Scenarios",
       "tabHistory": "Practice History",
+      "tabScenariosDesc": "Practise with scenario-based roleplay",
+      "tabHistoryDesc": "Review past conversations and reports",
       "searchPlaceholder": "Search by topic, AI role, or keywords…",
       "clearSearch": "Clear search",
       "allLevels": "All Levels",
@@ -8201,9 +8203,9 @@
         "starting": "Starting…",
         "estimatedMinutes": "{{count}} min",
         "reasons": {
-          "completedAll": "You completed all topics at {{level}} level. Practice again to build fluency.",
+          "completedAll": "You completed all topics. Practice again to build fluency.",
           "resumeUnfinished": "You started this topic but did not finish it: a great one to complete.",
-          "newTopicAtLevel": "A new topic you have not tried yet at your {{level}} level."
+          "newTopic": "A new topic you have not tried yet."
         }
       },
       "card": {
@@ -8227,6 +8229,66 @@
         "confirm": "Switch scenario",
         "connecting": "Connecting…"
       }
+    },
+    "freeChat": {
+      "tab": "Free Speaking",
+      "tabDesc": "Talk out loud about anything, no topic or goals",
+      "badge": "Free speaking",
+      "title": "Speak freely about anything",
+      "subtitle": "No topic to follow and no goals to reach. Just talk out loud: share how your day went, vent a little or ask Maya anything. You lead, she listens and answers in her own voice.",
+      "freedomsLabel": "What makes free speaking different",
+      "noTopic": "Any topic",
+      "noGoals": "No goals",
+      "noLimit": "No turn limit",
+      "noScore": "Not scored",
+      "startNow": "Start speaking",
+      "startNew": "Start a new conversation",
+      "resume": "Resume",
+      "unfinishedTitle": "You have an unfinished conversation",
+      "unfinishedBody_one": "{{count}} turn so far. Pick it up where you left off, or start a new one.",
+      "unfinishedBody_other": "{{count}} turns so far. Pick it up where you left off, or start a new one.",
+      "openersTitle": "Or start with…",
+      "openers": {
+        "anything": {
+          "title": "Anything at all",
+          "desc": "No plan. Say whatever comes to mind."
+        },
+        "vent": {
+          "title": "Share what's on my mind",
+          "desc": "Talk about how you feel. Maya listens first."
+        },
+        "day": {
+          "title": "Tell me about my day",
+          "desc": "The good parts, the hard parts, the funny parts."
+        },
+        "ask": {
+          "title": "Ask Maya anything",
+          "desc": "Questions about life, school, travel or English."
+        },
+        "dreams": {
+          "title": "Dreams and plans",
+          "desc": "What you want to do, be or try one day."
+        },
+        "opinion": {
+          "title": "Pick a side",
+          "desc": "A fun question to share an opinion on."
+        }
+      },
+      "howTitle": "How free speaking works",
+      "how1": "You speak with your voice and choose what to talk about. You can change the subject at any time.",
+      "how2": "There are no goals and no turn limit. The conversation only ends when you end it.",
+      "how3": "Nothing is scored and your speaking level does not change. It is just practice.",
+      "how4": "When you finish, you get a short recap, and the mistakes found are saved so you can practise them later.",
+      "privacyNote": "Your conversation is saved in your practice history so you can read it again. If you ever feel very low or unsafe, please talk to a trusted adult or your mentor.",
+      "introTitle": "Say anything you like",
+      "introBody": "No topic, no goals, no time limit. {{name}} is happy to listen. Tap the microphone, speak, then tap again to send. End the conversation whenever you want.",
+      "introButton": "Start speaking",
+      "recapWith": "Free speaking recap · with {{name}}",
+      "recapNoScore": "A relaxed conversation: no score this time",
+      "recapTurns": "Things you said",
+      "recapMinutes": "Minutes talking",
+      "recapPolish": "To polish",
+      "recapNote": "Free speaking is not scored and does not change your speaking level. Mistakes found here are saved so you can practise them later."
     },
     "lobby": {
       "title": "Speaking Practice",

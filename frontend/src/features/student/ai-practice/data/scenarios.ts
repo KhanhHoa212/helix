@@ -12,8 +12,6 @@ export const DEFAULT_SCENARIOS: AiScenarioPreset[] = [
     title: "School & Friends",
     category: "Daily Life",
     goalCategory: LEARNING_GOAL_PRESETS[0],
-    targetSkill: "Listening & Speaking",
-    cefrLevel: "A2",
     characterName: "Alex",
     avatarUrl:
       "https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?w=400&auto=format&fit=crop&q=80",
@@ -49,8 +47,6 @@ export const DEFAULT_SCENARIOS: AiScenarioPreset[] = [
     title: "Ordering at a Cafe",
     category: "Daily Life",
     goalCategory: LEARNING_GOAL_PRESETS[0],
-    targetSkill: "Speaking & Politeness",
-    cefrLevel: "A1",
     characterName: "Emma",
     avatarUrl:
       "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=400&auto=format&fit=crop&q=80",
@@ -84,8 +80,6 @@ export const DEFAULT_SCENARIOS: AiScenarioPreset[] = [
     title: "Weekend Plans & Free Time",
     category: "Daily Life",
     goalCategory: LEARNING_GOAL_PRESETS[2],
-    targetSkill: "Vocabulary & Fluency",
-    cefrLevel: "A2",
     characterName: "Chloe",
     avatarUrl:
       "https://images.unsplash.com/photo-1517841905240-472988babdf9?w=400&auto=format&fit=crop&q=80",
@@ -122,8 +116,6 @@ export const DEFAULT_SCENARIOS: AiScenarioPreset[] = [
     title: "Airport Check-in & Baggage",
     category: "Travel",
     goalCategory: LEARNING_GOAL_PRESETS[0],
-    targetSkill: "Listening & Question Forms",
-    cefrLevel: "A2",
     characterName: "Sarah",
     avatarUrl:
       "https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=400&auto=format&fit=crop&q=80",
@@ -158,8 +150,6 @@ export const DEFAULT_SCENARIOS: AiScenarioPreset[] = [
     title: "Hotel Reservation & Check-in",
     category: "Travel",
     goalCategory: LEARNING_GOAL_PRESETS[0],
-    targetSkill: "Spoken Grammar & Accuracy",
-    cefrLevel: "B1",
     characterName: "Grace",
     avatarUrl:
       "https://images.unsplash.com/photo-1580489944761-15a19d654956?w=400&auto=format&fit=crop&q=80",
@@ -187,8 +177,6 @@ export const DEFAULT_SCENARIOS: AiScenarioPreset[] = [
     title: "Exploring the City",
     category: "Travel",
     goalCategory: LEARNING_GOAL_PRESETS[0],
-    targetSkill: "Directions & Prepositions",
-    cefrLevel: "A1",
     characterName: "Oliver",
     avatarUrl:
       "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=400&auto=format&fit=crop&q=80",
@@ -217,8 +205,6 @@ export const DEFAULT_SCENARIOS: AiScenarioPreset[] = [
     title: "First Job Interview",
     category: "Workplace",
     goalCategory: LEARNING_GOAL_PRESETS[1],
-    targetSkill: "Professional Fluency & Coherence",
-    cefrLevel: "B1",
     characterName: "David",
     avatarUrl:
       "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=400&auto=format&fit=crop&q=80",
@@ -253,8 +239,6 @@ export const DEFAULT_SCENARIOS: AiScenarioPreset[] = [
     title: "Daily Standup Meeting",
     category: "Workplace",
     goalCategory: LEARNING_GOAL_PRESETS[1],
-    targetSkill: "Past & Present Tenses",
-    cefrLevel: "B1",
     characterName: "Marcus",
     avatarUrl:
       "https://images.unsplash.com/photo-1522075469751-3a6694fb2f61?w=400&auto=format&fit=crop&q=80",
@@ -282,8 +266,6 @@ export const DEFAULT_SCENARIOS: AiScenarioPreset[] = [
     title: "Customer Support Simulation",
     category: "Workplace",
     goalCategory: LEARNING_GOAL_PRESETS[1],
-    targetSkill: "Empathy & Problem Resolution",
-    cefrLevel: "B2",
     characterName: "Lucas",
     avatarUrl:
       "https://images.unsplash.com/photo-1492562080023-ab3db95bfbce?w=400&auto=format&fit=crop&q=80",
@@ -320,8 +302,6 @@ export const DEFAULT_SCENARIOS: AiScenarioPreset[] = [
     title: "Learning Goals & Study Habits",
     category: "Academic",
     goalCategory: LEARNING_GOAL_PRESETS[1],
-    targetSkill: "Spoken Grammar",
-    cefrLevel: "B1",
     characterName: "Sophia",
     avatarUrl:
       "https://images.unsplash.com/photo-1544005313-94ddf0286df2?w=400&auto=format&fit=crop&q=80",
@@ -337,7 +317,7 @@ export const DEFAULT_SCENARIOS: AiScenarioPreset[] = [
     ],
     estimatedMinutes: 4,
     openingPrompt:
-      "Let's practice building accurate sentences! Tell me about a goal you want to achieve this semester.",
+      "Hi, I'm Sophia, your study coach. Tell me about a goal you want to achieve this semester.",
     suggestedStarters: [
       "This semester, I want to improve my listening and speaking scores.",
       "I am practicing speaking every day to feel more confident in conversations.",
@@ -356,8 +336,6 @@ export const DEFAULT_SCENARIOS: AiScenarioPreset[] = [
     title: "Group Project Debate",
     category: "Academic",
     goalCategory: LEARNING_GOAL_PRESETS[2],
-    targetSkill: "Argumentation & Opinions",
-    cefrLevel: "B2",
     characterName: "Liam",
     avatarUrl:
       "https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?w=400&auto=format&fit=crop&q=80",
@@ -395,8 +373,6 @@ export const DEFAULT_SCENARIOS: AiScenarioPreset[] = [
     title: "Music & Movies",
     category: "Social",
     goalCategory: LEARNING_GOAL_PRESETS[2],
-    targetSkill: "Vocabulary & Opinions",
-    cefrLevel: "A2",
     characterName: "Noah",
     avatarUrl:
       "https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=400&auto=format&fit=crop&q=80",
@@ -432,8 +408,6 @@ export const DEFAULT_SCENARIOS: AiScenarioPreset[] = [
     title: "Meeting New Neighbors",
     category: "Social",
     goalCategory: LEARNING_GOAL_PRESETS[0],
-    targetSkill: "Small Talk & Social Inquiries",
-    cefrLevel: "A2",
     characterName: "Aria",
     avatarUrl:
       "https://images.unsplash.com/photo-1524504388940-b1c1722653e1?w=400&auto=format&fit=crop&q=80",
@@ -462,8 +436,6 @@ export const DEFAULT_SCENARIOS: AiScenarioPreset[] = [
     title: "Introduce Yourself",
     category: "Daily Life",
     goalCategory: LEARNING_GOAL_PRESETS[0],
-    targetSkill: "Speaking & Listening",
-    cefrLevel: "A1",
     characterName: "Mia",
     avatarUrl:
       "https://images.unsplash.com/photo-1544005313-94ddf0286df2?w=400&auto=format&fit=crop&q=80",
@@ -496,8 +468,6 @@ export const DEFAULT_SCENARIOS: AiScenarioPreset[] = [
     title: "Buying Clothes",
     category: "Daily Life",
     goalCategory: LEARNING_GOAL_PRESETS[3],
-    targetSkill: "Vocabulary & Polite Requests",
-    cefrLevel: "A1",
     characterName: "Lily",
     avatarUrl:
       "https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=400&auto=format&fit=crop&q=80",
@@ -531,8 +501,6 @@ export const DEFAULT_SCENARIOS: AiScenarioPreset[] = [
     title: "Talking About My Family",
     category: "Social",
     goalCategory: LEARNING_GOAL_PRESETS[0],
-    targetSkill: "Speaking & Describing People",
-    cefrLevel: "A1",
     characterName: "Tom",
     avatarUrl:
       "https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?w=400&auto=format&fit=crop&q=80",
@@ -565,8 +533,6 @@ export const DEFAULT_SCENARIOS: AiScenarioPreset[] = [
     title: "At the Doctor's",
     category: "Daily Life",
     goalCategory: LEARNING_GOAL_PRESETS[0],
-    targetSkill: "Speaking & Explaining Problems",
-    cefrLevel: "B1",
     characterName: "Dr. Patel",
     avatarUrl:
       "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=400&auto=format&fit=crop&q=80",
@@ -600,8 +566,6 @@ export const DEFAULT_SCENARIOS: AiScenarioPreset[] = [
     title: "Negotiating Rent",
     category: "Daily Life",
     goalCategory: LEARNING_GOAL_PRESETS[0],
-    targetSkill: "Negotiation & Persuasion",
-    cefrLevel: "B2",
     characterName: "Mr. Grant",
     avatarUrl:
       "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=400&auto=format&fit=crop&q=80",
@@ -636,8 +600,6 @@ export const DEFAULT_SCENARIOS: AiScenarioPreset[] = [
     title: "Social Media & Teenagers",
     category: "Academic",
     goalCategory: LEARNING_GOAL_PRESETS[5],
-    targetSkill: "Argumentation & Opinions",
-    cefrLevel: "B2",
     characterName: "Zoe",
     avatarUrl:
       "https://images.unsplash.com/photo-1524504388940-b1c1722653e1?w=400&auto=format&fit=crop&q=80",
@@ -673,8 +635,6 @@ export const DEFAULT_SCENARIOS: AiScenarioPreset[] = [
     title: "Project Presentation Q&A",
     category: "Academic",
     goalCategory: LEARNING_GOAL_PRESETS[1],
-    targetSkill: "Presenting & Handling Questions",
-    cefrLevel: "B2",
     characterName: "Dr. Hayes",
     avatarUrl:
       "https://images.unsplash.com/photo-1580489944761-15a19d654956?w=400&auto=format&fit=crop&q=80",
@@ -721,22 +681,6 @@ export interface RecommendationResult {
   reason?: string;
 }
 
-const CEFR_ORDER = ["A1", "A2", "B1", "B2", "C1", "C2"];
-
-/** 0 for the learner's own level, 1 for a neighbouring one, ... (unknown levels sort last). */
-export function cefrDistance(
-  level: string | undefined,
-  target: string | undefined,
-): number {
-  const a = CEFR_ORDER.indexOf(level ?? "");
-  const b = CEFR_ORDER.indexOf(target ?? "");
-  return a < 0 || b < 0 ? CEFR_ORDER.length : Math.abs(a - b);
-}
-
-/**
- * CEFR ladder: pick from the learner's own level first (the nearest level if it has none), then
- * prefer a scenario that trains the weakest skill or a learning goal.
- */
 /** What the recommendation needs to know about a past call. */
 export type RecommendationHistoryItem = Pick<
   StudentAiPracticeSessionSummary,
@@ -744,7 +688,7 @@ export type RecommendationHistoryItem = Pick<
 >;
 
 /**
- * Picks the next topic from the learner's own level using their practice history:
+ * Picks the next topic using the learner's practice history:
  * a topic never tried comes first, then one started but not finished, then the one practised
  * longest ago. Inside the first group the weakest skill and learning goals break ties. A weakest
  * skill of "Speaking" is ignored: every topic here is speaking practice, so it tells nothing.
@@ -762,14 +706,8 @@ export function recommendScenario(
     return { recommendedScenario: scenarios[0] };
   }
 
-  // The learner's speaking level; a scenario's own level is only a hint for which topics to suggest first.
-  const level = context.speakingLevel ?? "A1";
-  const nearest = Math.min(
-    ...scenarios.map((s) => cefrDistance(level, s.cefrLevel)),
-  );
-  const pool = scenarios.filter(
-    (s) => cefrDistance(level, s.cefrLevel) === nearest,
-  );
+  // Difficulty is not a property of a topic: every call is held at the learner's own speaking level by the server.
+  const pool = scenarios;
 
   // 0 = never tried, 1 = started but not completed, 2 = completed (oldest practice first).
   const tried = new Map<string, { completed: boolean; lastAt: number }>();
@@ -793,7 +731,7 @@ export function recommendScenario(
     )[0];
     return {
       recommendedScenario: oldest,
-      reason: `You have completed every ${level} topic: practise this one again to get smoother.`,
+      reason: "You have completed every topic: practise this one again to get smoother.",
     };
   }
 
@@ -820,7 +758,7 @@ export function recommendScenario(
     if (matched) {
       return {
         recommendedScenario: matched,
-        reason: `A new topic for your ${level} level, chosen because ${weakest.name} is your lowest skill (${weakest.percent}%).`,
+        reason: `A new topic, chosen because ${weakest.name} is your lowest skill (${weakest.percent}%).`,
       };
     }
   }
@@ -830,14 +768,14 @@ export function recommendScenario(
     if (matched) {
       return {
         recommendedScenario: matched,
-        reason: `A new topic for your ${level} level and your goal: "${goal}".`,
+        reason: `A new topic for your goal: "${goal}".`,
       };
     }
   }
 
   return {
     recommendedScenario: candidates[0],
-    reason: `A new topic you have not tried yet at your ${level} level.`,
+    reason: "A new topic you have not tried yet.",
   };
 }
 
@@ -860,6 +798,10 @@ export function getScenarioPersona(
 }
 
 export const SCENARIO_TRANSLATIONS: Record<string, { titleVi: string; descriptionVi: string }> = {
+  "free-chat": {
+    titleVi: "Nói chuyện tự do",
+    descriptionVi: "Nói thành tiếng về bất cứ điều gì bạn muốn. Không chủ đề, không mục tiêu, không giới hạn.",
+  },
   "everyday-intro": {
     titleVi: "Trường học & Bạn bè",
     descriptionVi: "Trò chuyện với bạn cùng lớp về việc học, sở thích và các hoạt động cuối tuần.",

@@ -1,6 +1,7 @@
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
 using Helix.Application.Features.AiPractice.Commands.StartAiPracticeSession;
+using Helix.Application.Features.AiPractice.Common;
 using Helix.Domain.Entities;
 using Helix.Domain.Enums;
 using MockQueryable.Moq;
@@ -184,6 +185,45 @@ public class StartAiPracticeSessionCommandHandlerTests
         Assert.Equal("assistant", result.Turns[0].Role);
         // Loaded in the background while the greeting plays, so the first turn does not wait on it.
         studentContext.Verify(c => c.Prefetch(StudentId, It.IsAny<long>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task Handle_FreeChat_HasNoGoalsAndNoTurnLimit_WhateverTheRequestSends()
+    {
+        // Arrange
+        var (handler, _, _) = CreateHandler([]);
+        var command = new StartAiPracticeSessionCommand(
+            ScenarioId: "free-chat",
+            ScenarioTitle: "Free Chat",
+            AiRole: "Friendly Chat Partner",
+            OpeningPrompt: "Hi, I'm Maya! What's on your mind?",
+            // A request cannot give a free chat goals: the server decides what a free chat is.
+            Objectives: ["Say hello", "Say goodbye"]);
+
+        // Act
+        var result = await handler.Handle(command, CancellationToken.None);
+
+        // Assert
+        Assert.Equal("free-chat", result.ScenarioId);
+        Assert.Empty(result.CallState!.Objectives);
+        Assert.Equal(0, result.CallState.MaxUserTurns);
+        Assert.False(result.CallState.HasEnded);
+        Assert.False(result.CallState.CanExtend);
+        Assert.Equal("Hi, I'm Maya! What's on your mind?", Assert.Single(result.Turns).Content);
+    }
+
+    [Fact]
+    public async Task Handle_FreeChat_NeverEndsHoweverLongItRuns()
+    {
+        var (handler, _, _) = CreateHandler([]);
+        var started = await handler.Handle(
+            new StartAiPracticeSessionCommand("free-chat", "Free Chat", AiRole: "Friendly Chat Partner", OpeningPrompt: "Hi!"),
+            CancellationToken.None);
+
+        // 0 = no limit: not even a hundred turns, with nothing done, ends a free chat.
+        var session = new AiPracticeSession { MaxUserTurns = 0, Status = "Active" };
+        Assert.False(AiCallPlan.HasEnded(session, [], userTurnCount: 100));
+        Assert.False(started.CallState!.HasEnded);
     }
 
     private static (StartAiPracticeSessionCommandHandler Handler, Mock<IApplicationDbContext> Context, Mock<IStudentAiContextCache> StudentContext) CreateHandler(

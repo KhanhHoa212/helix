@@ -12,7 +12,10 @@ namespace Helix.Infrastructure.Services;
 /// deleted in small batches. Rows of a session that can still refresh are never touched, so
 /// replay detection keeps working. Safe on several instances: each DELETE is independent.
 /// </summary>
-public sealed class RefreshTokenCleanupWorker(IServiceScopeFactory scopes, ILogger<RefreshTokenCleanupWorker> logger)
+public sealed class RefreshTokenCleanupWorker(
+    IServiceScopeFactory scopes,
+    ILogger<RefreshTokenCleanupWorker> logger,
+    WorkerHeartbeat? heartbeat = null)
     : BackgroundService
 {
     private const int BatchSize = 1000;
@@ -25,10 +28,12 @@ public sealed class RefreshTokenCleanupWorker(IServiceScopeFactory scopes, ILogg
             try
             {
                 await PurgeAsync(stoppingToken);
+                heartbeat?.Completed(WorkerHeartbeat.SessionCleanup);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
             catch (Exception exception)
             {
+                heartbeat?.Failed(WorkerHeartbeat.SessionCleanup, exception);
                 logger.LogError("Refresh-token cleanup failed ({ErrorType}); it will retry.", exception.GetType().Name);
             }
 

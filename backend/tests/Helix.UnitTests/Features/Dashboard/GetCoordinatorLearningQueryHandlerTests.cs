@@ -128,10 +128,71 @@ public class GetCoordinatorLearningQueryHandlerTests
         f.Db.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
 
+    [Fact]
+    public async Task Handle_WithMentorOfTheClass_ReadsTheClassEvidence()
+    {
+        var f = new Fixture(UserRole.Mentor); f.Class.MentorId = 7;
+        f.Enroll(11); f.Enroll(12); f.Assign(1);
+        f.Record(f.Session(1), 12, AttendanceStatus.Absent, true);
+        var learning = await f.Learning();
+        Assert.Equal(2, learning.Assignments.Missing);
+        Assert.Single(learning.Classes.Items);
+        var students = await f.Students();
+        Assert.Equal(2, students.Students.TotalCount);
+        f.Db.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Handle_WithMentorOfAnotherClass_SeesNoEvidence()
+    {
+        var f = new Fixture(UserRole.Mentor); f.Class.MentorId = 99;
+        f.Enroll(11); f.Enroll(12); f.Assign(1);
+        f.Record(f.Session(1), 12, AttendanceStatus.Absent, true);
+        var learning = await f.Learning();
+        Assert.Equal(0, learning.Assignments.Missing);
+        Assert.Equal(0, learning.Attendance.Absent);
+        Assert.Empty(learning.Classes.Items);
+        Assert.Equal(0, learning.AwaitingGrade);
+        var students = await f.Students();
+        Assert.Equal(0, students.Students.TotalCount);
+    }
+
+    [Fact]
+    public async Task Handle_WithHopeSchoolRepresentative_ReadsOnlyHopeStudentsAndNoStaffQueue()
+    {
+        var f = new Fixture(UserRole.HopeSchoolRepresentative);
+        f.Enroll(11); f.Enroll(12).Student!.Status = UserStatus.Pending;
+        var a = f.Assign(1);
+        f.Submit(1, a, 11, 1, SubmissionStatus.Submitted);
+        f.Submit(2, a, 12, 1, SubmissionStatus.Submitted);
+        f.Record(f.Session(1), 12, AttendanceStatus.Absent, true);
+        var learning = await f.Learning();
+        Assert.Equal(0, learning.Attendance.Absent);
+        Assert.Equal(1, learning.Assignments.AwaitingGrade);
+        Assert.Equal(1, learning.AwaitingGrade);
+        Assert.Empty(learning.MentorQueue);
+        Assert.Single(learning.Classes.Items);
+        var students = await f.Students();
+        Assert.Equal(11, Assert.Single(students.Students.Items).StudentId);
+        f.Db.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Handle_WithHopeSchoolRepresentativeAndArchivedClass_SeesNoEvidence()
+    {
+        var f = new Fixture(UserRole.HopeSchoolRepresentative); f.Class.Status = ClassStatus.Archived;
+        f.Enroll(11); f.Assign(1);
+        f.Record(f.Session(1), 11, AttendanceStatus.Absent, true);
+        var learning = await f.Learning();
+        Assert.Equal(0, learning.Attendance.Absent);
+        Assert.Equal(0, learning.Assignments.Missing);
+        Assert.Empty(learning.Classes.Items);
+        Assert.Equal(0, (await f.Students()).Students.TotalCount);
+    }
+
     [Theory]
-    [InlineData(UserRole.Mentor)]
     [InlineData(UserRole.Student)]
-    [InlineData(UserRole.HopeSchoolRepresentative)]
+    [InlineData(UserRole.Admin)]
     public async Task Handle_WithOtherRole_RejectsCoordinatorEvidence(UserRole role)
     {
         var f = new Fixture(role);
@@ -159,8 +220,8 @@ public class GetCoordinatorLearningQueryHandlerTests
         public Enrollment Enroll(long id, DateTimeOffset? at = null)
         {
             if (!_users.Any(u => u.Id == id)) _users.Add(new() { Id = id, FullName = $"Student {id}", Role = UserRole.Student });
-            var e = new Enrollment { Id = _enrollments.Count + 1, ClassId = 1, Class = Class, StudentId = id, EnrolledAt = at ?? new(2026, 8, 1, 0, 0, 0, TimeSpan.Zero) };
-            _enrollments.Add(e); return e;
+            var e = new Enrollment { Id = _enrollments.Count + 1, ClassId = 1, Class = Class, StudentId = id, Student = _users.First(u => u.Id == id), EnrolledAt = at ?? new(2026, 8, 1, 0, 0, 0, TimeSpan.Zero) };
+            _enrollments.Add(e); Class.Enrollments.Add(e); return e;
         }
         public Assignment Assign(long id, AssignmentStatus status = AssignmentStatus.Published)
         {

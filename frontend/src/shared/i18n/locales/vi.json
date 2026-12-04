@@ -82,6 +82,21 @@
     "language": {
       "choose": "Chọn ngôn ngữ"
     },
+    "appearance": {
+      "label": "Giao diện & bố cục",
+      "themeTitle": "Màu giao diện",
+      "layoutTitle": "Kiểu thanh điều hướng",
+      "themes": {
+        "light": "Sáng",
+        "paper": "Giấy ấm",
+        "dusk": "Xanh đêm dịu",
+        "lagoon": "Biển ngọc"
+      },
+      "layouts": {
+        "header": "Thanh trên",
+        "sidebar": "Thanh bên"
+      }
+    },
     "actions": {
       "cancel": "Hủy",
       "more": "Thao tác khác",
@@ -669,7 +684,6 @@
     "importStudents": "Nhập danh sách học viên",
     "systemAudit": "Hệ thống và nhật ký",
     "auditTrail": "Nhật ký hoạt động",
-    "aiAssistantReport": "Báo cáo trợ lý AI",
     "importReviews": "Duyệt danh sách nhập",
     "systemSchedule": "Lịch toàn hệ thống",
     "systemSettings": "Thiết lập hệ thống",
@@ -684,7 +698,7 @@
     "enrollments": "Ghi danh",
     "mentors": "Giảng viên",
     "timetable": "Thời khóa biểu",
-    "monitoring": "Theo dõi",
+    "monitoring": "Giám sát",
     "placementTest": "Kiểm tra đầu vào",
     "manageTests": "Ngân hàng câu hỏi",
     "placementResults": "Kết quả đầu vào",
@@ -728,7 +742,6 @@
     "usersDescription": "Quản lý tài khoản, vai trò và trạng thái",
     "bulkImportDescription": "Tạo tài khoản học viên từ danh sách Excel",
     "auditDescription": "Theo dõi sự kiện bảo mật và hoạt động tài khoản",
-    "aiAssistantReportDescription": "Mức sử dụng, chất lượng và lỗi của trợ lý học vụ",
     "importReviewsDescription": "Duyệt các yêu cầu nhập dữ liệu trong hệ thống",
     "scheduleDescription": "Xem thời khóa biểu và phân công phòng học",
     "settingsDescription": "Quản lý thiết lập và tham số hệ thống",
@@ -775,7 +788,10 @@
     "vocabGame": "Từ vựng TOEIC",
     "learningHub": "Trung tâm học tập",
     "hopeReports": "Báo cáo",
-    "hopeClasses": "Lớp học"
+    "hopeClasses": "Lớp học",
+    "systemMonitoring": "Giám sát hệ thống",
+    "monitoringDescription": "Tình trạng máy chủ, hàng đợi và bảo mật",
+    "taskMonitoring": "Giám sát tác vụ"
   },
   "auth": {
     "signIn": "Đăng nhập",
@@ -1521,7 +1537,6 @@
       "noDated": "Chưa có buổi học theo ngày",
       "noFutureHelp": "Mở mục Buổi học để xem buổi đang diễn ra, lịch sử và các buổi chưa được cập nhật trạng thái.",
       "noDatedHelp": "Hoàn tất thiết lập lớp hoặc thêm từng buổi học để tạo thời khóa biểu.",
-      "openContent": "Mở thời khóa biểu và nội dung giảng dạy",
       "after": "Các buổi tiếp theo",
       "progress": "Tiến độ triển khai",
       "progressRatio": "Đã hoàn thành {{done}} / {{total}} buổi học",
@@ -1533,7 +1548,18 @@
       "reviewStudents": "Xem học viên",
       "draftPreparation": "Chương trình còn là bản nháp · đang chuẩn bị",
       "configured": " đã thiết lập",
-      "notConfigured": " chưa thiết lập"
+      "notConfigured": " chưa thiết lập",
+      "roomReady": "Trực tuyến · đã có link",
+      "roomMissing": "Trực tuyến · chưa có link",
+      "classFacts": "Thông tin lớp",
+      "periodLabel": "Thời gian triển khai",
+      "mentorLabel": "Giảng viên phụ trách",
+      "sessionsLabel": "Buổi học",
+      "sessionsValue": "{{done}} / {{total}} buổi đã hoàn thành",
+      "onlineRoom": "Lớp học trực tuyến",
+      "allSessions": "Xem tất cả buổi học",
+      "roomLinkReady": "Đã có liên kết",
+      "roomLinkMissing": "Chưa có liên kết"
     },
     "classSessions": {
       "none": "Chưa có buổi học",
@@ -1859,11 +1885,6 @@
       "workspace": "Đang tải không gian quản lý lớp",
       "directory": "Đang tải danh sách lớp",
       "sessions": "Đang tải buổi học"
-    },
-    "classUpcoming": {
-      "none": "Chưa có buổi học sắp tới",
-      "hint": "Buổi học sắp tới sẽ xuất hiện tại đây sau khi tạo lịch lớp.",
-      "title": "Buổi học sắp tới"
     },
     "classContent": {
       "popupBlocked": "Cho phép mở cửa sổ bật lên để xem tài liệu này.",
@@ -2906,21 +2927,11 @@
   "monitoring": {
     "title": "Theo dõi",
     "intro": "So sánh tình hình giảng dạy và học tập. Xem minh chứng trước khi xử lý.",
-    "demoOn": "Đang bật dữ liệu minh họa.",
-    "liveHeading": "Dữ liệu vận hành và học tập thực tế.",
     "backOverview": "Về trang tổng quan →",
     "views": "Các chế độ theo dõi",
-    "demo": "Dữ liệu minh họa",
-    "sampleScope": "Phạm vi phân tích minh họa",
-    "sampleProgram": "Chương trình minh họa",
-    "sampleCourse": "Khóa học minh họa",
-    "allSamplePrograms": "Tất cả chương trình minh họa",
-    "allSampleCourses": "Tất cả khóa học minh họa",
-    "sampleDesign": "Minh họa mức cần hỗ trợ và tình hình lớp — chỉ dùng dữ liệu mẫu",
-    "sampleLimit": "Nhãn hỗ trợ và điểm tình hình lớp chỉ dùng để minh họa, chưa phải kết luận hay ngưỡng đã thống nhất. Hệ thống không lưu thao tác liên hệ hoặc can thiệp.",
-    "footer": "Dữ liệu thực và dữ liệu mẫu được hiển thị riêng. Chưa ghi nhận điểm danh không có nghĩa là vắng học. Quản lý việc triển khai lớp tại mục Thiết lập; xem buổi học và duyệt danh sách học viên ở các khu vực tương ứng. Trang này chưa hỗ trợ chấm điểm rủi ro hoặc theo dõi can thiệp.",
+    "footer": "Chưa ghi nhận điểm danh không có nghĩa là vắng học. Quản lý việc triển khai lớp tại mục Thiết lập; xem buổi học và duyệt danh sách học viên ở các khu vực tương ứng. Trang này chưa hỗ trợ chấm điểm rủi ro hoặc theo dõi can thiệp.",
     "liveScopeAria": "Phạm vi theo dõi dữ liệu thực",
-    "liveScope": "Phạm vi dữ liệu thực",
+    "liveScope": "Phạm vi dữ liệu",
     "periodAria": "Khoảng thời gian phân tích dữ liệu thực",
     "last4": "4 tuần gần nhất",
     "last8": "8 tuần gần nhất",
@@ -2941,11 +2952,11 @@
     "capacitySetup": "Sĩ số và cấu hình lớp",
     "capacitySetupHelp": "Gồm lớp sắp học hoặc đang học thuộc khóa học và chương trình đang triển khai. Tỷ lệ được tính theo lượt ghi danh, không phải số học viên riêng biệt.",
     "noOperational": "Phạm vi này chưa có lớp đang vận hành.",
-    "noMentor": "Chưa phân công giảng viên",
-    "ready": "Đã đủ cấu hình",
-    "assignMentor": "Phân công giảng viên →",
-    "setPeriod": "Thiết lập thời gian học →",
-    "configureSchedule": "Thiết lập lịch học →",
+    "noMentor": "Chưa gán",
+    "ready": "Đủ",
+    "assignMentor": "Thiếu giảng viên",
+    "setPeriod": "Thiếu thời gian",
+    "configureSchedule": "Thiếu lịch học",
     "sessionStatus": "Trạng thái buổi học",
     "sessionStatusHelp": "Trạng thái đã lưu của các buổi học trong nhóm lớp này. “Sắp diễn ra” là nhãn trạng thái, không khẳng định ngày học còn ở tương lai.",
     "sessions": "buổi học",
@@ -3011,19 +3022,12 @@
     "evidence": "Minh chứng",
     "inspect": "Xem minh chứng",
     "studentLimit": "Chỉ hiển thị học viên có bản ghi điểm danh được lưu hoặc có lượt bài tập đã đến hạn. Một học viên có thể xuất hiện ở nhiều lớp. Thiếu lịch sử ghi danh và điểm danh chưa rõ không được chuyển thành vắng học, bài chưa nộp hay điểm rủi ro.",
-    "demoTag": "Minh họa",
-    "liveTag": "Dữ liệu thực",
-    "sampleTag": "Dữ liệu mẫu",
     "loadingLive": "Đang tải dữ liệu thực",
     "liveFailed": "Không thể tải dữ liệu thực. Hệ thống không hiển thị dữ liệu mẫu để thay thế.",
     "retryLive": "Tải lại dữ liệu thực",
     "closeEvidence": "Đóng bảng minh chứng",
     "liveEvidenceLimit": "Minh chứng đã ghi nhận, chỉ để xem. Hệ thống không lưu kết luận rủi ro, thông báo, điểm số hay biện pháp hỗ trợ.",
-    "sampleEvidenceLimit": "Chỉ dùng để xem trước thiết kế. Dữ liệu giả lập không liên kết với tài khoản thật. Hệ thống không lưu thông báo, điểm số hay biện pháp hỗ trợ.",
     "notEnough": "Chưa đủ dữ liệu",
-    "refreshingLive": "Đang làm mới dữ liệu thực…",
-    "refreshLive": "Làm mới dữ liệu thực",
-    "demoSnapshot": "Ảnh chụp dữ liệu minh họa · không phải dữ liệu thực",
     "noTimestamp": "Chưa có thời điểm cập nhật dữ liệu thực",
     "tabOperations": "Vận hành",
     "tabLearning": "Học tập",
@@ -3031,9 +3035,6 @@
     "operationsIntro": "Cấu hình giảng dạy, sĩ số và phân công lớp",
     "learningIntro": "Điểm danh, bài nộp và bài chờ xử lý điểm",
     "studentsIntro": "Minh chứng để hỗ trợ học viên và theo dõi tình hình lớp",
-    "demoExplanation": "Mọi số liệu bên dưới đều giả lập để xem xét trải nghiệm. Bộ lọc chương trình và khóa học không áp dụng; khoảng thời gian và phân trang vẫn hoạt động.",
-    "liveExplanation": "Nhãn rủi ro và điểm tình hình lớp vẫn là minh họa. Trang này chưa triển khai điểm rủi ro thực hay quy trình can thiệp.",
-    "sampleScopeSummary": "{{count, number}} lớp giả lập · {{from}} – {{to}}. Bộ lọc mẫu không ảnh hưởng đến minh chứng thực.",
     "chooseProgram": "Chọn chương trình cho dữ liệu thực",
     "searchAriaProgram": "Tìm chương trình cho dữ liệu thực",
     "searchProgram": "Tìm chương trình…",
@@ -3072,7 +3073,6 @@
     "rosterNamed": "Danh sách lớp {{name}}",
     "absentCount": "{{count, number}} lượt vắng",
     "missingCount": "{{count, number}} chưa nộp",
-    "demoEvidence": "Minh chứng minh họa để xem xét trải nghiệm, chưa phải kết luận.",
     "recordedEvidence": "Minh chứng đã ghi nhận trong khoảng thời gian được chọn, chưa phải kết luận.",
     "attendanceFacts": "Điểm danh: có mặt / đi muộn / vắng / có phép",
     "unrecordedFacts": "Điểm danh chưa ghi nhận",
@@ -3156,8 +3156,6 @@
       "evidence2": "2 bài tập chưa nộp · 1 bài nộp muộn",
       "evidence3": "6 lượt điểm danh trong lớp chưa được ghi nhận"
     },
-    "demoLearningEligibility": "Dữ liệu minh họa: số liệu giả lập để xem xét trải nghiệm. Minh chứng thực chỉ gồm buổi học đã kết thúc có bản ghi điểm danh được lưu và bài tập đã đến hạn.",
-    "demoStudentsEligibility": "Dữ liệu minh họa: học viên giả lập, không liên kết với tài khoản thực. Điểm danh chưa rõ không được tính là vắng hay rủi ro.",
     "sampleContextByLevel": {
       "Class": "Lớp minh họa · {{context}}",
       "Course": "Khóa học minh họa · {{count, number}} lớp",
@@ -3172,7 +3170,117 @@
     "withoutPeriod_one": "{{count, number}} lớp chưa có thời gian học",
     "withoutPeriod_other": "{{count, number}} lớp chưa có thời gian học",
     "withoutSessions_one": "{{count, number}} lớp chưa có buổi học (không tính buổi đã hủy)",
-    "withoutSessions_other": "{{count, number}} lớp chưa có buổi học (không tính buổi đã hủy)"
+    "withoutSessions_other": "{{count, number}} lớp chưa có buổi học (không tính buổi đã hủy)",
+    "workspaceTitle": "Giám sát",
+    "tabTasks": "Công việc",
+    "openGrading": "Mở trang chấm bài",
+    "footerMentor": "Số liệu chỉ tính các lớp bạn phụ trách. Chưa ghi nhận điểm danh không có nghĩa là vắng học; mở lớp để điểm danh, chấm bài hoặc xem danh sách học viên.",
+    "updatedAt": "Cập nhật {{time}}",
+    "summaryLabel": "Tóm tắt nhanh:",
+    "filterBy": "Lọc: {{label}}",
+    "clearFilterOf": "Bỏ lọc {{label}}",
+    "clear": "Bỏ lọc",
+    "noRowsOnPage": "Không có dòng nào trên trang này khớp bộ lọc.",
+    "filterPage": "Lọc bảng lớp ở trang này",
+    "showClassTable": "Xem các lớp này ở bảng bên dưới",
+    "actions": "Thao tác",
+    "opsHealth": "Mức sẵn sàng của lớp",
+    "uniqueStudents": "Học viên riêng biệt",
+    "upcomingSessions": "Buổi sắp diễn ra",
+    "scheduleGaugeCaption": "{{done}}/{{total}} lớp đã có lịch học",
+    "inProgressClasses": "Lớp đang học",
+    "seatsOfCapacity": "{{seats}}/{{capacity}} chỗ",
+    "seatUse": "Chỗ đã dùng",
+    "draftClasses": "Lớp thuộc chương trình nháp",
+    "cancelledSessions": "Buổi đã hủy",
+    "mentorAssignedPill": "{{done}}/{{total}} lớp có giảng viên",
+    "classShareHeader": "Tỷ trọng lớp đang vận hành",
+    "mentorLoadSummary": "{{done}}/{{total}} lớp đang vận hành đã có giảng viên, {{missing}} lớp chưa có.",
+    "capacitySetupCount": "Sĩ số và cấu hình lớp ({{count, number}})",
+    "gapFilter": {
+      "withoutMentor": "Chưa có giảng viên",
+      "withoutPeriod": "Chưa có thời gian học",
+      "withoutSessions": "Chưa có buổi học"
+    },
+    "setupTabs": "Lọc lớp theo cấu hình",
+    "setupTab": {
+      "all": "Tất cả",
+      "needsSetup": "Cần cấu hình",
+      "ready": "Đủ cấu hình"
+    },
+    "seatsColumn": "Sĩ số",
+    "sessionsColumn": "Buổi sắp diễn ra",
+    "setupColumn": "Cấu hình",
+    "sessionsOfTotal": "trên tổng {{total}} buổi",
+    "noSessions": "Chưa có buổi học",
+    "learningHealth": "Tình hình học tập",
+    "periodRange": "{{from}} – {{to}}",
+    "attendedLabel": "Có mặt hoặc đi muộn",
+    "absentOrExcused": "Vắng hoặc có phép",
+    "recordingHelp": "Lượt điểm danh của buổi học đã kết thúc: đã ghi nhận so với chưa ghi nhận. Chưa ghi nhận không được tính là vắng.",
+    "attendanceInsight": "Trong {{weeks}} tuần: {{attended}} lượt có mặt hoặc đi muộn, {{absent}} lượt vắng, {{excused}} lượt có phép.",
+    "recordingInsight": "{{recorded}}/{{expected}} lượt điểm danh của buổi đã kết thúc đã được ghi nhận; {{unrecorded}} lượt chưa ghi nhận không tính là vắng.",
+    "assignmentInsight": "Đã nộp {{submitted}}/{{due}} lượt đến hạn; {{awaiting}} chờ chấm, {{unreleased}} chưa công bố điểm, {{returned}} đã trả điểm.",
+    "weeklyTrend": "Diễn biến {{count}} tuần",
+    "trendViews": "Số liệu của biểu đồ",
+    "flow": {
+      "attendance": "Tham dự",
+      "recording": "Ghi nhận điểm danh",
+      "assignments": "Bài tập"
+    },
+    "weeklyChartAria": "Biểu đồ {{count}} tuần: {{a}} và {{b}}",
+    "classLearningCount": "Minh chứng học tập theo lớp ({{count, number}})",
+    "classTabs": "Lọc lớp",
+    "classTab": {
+      "all": "Tất cả",
+      "followUp": "Còn việc cần xử lý",
+      "upToDate": "Đã cập nhật đủ"
+    },
+    "openClass": "Mở lớp",
+    "openClassNamed": "Mở lớp {{name}}",
+    "donutFilterHint": "Bấm một phần của biểu đồ để lọc bảng lớp ở trang này.",
+    "dueAssignments": "lượt bài đến hạn",
+    "noDueShort": "Chưa có bài đến hạn",
+    "mentorQueueSentence": "Bạn có {{awaiting}} bài chờ chấm và {{unreleased}} bài đã chấm nhưng chưa công bố điểm.",
+    "pageEvidence": "Minh chứng trên trang này",
+    "fact": {
+      "absent": "Lượt vắng",
+      "missing": "Bài chưa nộp",
+      "unrecorded": "Chưa ghi nhận"
+    },
+    "filterStudentsHint": "Lọc bảng học viên ở trang này",
+    "studentsOnPage": "Học viên trên trang",
+    "period": "Khoảng thời gian",
+    "evidenceGroups": "Nhóm theo minh chứng",
+    "evidenceGroupsHelp": "Chia các dòng của trang này theo lượt vắng và bài chưa nộp đã ghi nhận. Đây không phải phân loại rủi ro.",
+    "group": {
+      "both": "Có vắng và bài chưa nộp",
+      "absentOnly": "Chỉ có lượt vắng",
+      "missingOnly": "Chỉ có bài chưa nộp",
+      "neither": "Không có vắng hay bài chưa nộp"
+    },
+    "rowsOnPage": "dòng trên trang",
+    "noRowsShort": "Chưa có dòng nào",
+    "topOfPage": "Đầu danh sách trang này",
+    "sortNote": "Sắp theo số lượt vắng, sau đó đến bài chưa nộp.",
+    "noAbsenceOrMissing": "Trang này không có lượt vắng hay bài chưa nộp.",
+    "studentLearningCount": "Minh chứng học tập của học viên ({{count, number}})",
+    "studentTabs": "Lọc học viên",
+    "studentTab": {
+      "all": "Tất cả",
+      "followUp": "Có vắng hoặc bài chưa nộp",
+      "rest": "Còn lại"
+    },
+    "openEnrollment": "Mở trang ghi danh",
+    "openSessions": "Mở lịch buổi học",
+    "mentorClassesNamed": "Xem các lớp của {{name}}",
+    "viewClasses": "Xem lớp",
+    "setupHint": "Bấm một ô để mở danh sách lớp còn thiếu cấu hình đó. Lớp chưa có buổi học không tính buổi đã hủy.",
+    "attendedShort": "{{attended}}/{{recorded}} lượt có mặt",
+    "footerHope": "Số liệu chỉ tính học viên Hope School trong các lớp bạn được xem. Chưa ghi nhận điểm danh không có nghĩa là vắng học; mở lớp để xem kết quả từng học viên.",
+    "hopeQueueSentence": "Học viên Hope School có {{awaiting}} bài đang chờ giảng viên chấm và {{unreleased}} bài đã chấm nhưng chưa công bố điểm.",
+    "queueByClass": "Lớp có nhiều bài chờ xử lý nhất",
+    "queueByClassHelp": "Tính trên các lớp của trang này, bài đến hạn trong khoảng thời gian đã chọn."
   },
   "assessments": {
     "eyebrow": "Đánh giá năng lực",
@@ -7708,6 +7816,993 @@
       "unavailableDesc": "Hệ thống hiện chưa cung cấp endpoint chỉnh sửa cấu hình.",
       "scheduleUnavailableTitle": "Thời khóa biểu hệ thống chưa khả dụng",
       "scheduleUnavailableDesc": "Hệ thống chưa cung cấp endpoint truy vấn buổi học cho quản trị viên."
+    },
+    "monitoring": {
+      "title": "Giám sát hệ thống",
+      "description": "Tình trạng cơ sở dữ liệu, các hàng đợi chạy nền và tín hiệu đăng nhập bất thường, cập nhật liên tục.",
+      "loading": "Đang đọc trạng thái hệ thống",
+      "database": "Cơ sở dữ liệu",
+      "queuesTitle": "Hàng đợi chạy nền",
+      "queuesDescription": "Việc hệ thống tự làm phía sau. Bấm một dòng để xem ngưỡng và cách xử lý.",
+      "pronunciationOn": "Chấm phát âm đang bật. Hàng đợi nằm trong bộ nhớ máy chủ nên về 0 khi khởi động lại.",
+      "pronunciationOff": "Chấm phát âm đang tắt",
+      "workersOn": "Worker chạy nền đang bật trên máy chủ này",
+      "workersOffShort": "Worker chạy nền đang tắt trên máy chủ này",
+      "status": {
+        "Healthy": "Ổn định",
+        "Warning": "Cần chú ý",
+        "Critical": "Có sự cố",
+        "Off": "Đang tắt",
+        "Unknown": "Chưa rõ"
+      },
+      "age": {
+        "seconds_one": "{{count}} giây",
+        "seconds_other": "{{count}} giây",
+        "minutes_one": "{{count}} phút",
+        "minutes_other": "{{count}} phút",
+        "hours_one": "{{count}} giờ",
+        "hours_other": "{{count}} giờ",
+        "days_one": "{{count}} ngày",
+        "days_other": "{{count}} ngày"
+      },
+      "when": {
+        "yesterday": "Hôm qua {{time}}"
+      },
+      "strip": {
+        "label": "Tình trạng chung",
+        "healthy": "Mọi hệ thống đang hoạt động bình thường",
+        "warning_one": "{{count}} mục cần chú ý",
+        "warning_other": "{{count}} mục cần chú ý",
+        "critical_one": "{{count}} sự cố cần xử lý ngay",
+        "critical_other": "{{count}} sự cố cần xử lý ngay",
+        "criticalAndWarning_one": "{{count}} sự cố cần xử lý ngay · {{warnings}} mục cần chú ý",
+        "criticalAndWarning_other": "{{count}} sự cố cần xử lý ngay · {{warnings}} mục cần chú ý",
+        "unknown": "Chưa đọc được trạng thái hệ thống",
+        "detail": "Cơ sở dữ liệu phản hồi {{ms}} ms · {{people}} người đang đăng nhập",
+        "databaseDown": "Không đọc được cơ sở dữ liệu",
+        "workersOff": "Worker chạy nền đang tắt trên máy chủ này (môi trường phát triển), nên các hàng đợi chỉ hiện số để tham khảo.",
+        "updated": "Cập nhật {{time}}",
+        "stale": "Mất kết nối · số từ {{time}}",
+        "open": "Mở giám sát"
+      },
+      "refresh": {
+        "label": "Tự làm mới",
+        "off": "Tắt",
+        "30": "30 giây",
+        "60": "1 phút",
+        "300": "5 phút",
+        "now": "Làm mới",
+        "shortOff": "Tắt",
+        "short30": "30s",
+        "short60": "60s",
+        "short300": "5p"
+      },
+      "metrics": {
+        "database": "Phản hồi cơ sở dữ liệu",
+        "databaseOk": "Trong ngưỡng 800 ms",
+        "databaseSlow": "▲ Vượt ngưỡng 800 ms",
+        "databaseDown": "Không đọc được cơ sở dữ liệu",
+        "waiting": "Việc đang chờ",
+        "queuesAttention_one": "{{count}} hàng đợi cần chú ý",
+        "queuesAttention_other": "{{count}} hàng đợi cần chú ý",
+        "queuesOk_one": "Trên {{count}} hàng đợi, đều ổn",
+        "queuesOk_other": "Trên {{count}} hàng đợi, đều ổn",
+        "failed": "Lỗi trong 24 giờ",
+        "latestFailure": "Gần nhất: {{kind}}",
+        "noFailures": "Không có lỗi nào",
+        "people": "Người đang đăng nhập",
+        "nobody": "Chưa ai đăng nhập",
+        "seeQueues": "Xem tab Hàng đợi"
+      },
+      "columns": {
+        "queue": "Hàng đợi",
+        "waiting": "Đang chờ",
+        "failed": "Lỗi 24 giờ",
+        "oldest": "Chờ lâu nhất",
+        "status": "Trạng thái",
+        "completed": "Hoàn tất 24h"
+      },
+      "reasons": {
+        "stuck": "Có việc đã chờ {{age}}, worker có thể đã dừng",
+        "slow": "Việc cũ nhất đã chờ {{age}}",
+        "stalled_one": "{{count}} việc bị treo khi đang xử lý",
+        "stalled_other": "{{count}} việc bị treo khi đang xử lý",
+        "failed_one": "{{count}} lỗi trong 24 giờ qua",
+        "failed_other": "{{count}} lỗi trong 24 giờ qua",
+        "overdue_one": "{{count}} việc đã quá giờ chạy",
+        "overdue_other": "{{count}} việc đã quá giờ chạy",
+        "needsReconnect_one": "{{count}} tài khoản cần kết nối lại",
+        "needsReconnect_other": "{{count}} tài khoản cần kết nối lại",
+        "backlog_one": "{{count}} phiên hết hạn chưa được dọn",
+        "backlog_other": "{{count}} phiên hết hạn chưa được dọn",
+        "workersOff": "Không chạy trên máy chủ này",
+        "paused": "Dịch vụ chấm phát âm đang tạm dừng vì lỗi liên tiếp",
+        "busy_one": "{{count}} bản ghi đang chờ chấm",
+        "busy_other": "{{count}} bản ghi đang chờ chấm"
+      },
+      "queues": {
+        "email": {
+          "name": "Email hệ thống",
+          "short": "Kích hoạt tài khoản, đặt lại mật khẩu, thông báo",
+          "description": "Gửi email kích hoạt tài khoản, đặt lại mật khẩu và thông báo qua SMTP. Email chưa gửi được sẽ được thử lại tự động.",
+          "threshold": "Cần chú ý khi có email gửi thất bại trong 24 giờ. Có sự cố khi một email chờ quá 15 phút mà chưa gửi được.",
+          "action": "Kiểm tra cấu hình SMTP (máy chủ, tài khoản, mật khẩu ứng dụng) trên Azure. Người dùng chưa nhận được email kích hoạt có thể được gửi lại từ trang Người dùng."
+        },
+        "aiFeedback": {
+          "name": "AI nhận xét bài nộp",
+          "short": "Tự chấm và nhận xét bài viết của học viên",
+          "description": "Gọi AI để chấm và viết nhận xét cho bài nộp tự luận. Giảng viên duyệt nhận xét trước khi học viên thấy.",
+          "threshold": "Cần chú ý khi bài chờ quá 10 phút, có việc bị treo hoặc có lỗi trong 24 giờ. Có sự cố khi bài chờ quá 30 phút hoặc từ 5 lỗi trong 24 giờ.",
+          "action": "Kiểm tra khoá API và hạn mức của nhà cung cấp AI. Sau khi khắc phục, giảng viên có thể yêu cầu AI đánh giá lại bài nộp."
+        },
+        "scheduledAssignments": {
+          "name": "Giao bài hẹn giờ",
+          "short": "Tự công bố bài tập đúng giờ đã hẹn",
+          "description": "Công bố bài tập mà giảng viên đã hẹn giờ. Worker quét mỗi 15 giây.",
+          "threshold": "Cần chú ý khi có bài quá giờ hẹn 5 phút mà chưa được công bố. Có sự cố khi trễ quá 30 phút.",
+          "action": "Worker có thể đã dừng: khởi động lại ứng dụng trên Azure. Giảng viên vẫn có thể công bố bài tập thủ công trong lớp."
+        },
+        "attendanceExport": {
+          "name": "Xuất điểm danh",
+          "short": "Tạo file điểm danh theo yêu cầu",
+          "description": "Tạo file điểm danh theo yêu cầu của giảng viên và điều phối viên.",
+          "threshold": "Cần chú ý khi yêu cầu chờ quá 5 phút hoặc có lỗi trong 24 giờ. Có sự cố khi một file xử lý quá 10 phút.",
+          "action": "Thử xuất lại. Nếu vẫn lỗi, kiểm tra kết nối tới kho lưu trữ R2."
+        },
+        "catalogImport": {
+          "name": "Nhập ngân hàng câu hỏi",
+          "short": "Đọc tài liệu và đề xuất câu hỏi bằng AI",
+          "description": "Đọc tài liệu điều phối viên tải lên và đề xuất câu hỏi bằng AI cho ngân hàng câu hỏi.",
+          "threshold": "Cần chú ý khi một lượt nhập chờ quá 15 phút hoặc có lỗi trong 24 giờ. Có sự cố khi từ 3 lượt lỗi trong 24 giờ.",
+          "action": "Lượt nhập chờ quá lâu thường đã bị bỏ dở: báo điều phối viên chạy lại. Lỗi AI lặp lại thì kiểm tra khoá API và hạn mức."
+        },
+        "googleCalendar": {
+          "name": "Đồng bộ Google Calendar",
+          "short": "Đưa lịch học vào Google Calendar của người dùng",
+          "connected_one": "{{count}} tài khoản đã kết nối",
+          "connected_other": "{{count}} tài khoản đã kết nối",
+          "description": "Đồng bộ buổi học vào Google Calendar của những người đã liên kết tài khoản.",
+          "threshold": "Cần chú ý khi có tài khoản cần kết nối lại hoặc lần đồng bộ gần nhất bị lỗi. Có sự cố khi một tài khoản quá hạn đồng bộ 15 phút.",
+          "action": "Người dùng cần kết nối lại trong Hồ sơ, mục Google Calendar. Nếu nhiều tài khoản cùng quá hạn, kiểm tra cấu hình Google OAuth."
+        },
+        "fileCleanup": {
+          "name": "Dọn tệp đính kèm",
+          "short": "Xoá tệp của bài tập đã bị gỡ",
+          "description": "Xoá tệp của bài tập đã bị xoá khỏi kho lưu trữ R2 và đối soát tệp mồ côi.",
+          "threshold": "Cần chú ý khi có tệp quá hạn xoá 10 phút hoặc có lỗi đối soát trong 24 giờ. Có sự cố khi từ 20 tệp quá hạn.",
+          "action": "Kiểm tra quyền và kết nối tới kho lưu trữ R2."
+        },
+        "sessionCleanup": {
+          "name": "Dọn phiên đăng nhập",
+          "short": "Xoá phiên đã hết hạn mỗi giờ",
+          "description": "Xoá các phiên đăng nhập đã hết hạn để bảng phiên không phình to. Worker chạy mỗi giờ.",
+          "threshold": "Cần chú ý khi còn hơn 1.000 phiên hết hạn quá một ngày chưa được dọn. Có sự cố khi hơn 10.000.",
+          "action": "Worker có thể đã dừng: khởi động lại ứng dụng trên Azure."
+        },
+        "pronunciation": {
+          "name": "Chấm phát âm",
+          "short": "Chấm điểm phát âm cho lượt nói với AI",
+          "description": "Gửi bản ghi giọng nói của học viên sang dịch vụ chấm phát âm. Hàng đợi nằm trong bộ nhớ máy chủ, chứa tối đa 200 bản ghi.",
+          "threshold": "Cần chú ý khi dịch vụ tạm dừng hoặc có từ 50 bản ghi chờ. Có sự cố khi có từ 150 bản ghi chờ, vì hàng đợi sắp đầy và bản ghi mới sẽ bị bỏ qua.",
+          "action": "Kiểm tra dịch vụ chấm phát âm có đang chạy không. Khi dịch vụ tạm dừng, AI Speaking vẫn hoạt động nhưng báo cáo không có điểm phát âm."
+        }
+      },
+      "detail": {
+        "connections": "Tài khoản đã kết nối",
+        "completed": "Hoàn tất trong 24 giờ",
+        "failed": "Lỗi trong 24 giờ",
+        "oldest": "Việc chờ lâu nhất",
+        "lastFailure": "Lỗi gần nhất",
+        "threshold": "Ngưỡng cảnh báo",
+        "action": "Nên làm gì",
+        "offAction": "Worker không chạy trên máy chủ này (thường là máy phát triển). Số liệu vẫn đọc từ cơ sở dữ liệu chung để tham khảo; máy chủ chính trên Azure mới xử lý hàng đợi."
+      },
+      "security": {
+        "title": "Tín hiệu bảo mật",
+        "description": "Lấy từ nhật ký hệ thống. Nhập sai mật khẩu chỉ được ghi khi tài khoản bị khóa (sai 5 lần liên tiếp).",
+        "range": "Khoảng thời gian",
+        "today": "Hôm nay",
+        "week": "7 ngày",
+        "openAudit": "Xem trong nhật ký",
+        "rows": {
+          "loginFailed": "Đăng nhập bị từ chối",
+          "accountLocked": "Tài khoản bị khoá",
+          "tokenReuse": "Phiên bị dùng lại",
+          "passwordReset": "Đặt lại mật khẩu"
+        },
+        "wrongPassword": {
+          "label": "Đang bị nhập sai mật khẩu",
+          "detail_one": "{{count}} lần sai liên tiếp trong 24 giờ, chưa bị khóa",
+          "detail_other": "{{count}} lần sai liên tiếp trong 24 giờ, chưa bị khóa",
+          "none": "Không tài khoản nào nhập sai mật khẩu trong 24 giờ"
+        }
+      },
+      "failures": {
+        "title": "Lỗi gần đây",
+        "description": "Việc chạy nền thất bại trong 7 ngày qua",
+        "emptyTitle": "Không có lỗi nào",
+        "emptyBody": "7 ngày qua mọi việc chạy nền đều thành công."
+      },
+      "chart": {
+        "title": "Lượt đăng nhập 7 ngày",
+        "description": "Thành công và thất bại theo ngày",
+        "summary": "{{total}} lượt thành công, {{failed}} lượt sai",
+        "succeeded": "Thành công",
+        "failed": "Thất bại",
+        "today": "Hôm nay",
+        "aria": "Lượt đăng nhập 7 ngày qua: {{total}} thành công, {{failed}} thất bại",
+        "hoverDay": "{{day}}: {{ok}} thành công · {{fail}} thất bại ({{rate}}%)",
+        "successRate": "Tỷ lệ đạt: {{rate}}%",
+        "closeDetail": "Đóng chi tiết"
+      },
+      "failureKinds": {
+        "Expired": "Link hết hạn trước khi gửi",
+        "Timeout": "Hết thời gian chờ",
+        "SmtpAuth": "SMTP từ chối đăng nhập",
+        "SmtpConnection": "Không kết nối được SMTP",
+        "SmtpRejected": "SMTP từ chối gửi",
+        "GenerationFailed": "AI không tạo được nhận xét",
+        "Reconnect": "Cần kết nối lại",
+        "ConsentRequired": "Cần cấp lại quyền",
+        "GoogleUnavailable": "Google không phản hồi",
+        "CATALOG_AI_INVALID_OUTPUT": "AI trả kết quả sai định dạng",
+        "CATALOG_AI_INCOMPLETE_OUTPUT": "AI trả kết quả thiếu",
+        "CATALOG_AI_UNAVAILABLE": "AI tạm không phản hồi",
+        "CATALOG_AI_RATE_LIMITED": "AI đang giới hạn tần suất",
+        "CATALOG_AI_QUOTA_EXHAUSTED": "Hết hạn mức AI",
+        "CATALOG_AI_GENERATION_TIMEOUT": "AI xử lý quá lâu",
+        "CATALOG_AI_REQUEST_FAILED": "Gọi AI thất bại",
+        "CATALOG_AI_NOT_CONFIGURED": "Chưa cấu hình AI",
+        "CATALOG_AI_MODEL_UNAVAILABLE": "Mô hình AI không dùng được",
+        "Unknown": "Lỗi không rõ"
+      },
+      "roles": {
+        "Student": "Học viên",
+        "Mentor": "Giảng viên",
+        "Coordinator": "Điều phối",
+        "HopeSchoolRepresentative": "Hope School",
+        "Admin": "Quản trị"
+      },
+      "tabs": {
+        "label": "Mục giám sát",
+        "overview": "Tổng quan",
+        "queues": "Hàng đợi",
+        "security": "Bảo mật",
+        "server": "Máy chủ",
+        "assistant": "Trợ lý AI"
+      },
+      "attention": {
+        "title": "Cần chú ý",
+        "description": "Chỉ những mục cần bạn xem",
+        "security": "{{failed}} lần đăng nhập bị từ chối, {{reuse}} phiên bị dùng lại hôm nay",
+        "emptyTitle": "Không có gì cần chú ý",
+        "emptyBody": "Máy chủ, hàng đợi và bảo mật đều trong ngưỡng."
+      },
+      "queuesOff_one": "{{count}} hàng đợi đang tắt trên máy chủ này",
+      "queuesOff_other": "{{count}} hàng đợi đang tắt trên máy chủ này",
+      "showOff": "Hiện",
+      "hideOff": "Ẩn",
+      "donuts": {
+        "inspectHint": "Bấm để xem chi tiết",
+        "close": "Bỏ chọn",
+        "queuesTitle": "Tình trạng các hàng đợi",
+        "queuesDesc": "Hàng đợi đang ổn, cần chú ý hoặc đang tắt",
+        "queuesTotal": "Hàng đợi",
+        "queuesWaiting": "{{count}} chờ",
+        "openQueuesTab": "Mở danh sách hàng đợi",
+        "rolesTitle": "Người dùng hoạt động",
+        "rolesDesc": "Số tài khoản theo từng vai trò",
+        "rolesTotal": "Tài khoản",
+        "roleOther": "Vai trò khác",
+        "openUsers": "Mở danh sách tài khoản",
+        "lockedAccounts": "Tài khoản đang khóa",
+        "pendingAccounts": "Tài khoản chờ duyệt",
+        "securityTitle": "Cảnh báo bảo mật",
+        "securityDesc": "Đăng nhập bị từ chối, tài khoản bị khóa và phiên bị dùng lại trong 7 ngày",
+        "securityTotal": "Cảnh báo",
+        "securityEmpty": "Không có cảnh báo bảo mật",
+        "securityEmptyBody": "7 ngày qua không có đăng nhập bị từ chối, tài khoản bị khóa hay phiên bị dùng lại.",
+        "todayCount": "Hôm nay",
+        "weekCount": "7 ngày qua"
+      },
+      "hero": {
+        "eyebrow": "Giám sát hệ thống",
+        "verdictHealthy": "Mọi thứ đang chạy ổn định",
+        "verdictUnknown": "Chưa lấy được tình trạng hệ thống",
+        "subtitle": "Xem nhanh cơ sở dữ liệu phản hồi nhanh hay chậm, việc chạy nền trong 24 giờ, các dịch vụ đã kết nối và cảnh báo bảo mật. Số liệu tự cập nhật.",
+        "topologyLabel": "Các phần chính của hệ thống",
+        "nodeDb": "CSDL",
+        "nodeWorkers": "Việc chạy nền",
+        "nodeCalendar": "Calendar",
+        "nodeSpeech": "Phát âm AI",
+        "nodeSecurity": "Bảo mật",
+        "on": "Đang bật",
+        "off": "Đang tắt",
+        "configured": "Đã cấu hình",
+        "notConfigured": "Chưa cấu hình",
+        "securityClean": "Bình thường",
+        "securityEvents_one": "{{count}} cảnh báo",
+        "securityEvents_other": "{{count}} cảnh báo",
+        "verdictWarning_one": "{{count}} phần của hệ thống cần chú ý",
+        "verdictWarning_other": "{{count}} phần của hệ thống cần chú ý",
+        "verdictCritical_one": "{{count}} phần của hệ thống đang gặp sự cố",
+        "verdictCritical_other": "{{count}} phần của hệ thống đang gặp sự cố",
+        "calendarLinked_one": "{{count}} kết nối",
+        "calendarLinked_other": "{{count}} kết nối",
+        "workersOffHere": "Tắt ở máy này"
+      },
+      "gauge": {
+        "title": "Việc chạy nền 24 giờ",
+        "successRate": "Tỷ lệ thành công",
+        "completedUnit": "việc đã xong",
+        "waitingLabel": "Đang chờ xử lý",
+        "failedLabel": "Lỗi 24 giờ",
+        "oldestLabel": "Chờ lâu nhất",
+        "openQueues": "Xem các hàng đợi"
+      },
+      "peopleCard": {
+        "onlineUnit": "đang đăng nhập",
+        "lockedChip": "Bị khóa: {{count}}",
+        "pendingChip": "Chờ duyệt: {{count}}",
+        "importsChip": "Danh sách chờ duyệt: {{count}}"
+      },
+      "workload": {
+        "title": "Việc của từng hàng đợi",
+        "description": "Số việc đã xong, đang chờ và bị lỗi trong 24 giờ qua",
+        "completedShort": "{{count}} xong",
+        "waitingShort": "{{count}} chờ",
+        "failedShort": "{{count}} lỗi",
+        "throughputTitle": "So sánh các hàng đợi trong 24 giờ",
+        "throughputDesc": "Bấm vào một hàng đợi để xem số liệu và ngưỡng cảnh báo",
+        "throughputAria": "Biểu đồ số việc trong 24 giờ của từng hàng đợi",
+        "throughputHover": "{{name}}: {{done}} xong · {{wait}} chờ · {{fail}} lỗi (thành công {{rate}})",
+        "throughputRate": "Tỷ lệ thành công: {{rate}}",
+        "inspectQueue": "Mở chi tiết hàng đợi"
+      },
+      "securityCompare": {
+        "todayLabel": "Hôm nay",
+        "weekLabel": "7 ngày: {{count}}",
+        "openFilter": "Lọc nhật ký"
+      },
+      "server": {
+        "requestsLabel": "Request API · {{minutes}} phút qua",
+        "errorsLabel": "Lỗi máy chủ (5xx)",
+        "slowLabel": "Chậm hơn 3 giây",
+        "rateLimitedLabel": "Bị chặn vì gửi quá nhiều (429)",
+        "noRequests": "Chưa có request nào",
+        "errorsNone": "Không có lỗi",
+        "errorsWarn": "Cần chú ý từ 3 lỗi",
+        "slowShare": "{{percent}}% số request",
+        "rateLimitedNote": "Cần chú ý từ 30 lần",
+        "title": "Máy chủ API",
+        "description": "Số liệu đếm trong bộ nhớ của máy chủ đang trả lời, tính từ lúc khởi động.",
+        "version": "Phiên bản",
+        "commit": "Commit",
+        "commitUnknown": "Bản build không ghi commit",
+        "environment": "Môi trường",
+        "startedAt": "Khởi động lúc",
+        "uptime": "Đã chạy {{age}}",
+        "errorsSinceStart": "Lỗi 5xx từ lúc khởi động",
+        "lastError": "Gần nhất: {{when}}",
+        "reasons": {
+          "errors_one": "{{count}} lỗi máy chủ trong {{minutes}} phút qua",
+          "errors_other": "{{count}} lỗi máy chủ trong {{minutes}} phút qua",
+          "slow_one": "{{count}} request chậm hơn 3 giây trong {{minutes}} phút qua",
+          "slow_other": "{{count}} request chậm hơn 3 giây trong {{minutes}} phút qua",
+          "rateLimited_one": "{{count}} request bị chặn vì gửi quá nhiều",
+          "rateLimited_other": "{{count}} request bị chặn vì gửi quá nhiều",
+          "healthy": "Không có lỗi máy chủ trong {{minutes}} phút qua"
+        },
+        "routesTitle": "Endpoint lỗi nhiều nhất",
+        "routesDescription": "Trong {{minutes}} phút qua. Mở Log Stream trên Azure để xem chi tiết lỗi.",
+        "routesEmpty": "Không có endpoint nào lỗi trong {{minutes}} phút qua",
+        "routeCount_one": "{{count}} lỗi",
+        "routeCount_other": "{{count}} lỗi",
+        "threshold": "Cần chú ý khi có từ 3 lỗi 5xx, từ 30% request chậm hoặc từ 30 request bị chặn trong 15 phút. Có sự cố khi có từ 20 lỗi, hoặc lỗi chiếm từ 10% số request.",
+        "databaseTitle": "Cơ sở dữ liệu",
+        "databaseDescription": "Đọc trực tiếp từ PostgreSQL mỗi lần làm mới.",
+        "latency": "Thời gian phản hồi",
+        "latencyNote": "Cần chú ý khi trên 800 ms",
+        "size": "Dung lượng",
+        "sizeOf": "{{used}} / {{limit}}",
+        "sizeNoLimit": "Chưa đặt giới hạn dung lượng của gói",
+        "connections": "Kết nối đang mở",
+        "connectionsOf": "{{used}} / {{limit}}",
+        "percentUsed": "Đã dùng {{percent}}%",
+        "databaseUnavailable": "Không đọc được cơ sở dữ liệu",
+        "databaseThreshold": "Dung lượng và kết nối: cần chú ý từ 70%, có sự cố từ 90% giới hạn. Kết nối tính mọi client của máy chủ, kể cả pooler.",
+        "dbReasons": {
+          "slow": "Phản hồi chậm hơn 800 ms",
+          "size": "Đã dùng {{percent}}% dung lượng của gói",
+          "connections": "Đã dùng {{percent}}% số kết nối cho phép"
+        }
+      },
+      "workers": {
+        "title": "Worker chạy nền",
+        "description": "Mỗi worker còn sống không, vòng gần nhất xong lúc nào, có đang lỗi liên tục không.",
+        "names": {
+          "email": "Gửi email",
+          "aiFeedback": "Nhận xét AI cho bài nộp",
+          "scheduledAssignments": "Giao bài theo lịch",
+          "attendanceExport": "Xuất file điểm danh",
+          "attendanceFinalization": "Chốt điểm danh",
+          "fileCleanup": "Dọn file bài tập",
+          "sessionCleanup": "Dọn phiên đăng nhập",
+          "googleCalendar": "Đồng bộ Google Calendar",
+          "pronunciation": "Chấm phát âm",
+          "assistantRetention": "Dọn nội dung trò chuyện trợ lý AI"
+        },
+        "reasons": {
+          "stopped": "Đã dừng hẳn, cần khởi động lại máy chủ",
+          "stoppedWith": "Đã dừng vì lỗi {{type}}, cần khởi động lại máy chủ",
+          "silent": "Không chạy xong vòng nào trong {{age}}",
+          "failing_one": "Lỗi {{count}} vòng liên tiếp",
+          "failing_other": "Lỗi {{count}} vòng liên tiếp"
+        },
+        "lastLoop": "Vòng gần nhất xong {{age}} trước",
+        "noLoopYet": "Chưa chạy xong vòng nào từ lúc khởi động",
+        "every": "Mỗi {{age}}",
+        "onDemand": "Chạy khi có việc",
+        "lastFailure": "Lỗi gần nhất: {{type}} lúc {{when}}",
+        "noneRunning": "Máy chủ này không chạy worker nào.",
+        "offList_one": "{{count}} worker không chạy trên máy chủ này: {{names}}",
+        "offList_other": "{{count}} worker không chạy trên máy chủ này: {{names}}",
+        "threshold": "Có sự cố khi worker đã dừng, hoặc im lặng quá 3 vòng (ít nhất 15 phút). Cần chú ý khi lỗi từ 3 vòng liên tiếp. Chấm phát âm chỉ chạy khi có bài nên không xét im lặng."
+      },
+      "ai": {
+        "title": "Gemini",
+        "description": "Các lần gọi Gemini của máy chủ này trong {{minutes}} phút qua, tính cả lần thử lại.",
+        "reasons": {
+          "down_one": "{{count}} lần gọi liên tiếp đều thất bại, nhận xét AI đang không chạy",
+          "down_other": "{{count}} lần gọi liên tiếp đều thất bại, nhận xét AI đang không chạy",
+          "auth": "Gemini từ chối API key (401/403)",
+          "quota_one": "Bị giới hạn quota {{count}} lần trong {{minutes}} phút qua",
+          "quota_other": "Bị giới hạn quota {{count}} lần trong {{minutes}} phút qua",
+          "failing_one": "{{count}} lần gọi lỗi trong {{minutes}} phút qua",
+          "failing_other": "{{count}} lần gọi lỗi trong {{minutes}} phút qua",
+          "noCalls": "Chưa có lần gọi nào từ lúc máy chủ khởi động",
+          "notConfigured": "Chưa cấu hình API key nên các tính năng AI đang tắt",
+          "healthy": "Các lần gọi trong {{minutes}} phút qua đều ổn"
+        },
+        "actions": {
+          "down": "Xem Log Stream trên Azure và trang trạng thái của Google AI. Bài nộp vẫn được giữ lại và sẽ được nhận xét khi Gemini chạy lại.",
+          "auth": "Kiểm tra Gemini:ApiKey trong cấu hình Azure: key có thể đã bị thu hồi, hết hạn hoặc sai dự án.",
+          "quota": "Kiểm tra hạn mức trên Google AI Studio; nếu bị chặn thường xuyên thì cần nâng gói hoặc giảm số lần gọi.",
+          "failing": "Thường là lỗi tạm thời. Nếu kéo dài, xem Log Stream để biết loại lỗi."
+        },
+        "calls": "Lần gọi",
+        "failures": "Lỗi",
+        "average": "Thời gian trung bình",
+        "kinds": {
+          "quota": "Hết quota (429)",
+          "auth": "Sai API key (401/403)",
+          "unavailable": "Gemini lỗi (5xx)",
+          "timeout": "Không có phản hồi",
+          "rejected": "Yêu cầu bị từ chối (4xx)"
+        },
+        "models": "Model đã gọi",
+        "modelCalls_one": "{{count}} lần · {{failed}} lỗi",
+        "modelCalls_other": "{{count}} lần · {{failed}} lỗi",
+        "sinceStart": "Từ lúc khởi động: {{calls}} lần gọi, {{failures}} lỗi",
+        "lastSuccess": "thành công gần nhất {{when}}",
+        "lastFailure": "lỗi gần nhất {{kind}} lúc {{when}}",
+        "threshold": "Có sự cố khi 5 lần gọi liên tiếp thất bại hoặc API key bị từ chối. Cần chú ý khi bị giới hạn quota, hoặc từ 3 lần lỗi trong một giờ. Số liệu nằm trong bộ nhớ nên về 0 khi khởi động lại."
+      },
+      "bento": {
+        "health": "Chỉ số sức khỏe",
+        "updatedEvery": "{{time}} · Tự làm mới {{every}}",
+        "updatedManual": "{{time}} · Không tự làm mới",
+        "pill": "{{pct}}% ổn định · {{verdict}}",
+        "pillLoading": "Đang kiểm tra",
+        "loadFailed": "Không tải được số liệu giám sát",
+        "gaugeCaption": "{{healthy}} trên {{total}} mục ổn định",
+        "gaugeNone": "Chưa có mục nào đang chạy",
+        "gaugeLabel": "Sức khỏe {{value}}%, {{caption}}",
+        "kpiFilter": "Bấm để lọc bảng theo tình trạng này",
+        "summary": "Tóm tắt nhanh:",
+        "chartHint": "Rê chuột, chạm hoặc dùng phím mũi tên để xem từng ngày.",
+        "tableTitle": "Đầu mục giám sát ({{count}})",
+        "tabsLabel": "Lọc theo tình trạng",
+        "tabs": {
+          "all": "Tất cả",
+          "attention": "Cần chú ý",
+          "healthy": "Ổn định"
+        },
+        "filter": "Lọc: {{label}}",
+        "clear": "Bỏ lọc",
+        "clearFilter": "Bỏ lọc {{label}}",
+        "open": "Mở",
+        "openItem": "Mở {{name}}",
+        "noRows": "Không có mục nào khớp bộ lọc.",
+        "donutHint": "Rê chuột để xem nhanh, bấm để lọc bảng.",
+        "admin": {
+          "gaugeCaption": "{{healthy}} trên {{total}} phần ổn định",
+          "mini": {
+            "database": "Phản hồi DB",
+            "errors": "Lỗi API {{minutes}} phút",
+            "waiting": "Việc đang chờ",
+            "open": "Bấm để mở tab chi tiết"
+          },
+          "specs": {
+            "version": "Phiên bản",
+            "environment": "Môi trường",
+            "uptime": "Đã chạy",
+            "users": "Người đang hoạt động"
+          },
+          "trend": {
+            "title": "Đăng nhập {{days}} ngày",
+            "first": "Thành công",
+            "second": "Thất bại",
+            "compare": "Tỉ lệ thất bại",
+            "aria": "Biểu đồ đăng nhập {{days}} ngày: thành công và thất bại",
+            "summary": "{{days}} ngày qua có {{ok}} lượt đăng nhập thành công và {{failed}} lượt thất bại. Hiện có {{accounts}} tài khoản đang sai mật khẩu liên tiếp và {{locked}} tài khoản bị khóa."
+          },
+          "names": {
+            "server": "Máy chủ API",
+            "database": "Cơ sở dữ liệu",
+            "ai": "Gemini AI",
+            "workers": "Việc nền",
+            "queues": "Hàng đợi",
+            "security": "Đăng nhập và bảo mật"
+          },
+          "figures": {
+            "server": "Yêu cầu {{minutes}} phút",
+            "database": "Thời gian phản hồi",
+            "ai": "Lượt gọi {{minutes}} phút",
+            "workers": "Đang chạy bình thường",
+            "queues": "Việc đang chờ",
+            "security": "Tài khoản sai liên tiếp"
+          },
+          "meters": {
+            "server": "{{value}}% yêu cầu không lỗi trong {{minutes}} phút qua",
+            "database": "Còn trống {{value}}% dung lượng gói",
+            "ai": "{{value}}% lượt gọi Gemini thành công",
+            "workers": "{{value}}% việc nền đang chạy bình thường",
+            "queues": "{{value}}% việc xong trong 24 giờ không bị lỗi",
+            "security": "{{value}}% lượt đăng nhập hôm nay thành công",
+            "none": "Chưa đủ số liệu để tính"
+          },
+          "sentences": {
+            "databaseOk": "Phản hồi {{ms}} ms, dung lượng và kết nối trong giới hạn",
+            "workersOk": "Mọi việc nền chạy bình thường",
+            "workersOff": "Việc nền đang tắt trên máy chủ này",
+            "workersSomeOff": "{{running}} việc nền đang chạy, {{off}} việc đang tắt trên máy chủ này",
+            "queuesOk": "Mọi hàng đợi chạy bình thường",
+            "queuesFlagged_one": "{{count}} hàng đợi cần chú ý: {{names}}",
+            "queuesFlagged_other": "{{count}} hàng đợi cần chú ý: {{names}}",
+            "security": "Hôm nay {{failed}} lần sai mật khẩu, {{locked}} lần khóa tài khoản"
+          },
+          "columns": {
+            "item": "Thành phần",
+            "stability": "Mức ổn định",
+            "status": "Trạng thái",
+            "figure": "Số liệu",
+            "action": "Mở tab chi tiết"
+          },
+          "donutTitle": "Các phần đang theo dõi",
+          "donutCenter": "phần đang theo dõi",
+          "donutEmpty": "Chưa có phần nào",
+          "priorityTitle": "Nên xử lý trước",
+          "priorityEmpty": "Không có phần nào cần xử lý.",
+          "openTab": "Mở tab {{name}}"
+        }
+      }
+    },
+    "home": {
+      "title": "Tổng quan",
+      "metrics": {
+        "acrossRoles": "Trên 5 vai trò",
+        "activeShare": "{{percent}}% tổng số · {{inactive}} ngừng hoạt động",
+        "pending": "Chờ kích hoạt",
+        "pendingNote": "Chưa đặt mật khẩu lần đầu",
+        "pendingNone": "Không có tài khoản nào chờ",
+        "online": "Đang đăng nhập",
+        "onlineNote": "Có phiên còn hiệu lực"
+      },
+      "todo": {
+        "title": "Việc cần xử lý",
+        "description": "Những thứ đang chờ quản trị viên",
+        "tokenReuse_one": "{{count}} phiên bị dùng lại hôm nay",
+        "tokenReuse_other": "{{count}} phiên bị dùng lại hôm nay",
+        "tokenReuseDetail": "Có thể có phiên đăng nhập bị đánh cắp",
+        "imports_one": "{{count}} danh sách học viên chờ duyệt",
+        "imports_other": "{{count}} danh sách học viên chờ duyệt",
+        "importsDetail": "Danh sách cũ nhất đã chờ {{age}}",
+        "importsDetailNoAge": "Hope School đã gửi lên",
+        "pending_one": "{{count}} tài khoản chưa kích hoạt",
+        "pending_other": "{{count}} tài khoản chưa kích hoạt",
+        "pendingDetail": "Gửi lại email kích hoạt nếu cần",
+        "locked_one": "{{count}} tài khoản đang bị khoá tạm",
+        "locked_other": "{{count}} tài khoản đang bị khoá tạm",
+        "lockedDetail": "Do đăng nhập sai nhiều lần",
+        "loginFailed_one": "{{count}} lần đăng nhập bị từ chối hôm nay",
+        "loginFailed_other": "{{count}} lần đăng nhập bị từ chối hôm nay",
+        "loginFailedDetail": "Nhiều hơn bình thường",
+        "emptyTitle": "Không có việc nào cần xử lý",
+        "emptyBody": "Hệ thống ổn định, không có tài khoản hay danh sách nào đang chờ."
+      },
+      "activity": {
+        "title": "Hoạt động gần đây",
+        "description": "Thay đổi mới nhất trong nhật ký hệ thống",
+        "viewAll": "Xem tất cả",
+        "error": "Không tải được nhật ký. Thử tải lại trang.",
+        "empty": "Chưa có hoạt động nào."
+      },
+      "roles": {
+        "description": "Số tài khoản và số người đang đăng nhập",
+        "online_one": "{{count}} người đang đăng nhập",
+        "online_other": "{{count}} người đang đăng nhập",
+        "offline": "Không ai đang đăng nhập",
+        "totalLabel": "Tổng tài khoản",
+        "accountsUnit": "{{count}} tài khoản",
+        "openRoleList": "Mở danh sách {{role}}",
+        "inspectHint": "Bấm để xem chi tiết",
+        "closeDetail": "Đóng chi tiết"
+      },
+      "hero": {
+        "eyebrow": "{{date}} · Quản trị HELIX",
+        "greetingMorning": "Chào buổi sáng, ",
+        "greetingAfternoon": "Chào buổi chiều, ",
+        "greetingEvening": "Chào buổi tối, ",
+        "fallbackName": "Quản trị viên",
+        "summaryAttention_one": "Có {{count}} việc cần kiểm tra và {{online}} người đang đăng nhập.",
+        "summaryAttention_other": "Có {{count}} việc cần kiểm tra và {{online}} người đang đăng nhập.",
+        "summaryClear": "Mọi thứ đang chạy ổn định, {{online}} người đang đăng nhập.",
+        "summaryLoading": "Đang tải số liệu tài khoản và hệ thống…",
+        "opsTitle": "Việc cần xem hôm nay",
+        "stepImports": "Duyệt hồ sơ",
+        "stepImportsWait_one": "{{count}} chờ",
+        "stepImportsWait_other": "{{count}} chờ",
+        "stepImportsClear": "Thông suốt",
+        "stepAccounts": "Tài khoản",
+        "stepAccountsPending": "{{count}} chờ",
+        "stepAccountsActive": "{{count}} đã kích hoạt",
+        "stepHealth": "Hạ tầng",
+        "stepAudit": "Kiểm toán",
+        "stepAuditHint": "Nhật ký"
+      },
+      "pulse": {
+        "title": "Đang đăng nhập",
+        "unit": "người",
+        "dbLabel": "Cơ sở dữ liệu",
+        "dbLatency": "Cơ sở dữ liệu: {{ms}} ms",
+        "dbDown": "Mất kết nối",
+        "activeAccounts": "{{active}}/{{total}} tài khoản đã kích hoạt",
+        "checkedAt": "Cập nhật lúc {{time}}",
+        "openMonitoring": "Mở giám sát",
+        "viewAlerts": "Xem cảnh báo"
+      },
+      "attention": {
+        "label": "Việc chờ xử lý",
+        "clearTitle": "Không tồn đọng",
+        "clearSub": "Mọi hàng đợi đều sạch & an toàn",
+        "pendingSub": "Bấm để đi tới danh sách cần xử lý"
+      },
+      "activation": {
+        "title": "Tỷ lệ kích hoạt",
+        "ladderLabel": "Truy cập nhanh theo vai trò",
+        "roleShort": {
+          "Student": "HV",
+          "Mentor": "GV",
+          "Coordinator": "ĐP",
+          "HopeSchoolRepresentative": "HS",
+          "Admin": "AD"
+        },
+        "roleTip": "{{role}}: {{count}} tài khoản ({{online}} đang đăng nhập)"
+      }
+    },
+    "taskMonitoring": {
+      "nodesLabel": "Các tác vụ",
+      "listTitle": "Tình trạng từng tác vụ",
+      "listDescription": "Bấm vào một dòng để mở trang xử lý việc đó.",
+      "attentionDescription": "Việc nặng nhất ở trên cùng, kèm chỗ để xử lý.",
+      "workersOff": "Việc nền đang tắt trên máy chủ này",
+      "tileNotes": {
+        "none": "Không có việc tồn"
+      },
+      "tiles": {
+        "notTaken": "Buổi chưa điểm danh",
+        "toGrade": "Bài chờ chấm",
+        "toReview": "Nhận xét AI chờ duyệt",
+        "scheduled": "Bài đã hẹn giờ giao",
+        "listsToReview": "Danh sách chờ duyệt",
+        "aiResultsToReview": "Kết quả AI chờ duyệt",
+        "gradingLate": "Bài chờ chấm quá 3 ngày",
+        "listsWaiting": "Danh sách chờ duyệt",
+        "overLimit": "Vượt giới hạn vắng",
+        "atLimit": "Chạm giới hạn vắng",
+        "missedWork": "Bài bỏ lỡ 14 ngày"
+      },
+      "eyebrow": {
+        "coordinator": "Giám sát tác vụ · Điều phối viên",
+        "mentor": "Giám sát tác vụ · Mentor",
+        "student": "Giám sát tác vụ · Học viên",
+        "hopeSchool": "Giám sát tác vụ · Hope School"
+      },
+      "subtitle": {
+        "coordinator": "Danh sách chờ duyệt, job ngân hàng câu hỏi AI, điểm danh, chấm bài và giao bài theo lịch của toàn bộ các lớp.",
+        "mentor": "Các việc ở lớp bạn dạy: điểm danh, chấm bài, nhận xét AI, bài hẹn giờ, file điểm danh và lịch Google.",
+        "hopeSchool": "Danh sách học sinh đã gửi, học sinh sắp vắng quá buổi và học sinh bỏ bài tập."
+      },
+      "attentionEmpty": {
+        "coordinator": "Không có danh sách, job hay lớp nào cần bạn xử lý.",
+        "mentor": "Lớp của bạn không có việc nào tồn.",
+        "student": "Bạn không có bài quá hạn và chưa chạm giới hạn vắng.",
+        "hopeSchool": "Không có danh sách hay học sinh nào cần chú ý."
+      },
+      "thresholds": {
+        "coordinator": "Cần chú ý khi danh sách chờ quá 2 ngày (có sự cố khi quá 7 ngày), có kết quả AI chờ duyệt trong 7 ngày, buổi đã kết thúc mà chưa điểm danh, bài chờ chấm quá 3 ngày hoặc từ 3 nhận xét AI lỗi trong 24 giờ. Bài hẹn giờ trễ hoặc giao lỗi là sự cố.",
+        "mentor": "Cần chú ý khi buổi đã kết thúc mà chưa điểm danh, bài chờ chấm quá 3 ngày, nhận xét AI lỗi hoặc chờ duyệt quá 2 ngày. Bài hẹn giờ trễ, giao lỗi hoặc file điểm danh xuất quá 10 phút là sự cố.",
+        "hopeSchool": "Cần chú ý khi danh sách bị từ chối hoặc chờ duyệt quá 2 ngày, khi học sinh chạm giới hạn vắng, hoặc bỏ từ 3 bài trong 14 ngày. Vượt giới hạn vắng là sự cố."
+      },
+      "verdict": {
+        "unknown": "Đang tải tình trạng tác vụ",
+        "healthy": "Mọi tác vụ đang ổn",
+        "warning_one": "{{count}} tác vụ cần chú ý",
+        "warning_other": "{{count}} tác vụ cần chú ý",
+        "critical_one": "{{count}} tác vụ có sự cố",
+        "critical_other": "{{count}} tác vụ có sự cố"
+      },
+      "items": {
+        "attendance": {
+          "name": "Điểm danh",
+          "healthy": "Mọi buổi đã kết thúc trong 7 ngày đều đã được điểm danh",
+          "at": "Buổi bị sót sớm nhất: {{when}}",
+          "action": "Mở để điểm danh bù hoặc báo lại",
+          "facts": {
+            "waiting": "Còn hôm nay",
+            "attention": "Chưa điểm danh",
+            "done": "Đã điểm danh"
+          },
+          "reasons": {
+            "notTaken_one": "{{count}} buổi đã kết thúc mà chưa điểm danh, hệ thống đã tự ghi vắng cả lớp",
+            "notTaken_other": "{{count}} buổi đã kết thúc mà chưa điểm danh, hệ thống đã tự ghi vắng cả lớp",
+            "notFinalized_one": "{{count}} buổi đã qua hơn 1 giờ mà chưa được đóng",
+            "notFinalized_other": "{{count}} buổi đã qua hơn 1 giờ mà chưa được đóng"
+          }
+        },
+        "grading": {
+          "name": "Chấm bài",
+          "healthy": "Không có bài nào chờ chấm quá 3 ngày",
+          "at": "Bài chờ lâu nhất đã nộp {{age}} trước",
+          "action": "Mở trang chấm bài",
+          "facts": {
+            "waiting": "Chờ chấm",
+            "attention": "Quá 3 ngày",
+            "done": "Đã chấm 7 ngày"
+          },
+          "reasons": {
+            "gradingLate_one": "{{count}} bài chờ chấm quá 3 ngày",
+            "gradingLate_other": "{{count}} bài chờ chấm quá 3 ngày"
+          }
+        },
+        "aiFeedback": {
+          "name": "Nhận xét AI",
+          "healthy": "Nhận xét AI đang chạy bình thường",
+          "at": "Bản nhận xét chờ duyệt lâu nhất tạo {{age}} trước",
+          "action": "Mở để duyệt hoặc chấm tay",
+          "facts": {
+            "waiting": "Đang tạo",
+            "attention": "Chờ duyệt",
+            "failed": "Lỗi 24 giờ",
+            "done": "Đã tạo 24 giờ"
+          },
+          "reasons": {
+            "stuck_one": "{{count}} bài đang tạo nhận xét quá 15 phút",
+            "stuck_other": "{{count}} bài đang tạo nhận xét quá 15 phút",
+            "failed_one": "{{count}} bài không tạo được nhận xét AI trong 24 giờ qua, cần chấm tay",
+            "failed_other": "{{count}} bài không tạo được nhận xét AI trong 24 giờ qua, cần chấm tay",
+            "reviewLate_one": "{{count}} bản nhận xét chờ duyệt, bản cũ nhất đã quá 2 ngày",
+            "reviewLate_other": "{{count}} bản nhận xét chờ duyệt, bản cũ nhất đã quá 2 ngày"
+          }
+        },
+        "scheduledAssignments": {
+          "name": "Giao bài theo lịch",
+          "healthy": "Các bài hẹn giờ đều được giao đúng giờ",
+          "at": "Lần giao tiếp theo: {{when}}",
+          "action": "Mở danh sách bài tập",
+          "facts": {
+            "waiting": "Đã hẹn giờ",
+            "attention": "Trễ giờ giao",
+            "failed": "Giao lỗi",
+            "done": "Đã giao 24 giờ"
+          },
+          "reasons": {
+            "scheduleFailed_one": "{{count}} bài hẹn giờ giao không thành công, cần giao lại",
+            "scheduleFailed_other": "{{count}} bài hẹn giờ giao không thành công, cần giao lại",
+            "overdue_one": "{{count}} bài đã quá giờ hẹn hơn 5 phút mà chưa được giao",
+            "overdue_other": "{{count}} bài đã quá giờ hẹn hơn 5 phút mà chưa được giao"
+          }
+        },
+        "attendanceExports": {
+          "name": "Xuất file điểm danh",
+          "healthy": "Các file bạn yêu cầu đều xuất xong",
+          "at": "Yêu cầu chờ lâu nhất gửi {{age}} trước",
+          "action": "Mở lớp để xuất lại",
+          "facts": {
+            "waiting": "Đang xử lý",
+            "failed": "Lỗi 24 giờ",
+            "done": "Sẵn sàng 24 giờ"
+          },
+          "reasons": {
+            "stuck_one": "{{count}} file đang xuất quá 10 phút",
+            "stuck_other": "{{count}} file đang xuất quá 10 phút",
+            "failed_one": "{{count}} file xuất lỗi trong 24 giờ qua",
+            "failed_other": "{{count}} file xuất lỗi trong 24 giờ qua"
+          }
+        },
+        "googleCalendar": {
+          "name": "Google Calendar",
+          "healthy": "Lịch đang đồng bộ bình thường",
+          "at": "Đồng bộ gần nhất: {{when}}",
+          "action": "Mở hồ sơ để kết nối lại",
+          "reasons": {
+            "notConfigured": "Máy chủ chưa cấu hình Google Calendar",
+            "notConnected": "Bạn chưa kết nối Google Calendar",
+            "reconnect": "Google đã thu hồi quyền, cần kết nối lại",
+            "syncError": "Lần đồng bộ gần nhất bị lỗi, hệ thống sẽ thử lại",
+            "syncLate": "Lịch đã trễ đồng bộ hơn 10 phút"
+          }
+        },
+        "importReviews": {
+          "name": "Duyệt danh sách học sinh",
+          "healthy": "Không có danh sách nào chờ quá 2 ngày",
+          "at": "Danh sách chờ lâu nhất gửi {{age}} trước",
+          "action": "Mở trang duyệt danh sách",
+          "facts": {
+            "waiting": "Chờ duyệt",
+            "attention": "Quá 2 ngày",
+            "done": "Đã duyệt 7 ngày"
+          },
+          "reasons": {
+            "waitingLong_one": "{{count}} danh sách của Hope School chờ duyệt quá 2 ngày",
+            "waitingLong_other": "{{count}} danh sách của Hope School chờ duyệt quá 2 ngày"
+          }
+        },
+        "questionBank": {
+          "name": "Ngân hàng câu hỏi AI",
+          "healthy": "Các job tạo câu hỏi đang chạy bình thường",
+          "at": "Job chờ lâu nhất tạo {{age}} trước",
+          "action": "Mở ngân hàng câu hỏi",
+          "facts": {
+            "waiting": "Đang chạy",
+            "attention": "Chờ duyệt",
+            "failed": "Lỗi 24 giờ",
+            "done": "Hoàn tất 24 giờ"
+          },
+          "reasons": {
+            "stuck_one": "{{count}} job đã hết thời gian xử lý mà chưa xong",
+            "stuck_other": "{{count}} job đã hết thời gian xử lý mà chưa xong",
+            "failed_one": "{{count}} job lỗi trong 24 giờ qua",
+            "failed_other": "{{count}} job lỗi trong 24 giờ qua",
+            "review_one": "{{count}} kết quả AI đang chờ bạn duyệt",
+            "review_other": "{{count}} kết quả AI đang chờ bạn duyệt"
+          }
+        },
+        "studentLists": {
+          "name": "Danh sách đã gửi",
+          "healthy": "Các danh sách gửi đi đều đã được xử lý",
+          "at": "Danh sách chờ lâu nhất gửi {{age}} trước",
+          "action": "Mở lịch sử danh sách",
+          "facts": {
+            "waiting": "Chờ duyệt",
+            "failed": "Bị từ chối 7 ngày",
+            "done": "Đã duyệt 7 ngày"
+          },
+          "reasons": {
+            "rejected_one": "{{count}} danh sách bị từ chối trong 7 ngày qua, cần sửa và gửi lại",
+            "rejected_other": "{{count}} danh sách bị từ chối trong 7 ngày qua, cần sửa và gửi lại",
+            "waitingLong_one": "{{count}} danh sách chờ điều phối viên duyệt quá 2 ngày",
+            "waitingLong_other": "{{count}} danh sách chờ điều phối viên duyệt quá 2 ngày"
+          }
+        },
+        "attendanceRisk": {
+          "name": "Học sinh có nguy cơ vắng quá buổi",
+          "healthy": "Chưa học sinh nào chạm giới hạn vắng",
+          "at": "Buổi vắng gần nhất: {{when}}",
+          "action": "Mở danh sách học sinh",
+          "facts": {
+            "waiting": "Học sinh đang học",
+            "attention": "Chạm giới hạn",
+            "failed": "Vượt giới hạn"
+          },
+          "reasons": {
+            "overLimit_one": "{{count}} lượt học sinh đã vắng quá số buổi cho phép của lớp",
+            "overLimit_other": "{{count}} lượt học sinh đã vắng quá số buổi cho phép của lớp",
+            "atLimit_one": "{{count}} lượt học sinh đã vắng đúng số buổi cho phép, vắng thêm sẽ vượt",
+            "atLimit_other": "{{count}} lượt học sinh đã vắng đúng số buổi cho phép, vắng thêm sẽ vượt"
+          }
+        },
+        "missedWork": {
+          "name": "Bài tập bị bỏ lỡ",
+          "healthy": "Không học sinh nào bỏ từ 3 bài trở lên trong 14 ngày",
+          "action": "Mở danh sách học sinh",
+          "facts": {
+            "waiting": "Bài bỏ lỡ 14 ngày",
+            "attention": "Học sinh bỏ từ 3 bài",
+            "done": "Bài nộp 7 ngày"
+          },
+          "reasons": {
+            "manyMissed_one": "{{count}} học sinh bỏ từ 3 bài trở lên trong 14 ngày qua",
+            "manyMissed_other": "{{count}} học sinh bỏ từ 3 bài trở lên trong 14 ngày qua"
+          }
+        }
+      },
+      "bento": {
+        "specs": {
+          "items": "Đầu mục theo dõi",
+          "itemsValue_one": "{{count}} mục",
+          "itemsValue_other": "{{count}} mục",
+          "workers": "Việc nền",
+          "workersOn": "Đang chạy",
+          "workersOff": "Tắt trên máy này",
+          "calendar": "Google Calendar",
+          "calendarState": {
+            "connected": "Đã kết nối",
+            "notConnected": "Chưa kết nối",
+            "notConfigured": "Chưa cấu hình",
+            "reconnect": "Cần kết nối lại",
+            "syncError": "Đồng bộ lỗi",
+            "syncLate": "Đồng bộ trễ",
+            "unknown": "Chưa rõ"
+          },
+          "students": "Học sinh đang học",
+          "studentsValue_one": "{{count}} học sinh",
+          "studentsValue_other": "{{count}} học sinh",
+          "todaySessions": "Buổi còn dạy hôm nay",
+          "todaySessionsValue_one": "{{count}} buổi",
+          "todaySessionsValue_other": "{{count}} buổi",
+          "recentSubmissions": "Bài nộp 7 ngày qua",
+          "recentSubmissionsValue_one": "{{count}} bài",
+          "recentSubmissionsValue_other": "{{count}} bài"
+        },
+        "columns": {
+          "item": "Đầu mục",
+          "progress": "Tỉ lệ xong",
+          "status": "Trạng thái",
+          "count": "Số việc",
+          "action": "Mở trang xử lý"
+        },
+        "progressTitle": "Đã xong {{done}} trên {{total}} việc",
+        "progressNone": "Chưa có việc để tính tỉ lệ",
+        "donutTitle": "Việc cần làm theo đầu mục",
+        "donutCenter": "việc cần làm",
+        "donutEmpty": "Không có việc tồn",
+        "trendTitle": "Xu hướng {{days}} ngày",
+        "flowsLabel": "Chọn số liệu cho biểu đồ",
+        "chartAria": "Biểu đồ {{days}} ngày: {{a}} và {{b}}",
+        "noActivity": "{{days}} ngày qua chưa có hoạt động nào.",
+        "flows": {
+          "grading": {
+            "label": "Chấm bài",
+            "first": "Bài nộp mới",
+            "second": "Bài chấm lần đầu",
+            "compare": "Chênh lệch",
+            "summary": "{{days}} ngày qua có {{first}} bài nộp mới và {{second}} bài được chấm lần đầu. Hiện còn {{waiting}} bài chờ chấm."
+          },
+          "attendance": {
+            "label": "Điểm danh",
+            "first": "Buổi đã dạy",
+            "second": "Buổi đã điểm danh",
+            "compare": "Chưa điểm danh",
+            "summary": "{{days}} ngày qua có {{first}} buổi đã dạy xong, mentor điểm danh {{second}} buổi."
+          },
+          "hopeAttendance": {
+            "label": "Chuyên cần",
+            "first": "Lượt có mặt",
+            "second": "Lượt vắng",
+            "compare": "Tỉ lệ có mặt",
+            "summary": "{{days}} ngày qua có {{first}} lượt có mặt và {{second}} lượt vắng, tỉ lệ có mặt {{rate}}%."
+          },
+          "submissions": {
+            "label": "Nộp bài",
+            "first": "Bài đã nộp",
+            "second": "Quá hạn chưa nộp",
+            "summary": "{{days}} ngày qua học sinh nộp {{first}} bài, {{second}} lượt bài quá hạn mà chưa nộp."
+          }
+        },
+        "priorityTitle": "Nên xử lý trước"
+      }
     }
   },
   "attendanceSheet": {
@@ -9588,25 +10683,21 @@
     "stats": {
       "title": "Trợ lý AI học vụ · {{days}} ngày gần nhất",
       "conversations": "Cuộc trò chuyện",
-      "classesCreated": "Lớp tạo qua trợ lý",
-      "programsCreated": "Chương trình tạo qua trợ lý",
-      "coursesCreated": "Khóa học tạo qua trợ lý",
-      "completionRate": "Tỷ lệ tạo thành công",
-      "averageResponse": "Thời gian phản hồi trung bình",
       "seconds": "{{value}} giây",
-      "aiErrors": "Lượt AI lỗi",
-      "tokens": "Token vào / ra",
-      "positiveRate": "Tỷ lệ hài lòng (👍)",
       "noValue": "—",
-      "viewReport": "Xem báo cáo chi tiết"
+      "viewReport": "Xem báo cáo chi tiết",
+      "createdBreakdown": "Tạo được {{programs}} chương trình, {{courses}} khóa học, {{classes}} lớp",
+      "averageResponseNote": "Phản hồi trung bình: {{value}}",
+      "errorsAction": "Xem nguyên nhân lỗi",
+      "errorsNone": "Không có lượt lỗi",
+      "tokensNote": "Token vào / ra: {{input}} / {{output}}",
+      "loadError": "Chưa tải được số liệu trợ lý AI"
     },
     "report": {
-      "eyebrow": "Trợ lý AI",
       "title": "Báo cáo trợ lý học vụ",
       "description": "Mức sử dụng, chất lượng phản hồi và lỗi của trợ lý AI. Chỉ có số liệu tổng hợp, không có nội dung trò chuyện.",
       "periodLabel": "Khoảng thời gian",
       "periodOption": "{{days}} ngày",
-      "periodSummary": "{{days}} ngày gần nhất, từ {{date}}",
       "deltaUp": "Tăng {{value}} so với kỳ trước",
       "deltaDown": "Giảm {{value}} so với kỳ trước",
       "deltaSame": "Không đổi so với kỳ trước",
@@ -9615,7 +10706,6 @@
       "metricsNone": "Chưa ghi nhận số liệu theo lượt chat.",
       "trend": {
         "title": "Xu hướng theo ngày",
-        "description": "Theo ngày giờ Việt Nam. Bản ghi tạo gồm chương trình, khóa học và lớp.",
         "chartLabel": "Biểu đồ số cuộc trò chuyện, bản ghi được tạo và lượt AI lỗi theo ngày",
         "conversations": "Cuộc trò chuyện mới",
         "records": "Bản ghi được tạo",
@@ -9628,13 +10718,8 @@
       "models": {
         "title": "Theo model và phiên bản prompt",
         "description": "Thời gian phản hồi chỉ tính các lượt thành công. P95: 95% lượt nhanh hơn mức này.",
-        "path": "Luồng xử lý",
-        "model": "Model",
-        "promptVersion": "Phiên bản prompt",
         "turns": "Lượt",
         "successRate": "Thành công",
-        "averageLatency": "Phản hồi TB",
-        "p95Latency": "Phản hồi P95",
         "tokens": "Token vào / ra",
         "averageSteps": "Bước TB",
         "fallbacks": "Model dự phòng",
@@ -9645,15 +10730,16 @@
           "Interpreter": "Trình diễn giải",
           "InterpreterFallback": "Diễn giải dự phòng"
         },
-        "unknown": "Không rõ"
+        "unknown": "Không rõ",
+        "tokensTotal": "Token vào / ra: {{input}} / {{output}}",
+        "flow": "Luồng và model",
+        "prompt": "prompt {{version}}",
+        "response": "Phản hồi",
+        "p95": "P95: {{value}}",
+        "tokensIn": "{{value}} vào",
+        "tokensOut": "{{value}} ra"
       },
       "errors": {
-        "title": "Lỗi theo loại",
-        "code": "Mã lỗi",
-        "label": "Nguyên nhân",
-        "count": "Số lượt",
-        "empty": "Không có lượt lỗi",
-        "emptyDescription": "Không có lượt AI lỗi trong khoảng thời gian này.",
         "labels": {
           "ASSISTANT_AI_TIMEOUT": "AI phản hồi chậm hoặc quá tải",
           "ASSISTANT_AI_FAILED": "AI lỗi",
@@ -9665,24 +10751,63 @@
         "title": "Theo người dùng",
         "description": "Chỉ có số lượng, không có nội dung trò chuyện.",
         "user": "Người dùng",
-        "role": "Vai trò",
         "conversations": "Cuộc trò chuyện",
-        "programs": "Chương trình",
-        "courses": "Khóa học",
-        "classes": "Lớp",
         "turns": "Lượt",
-        "errors": "Lỗi",
         "thumbsUp": "Hài lòng",
         "thumbsDown": "Không hài lòng",
         "lastUsed": "Dùng gần nhất",
         "empty": "Chưa có ai dùng trợ lý",
         "emptyDescription": "Chưa có cuộc trò chuyện nào trong khoảng thời gian này.",
-        "unknownUser": "(tài khoản không còn)"
+        "unknownUser": "(tài khoản không còn)",
+        "created": "Đã tạo",
+        "createdBreakdown": "{{programs}} chương trình, {{courses}} khóa học, {{classes}} lớp",
+        "failed_one": "{{count}} lỗi",
+        "failed_other": "{{count}} lỗi",
+        "noFailed": "Không lỗi",
+        "rating": "Đánh giá",
+        "ago": "{{age}} trước"
       },
       "roles": {
         "Admin": "Quản trị viên",
         "Coordinator": "Điều phối viên"
-      }
+      },
+      "periodCompare": "{{days}} ngày gần nhất, từ {{date}}. Mức tăng giảm so với {{days}} ngày liền trước.",
+      "activity": {
+        "label": "Chọn số liệu cho biểu đồ",
+        "conversations": "Cuộc trò chuyện",
+        "records": "Bản ghi đã tạo",
+        "turns": "Lượt trả lời",
+        "programs": "Chương trình",
+        "courses": "Khóa học",
+        "classes": "Lớp học",
+        "succeeded": "Thành công",
+        "failedLabel": "Bị lỗi",
+        "failed_one": "{{count}} lỗi",
+        "failed_other": "{{count}} lỗi",
+        "noFailed": "Không lỗi",
+        "hints": {
+          "conversations": "Cuộc trò chuyện mới mỗi ngày, theo giờ Việt Nam.",
+          "records": "Chương trình, khóa học và lớp tạo qua trợ lý mỗi ngày.",
+          "turns": "Mỗi lần trợ lý trả lời, chia theo thành công và bị lỗi."
+        }
+      },
+      "quality": {
+        "title": "Chất lượng trả lời",
+        "description": "Tính trên các cuộc trò chuyện và lượt trả lời trong kỳ.",
+        "completion": "Tạo thành công",
+        "completionHint": "Phần cuộc trò chuyện tạo được ít nhất một chương trình, khóa học hoặc lớp.",
+        "satisfaction": "Hài lòng",
+        "satisfactionHint": "{{up}} lượt hài lòng, {{down}} lượt không hài lòng.",
+        "noRatings": "Chưa có đánh giá nào trong kỳ.",
+        "response": "Phản hồi trung bình",
+        "responseHint": "Chỉ tính các lượt trả lời thành công.",
+        "errors": "Lượt AI lỗi",
+        "noErrors": "Không có lượt lỗi trong kỳ."
+      },
+      "loadError": "Chưa tải được báo cáo trợ lý AI",
+      "usersLoadError": "Chưa tải được danh sách người dùng",
+      "loadErrorHint": "Máy chủ chưa trả về số liệu. Thử lại sau ít phút.",
+      "retry": "Thử lại"
     }
   }
 }

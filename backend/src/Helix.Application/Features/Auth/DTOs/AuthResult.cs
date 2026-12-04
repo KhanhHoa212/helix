@@ -9,7 +9,9 @@ public record AuthUserDto(
     string? AvatarUrl,
     // Students only: whether the account already owns its pond dolphin, so the app can open a student page at once
     // instead of waiting for the pond before deciding whether to show the adoption step. Null for other roles.
-    bool? HasDolphin = null
+    bool? HasDolphin = null,
+    string? UiTheme = null,
+    string? NavLayout = null
 );
 
 public record AuthResult(

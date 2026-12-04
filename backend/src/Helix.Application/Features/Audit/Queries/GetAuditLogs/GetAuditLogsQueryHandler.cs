@@ -1,3 +1,4 @@
+using Helix.Application.Features.Auth.Common;
 using Helix.Application.Common.Responses;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Features.Audit.DTOs;
@@ -24,6 +25,12 @@ public class GetAuditLogsQueryHandler : IRequestHandler<GetAuditLogsQuery, Paged
             request.EntityType,
             request.From,
             request.To);
+
+        // The admin overview's activity feed: sign-ins have their own chart there and would bury every change.
+        if (request.ExcludeSignIns)
+        {
+            query = query.Where(a => a.Action != AuthAuditLog.LoginSucceeded && a.Action != AuthAuditLog.LoginFailed);
+        }
 
         if (!string.IsNullOrWhiteSpace(request.SearchTerm))
         {

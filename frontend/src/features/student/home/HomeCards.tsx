@@ -247,7 +247,7 @@ export function WeekTide({
                 className={cn(
                   "flex min-h-28 flex-col gap-1.5 rounded-xl p-2",
                   isToday
-                    ? "bg-[var(--blue-500)] text-white shadow-[0_6px_16px_rgb(19,146,236,0.3)]"
+                    ? "bg-[var(--blue-600)] text-white shadow-[0_6px_16px_rgb(13,121,199,0.28)]"
                     : "bg-white/70 ring-1 ring-inset ring-[var(--blue-50)]",
                 )}
               >
@@ -289,7 +289,7 @@ export function WeekTide({
                     key={`a${a.id}`}
                     type="button"
                     onClick={() => onOpenTask(a)}
-                    className="rounded-lg bg-[var(--orange-100)] px-2 py-1 text-left text-[var(--orange-700)] ring-1 ring-inset ring-[#ffd9c7] transition-colors hover:bg-[#ffe3d4] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--orange-600)]"
+                    className="rounded-lg bg-[var(--orange-100)] px-2 py-1 text-left text-[var(--orange-700)] ring-1 ring-inset ring-[var(--orange-shadow)] transition-colors hover:brightness-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--orange-600)]"
                   >
                     <span className="block text-xs font-semibold">
                       {t("dueAt", { time: vnTime(a.deadline) })}

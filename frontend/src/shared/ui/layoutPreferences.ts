@@ -5,6 +5,7 @@ export type NavLayoutMode = "header" | "sidebar";
 
 const THEME_STORAGE_KEY = "helix.ui.theme.v1";
 const NAV_LAYOUT_STORAGE_KEY = "helix.ui.navLayout.v1";
+const PREF_OWNER_STORAGE_KEY = "helix.ui.prefOwner.v1";
 const THEME_EVENT = "helix:ui-theme-change";
 const NAV_LAYOUT_EVENT = "helix:ui-nav-layout-change";
 
@@ -14,6 +15,18 @@ const THEME_META_COLOR: Record<UiTheme, string> = {
   dusk: "#0c121e",
   lagoon: "#071416",
 };
+
+let activeUserScope: string | null = null;
+
+function scopedKey(baseKey: string, userScope: string | null): string {
+  return userScope ? `${baseKey}:u:${userScope}` : baseKey;
+}
+
+function normalizeStoredTheme(raw: string | null): UiTheme | null {
+  if (raw === "graphite") return "lagoon";
+  if (raw === "mist") return "paper";
+  return isUiTheme(raw) ? raw : null;
+}
 
 export function isUiTheme(value: unknown): value is UiTheme {
   return (
@@ -57,14 +70,60 @@ export function writeNumericLayoutPreference(key: string, value: number): void {
   }
 }
 
+/**
+ * Bind UI-only theme and navigation shell preferences to the signed-in user ID
+ * so switching accounts on the same browser restores each user's own look while
+ * keeping the global boot key aligned for flicker-free reloads.
+ */
+export function setPreferenceUserScope(userId: number | null): void {
+  const nextScope =
+    typeof userId === "number" && Number.isFinite(userId)
+      ? String(userId)
+      : null;
+  if (activeUserScope === nextScope) return;
+  activeUserScope = nextScope;
+  if (typeof window === "undefined") return;
+
+  const theme = readUiTheme();
+  const navLayout = readStoredNavLayout();
+  try {
+    if (nextScope) {
+      window.localStorage.setItem(THEME_STORAGE_KEY, theme);
+      if (navLayout) {
+        window.localStorage.setItem(NAV_LAYOUT_STORAGE_KEY, navLayout);
+      } else {
+        window.localStorage.removeItem(NAV_LAYOUT_STORAGE_KEY);
+      }
+      window.localStorage.setItem(PREF_OWNER_STORAGE_KEY, nextScope);
+    }
+  } catch {
+    // Storage policies must not interrupt session transitions.
+  }
+  applyUiTheme(theme, true);
+  window.dispatchEvent(new CustomEvent(THEME_EVENT, { detail: theme }));
+  window.dispatchEvent(
+    new CustomEvent(NAV_LAYOUT_EVENT, { detail: navLayout }),
+  );
+}
+
 /** UI preference only: active visual theme (daylight, warm paper, ocean dusk, or signature reef). */
 export function readUiTheme(): UiTheme {
   if (typeof window === "undefined") return "light";
   try {
-    const raw = window.localStorage.getItem(THEME_STORAGE_KEY);
-    if (raw === "graphite") return "lagoon";
-    if (raw === "mist") return "paper";
-    return isUiTheme(raw) ? raw : "light";
+    if (activeUserScope) {
+      const scoped = normalizeStoredTheme(
+        window.localStorage.getItem(
+          scopedKey(THEME_STORAGE_KEY, activeUserScope),
+        ),
+      );
+      if (scoped) return scoped;
+      const owner = window.localStorage.getItem(PREF_OWNER_STORAGE_KEY);
+      if (owner && owner !== activeUserScope) return "light";
+    }
+    return (
+      normalizeStoredTheme(window.localStorage.getItem(THEME_STORAGE_KEY)) ??
+      "light"
+    );
   } catch {
     return "light";
   }
@@ -102,6 +161,13 @@ export function applyUiTheme(
 export function writeUiTheme(theme: UiTheme): void {
   if (typeof window === "undefined") return;
   try {
+    if (activeUserScope) {
+      window.localStorage.setItem(
+        scopedKey(THEME_STORAGE_KEY, activeUserScope),
+        theme,
+      );
+      window.localStorage.setItem(PREF_OWNER_STORAGE_KEY, activeUserScope);
+    }
     window.localStorage.setItem(THEME_STORAGE_KEY, theme);
   } catch {
     // Private browsing or storage policies must not block switching theme for this session.
@@ -113,7 +179,11 @@ export function writeUiTheme(theme: UiTheme): void {
 function subscribeTheme(onChange: () => void): () => void {
   if (typeof window === "undefined") return () => undefined;
   const onStorage = (event: StorageEvent) => {
-    if (event.key === THEME_STORAGE_KEY) {
+    if (
+      event.key === THEME_STORAGE_KEY ||
+      (activeUserScope &&
+        event.key === scopedKey(THEME_STORAGE_KEY, activeUserScope))
+    ) {
       applyUiTheme(readUiTheme(), true);
       onChange();
     }
@@ -135,10 +205,18 @@ export function useUiTheme(): [UiTheme, (next: UiTheme) => void] {
   return [theme, writeUiTheme];
 }
 
-/** UI preference only: user's chosen navigation shell (header or sidebar), scoped per default mode. */
+/** UI preference only: user's chosen navigation shell (header or sidebar), scoped per signed-in user. */
 export function readStoredNavLayout(): NavLayoutMode | null {
   if (typeof window === "undefined") return null;
   try {
+    if (activeUserScope) {
+      const scoped = window.localStorage.getItem(
+        scopedKey(NAV_LAYOUT_STORAGE_KEY, activeUserScope),
+      );
+      if (isNavLayoutMode(scoped)) return scoped;
+      const owner = window.localStorage.getItem(PREF_OWNER_STORAGE_KEY);
+      if (owner && owner !== activeUserScope) return null;
+    }
     const raw = window.localStorage.getItem(NAV_LAYOUT_STORAGE_KEY);
     return isNavLayoutMode(raw) ? raw : null;
   } catch {
@@ -149,6 +227,13 @@ export function readStoredNavLayout(): NavLayoutMode | null {
 export function writeNavLayout(mode: NavLayoutMode): void {
   if (typeof window === "undefined") return;
   try {
+    if (activeUserScope) {
+      window.localStorage.setItem(
+        scopedKey(NAV_LAYOUT_STORAGE_KEY, activeUserScope),
+        mode,
+      );
+      window.localStorage.setItem(PREF_OWNER_STORAGE_KEY, activeUserScope);
+    }
     window.localStorage.setItem(NAV_LAYOUT_STORAGE_KEY, mode);
   } catch {
     // Storage restriction must not block toggling shell layout in this session.
@@ -159,7 +244,13 @@ export function writeNavLayout(mode: NavLayoutMode): void {
 function subscribeNavLayout(onChange: () => void): () => void {
   if (typeof window === "undefined") return () => undefined;
   const onStorage = (event: StorageEvent) => {
-    if (event.key === NAV_LAYOUT_STORAGE_KEY) onChange();
+    if (
+      event.key === NAV_LAYOUT_STORAGE_KEY ||
+      (activeUserScope &&
+        event.key === scopedKey(NAV_LAYOUT_STORAGE_KEY, activeUserScope))
+    ) {
+      onChange();
+    }
   };
   window.addEventListener(NAV_LAYOUT_EVENT, onChange);
   window.addEventListener("storage", onStorage);

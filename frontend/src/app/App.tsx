@@ -1,4 +1,4 @@
-import { lazy, Suspense, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, type ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   Navigate,
@@ -24,7 +24,10 @@ import ScrollToHash from "@/components/common/ScrollToHash";
 import StudentPondGate from "@/features/student/pond/StudentPondGate";
 import PondLoginReward from "@/features/student/pond/PondLoginReward";
 import { useTranslation } from "@/shared/i18n";
-import { useNavLayout } from "@/shared/ui/layoutPreferences";
+import {
+  setPreferenceUserScope,
+  useNavLayout,
+} from "@/shared/ui/layoutPreferences";
 import { AcademicRoutesProvider } from "@/features/coordinator/AcademicRoutesContext";
 
 const AiQuestionWorkspacePage = lazy(
@@ -1348,6 +1351,15 @@ function AppRoutes() {
   );
 }
 
+function UiPreferenceScopeSync() {
+  const { user, isRestoring } = useAuth();
+  useEffect(() => {
+    if (isRestoring) return;
+    setPreferenceUserScope(user?.id ?? null);
+  }, [user?.id, isRestoring]);
+  return null;
+}
+
 export default function App({
   initialSession,
   restore = true,
@@ -1360,6 +1372,7 @@ export default function App({
     <QueryClientProvider client={queryClient}>
       <AuthProvider initialSession={initialSession} restore={restore}>
         <ClassAssistantStateProvider>
+          <UiPreferenceScopeSync />
           <PondLoginReward />
           <ScrollToHash />
           <Suspense fallback={<LoadingState label={t("states.loadingPage")} />}>

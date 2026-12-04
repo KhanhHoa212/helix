@@ -1,9 +1,11 @@
 import {
+  AlertTriangle,
   ArrowRight,
   CheckCircle2,
   Mail,
   RotateCcw,
   School,
+  UserCheck,
   Users,
 } from "lucide-react";
 import { Button } from "@/components/ui";
@@ -25,6 +27,9 @@ export function ImportResultSummary({
 }: ImportResultSummaryProps) {
   const { t } = useTranslation("admin");
   const { createdCount, createdUsers } = result;
+  const enrolledExistingCount = result.enrolledExistingCount ?? 0;
+  const skippedCount = result.skippedCount ?? 0;
+  const importedCount = createdCount + enrolledExistingCount;
   const hasClass = Boolean(result.classId && result.className);
 
   return (
@@ -36,7 +41,7 @@ export function ImportResultSummary({
         </div>
 
         <h3 className="mt-4 text-xl font-extrabold text-ink">
-          {t("bulkImport.summarySuccessTitle", { count: createdCount })}
+          {t("bulkImport.summarySuccessTitle", { count: importedCount })}
         </h3>
         <p className="mx-auto mt-2 max-w-md text-sm text-ink-muted">
           {t("bulkImport.summarySuccessDesc")}
@@ -49,6 +54,24 @@ export function ImportResultSummary({
               {t("bulkImport.summaryCreatedCount", { count: createdCount })}
             </span>
           </div>
+          {enrolledExistingCount > 0 && (
+            <div className="flex items-center gap-1.5 rounded-lg bg-white px-3 py-2 shadow-xs border border-emerald-100">
+              <UserCheck size={16} className="text-emerald-600" />
+              <span>
+                {t("bulkImport.summaryEnrolledExistingCount", {
+                  count: enrolledExistingCount,
+                })}
+              </span>
+            </div>
+          )}
+          {skippedCount > 0 && (
+            <div className="flex items-center gap-1.5 rounded-lg bg-white px-3 py-2 shadow-xs border border-amber-200">
+              <AlertTriangle size={16} className="text-amber-600" />
+              <span>
+                {t("bulkImport.summarySkippedCount", { count: skippedCount })}
+              </span>
+            </div>
+          )}
           <div className="flex items-center gap-1.5 rounded-lg bg-white px-3 py-2 shadow-xs border border-emerald-100">
             <Mail size={16} className="text-emerald-600" />
             <span>{t("bulkImport.summaryEmailValid")}</span>
@@ -72,7 +95,7 @@ export function ImportResultSummary({
               </p>
               <p className="text-xs font-semibold text-ink-muted">
                 {t("bulkImport.summaryClassEnrolled", {
-                  enrolled: result.enrolledCount ?? createdCount,
+                  enrolled: result.enrolledCount ?? importedCount,
                   capacity: result.classCapacity ?? 0,
                 })}
               </p>

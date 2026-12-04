@@ -302,16 +302,18 @@ try {
       });
     });
     await page.goto(`${origin}/mentor/assignments/10/exercise`);
-    const upload = page.getByLabel("Add listening audio", { exact: true });
+    // UploadZone wraps the hidden file input in a label that also holds the hint text.
+    const upload = page.locator(
+      'input[type="file"][accept=".mp3,.wav,.m4a,.ogg"]',
+    );
     await upload.setInputFiles({
       name: "wrong.exe",
       mimeType: "audio/wav",
       buffer: wav,
     });
     await page
-      .getByText("Choose a nonempty MP3, WAV, M4A or OGG file up to 10 MB.", {
-        exact: true,
-      })
+      .getByRole("alert")
+      .filter({ hasText: ".mp3, .wav, .m4a, .ogg" })
       .waitFor();
     assert.equal(uploads, 0);
     await page

@@ -154,7 +154,8 @@ public class UsersController : BaseApiController
     [RequestSizeLimit(5 * 1024 * 1024)] // 5 MB
     public async Task<IActionResult> ValidateImportFile(
         IFormFile file,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        [FromForm] long? classId = null)
     {
         if (file is null || file.Length == 0)
         {
@@ -168,7 +169,7 @@ public class UsersController : BaseApiController
         }
 
         using var stream = file.OpenReadStream();
-        var result = await _mediator.Send(new ValidateBulkImportQuery(stream), cancellationToken);
+        var result = await _mediator.Send(new ValidateBulkImportQuery(stream, classId), cancellationToken);
 
         return Ok(result);
     }

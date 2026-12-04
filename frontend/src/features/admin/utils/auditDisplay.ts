@@ -211,6 +211,7 @@ export const AUDIT_ENTITY_KEYS: Record<string, string> = {
 
 export const AUDIT_FIELD_KEYS: Record<string, string> = {
   accounts: "audit.fields.accounts",
+  "existing accounts": "audit.fields.existingAccounts",
   file: "audit.fields.file",
   class: "audit.fields.class",
   enrollments: "audit.fields.enrollments",
@@ -246,6 +247,7 @@ export const AUDIT_FIELD_KEYS: Record<string, string> = {
 
 export const AUDIT_FIELD_LABELS: Record<string, string> = {
   accounts: "Accounts",
+  "existing accounts": "Existing accounts",
   file: "File",
   class: "Class",
   enrollments: "Enrollments",
@@ -357,6 +359,22 @@ export function formatAuditValue(field: string, value: string): string {
       count,
       defaultValue: `${count} student accounts added`,
     });
+  }
+
+  // Existing accounts: X enrolled, Y skipped
+  const existingAccountsMatch = /^(d+)s+enrolled,s*(d+)s+skipped$/i.exec(
+    trimmed,
+  );
+  if (existingAccountsMatch) {
+    const [, enrolled, skipped] = existingAccountsMatch;
+    return translateDynamic(
+      "admin:audit.detailValues.existingAccountsSummary",
+      {
+        enrolled,
+        skipped,
+        defaultValue: `${enrolled} enrolled, ${skipped} skipped`,
+      },
+    );
   }
 
   // Enrollments: X students added; class now has Y active enrollments

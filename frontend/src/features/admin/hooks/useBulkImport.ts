@@ -20,7 +20,8 @@ export function useClassLookup() {
 
 export function useValidateImport() {
   return useMutation({
-    mutationFn: (file: File) => usersApi.validateImportFile(file),
+    mutationFn: ({ file, classId }: { file: File; classId: number | null }) =>
+      usersApi.validateImportFile(file, classId),
   });
 }
 

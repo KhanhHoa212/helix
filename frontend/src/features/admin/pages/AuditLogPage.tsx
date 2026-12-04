@@ -49,7 +49,7 @@ import {
   text,
   useUrlListState,
 } from "@/features/admin/hooks/useUrlListState";
-import { useDebounce } from "@/shared/hooks/useDebounce";
+import { useUrlSearchInput } from "@/features/admin/hooks/useUrlSearchInput";
 import { pageCount, pageItems } from "@/shared/hooks/useApiResource";
 import { formatDateTime } from "@/shared/utils/date";
 import { DolphinSpinner } from "@/components/common/DolphinMascot";
@@ -155,7 +155,10 @@ export default function AuditLogPage() {
     [datePresetLabels],
   );
 
-  const debouncedSearchTerm = useDebounce(filters.searchTerm, 300);
+  const [searchDraft, setSearchDraft] = useUrlSearchInput(
+    filters.searchTerm,
+    (value) => list.setFilters({ searchTerm: value }),
+  );
   const [selectedLog, setSelectedLog] = useState<AuditLog | null>(null);
   const [isExporting, setIsExporting] = useState(false);
   const [exportPercent, setExportPercent] = useState<number | null>(null);
@@ -179,7 +182,7 @@ export default function AuditLogPage() {
     () => ({
       action: filters.action || undefined,
       entityType: filters.entityType || undefined,
-      searchTerm: debouncedSearchTerm.trim() || undefined,
+      searchTerm: filters.searchTerm.trim() || undefined,
       ...dateRange(filters.datePreset),
       pageNumber: list.pageNumber,
       pageSize: list.pageSize,
@@ -188,7 +191,7 @@ export default function AuditLogPage() {
       filters.action,
       filters.entityType,
       filters.datePreset,
-      debouncedSearchTerm,
+      filters.searchTerm,
       list.pageNumber,
       list.pageSize,
     ],
@@ -577,8 +580,8 @@ export default function AuditLogPage() {
             {/* Search Input */}
             <SearchField
               size="sm"
-              value={filters.searchTerm}
-              onChange={(value) => setFilter("searchTerm", value)}
+              value={searchDraft}
+              onChange={setSearchDraft}
               placeholder={t("audit.searchPlaceholder")}
             />
 

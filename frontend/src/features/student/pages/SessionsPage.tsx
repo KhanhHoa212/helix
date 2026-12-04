@@ -11,7 +11,6 @@ import {
   ExternalLink,
   Eye,
   FileText,
-  HelpCircle,
   Paperclip,
   Search,
   Sparkles,
@@ -552,24 +551,16 @@ export default function SessionsPage() {
                     <span className="text-xs text-ink-muted">
                       Recorded Status:
                     </span>
-                    {sessionAttendance.data.status === "Present" && (
+                    {(sessionAttendance.data.status === "Present" ||
+                      sessionAttendance.data.status === "Late") && (
                       <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 px-3 py-0.5 text-xs font-bold text-emerald-800">
                         <CheckCircle2 size={13} /> Present
                       </span>
                     )}
-                    {sessionAttendance.data.status === "Late" && (
-                      <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-3 py-0.5 text-xs font-bold text-amber-800">
-                        <Clock size={13} /> Late
-                      </span>
-                    )}
-                    {sessionAttendance.data.status === "Absent" && (
+                    {(sessionAttendance.data.status === "Absent" ||
+                      sessionAttendance.data.status === "Excused") && (
                       <span className="inline-flex items-center gap-1.5 rounded-full bg-rose-100 px-3 py-0.5 text-xs font-bold text-rose-800">
                         <XCircle size={13} /> Absent
-                      </span>
-                    )}
-                    {sessionAttendance.data.status === "Excused" && (
-                      <span className="inline-flex items-center gap-1.5 rounded-full bg-blue-100 px-3 py-0.5 text-xs font-bold text-blue-800">
-                        <HelpCircle size={13} /> Excused
                       </span>
                     )}
                   </div>
@@ -683,7 +674,8 @@ export default function SessionsPage() {
               <div className="flex items-center gap-2 border-b border-line pb-2">
                 <Sparkles size={16} className="text-amber-600" />
                 <h3 className="font-bold text-ink text-sm">
-                  Session Coursework & Quizzes ({(sessionAssignments.data?.items || []).length})
+                  Session Coursework & Quizzes (
+                  {(sessionAssignments.data?.items || []).length})
                 </h3>
               </div>
 
@@ -704,7 +696,9 @@ export default function SessionsPage() {
                   {sessionAssignments.data?.items?.map((a: Assignment) => {
                     const isQuiz = Boolean(a.hasInteractiveExercise);
                     const sub = a.currentSubmission;
-                    const hasSub = Boolean(sub && sub.status !== "NotSubmitted");
+                    const hasSub = Boolean(
+                      sub && sub.status !== "NotSubmitted",
+                    );
                     return (
                       <div
                         key={a.id}
@@ -722,11 +716,19 @@ export default function SessionsPage() {
                               >
                                 {isQuiz ? (
                                   <>
-                                    <Sparkles size={10} className="text-sky-600" /> Daily Quiz
+                                    <Sparkles
+                                      size={10}
+                                      className="text-sky-600"
+                                    />{" "}
+                                    Daily Quiz
                                   </>
                                 ) : (
                                   <>
-                                    <FileText size={10} className="text-amber-600" /> Written Essay
+                                    <FileText
+                                      size={10}
+                                      className="text-amber-600"
+                                    />{" "}
+                                    Written Essay
                                   </>
                                 )}
                               </span>

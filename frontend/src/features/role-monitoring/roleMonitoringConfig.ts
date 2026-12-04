@@ -138,7 +138,7 @@ export const ROLE_CONFIG: Record<RoleMonitoringRole, RoleConfig> = {
       },
       grading: {
         icon: NotebookPen,
-        to: "/coordinator/classes",
+        to: "/coordinator/monitoring/learning",
         facts: ["waiting", "attention", "done"],
         copy: "grading",
       },

@@ -80,6 +80,9 @@ public class SubmissionAiFeedbackWorker(
             {
                 logger.LogError(ex, "Failed to evaluate essay AI feedback for submission {SubmissionId}", submissionId);
             }
+
+            // A long queue can take longer than the monitoring page's silence limit; each submission is a round.
+            heartbeat?.Completed(WorkerHeartbeat.AiFeedback);
         }
     }
 }

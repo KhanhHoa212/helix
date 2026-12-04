@@ -258,8 +258,12 @@ export function LiveLearning({
           <div className="grid grid-cols-3 gap-2">
             {(
               [
-                ["awaitingGrade", ClipboardList, value.awaitingGrade],
-                ["unreleased", ClipboardPen, value.unreleased],
+                [
+                  "awaitingGrade",
+                  ClipboardList,
+                  value.assignments.awaitingGrade,
+                ],
+                ["unreleased", ClipboardPen, value.assignments.unreleased],
                 ["missing", ClipboardX, value.assignments.missing],
               ] as const
             ).map(([key, icon, count]) => (

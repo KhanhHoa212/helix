@@ -65,9 +65,8 @@ public sealed record RoleMonitoringItemDto(
 /// <item><c>attendance</c>: sessions still to teach today · ended without a single mark by the mentor (the system filled
 /// them in as absent) · ended over an hour ago and still not closed · ended with attendance taken · — · oldest untaken end.</item>
 /// <item><c>grading</c>: latest attempts waiting for a grade · of those, waiting over 3 days · — · graded in 7 days · — · oldest.</item>
-/// <item><c>aiFeedback</c>: being generated (for a student: also waiting for the mentor) · generated and waiting for the
-/// mentor's review · failed (24 h; student: 7 days) · generated in 24 h (student: released in 7 days) · claimed over
-/// 15 minutes ago · oldest waiting review (student: last release).</item>
+/// <item><c>aiFeedback</c>: being generated · generated and waiting for the mentor's review · failed (24 h) · generated
+/// in 24 h · claimed over 15 minutes ago · oldest waiting review.</item>
 /// <item><c>scheduledAssignments</c>: scheduled to publish · past their time by 5 minutes · publishing failed · published
 /// on schedule in 24 h · — · next publish time.</item>
 /// <item><c>attendanceExports</c>: queued or running · — · failed (24 h) · ready (24 h) · running over 10 minutes · oldest.</item>
@@ -76,10 +75,8 @@ public sealed record RoleMonitoringItemDto(
 /// only) · reviewed or approved (7 days) · — · oldest waiting.</item>
 /// <item><c>questionBank</c>: queued or running · waiting for the coordinator's review (left in the last 7 days) ·
 /// failed (24 h) · completed (24 h) · lease expired · oldest.</item>
-/// <item><c>assignments</c>: due within 3 days and not submitted · overdue and still accepting work · missed (closed to
-/// late work, 14 days) · submitted in 7 days · — · next deadline.</item>
-/// <item><c>absences</c>, <c>attendanceRisk</c>: the student's absences (Hope School: students enrolled) · classes at
-/// the absence limit · classes over it · sessions attended · — · last absence.</item>
+/// <item><c>attendanceRisk</c>: students enrolled in classes Hope School can open · student-classes at the absence
+/// limit · over it · sessions attended · — · last absence.</item>
 /// <item><c>missedWork</c>: missed submissions in 14 days · students with 3 or more · — · submissions in 7 days · — · —.</item>
 /// </list>
 /// </summary>

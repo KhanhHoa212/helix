@@ -27,7 +27,7 @@ public sealed record ServerRuntimeInfo(string Version, string? Commit, string En
 
 /// <param name="Total">API requests that finished in the window.</param>
 /// <param name="ServerErrors">Requests answered with a 5xx status.</param>
-/// <param name="Slow">Requests that took longer than the slow limit.</param>
+/// <param name="Slow">Requests that took longer than the slow limit; streamed AI answers are left out.</param>
 /// <param name="RateLimited">Requests refused with 429 because the caller sent too many.</param>
 /// <param name="ServerErrorsSinceStart">5xx answers since the process started.</param>
 /// <param name="LastServerErrorAt">Latest 5xx answer since the process started.</param>

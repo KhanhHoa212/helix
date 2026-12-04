@@ -1,5 +1,8 @@
+using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
+using Helix.Application.Features.AiFeedback.Commands.EvaluateSubmissionEssayAi;
 using Helix.Infrastructure.Services;
+using MediatR;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -94,6 +97,41 @@ public class WorkerHeartbeatTests
         Assert.NotNull(state.LastLoopAt);
         Assert.Equal(1, state.ConsecutiveFailures);
         Assert.Equal(nameof(InvalidOperationException), state.LastFailureType);
+    }
+
+    [Fact]
+    public async Task AiFeedbackWorker_ReportsEachSubmission_WhileItsQueueIsStillFull()
+    {
+        // A queue longer than the silence limit must not read as a silent worker.
+        var heartbeat = new WorkerHeartbeat(new ServiceCollection().BuildServiceProvider(), new Clock());
+        var atSecondClaim = new TaskCompletionSource<DateTimeOffset?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var claims = 0;
+        var context = new Mock<IApplicationDbContext>();
+        context.Setup(c => c.ClaimPendingSubmissionAiFeedbacksAsync(It.IsAny<string>(), It.IsAny<int>(),
+                It.IsAny<TimeSpan>(), It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() =>
+            {
+                if (++claims == 2)
+                    atSecondClaim.TrySetResult(heartbeat.Read().Single(s => s.Key == WorkerHeartbeat.AiFeedback).LastLoopAt);
+                return claims <= 2 ? [7L] : [];
+            });
+        var mediator = new Mock<IMediator>();
+        mediator.Setup(m => m.Send(It.IsAny<EvaluateSubmissionEssayAiCommand>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(true);
+        var notifier = new Mock<ISubmissionAiFeedbackNotifier>();
+        notifier.Setup(n => n.WaitForNotificationAsync(It.IsAny<TimeSpan>(), It.IsAny<CancellationToken>()))
+            .Returns((TimeSpan wait, CancellationToken token) => Task.Delay(wait, token));
+        var services = new ServiceCollection();
+        services.AddScoped(_ => context.Object);
+        services.AddSingleton(mediator.Object);
+        var worker = new SubmissionAiFeedbackWorker(services.BuildServiceProvider().GetRequiredService<IServiceScopeFactory>(),
+            notifier.Object, NullLogger<SubmissionAiFeedbackWorker>.Instance, heartbeat);
+
+        await worker.StartAsync(CancellationToken.None);
+        var seen = await atSecondClaim.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await worker.StopAsync(CancellationToken.None);
+
+        Assert.NotNull(seen);
     }
 
     [Fact]

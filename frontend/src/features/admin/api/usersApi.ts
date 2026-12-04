@@ -147,10 +147,13 @@ export const usersApi = {
     ).data,
   validateImportFile: async (
     file: File,
+    classId: number | null = null,
     config: ApiRequestConfig = {},
   ): Promise<BulkImportValidationResult> => {
     const formData = new FormData();
     formData.append("file", file);
+    // With a class the server classifies existing accounts instead of rejecting them.
+    if (classId !== null) formData.append("classId", String(classId));
     return (
       await client.post<BulkImportValidationResult>(
         "/users/import/validate",

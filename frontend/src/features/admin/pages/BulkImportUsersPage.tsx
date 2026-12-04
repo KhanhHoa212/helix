@@ -15,6 +15,7 @@ import { PageHeader, Button, formatStatusLabel } from "@/components/ui";
 import { ImportDropZone } from "@/components/common/ImportWizard/ImportDropZone";
 import { ImportPreviewTable } from "@/components/common/ImportWizard/ImportPreviewTable";
 import { useTranslation } from "@/shared/i18n";
+import { translate as tr } from "@/shared/i18n/config";
 import { ImportResultSummary } from "../components/ImportResultSummary";
 import {
   ClassAdmissionSelector,
@@ -89,16 +90,28 @@ export default function BulkImportUsersPage() {
           status: formatStatusLabel(selection.program.status),
         })
       : t("bulkImport.classAdmission.selectionRequired");
+  // Only New and Existing rows take a seat; rows already in the class or deactivated are skipped.
+  const accountCounts = useMemo(() => {
+    const rows = validationResult?.rows ?? [];
+    const count = (status: string) =>
+      rows.filter((row) => row.isValid && row.accountStatus === status).length;
+    const existing = count("Existing");
+    return {
+      existing,
+      skipped: count("AlreadyInClass") + count("Inactive"),
+      actionable: count("New") + existing,
+    };
+  }, [validationResult]);
   const capacityExceeded = Boolean(
     selectedClass &&
       validationResult &&
-      validationResult.validCount + selectedClass.enrolledCount >
+      accountCounts.actionable + selectedClass.enrolledCount >
         selectedClass.capacity,
   );
   const confirmDisabled =
     !validationResult ||
     !classSelectionReady ||
-    validationResult.validCount === 0 ||
+    accountCounts.actionable === 0 ||
     capacityExceeded ||
     confirmMutation.isPending;
 
@@ -115,7 +128,11 @@ export default function BulkImportUsersPage() {
     toast.loading(t("bulkImport.validatingToast"), { id: "validate-file" });
 
     try {
-      const result = await validateMutation.mutateAsync(file);
+      // The class is sent so existing student accounts are classified, not rejected.
+      const result = await validateMutation.mutateAsync({
+        file,
+        classId: selectedClass?.id ?? null,
+      });
       // The confirm button is gated on the class's seat count: refresh it now, right
       // before the admin decides, so seats freed elsewhere (drop, transfer) are counted.
       // The server still re-checks capacity on confirm.
@@ -155,6 +172,7 @@ export default function BulkImportUsersPage() {
     }
 
     setGeneralError(null);
+    // Skipped rows are sent too: the server re-classifies every row and reports them as skipped.
     const validRows = validationResult.rows
       .filter((r) => r.isValid)
       .map((r) => ({
@@ -169,9 +187,10 @@ export default function BulkImportUsersPage() {
       return;
     }
 
-    toast.loading(t("bulkImport.creatingToast", { count: validRows.length }), {
-      id: "confirm-import",
-    });
+    toast.loading(
+      t("bulkImport.creatingToast", { count: accountCounts.actionable }),
+      { id: "confirm-import" },
+    );
 
     try {
       const result = await confirmMutation.mutateAsync({
@@ -185,7 +204,9 @@ export default function BulkImportUsersPage() {
       setImportResult(result);
       setCurrentStep(3);
       toast.success(
-        t("bulkImport.confirmSuccessToast", { count: result.createdCount }),
+        t("bulkImport.confirmSuccessSummaryToast", {
+          count: result.createdCount + (result.enrolledExistingCount ?? 0),
+        }),
         { id: "confirm-import" },
       );
     } catch (err) {
@@ -351,7 +372,7 @@ export default function BulkImportUsersPage() {
                 className={selectedClass.name}
                 enrolledCount={selectedClass.enrolledCount}
                 capacity={selectedClass.capacity}
-                incomingCount={validationResult.validCount}
+                incomingCount={accountCounts.actionable}
               />
             ) : undefined
           }
@@ -362,6 +383,14 @@ export default function BulkImportUsersPage() {
                 {t("bulkImport.allDataValidBody", {
                   count: validationResult.validCount,
                 })}
+                {accountCounts.existing + accountCounts.skipped > 0 && (
+                  <span className="mt-1 block font-semibold">
+                    {tr("imports:accountSummary", {
+                      existing: accountCounts.existing,
+                      skipped: accountCounts.skipped,
+                    })}
+                  </span>
+                )}
               </>
             ),
           }}
@@ -392,10 +421,10 @@ export default function BulkImportUsersPage() {
             >
               {confirmMutation.isPending
                 ? t("bulkImport.creatingAccountsBtn")
-                : validationResult.validCount === 0
-                  ? t("bulkImport.noValidAccounts")
-                  : t("bulkImport.createAccountsBtn", {
-                      count: validationResult.validCount,
+                : accountCounts.actionable === 0
+                  ? t("bulkImport.noActionableAccounts")
+                  : t("bulkImport.importStudentsBtn", {
+                      count: accountCounts.actionable,
                     })}
             </Button>
           }
@@ -409,10 +438,10 @@ export default function BulkImportUsersPage() {
             >
               {confirmMutation.isPending
                 ? t("bulkImport.creatingAccountsBtn")
-                : validationResult.validCount === 0
-                  ? t("bulkImport.noValidAccounts")
-                  : t("bulkImport.createStudentAccountsBtn", {
-                      count: validationResult.validCount,
+                : accountCounts.actionable === 0
+                  ? t("bulkImport.noActionableAccounts")
+                  : t("bulkImport.importStudentsBtn", {
+                      count: accountCounts.actionable,
                     })}
             </Button>
           }

@@ -306,7 +306,7 @@ export default function SystemMonitoringPage() {
                     />
                   </div>
 
-                  <div className="grid min-w-0 gap-4 lg:grid-cols-12">
+                  <div className="grid min-w-0 gap-4 lg:grid-cols-12 lg:items-start">
                     <Panel
                       flush
                       className={cn(bentoCls, "min-w-0 lg:col-span-8")}

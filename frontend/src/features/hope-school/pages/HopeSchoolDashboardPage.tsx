@@ -355,7 +355,7 @@ export default function HopeSchoolDashboardPage() {
           </div>
 
           {/* What happens in class today, and who needs a follow-up. */}
-          <div className="grid gap-6 xl:grid-cols-2">
+          <div className="grid items-start gap-6 xl:grid-cols-2">
             <TodayClassesWidget />
             <AttendanceRiskAlert />
           </div>

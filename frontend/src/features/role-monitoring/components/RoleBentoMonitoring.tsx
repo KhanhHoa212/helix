@@ -260,13 +260,13 @@ export function RoleBentoMonitoring({
               }}
               lit={lit}
               number={number}
-              className="bento-rise lg:col-span-7"
+              className="bento-rise lg:col-span-7 lg:self-start"
               style={{ "--i": 2 } as CSSProperties}
             />
             <section
               className={cn(
                 bentoCard,
-                "bento-rise flex flex-col gap-4 p-5 lg:col-span-5",
+                "bento-rise flex flex-col gap-4 p-5 lg:col-span-5 lg:self-start",
               )}
               style={{ "--i": 3 } as CSSProperties}
             >
@@ -544,7 +544,7 @@ function PriorityList({
     );
 
   return (
-    <div className="mt-auto border-t border-line pt-4">
+    <div className="border-t border-line pt-4">
       <h3 className="m-0 mb-2 text-xs font-semibold text-ink">
         {bento("priorityTitle")}
       </h3>

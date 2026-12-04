@@ -9463,11 +9463,20 @@
       "suggested": "Suggested",
       "continue": "Continue set",
       "more": "History and more",
-      "mistakes": "Review {{count}} mistakes"
+      "mistakes": "Review {{count}} mistakes",
+      "measuredShort": "Assessed {{level}}",
+      "minutesShort": "~{{count}} min",
+      "progressCollecting": "{{answered}}/{{window}} Qs · {{level}}",
+      "progressNeedCorrect": "{{correct}}/{{needed}} right · to {{next}}",
+      "progressNeedSession": "{{sessions}}/{{minSessions}} sets · to {{next}}",
+      "progressCeiling": "At practice ceiling",
+      "progressReadyRetake": "Ready to retake",
+      "progressTop": "Top practice level"
     },
     "plan": {
       "label": "Today's plan",
       "progress": "{{done}} of {{total}} done today",
+      "ringLabel": "Daily plan progress: {{done}} of {{total}} steps done",
       "stepsLabel": "Steps of today's plan",
       "stepDone": "done",
       "stepTodo": "to do",
@@ -9638,6 +9647,7 @@
     },
     "size": {
       "label": "Questions per set",
+      "shortLabel": "Questions:",
       "hint": "Applies to Grammar and Vocabulary · Reading is always 1 passage.",
       "option": "{{count}} questions",
       "optionLabel": "{{count}} questions",
@@ -9676,8 +9686,6 @@
       "filterCorrect": "Correct ({{count}})",
       "filterSkipped": "Skipped ({{count}})",
       "showAllQuestions": "Show all ({{count}} questions)",
-      "showExplanation": "Explanation",
-      "hideExplanation": "Hide",
       "yourAnswer": "You chose: {{answer}}",
       "rightAnswer": "Answer: {{answer}}",
       "nextTitle": "Keep practising",

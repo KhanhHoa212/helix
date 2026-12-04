@@ -9463,11 +9463,20 @@
       "suggested": "Gợi ý",
       "continue": "Làm tiếp bài đang dở",
       "more": "Lịch sử và lựa chọn khác",
-      "mistakes": "Ôn {{count}} lỗi sai"
+      "mistakes": "Ôn {{count}} lỗi sai",
+      "measuredShort": "Trình độ đo: {{level}}",
+      "minutesShort": "~{{count}} phút",
+      "progressCollecting": "{{answered}}/{{window}} câu · mức {{level}}",
+      "progressNeedCorrect": "Đúng {{correct}}/{{needed}} · lên {{next}}",
+      "progressNeedSession": "{{sessions}}/{{minSessions}} bài · lên {{next}}",
+      "progressCeiling": "Đã chạm trần mức luyện",
+      "progressReadyRetake": "Sẵn sàng thi nâng mức",
+      "progressTop": "Đã ở mức cao nhất"
     },
     "plan": {
       "label": "Kế hoạch hôm nay",
       "progress": "Đã xong {{done}}/{{total}} bước hôm nay",
+      "ringLabel": "Tiến độ kế hoạch hôm nay: đã xong {{done}}/{{total}} bước",
       "stepsLabel": "Các bước của kế hoạch hôm nay",
       "stepDone": "đã xong",
       "stepTodo": "chưa làm",
@@ -9638,6 +9647,7 @@
     },
     "size": {
       "label": "Số câu mỗi bài",
+      "shortLabel": "Số câu:",
       "hint": "Áp dụng cho Ngữ pháp và Từ vựng · Đọc hiểu luôn là 1 bài đọc.",
       "option": "{{count}} câu",
       "optionLabel": "{{count}} câu",

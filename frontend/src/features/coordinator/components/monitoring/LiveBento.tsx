@@ -109,7 +109,7 @@ export function SegMeter({
           <span
             key={i}
             className="bento-seg block h-3.5 w-[3.5px] rounded-[1.5px]"
-            style={{ background: i < lit ? color : "#e2e8f0" }}
+            style={{ background: i < lit ? color : "var(--track-muted)" }}
           />
         ))}
       </span>

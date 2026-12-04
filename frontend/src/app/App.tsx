@@ -24,6 +24,7 @@ import ScrollToHash from "@/components/common/ScrollToHash";
 import StudentPondGate from "@/features/student/pond/StudentPondGate";
 import PondLoginReward from "@/features/student/pond/PondLoginReward";
 import { useTranslation } from "@/shared/i18n";
+import { useNavLayout } from "@/shared/ui/layoutPreferences";
 import { AcademicRoutesProvider } from "@/features/coordinator/AcademicRoutesContext";
 
 const AiQuestionWorkspacePage = lazy(
@@ -285,11 +286,13 @@ const Shell = ({ children, view }: { children: ReactNode; view: string }) => {
     view === "coordinator-assessment-detail";
 
   const { role } = useAuth();
-  // Admin keeps its sidebar layout on the shared account pages too.
+  // Admin defaults to the sidebar layout; every role can switch between sidebar and header.
   const usesAdminLayout =
     view.startsWith("admin-") ||
     (role === "Admin" && view.startsWith("shared-"));
-  const Layout = usesAdminLayout ? AdminLayout : AppShell;
+  const [navLayout] = useNavLayout(usesAdminLayout ? "sidebar" : "header");
+  const Layout =
+    usesAdminLayout && navLayout === "sidebar" ? AdminLayout : AppShell;
 
   return (
     <StudentPondGate>

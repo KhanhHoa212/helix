@@ -41,7 +41,7 @@ export function QuestsTile({ quests }: { quests: Quest[] }) {
                 className={cn(
                   "grid h-10 w-10 shrink-0 place-items-center rounded-xl transition-colors",
                   complete
-                    ? "bg-[radial-gradient(circle_at_35%_30%,#fff,#dceefd_45%,#7fc6f7)] text-[var(--blue-800)]"
+                    ? "[background:var(--pearl-bg)] text-[var(--pearl-fg)]"
                     : "bg-[var(--orange-100)] text-[var(--orange-600)]",
                 )}
               >

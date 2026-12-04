@@ -82,6 +82,21 @@
     "language": {
       "choose": "Choose language"
     },
+    "appearance": {
+      "label": "Appearance & layout",
+      "themeTitle": "Theme",
+      "layoutTitle": "Navigation layout",
+      "themes": {
+        "light": "Light",
+        "paper": "Warm Paper",
+        "dusk": "Ocean Dusk",
+        "lagoon": "Biolume Reef"
+      },
+      "layouts": {
+        "header": "Top bar",
+        "sidebar": "Sidebar"
+      }
+    },
     "actions": {
       "cancel": "Cancel",
       "more": "More actions",

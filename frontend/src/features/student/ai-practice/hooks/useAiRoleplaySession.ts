@@ -3,6 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "@/shared/utils/toast";
 import { getApiErrorMessage } from "@/shared/api/getApiErrorMessage";
 import { aiPracticeApi } from "../api/aiPracticeApi";
+import { findScenario } from "../data/freeChat";
 import type {
   AiCallState,
   AiConversationTurn,
@@ -60,10 +61,9 @@ export function useAiRoleplaySession() {
       try {
         const session = await aiPracticeApi.startSession({
           scenarioId: scenario.id,
-          scenarioTitle: scenario.title,
+          // The partner is briefed in English; every screen shows the title in the UI language by scenario id (scenarioDisplayTitle).
+          scenarioTitle: findScenario(scenario.id)?.title ?? scenario.title,
           aiRole: scenario.aiRole,
-          cefrLevel: scenario.cefrLevel,
-          targetSkillName: scenario.targetSkill,
           openingPrompt: scenario.openingPrompt,
           suggestedStarters: scenario.suggestedStarters,
           forceNew: options?.forceNew,
@@ -99,7 +99,7 @@ export function useAiRoleplaySession() {
   );
 
   const sendTurn = useCallback(
-    async (payload: { audioBlob?: Blob; fileName?: string; text?: string }) => {
+    async (payload: { audioBlob?: Blob; fileName?: string; text?: string; usedHint?: boolean }) => {
       if (!currentSession) {
         throw new Error("No active session");
       }

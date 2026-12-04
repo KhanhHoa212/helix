@@ -3,7 +3,7 @@ import logging
 import os
 import subprocess
 from pathlib import Path
-from typing import List, Dict, Any, Tuple, Optional, Set
+from typing import List, Dict, Any, NamedTuple, Tuple, Optional, Set
 import torch
 import numpy as np
 from transformers import Wav2Vec2Processor, Wav2Vec2ForCTC
@@ -129,6 +129,56 @@ def trim_silence(
     start = max(0, int(voiced[0]) * frame - pad)
     end = min(samples.size, (int(voiced[-1]) + 1) * frame + pad)
     return samples[start:end]
+
+
+def audio_quality(samples: np.ndarray, sample_rate: int = 16000) -> Dict[str, float]:
+    """
+    Tín hiệu chất lượng của bản ghi (đã cắt im lặng), độc lập với văn bản mục tiêu:
+    - voiced_ratio: tỉ lệ khung 20 ms có năng lượng >= 5% khung to nhất (gần 0 = hầu như không có tiếng nói).
+    - clipping_ratio: tỉ lệ mẫu chạm trần (|x| >= 0.99), micro bị quá tải thì GOP không còn đáng tin.
+    - peak / rms_db: mức tín hiệu; quá nhỏ nghĩa là micro xa hoặc bị tắt tiếng.
+    - snr_db: 20*log10(RMS khung lớn thứ 90% / RMS khung nhỏ thứ 10%): ước lượng độ chênh tiếng nói so với nền.
+      Nhiễu phẳng (phòng ồn, quạt) thì xấp xỉ 0-6 dB; ghi âm sạch thường > 20 dB.
+    """
+    frame = int(sample_rate * 0.02)
+    n_frames = samples.size // frame
+    if n_frames == 0:
+        return {"voiced_ratio": 0.0, "clipping_ratio": 0.0, "peak": float(np.max(np.abs(samples))) if samples.size else 0.0, "rms_db": -120.0, "snr_db": 0.0}
+    rms = np.sqrt(np.mean(samples[: n_frames * frame].reshape(n_frames, frame) ** 2, axis=1))
+    loudest = float(rms.max())
+    voiced_ratio = float(np.mean(rms >= max(loudest * 0.05, 0.003))) if loudest > 0 else 0.0
+    overall_rms = float(np.sqrt(np.mean(samples ** 2)))
+    return {
+        "voiced_ratio": round(voiced_ratio, 3),
+        "clipping_ratio": round(float(np.mean(np.abs(samples) >= 0.99)), 5),
+        "peak": round(float(np.max(np.abs(samples))), 3),
+        "rms_db": round(20.0 * math.log10(max(overall_rms, 1e-6)), 1),
+        "snr_db": round(20.0 * math.log10(max(float(np.percentile(rms, 90)), 1e-6) / max(float(np.percentile(rms, 10)), 1e-5)), 1),
+    }
+
+
+def alignment_quality(phone_peak_logps: List[float], forced_ll: float, free_ll: float) -> Dict[str, float]:
+    """
+    Tín hiệu "âm thanh có khớp với văn bản mục tiêu không", tính từ chính phép căn chỉnh CTC:
+    - heard_rate: tỉ lệ âm vị mà đỉnh log-xác suất của token mục tiêu >= log(0.2) (có dấu vết âm đó trong audio).
+    - mean_peak_logp: trung bình đỉnh log-xác suất của token mục tiêu theo âm vị.
+    - ll_gap: (log-likelihood decode tự do - log-likelihood căn chỉnh ép theo văn bản) trên mỗi âm vị.
+      Văn bản đúng thì gần 0; văn bản sai (người nói nói câu khác) thì lớn.
+    """
+    n = max(len(phone_peak_logps), 1)
+    peaks = np.array(phone_peak_logps, dtype=np.float64) if phone_peak_logps else np.zeros(1)
+    return {
+        "heard_rate": round(float(np.mean(peaks >= math.log(0.2))), 3),
+        "mean_peak_logp": round(float(np.mean(peaks)), 3),
+        "ll_gap": round(float((free_ll - forced_ll) / n), 3),
+    }
+
+
+class AcousticEvidence(NamedTuple):
+    """Kết quả của infer(): log-posterior CTC theo khung 20 ms, mẫu âm thanh 16 kHz đã cắt im lặng, và thời lượng (giây)."""
+    log_probs: np.ndarray
+    samples: np.ndarray
+    duration_sec: float
 
 
 class PronunciationScorer:
@@ -283,6 +333,15 @@ class PronunciationScorer:
         phone_tid_lists: List[List[int]],
         phone_labels: List[str],
     ) -> Dict[int, List[int]]:
+        return self._align_ctc_scored(log_probs_np, phone_tid_lists, phone_labels)[0]
+
+    def _align_ctc_scored(
+        self,
+        log_probs_np: np.ndarray,
+        phone_tid_lists: List[List[int]],
+        phone_labels: List[str],
+    ) -> Tuple[Dict[int, List[int]], float, float]:
+        """Căn chỉnh CTC ép theo văn bản; trả thêm log-likelihood của đường ép và của decode tự do (cùng mô hình phát xạ)."""
         T = log_probs_np.shape[0]
         N = len(phone_tid_lists)
         if T < N:
@@ -329,6 +388,9 @@ class PronunciationScorer:
             backpointers[t] = state_idx - choice
 
         end_s = S - 1 if trellis[T - 1, S - 1] >= trellis[T - 1, S - 2] else S - 2
+        forced_ll = float(trellis[T - 1, end_s])
+        english = np.array(self.english_token_ids, dtype=np.int64)
+        free_ll = float(np.sum(np.maximum(blank_emission, np.max(log_probs_np[:, english], axis=-1))))
 
         phone_frames: Dict[int, List[int]] = {j: [] for j in range(N)}
         curr_s = end_s
@@ -341,7 +403,7 @@ class PronunciationScorer:
         for j in range(N):
             phone_frames[j].reverse()
 
-        return phone_frames
+        return phone_frames, forced_ll, free_ll
 
     @staticmethod
     def _calibrate_gop(raw_gop: float, phone: str) -> float:
@@ -365,7 +427,8 @@ class PronunciationScorer:
         score = 100.0 / (1.0 + math.exp(-k * (raw_gop - theta)))
         return round(float(np.clip(score, 0.0, 100.0)), 1)
 
-    def evaluate(self, audio_bytes: bytes, target_words: List[Dict[str, Any]]) -> Dict[str, Any]:
+    def infer(self, audio_bytes: bytes) -> AcousticEvidence:
+        """Phần chỉ phụ thuộc vào âm thanh: giải mã, cắt im lặng, Wav2Vec2. Không cần văn bản mục tiêu."""
         speech, duration_sec = self.preprocess_audio(audio_bytes)
         inputs = self.processor(speech, return_tensors="pt", sampling_rate=16000).input_values.to(self.device)
 
@@ -373,6 +436,14 @@ class PronunciationScorer:
             logits = self.model(inputs).logits.squeeze(0)
 
         log_probs_np = torch.log_softmax(logits, dim=-1).detach().cpu().numpy()
+        return AcousticEvidence(log_probs_np, speech.numpy(), duration_sec)
+
+    def evaluate(self, audio_bytes: bytes, target_words: List[Dict[str, Any]]) -> Dict[str, Any]:
+        return self.score(self.infer(audio_bytes), target_words)
+
+    def score(self, evidence: AcousticEvidence, target_words: List[Dict[str, Any]]) -> Dict[str, Any]:
+        """Phần phụ thuộc văn bản mục tiêu: căn chỉnh CTC, GOP, điểm từ/câu, fluency và quality."""
+        log_probs_np, samples, duration_sec = evidence
 
         weak_vowel_tids: Set[int] = set()
         for wv in ("ə", "ɐ", "ɪ", "ʊ", "ʌ"):
@@ -408,7 +479,8 @@ class PronunciationScorer:
         if not flat_phone_meta:
             raise ValueError("Không tìm thấy âm vị hợp lệ trong văn bản mục tiêu.")
 
-        phone_frames = self._align_ctc_phonemes(log_probs_np, phone_tid_lists, phone_labels)
+        phone_frames, forced_ll, free_ll = self._align_ctc_scored(log_probs_np, phone_tid_lists, phone_labels)
+        phone_peak_logps: List[float] = []
 
         evaluated_words = [
             {
@@ -451,6 +523,9 @@ class PronunciationScorer:
             )
 
             frame_gops: List[float] = []
+            phone_peak_logps.append(
+                max((float(np.max(log_probs_np[f, target_tids])) for f in frames), default=-20.0)
+            )
             best_competitor_tokens: List[str] = []
 
             for f in frames:
@@ -594,4 +669,8 @@ class PronunciationScorer:
             "speech_rate_sps": speech_rate,
             "duration_seconds": round(duration_sec, 2),
             "words": evaluated_words,
+            "quality": {
+                **audio_quality(samples),
+                **alignment_quality(phone_peak_logps, forced_ll, free_ll),
+            },
         }

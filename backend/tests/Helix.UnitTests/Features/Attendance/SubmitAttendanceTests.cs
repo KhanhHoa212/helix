@@ -21,6 +21,109 @@ public class SubmitAttendanceTests
         Assert.Contains(f.Records, r => r.StudentId == 3 && r.Status == AttendanceStatus.Absent);
         f.Db.Verify(d => d.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
     }
+
+    [Fact]
+    public async Task Handle_WithFourExplicitMarks_SavesTheWholeRosterOnce()
+    {
+        var fixture = new Fixture(rosterSize: 4);
+        var command = fixture.Command();
+
+        var saved = await fixture.Handler.Handle(command, default);
+
+        Assert.Equal(4, saved);
+        Assert.Equal(4, fixture.Records.Count);
+        Assert.All(command.Marks, mark =>
+        {
+            var record = Assert.Single(fixture.Records, row => row.StudentId == mark.StudentId);
+            Assert.Equal(command.SessionId, record.SessionId);
+            Assert.Equal(mark.Status, record.Status);
+            Assert.Equal(mark.Note, record.Note);
+            Assert.Equal(1, record.RecordedBy);
+            Assert.Equal(new DateTimeOffset(fixture.Now), record.RecordedAt);
+        });
+        fixture.Db.Verify(d => d.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task Handle_WhenFourthStudentIsMissing_RejectsWithoutStagingMarks()
+    {
+        var fixture = new Fixture(rosterSize: 4);
+        var command = fixture.Command();
+
+        await Assert.ThrowsAsync<ConflictException>(() =>
+            fixture.Handler.Handle(command with { Marks = command.Marks.Take(3).ToArray() }, default));
+
+        Assert.Empty(fixture.Records);
+        fixture.Db.Verify(d => d.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Handle_WhenMentorIsNotAssigned_RejectsTheFourStudentSheet()
+    {
+        var fixture = new Fixture(rosterSize: 4);
+        fixture.Session.MentorId = 99;
+
+        await Assert.ThrowsAsync<ForbiddenAccessException>(() => fixture.Handler.Handle(fixture.Command(), default));
+
+        Assert.Empty(fixture.Records);
+        fixture.Db.Verify(d => d.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public void Validate_WithFourMarksAndOneDuplicate_RejectsTheRoster()
+    {
+        var fixture = new Fixture(rosterSize: 4);
+        var command = fixture.Command();
+        var validator = new SubmitAttendanceCommandValidator();
+
+        var result = validator.Validate(command with { Marks = [.. command.Marks, command.Marks[0]] });
+
+        Assert.Contains(result.Errors, error => error.PropertyName == nameof(SubmitAttendanceCommand.Marks));
+        fixture.Db.Verify(d => d.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Handle_WhenFourthMarkHasAStaleVersion_PreservesAllFourRecords()
+    {
+        var fixture = new Fixture(rosterSize: 4);
+        var command = fixture.Command();
+        var version = DateTimeOffset.UnixEpoch;
+        foreach (var mark in command.Marks)
+        {
+            fixture.Records.Add(new AttendanceRecord
+            {
+                SessionId = command.SessionId, StudentId = mark.StudentId, Status = AttendanceStatus.Absent, UpdatedAt = version
+            });
+        }
+        var changed = command.Marks.Select(mark => mark with { ExpectedUpdatedAt = version }).ToArray();
+        changed[^1] = changed[^1] with { ExpectedUpdatedAt = version.AddMinutes(-1) };
+
+        await Assert.ThrowsAsync<ConflictException>(() => fixture.Handler.Handle(command with { Marks = changed }, default));
+
+        Assert.Equal(4, fixture.Records.Count);
+        Assert.All(fixture.Records, row =>
+        {
+            Assert.Equal(AttendanceStatus.Absent, row.Status);
+            Assert.Equal(version, row.UpdatedAt);
+            Assert.Null(row.RecordedBy);
+        });
+        fixture.Db.Verify(d => d.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+        fixture.Db.Verify(d => d.DiscardTrackedChanges(), Times.Once);
+    }
+
+    [Fact]
+    public async Task Handle_WhenSavingFourMarksFails_ReportsConflictAndDiscardsChanges()
+    {
+        var fixture = new Fixture(rosterSize: 4);
+        var error = new DbUpdateException();
+        fixture.Db.Setup(d => d.SaveChangesAsync(It.IsAny<CancellationToken>())).ThrowsAsync(error);
+
+        var conflict = await Assert.ThrowsAsync<ConflictException>(() => fixture.Handler.Handle(fixture.Command(), default));
+
+        Assert.Same(error, conflict.InnerException);
+        fixture.Db.Verify(d => d.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+        fixture.Db.Verify(d => d.DiscardTrackedChanges(), Times.Once);
+    }
     [Fact]
     public async Task MissingStudent_RejectsBeforeStagingOrSaving()
     {
@@ -118,20 +221,28 @@ public class SubmitAttendanceTests
     }
     private sealed class Fixture
     {
+        private readonly AttendanceMark[] marks;
         public Mock<IApplicationDbContext> Db = new();
         public List<AttendanceRecord> Records = [];
         public Session Session = new() { Id = 10, ClassId = 5, MentorId = 1, SessionDate = new(2026, 11, 3), StartTime = new(7, 0) };
         public DateTime Now = new(2026, 11, 3, 3, 0, 0, DateTimeKind.Utc);
         public SubmitAttendanceCommandHandler Handler;
-        public SubmitAttendanceCommand Command() => new(10, [new(2, AttendanceStatus.Present, "Confirmed", null), new(3, AttendanceStatus.Absent, null, null)]);
-        public Fixture()
+        public SubmitAttendanceCommand Command() => new(10, marks);
+        public Fixture(int rosterSize = 2)
         {
-            Db.SetupGet(d => d.Users).Returns(MockDbSetFactory.Create(new List<User> { new() { Id = 1, Role = UserRole.Mentor, Status = UserStatus.Active }, new() { Id = 2, FullName = "A" }, new() { Id = 3, FullName = "B" } }).Object);
+            marks = rosterSize == 4
+                ? [new(2, AttendanceStatus.Present, "Confirmed", null), new(3, AttendanceStatus.Absent, null, null),
+                    new(4, AttendanceStatus.Absent, "Not in class", null), new(5, AttendanceStatus.Present, null, null)]
+                : [new(2, AttendanceStatus.Present, "Confirmed", null), new(3, AttendanceStatus.Absent, null, null)];
+            var users = marks.Select(mark => new User { Id = mark.StudentId, FullName = $"Student {mark.StudentId}" }).ToList();
+            users.Add(new User { Id = 1, Role = UserRole.Mentor, Status = UserStatus.Active });
+            Db.SetupGet(d => d.Users).Returns(MockDbSetFactory.Create(users).Object);
             Db.SetupGet(d => d.Sessions).Returns(MockDbSetFactory.Create(new List<Session> { Session }).Object);
-            Db.SetupGet(d => d.Enrollments).Returns(MockDbSetFactory.Create(new List<Enrollment> { new() { ClassId = 5, StudentId = 2, EnrolledAt = DateTimeOffset.UnixEpoch }, new() { ClassId = 5, StudentId = 3, EnrolledAt = DateTimeOffset.UnixEpoch } }).Object);
+            var enrollments = marks.Select(mark => new Enrollment { ClassId = 5, StudentId = mark.StudentId, EnrolledAt = DateTimeOffset.UnixEpoch }).ToList();
+            Db.SetupGet(d => d.Enrollments).Returns(MockDbSetFactory.Create(enrollments).Object);
             Db.SetupGet(d => d.AttendanceRecords).Returns(MockDbSetFactory.Create(Records).Object);
             Db.Setup(d => d.ExecuteAttendanceSheetAsync(It.IsAny<long>(), It.IsAny<long>(), It.IsAny<Func<CancellationToken, Task>>(), It.IsAny<CancellationToken>())).Returns((long _, long __, Func<CancellationToken, Task> operation, CancellationToken token) => operation(token));
-            Db.Setup(d => d.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(2);
+            Db.Setup(d => d.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(rosterSize);
             var clock = new Mock<IDateTimeService>(); clock.SetupGet(c => c.UtcNow).Returns(() => Now);
             Handler = new(Db.Object, Mock.Of<ICurrentUserService>(u => u.IsAuthenticated == true && u.UserId == "1"), clock.Object);
         }

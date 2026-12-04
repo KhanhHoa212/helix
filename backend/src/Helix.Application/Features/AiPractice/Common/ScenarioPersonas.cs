@@ -79,7 +79,7 @@ public static class ScenarioPersonas
             "Your favourite kind of movie is science fiction.",
         ]),
         ["neighbor-greeting"] = new("Aria", [
-            "You live next door, in the same apartment building.",
+            "You live in the flat above the student, in the same apartment building.",
             "You have a cat called Mochi.",
             "You moved in two years ago and you work from home as a graphic designer.",
         ]),

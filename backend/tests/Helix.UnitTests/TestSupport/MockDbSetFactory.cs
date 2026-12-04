@@ -16,7 +16,7 @@ internal static class MockDbSetFactory
         return context;
     }
 
-    public static Mock<DbSet<T>> Create<T>(IList<T> data)
+    public static Mock<DbSet<T>> Create<T>(IList<T> data, bool evaluateEfConstants = false)
         where T : class
     {
         var queryable = data.AsQueryable();
@@ -27,7 +27,7 @@ internal static class MockDbSetFactory
             .Returns((CancellationToken _) => new TestAsyncEnumerator<T>(data.GetEnumerator()));
 
         mock.As<IQueryable<T>>().Setup(source => source.Provider)
-            .Returns(new TestAsyncQueryProvider<T>(queryable.Provider));
+            .Returns(new TestAsyncQueryProvider<T>(queryable.Provider, evaluateEfConstants));
         mock.As<IQueryable<T>>().Setup(source => source.Expression).Returns(queryable.Expression);
         mock.As<IQueryable<T>>().Setup(source => source.ElementType).Returns(queryable.ElementType);
         mock.As<IQueryable<T>>().Setup(source => source.GetEnumerator()).Returns(() => data.GetEnumerator());
@@ -38,24 +38,20 @@ internal static class MockDbSetFactory
         return mock;
     }
 
-    private sealed class TestAsyncQueryProvider<TEntity> : IAsyncQueryProvider
+    private sealed class TestAsyncQueryProvider<TEntity>(IQueryProvider inner, bool evaluateEfConstants) : IAsyncQueryProvider
     {
-        private readonly IQueryProvider _inner;
-
-        public TestAsyncQueryProvider(IQueryProvider inner)
-        {
-            _inner = inner;
-        }
-
         public IQueryable CreateQuery(Expression expression) =>
-            new TestAsyncEnumerable<TEntity>(expression);
+            new TestAsyncEnumerable<TEntity>(ForMemory(expression), evaluateEfConstants);
 
         public IQueryable<TElement> CreateQuery<TElement>(Expression expression) =>
-            new TestAsyncEnumerable<TElement>(expression);
+            new TestAsyncEnumerable<TElement>(ForMemory(expression), evaluateEfConstants);
 
-        public object? Execute(Expression expression) => _inner.Execute(expression);
+        private Expression ForMemory(Expression expression) =>
+            evaluateEfConstants ? new EfConstantVisitor().Visit(expression) : expression;
 
-        public TResult Execute<TResult>(Expression expression) => _inner.Execute<TResult>(expression);
+        public object? Execute(Expression expression) => inner.Execute(expression);
+
+        public TResult Execute<TResult>(Expression expression) => inner.Execute<TResult>(expression);
 
         public TResult ExecuteAsync<TResult>(Expression expression, CancellationToken cancellationToken = default)
         {
@@ -66,7 +62,7 @@ internal static class MockDbSetFactory
                     && method.IsGenericMethod
                     && method.GetParameters().Length == 1)
                 .MakeGenericMethod(resultType)
-                .Invoke(_inner, new object[] { expression });
+                .Invoke(inner, new object[] { expression });
 
             return (TResult)typeof(Task)
                 .GetMethod(nameof(Task.FromResult))!
@@ -75,19 +71,19 @@ internal static class MockDbSetFactory
         }
     }
 
-    private sealed class TestAsyncEnumerable<T> : EnumerableQuery<T>, IAsyncEnumerable<T>, IQueryable<T>
+    private sealed class EfConstantVisitor : ExpressionVisitor
     {
-        public TestAsyncEnumerable(IEnumerable<T> enumerable)
-            : base(enumerable)
-        {
-        }
+        // EF.Constant controls SQL parameterization and has no effect on an in-memory value.
+        protected override Expression VisitMethodCall(MethodCallExpression node) =>
+            node.Method.DeclaringType == typeof(EF) && node.Method.Name == nameof(EF.Constant)
+                ? Visit(node.Arguments[0])
+                : base.VisitMethodCall(node);
+    }
 
-        public TestAsyncEnumerable(Expression expression)
-            : base(expression)
-        {
-        }
-
-        IQueryProvider IQueryable.Provider => new TestAsyncQueryProvider<T>(this);
+    private sealed class TestAsyncEnumerable<T>(Expression expression, bool evaluateEfConstants)
+        : EnumerableQuery<T>(expression), IAsyncEnumerable<T>, IQueryable<T>
+    {
+        IQueryProvider IQueryable.Provider => new TestAsyncQueryProvider<T>(this, evaluateEfConstants);
 
         public IAsyncEnumerator<T> GetAsyncEnumerator(CancellationToken cancellationToken = default) =>
             new TestAsyncEnumerator<T>(((IEnumerable<T>)this).GetEnumerator());

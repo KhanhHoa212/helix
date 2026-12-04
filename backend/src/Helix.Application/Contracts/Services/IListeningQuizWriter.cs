@@ -1,3 +1,4 @@
+using Helix.Application.Features.AiPractice.Common;
 using Helix.Application.Features.AiPractice.DTOs;
 
 namespace Helix.Application.Contracts.Services;
@@ -9,13 +10,15 @@ public interface IListeningQuizWriter
 {
     /// <summary>
     /// Writes comprehension questions from the numbered transcript sentences, avoiding <paramref name="avoidQuestions"/>
-    /// (the student's last try). The result is unchecked: callers must validate it.
+    /// (the student's last try), with about <paramref name="mix"/> easy, medium and hard questions relative to the level.
+    /// The result is unchecked: callers must validate it.
     /// </summary>
     Task<IReadOnlyList<GeneratedListeningQuestion>> GenerateAsync(
         string videoTitle,
         IReadOnlyList<TranscriptSentenceDto> sentences,
         int questionCount,
         string cefrLevel,
+        ListeningDifficultyMix mix,
         IReadOnlyList<string> avoidQuestions,
         CancellationToken cancellationToken = default);
 

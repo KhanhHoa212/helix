@@ -1,11 +1,23 @@
 import logging
 from fastapi import APIRouter, UploadFile, File, Form, Request, HTTPException, status
 from starlette.concurrency import run_in_threadpool
-from app.config import MAX_UPLOAD_BYTES
-from app.models.schemas import AssessmentResponse, PhonemizeResponse, WordPhonemeItem
+from app.config import GATE_ENFORCE, GATE_MAX_LL_GAP, GATE_MIN_HEARD_RATE, GATE_MIN_MEAN_PEAK_LOGP, MAX_UPLOAD_BYTES
+from app.models.schemas import AssessmentQuality, AssessmentResponse, PhonemizeResponse, WordPhonemeItem
+from app.services.quality_gate import GateThresholds, judge
 
 logger = logging.getLogger("pronunciation_service.router")
 router = APIRouter(prefix="/api/v1/pronunciation", tags=["Pronunciation Assessment"])
+
+GATE_THRESHOLDS = (
+    GateThresholds(GATE_MAX_LL_GAP, GATE_MIN_HEARD_RATE, GATE_MIN_MEAN_PEAK_LOGP) if GATE_MAX_LL_GAP is not None else None
+)
+
+
+def build_quality(signals: dict, check_reference: bool) -> AssessmentQuality:
+    """Tín hiệu luôn được trả về. Cổng chỉ phán khi văn bản tham chiếu là transcript, và chỉ ÁP DỤNG khi GATE_ENFORCE=on."""
+    verdict = judge(signals, GATE_THRESHOLDS) if check_reference else judge(None, None)
+    applied = verdict.verdict if (GATE_ENFORCE and verdict.verdict) else "unverified"
+    return AssessmentQuality(reliability=applied, verdict=verdict.verdict, reasons=list(verdict.reasons), **signals)
 
 
 @router.post(
@@ -18,7 +30,9 @@ async def assess_pronunciation(
     audio: UploadFile = File(..., description="File ghi âm (WAV, MP3, WebM, OGG)"),
     target_text: str = Form(..., description="Văn bản hoặc câu mẫu cần đối chiếu"),
     # Mặc định tắt: mỗi lần bật là thêm một lời gọi Gemini. Backend tự viết nhận xét nên luôn gửi false.
-    include_feedback: bool = Form(False, description="Có sinh nhận xét sư phạm từ Gemini hay không")
+    include_feedback: bool = Form(False, description="Có sinh nhận xét sư phạm từ Gemini hay không"),
+    # target_text là transcript của lời học sinh (không phải câu được yêu cầu đọc): cho phép cổng kiểm tra bản ghi có khớp nó không.
+    check_reference: bool = Form(False, description="target_text là transcript, không phải câu mẫu cần đọc")
 ):
     if not target_text or not target_text.strip():
         raise HTTPException(
@@ -98,7 +112,8 @@ async def assess_pronunciation(
         speech_rate_sps=evaluation["speech_rate_sps"],
         duration_seconds=evaluation["duration_seconds"],
         words=evaluation["words"],
-        pedagogical_feedback=pedagogical_feedback
+        pedagogical_feedback=pedagogical_feedback,
+        quality=build_quality(evaluation["quality"], check_reference),
     )
 
 

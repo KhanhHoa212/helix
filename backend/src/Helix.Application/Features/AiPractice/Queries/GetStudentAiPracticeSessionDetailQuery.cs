@@ -88,8 +88,10 @@ public sealed class GetStudentAiPracticeSessionDetailQueryHandler
                 EncouragingFeedback: summary.EncouragingFeedback,
                 NewMistakes: mistakes,
                 AllUnmasteredMistakes: stored.Where(m => !MistakeMastery.IsMastered(m)).ToList(),
-                Pronunciation: summary.Pronunciation
-                    ?? PronunciationSessionStats.Build(turnDtos.Where(t => t.Role == "user").Select(t => t.Feedback)),
+                // Frozen at completion (see CompleteAiPracticeSessionCommand): only a report saved before scores were measured is rebuilt from its turns.
+                Pronunciation: summary.ScoresMeasured
+                    ? summary.Pronunciation
+                    : PronunciationSessionStats.Build(turnDtos.Where(t => t.Role == "user").Select(t => t.Feedback)),
                 Objectives: AiCallPlan.ObjectiveDtos(session.ObjectivesJson),
                 GoalsScore: summary.GoalsScore,
                 ScoresMeasured: summary.ScoresMeasured);

@@ -9,6 +9,7 @@ import { selfStudyApi } from "../api/selfStudyApi";
 import { MistakeReview } from "../components/MistakeReview";
 import { SelfStudyHome } from "../components/SelfStudyHome";
 import { SelfStudyPlayer, sessionKey } from "../components/SelfStudyPlayer";
+import { StartingSet } from "../components/StartingSet";
 import { readSessionSize } from "../sessionSize";
 import type {
   SelfStudySession,
@@ -46,6 +47,9 @@ export default function SelfStudyPage() {
 
   const sessionId = positiveId(searchParams.get("session"));
   const reviewing = !sessionId && searchParams.get("review") === "1";
+  // From the Learning Hub: the practice screen is up while the session is being made (see StartingSet).
+  const starting =
+    !sessionId && !reviewing ? skillParam(searchParams.get("starting")) : null;
   const fromSessionId = positiveId(searchParams.get("fromSessionId"));
   const combo: ComboStep = {
     then: skillParam(searchParams.get("then")) ?? undefined,
@@ -103,7 +107,15 @@ export default function SelfStudyPage() {
   return (
     <div
       // Each view starts at the top.
-      key={sessionId ? `session-${sessionId}` : reviewing ? "review" : "home"}
+      key={
+        sessionId
+          ? `session-${sessionId}`
+          : reviewing
+            ? "review"
+            : starting
+              ? "starting"
+              : "home"
+      }
       className="h-full overflow-y-auto bg-canvas px-[clamp(16px,2.5vw,48px)] pb-10 pt-3.5 max-md:pb-[90px]"
     >
       <div className="mx-auto w-full max-w-[1480px] space-y-2.5">
@@ -121,6 +133,8 @@ export default function SelfStudyPage() {
             onStart={begin}
             isStarting={start.isPending}
           />
+        ) : starting ? (
+          <StartingSet skill={starting} />
         ) : reviewing ? (
           <MistakeReview fromSessionId={fromSessionId} onExit={back.go} />
         ) : (

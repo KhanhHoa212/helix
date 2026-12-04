@@ -127,6 +127,18 @@ const historyRow = (attemptId) => ({
 let scenario = "none";
 let availabilityMode = "ok"; // ok | error | cooldown | resume
 let contextMode = "ok"; // ok | error | hold
+let dailyPlanOn = false; // the server keeps a daily plan, so the goals card offers the daily goal
+let planGoal = 10;
+const goalChanges = [];
+const dailyPlanBody = () => ({
+  ready: true,
+  planDate: "2026-12-04",
+  goalMinutes: planGoal,
+  steps: [],
+  doneCount: 0,
+  completed: false,
+  nextStepIndex: null,
+});
 let recommendationsMode = "none"; // none (not offered) | practice | ceiling | placement
 // What the Learning Hub recommends, as the page's main button follows it.
 const recommendationItems = {
@@ -424,6 +436,17 @@ try {
           totalPages: Math.ceil(historyRows / 10),
         });
       }
+      if (dailyPlanOn && url.pathname === "/api/student/self-study/daily-plan")
+        return reply(route, dailyPlanBody());
+      if (
+        dailyPlanOn &&
+        url.pathname === "/api/student/self-study/daily-goal" &&
+        route.request().method() === "PUT"
+      ) {
+        planGoal = route.request().postDataJSON().minutes;
+        goalChanges.push(planGoal);
+        return reply(route, dailyPlanBody());
+      }
       if (
         url.pathname === "/api/student/self-study/recommendations" &&
         recommendationsMode !== "none"
@@ -480,6 +503,7 @@ try {
     historyRows = over.history ?? 0;
     historyFails = over.historyFails ?? false;
     recommendationsMode = over.recommendations ?? "none";
+    dailyPlanOn = over.dailyPlan ?? false;
     historyPages.length = 0;
     await page.goto(url);
   };
@@ -875,6 +899,31 @@ try {
   assert.notEqual(vi, await tr("assessments:adaptive.profile.title"));
   await page.setViewportSize({ width: 1440, height: 1000 });
   note("the page fits a phone in both languages");
+
+  // 8b. The daily goal sits at the foot of the goals card, and only where the server keeps a daily plan.
+  await load("measured", { history: 1 });
+  await ready();
+  await page.locator("[data-learning-goals]").waitFor();
+  assert.equal(await page.locator("[data-daily-goal]").count(), 0);
+  await load("measured", { history: 1, dailyPlan: true });
+  await ready();
+  const dailyGoal = page.locator("[data-learning-goals] [data-daily-goal]");
+  await dailyGoal.waitFor();
+  assert.equal(await dailyGoal.locator("[data-daily-goal-option]").count(), 3);
+  assert.equal(
+    await dailyGoal
+      .locator('[data-daily-goal-option="10"]')
+      .getAttribute("aria-checked"),
+    "true",
+  );
+  await dailyGoal.locator('[data-daily-goal-option="5"]').click();
+  await dailyGoal
+    .locator('[data-daily-goal-option="5"][aria-checked="true"]')
+    .waitFor();
+  assert.deepEqual(goalChanges, [5]);
+  note(
+    "the goals card offers the daily goal only where the server keeps a plan",
+  );
 
   // 9. The goals card (it replaced the learning profile page): shows what was saved, edits it and sends goals and skills only.
   await load("measured", { history: 1 });

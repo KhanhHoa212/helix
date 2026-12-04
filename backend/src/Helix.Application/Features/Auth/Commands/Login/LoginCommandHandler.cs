@@ -191,7 +191,9 @@ public class LoginCommandHandler : IRequestHandler<LoginCommand, LoginResponse>
             roleString,
             user.Status.ToString(),
             user.AvatarUrl,
-            await AuthUserDolphin.HasDolphinAsync(_context, user, cancellationToken)
+            await AuthUserDolphin.HasDolphinAsync(_context, user, cancellationToken),
+            user.UiTheme,
+            user.NavLayout
         );
 
         return new LoginResponse(accessToken, refreshTokenString, expiresAt, userDto);

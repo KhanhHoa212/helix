@@ -35,10 +35,41 @@ public sealed class GetClassAssistantReportQueryHandler(
         var previousStart = StartOfLocalDay(firstDay.AddDays(-days));
 
         var conversations = context.AssistantConversations.AsNoTracking();
-        var summary = GetClassAssistantStatsQueryHandler.ToDto(days,
-            await GetClassAssistantStatsQueryHandler.Totals(conversations, start).FirstOrDefaultAsync(cancellationToken));
-        var previous = GetClassAssistantStatsQueryHandler.ToDto(days,
-            await GetClassAssistantStatsQueryHandler.Totals(conversations, previousStart, start).FirstOrDefaultAsync(cancellationToken));
+        // Aggregate current and previous periods in a single database round trip.
+        var periodRows = await conversations
+            .Where(c => c.CreatedAt >= previousStart)
+            .GroupBy(c => c.CreatedAt >= start)
+            .Select(g => new
+            {
+                IsCurrent = g.Key,
+                Conversations = g.Count(),
+                Classes = g.Count(c => c.ClassCreatedAt != null),
+                Latency = g.Sum(c => c.LatencyMsTotal),
+                Assistant = g.Sum(c => c.AssistantMessageCount),
+                Errors = g.Sum(c => c.AiErrorCount),
+                InputTokens = g.Sum(c => c.InputTokensTotal),
+                OutputTokens = g.Sum(c => c.OutputTokensTotal),
+                Up = g.Sum(c => c.ThumbsUpCount),
+                Down = g.Sum(c => c.ThumbsDownCount),
+                Programs = g.Count(c => c.ProgramCreatedAt != null),
+                Courses = g.Count(c => c.CourseCreatedAt != null),
+                CreatedAnything = g.Count(c => c.ProgramCreatedAt != null || c.CourseCreatedAt != null || c.ClassCreatedAt != null),
+            })
+            .ToListAsync(cancellationToken);
+        var currentRow = periodRows.FirstOrDefault(r => r.IsCurrent);
+        var previousRow = periodRows.FirstOrDefault(r => !r.IsCurrent);
+        var summary = GetClassAssistantStatsQueryHandler.ToDto(days, currentRow is null
+            ? null
+            : new GetClassAssistantStatsQueryHandler.StatsTotals(currentRow.Conversations, currentRow.Classes,
+                currentRow.Latency, currentRow.Assistant, currentRow.Errors, currentRow.InputTokens,
+                currentRow.OutputTokens, currentRow.Up, currentRow.Down, currentRow.Programs,
+                currentRow.Courses, currentRow.CreatedAnything));
+        var previous = GetClassAssistantStatsQueryHandler.ToDto(days, previousRow is null
+            ? null
+            : new GetClassAssistantStatsQueryHandler.StatsTotals(previousRow.Conversations, previousRow.Classes,
+                previousRow.Latency, previousRow.Assistant, previousRow.Errors, previousRow.InputTokens,
+                previousRow.OutputTokens, previousRow.Up, previousRow.Down, previousRow.Programs,
+                previousRow.Courses, previousRow.CreatedAnything));
 
         var metrics = await context.AssistantTurnMetrics.AsNoTracking()
             .Where(m => m.OccurredAt >= start)

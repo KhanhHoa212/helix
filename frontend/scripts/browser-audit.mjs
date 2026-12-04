@@ -338,7 +338,7 @@ try {
     "/admin/users",
     "/admin/import-reviews",
     "/admin/audit",
-    "/admin/ai-assistant",
+    "/admin/monitoring?tab=assistant",
     "/coordinator",
     "/coordinator/import-reviews",
     "/coordinator/programs",

@@ -46,6 +46,37 @@
   --canvas-background-size: 112px 112px, 112px 112px, 100% 100%, 100% 100%;
   --surface: #ffffff;
   --surface-2: #f8fafc;
+  --surface-hover: #f1f5f9;
+  --surface-elevated: #ffffff;
+  --surface-sheen: inset 0 1px 0 rgba(255, 255, 255, 0);
+  --shadow-card: 0 1px 2px rgb(8 46 79 / 0.04), 0 10px 30px rgb(8 46 79 / 0.05);
+  --voyage-surface: linear-gradient(180deg, #ffffff, #f6fbff);
+  --pearl-bg: radial-gradient(circle at 35% 30%, #ffffff, #dceefd 45%, #7fc6f7);
+  --pearl-fg: var(--blue-800);
+  --streak-idle-bg: linear-gradient(135deg, #fff5ef 0%, var(--orange-100) 100%);
+  --orange-shadow: #ffd9c7;
+  --chart-admin: #0c4a7a;
+  --scrollbar-thumb: #cbd5e1;
+  --scrollbar-thumb-hover: #94a3b8;
+  --track-muted: #e2e8f0;
+  --donut-track: #f1f5f9;
+  --tone-healthy-fg: #047857;
+  --tone-healthy-bg: #ecfdf5;
+  --tone-healthy-dot: #047857;
+  --tone-healthy-fill: #10b981;
+  --tone-warning-fg: #b45309;
+  --tone-warning-bg: #fffbeb;
+  --tone-warning-dot: #b45309;
+  --tone-warning-fill: #d97706;
+  --tone-critical-fg: #b91c1c;
+  --tone-critical-bg: #fef2f2;
+  --tone-critical-dot: #b91c1c;
+  --tone-critical-fill: #dc2626;
+  --tone-off-fg: #475569;
+  --tone-off-bg: #f1f5f9;
+  --tone-off-dot: #94a3b8;
+  --tone-off-fill: #94a3b8;
+  --tone-unknown-dot: #cbd5e1;
   --hero-blue: linear-gradient(135deg, var(--blue-700), var(--blue-600));
   --hero-surface: linear-gradient(
     115deg,
@@ -260,12 +291,12 @@ a {
   }
   .scrollbar-thin::-webkit-scrollbar-thumb,
   .custom-scrollbar::-webkit-scrollbar-thumb {
-    background: #cbd5e1;
+    background: var(--scrollbar-thumb);
     border-radius: 9999px;
   }
   .scrollbar-thin::-webkit-scrollbar-thumb:hover,
   .custom-scrollbar::-webkit-scrollbar-thumb:hover {
-    background: #94a3b8;
+    background: var(--scrollbar-thumb-hover);
   }
   .scrollbar-thin::-webkit-scrollbar-button,
   .custom-scrollbar::-webkit-scrollbar-button {
@@ -276,7 +307,7 @@ a {
   .scrollbar-thin,
   .custom-scrollbar {
     scrollbar-width: thin;
-    scrollbar-color: #cbd5e1 transparent;
+    scrollbar-color: var(--scrollbar-thumb) transparent;
   }
 }
 
@@ -292,12 +323,12 @@ a {
 }
 ::-webkit-scrollbar-thumb,
 *::-webkit-scrollbar-thumb {
-  background: #cbd5e1;
+  background: var(--scrollbar-thumb);
   border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover,
 *::-webkit-scrollbar-thumb:hover {
-  background: #94a3b8;
+  background: var(--scrollbar-thumb-hover);
 }
 
 /* Eliminate native stepper arrow buttons across all scrollbars (Windows Chromium / Blink) */
@@ -315,7 +346,7 @@ a {
 
 * {
   scrollbar-width: thin;
-  scrollbar-color: #cbd5e1 transparent;
+  scrollbar-color: var(--scrollbar-thumb) transparent;
 }
 
 /* WorkBridge toast surface. Sonner owns stacking, focus/hover pause and exit

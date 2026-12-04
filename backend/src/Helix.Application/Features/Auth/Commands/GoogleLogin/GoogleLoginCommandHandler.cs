@@ -184,7 +184,9 @@ public class GoogleLoginCommandHandler : IRequestHandler<GoogleLoginCommand, Aut
             roleString,
             user.Status.ToString(),
             user.AvatarUrl,
-            await AuthUserDolphin.HasDolphinAsync(_context, user, cancellationToken)
+            await AuthUserDolphin.HasDolphinAsync(_context, user, cancellationToken),
+            user.UiTheme,
+            user.NavLayout
         );
 
         return new AuthResult(accessToken, refreshTokenString, expiresAt, userDto);

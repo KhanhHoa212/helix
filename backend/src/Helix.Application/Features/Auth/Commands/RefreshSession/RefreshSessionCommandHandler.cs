@@ -217,7 +217,9 @@ public class RefreshSessionCommandHandler : IRequestHandler<RefreshSessionComman
             roleString,
             user.Status.ToString(),
             user.AvatarUrl,
-            await AuthUserDolphin.HasDolphinAsync(_context, user, cancellationToken)
+            await AuthUserDolphin.HasDolphinAsync(_context, user, cancellationToken),
+            user.UiTheme,
+            user.NavLayout
         );
 
         return new AuthResult(accessToken, newRefreshTokenString, newExpiresAt, userDto);

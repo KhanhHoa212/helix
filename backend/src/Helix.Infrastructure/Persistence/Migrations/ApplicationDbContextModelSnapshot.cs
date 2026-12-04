@@ -7675,6 +7675,11 @@ namespace Helix.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("lockout_end");
 
+                    b.Property<string>("NavLayout")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("nav_layout");
+
                     b.Property<string>("PasswordHash")
                         .HasMaxLength(255)
                         .HasColumnType("character varying(255)")
@@ -7714,6 +7719,11 @@ namespace Helix.Infrastructure.Persistence.Migrations
                         .HasDefaultValue("active")
                         .HasColumnName("status");
 
+                    b.Property<string>("UiTheme")
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)")
+                        .HasColumnName("ui_theme");
+
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("timestamp with time zone")
@@ -7748,9 +7758,13 @@ namespace Helix.Infrastructure.Persistence.Migrations
 
                     b.ToTable("users", null, t =>
                         {
+                            t.HasCheckConstraint("ck_users_nav_layout", "nav_layout IS NULL OR nav_layout IN ('header', 'sidebar')");
+
                             t.HasCheckConstraint("ck_users_role", "role IN ('admin', 'coordinator', 'mentor', 'student', 'hope_school_representative')");
 
                             t.HasCheckConstraint("ck_users_status", "status IN ('active', 'inactive', 'pending')");
+
+                            t.HasCheckConstraint("ck_users_ui_theme", "ui_theme IS NULL OR ui_theme IN ('light', 'paper', 'dusk', 'lagoon')");
                         });
                 });
 

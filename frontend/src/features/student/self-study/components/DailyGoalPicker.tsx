@@ -9,9 +9,11 @@ import { DAILY_GOALS } from "../types";
  */
 export function DailyGoalPicker({
   compact = false,
+  tone = "light",
   className,
 }: {
   compact?: boolean;
+  tone?: "light" | "ocean";
   className?: string;
 }) {
   const { t } = useTranslation();
@@ -19,43 +21,64 @@ export function DailyGoalPicker({
   const setGoal = useSetDailyGoal();
   if (!plan) return null;
 
+  const isOcean = tone === "ocean";
+
   return (
     <div
       data-daily-goal
       className={cn("flex flex-wrap items-center gap-2.5", className)}
     >
       {!compact && (
-        <p className="text-xs font-bold text-ink-muted">
+        <p
+          className={cn(
+            "text-xs font-bold",
+            isOcean ? "text-sky-100/90" : "text-ink-muted",
+          )}
+        >
           {t("selfStudy:plan.goalLabel")}
         </p>
       )}
       <div
         role="radiogroup"
         aria-label={t("selfStudy:plan.goalLabel")}
-        className="inline-flex gap-1 rounded-xl border border-slate-200/80 bg-slate-50/90 p-1"
+        className={cn(
+          "inline-flex gap-1 rounded-xl border p-1",
+          isOcean
+            ? "border-white/20 bg-white/10 backdrop-blur-xs"
+            : "border-slate-200/80 bg-slate-50/90",
+        )}
       >
-        {DAILY_GOALS.map((minutes) => (
-          <button
-            key={minutes}
-            type="button"
-            role="radio"
-            aria-checked={plan.goalMinutes === minutes}
-            aria-label={t("selfStudy:plan.goalOptionLabel", { count: minutes })}
-            data-daily-goal-option={minutes}
-            disabled={setGoal.isPending}
-            onClick={() => {
-              if (plan.goalMinutes !== minutes) setGoal.mutate(minutes);
-            }}
-            className={cn(
-              "min-h-8 cursor-pointer whitespace-nowrap rounded-lg px-3 py-1 text-xs font-bold tabular-nums transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default",
-              plan.goalMinutes === minutes
-                ? "bg-brand-600 text-white shadow-sm"
-                : "text-ink-muted hover:bg-white hover:text-brand-700",
-            )}
-          >
-            {t("selfStudy:plan.goalOption", { count: minutes })}
-          </button>
-        ))}
+        {DAILY_GOALS.map((minutes) => {
+          const active = plan.goalMinutes === minutes;
+          return (
+            <button
+              key={minutes}
+              type="button"
+              role="radio"
+              aria-checked={active}
+              aria-label={t("selfStudy:plan.goalOptionLabel", {
+                count: minutes,
+              })}
+              data-daily-goal-option={minutes}
+              disabled={setGoal.isPending}
+              onClick={() => {
+                if (plan.goalMinutes !== minutes) setGoal.mutate(minutes);
+              }}
+              className={cn(
+                "min-h-8 cursor-pointer whitespace-nowrap rounded-lg px-3 py-1 text-xs font-bold tabular-nums transition-all focus-visible:outline-none focus-visible:ring-2 disabled:cursor-default",
+                isOcean
+                  ? active
+                    ? "bg-white text-[#082e4f] shadow-sm focus-visible:ring-white/60"
+                    : "text-sky-100/90 hover:bg-white/15 hover:text-white focus-visible:ring-white/60"
+                  : active
+                    ? "bg-brand-600 text-white shadow-sm focus-visible:ring-ring"
+                    : "text-ink-muted hover:bg-white hover:text-brand-700 focus-visible:ring-ring",
+              )}
+            >
+              {t("selfStudy:plan.goalOption", { count: minutes })}
+            </button>
+          );
+        })}
       </div>
     </div>
   );

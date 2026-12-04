@@ -3,14 +3,18 @@ import {
   ArrowRight,
   BookOpen,
   Check,
+  Clock,
   Flame,
   Gamepad2,
   Headphones,
   Lightbulb,
+  Loader2,
   MessageSquareQuote,
   Mic,
+  Play,
   RotateCcw,
   Sparkles,
+  Tag,
   Trophy,
   type LucideIcon,
 } from "lucide-react";
@@ -78,15 +82,15 @@ function ActionCard({
     rose: "bg-rose-50 text-rose-700 group-hover:bg-rose-100 group-hover:text-rose-800",
   }[accent];
 
-  const borderHover = {
-    sky: "hover:border-sky-300 hover:bg-gradient-to-br hover:from-white hover:to-sky-50/30",
+  const surfaceStyles = {
+    sky: "bg-gradient-to-b from-sky-50/85 via-white to-white border-sky-200/80 border-b-[3px] border-b-sky-200/90 hover:border-sky-300 hover:border-b-sky-400",
     amber:
-      "hover:border-amber-300 hover:bg-gradient-to-br hover:from-white hover:to-amber-50/30",
+      "bg-gradient-to-b from-amber-50/85 via-white to-white border-amber-200/80 border-b-[3px] border-b-amber-200/90 hover:border-amber-300 hover:border-b-amber-400",
     emerald:
-      "hover:border-emerald-300 hover:bg-gradient-to-br hover:from-white hover:to-emerald-50/30",
+      "bg-gradient-to-b from-emerald-50/85 via-white to-white border-emerald-200/80 border-b-[3px] border-b-emerald-200/90 hover:border-emerald-300 hover:border-b-emerald-400",
     purple:
-      "hover:border-purple-300 hover:bg-gradient-to-br hover:from-white hover:to-purple-50/30",
-    rose: "hover:border-rose-300 hover:bg-gradient-to-br hover:from-white hover:to-rose-50/30",
+      "bg-gradient-to-b from-purple-50/85 via-white to-white border-purple-200/80 border-b-[3px] border-b-purple-200/90 hover:border-purple-300 hover:border-b-purple-400",
+    rose: "bg-gradient-to-b from-rose-50/80 via-amber-50/25 to-white border-rose-200/80 border-b-[3px] border-b-rose-200/90 hover:border-rose-300 hover:border-b-rose-400",
   }[accent];
 
   return (
@@ -94,9 +98,8 @@ function ActionCard({
       type="button"
       onClick={onClick}
       className={cn(
-        TILE_CLASS,
-        "group relative flex w-full cursor-pointer flex-col justify-between p-5 sm:p-6 text-left transition-all duration-200 hover:-translate-y-1 hover:shadow-[0_4px_16px_rgb(8,46,79,0.08),0_16px_36px_rgb(8,46,79,0.08)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
-        borderHover,
+        "group relative flex w-full cursor-pointer flex-col justify-between rounded-[22px] border p-5 text-left shadow-[0_2px_10px_rgb(8,46,79,0.04)] transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_10px_28px_rgb(8,46,79,0.09)] active:translate-y-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
+        surfaceStyles,
         className,
       )}
     >
@@ -232,11 +235,17 @@ export function AiPracticeHubView({
           ? () => navigate("/student/self-study?review=1")
           : speak,
         title: t("studentHome:hub.nextStepMistakeTitle"),
+        accessibleTitle: t("studentHome:hub.nextStepMistakeTitle"),
+        detailTag: null as string | null,
+        minutes: null as number | null,
         body: t("studentHome:hub.nextStepMistakeBody", { mistake: suggested }),
       }
     : {
         open: speak,
         title: t("studentHome:hub.nextStepFirstTitle"),
+        accessibleTitle: t("studentHome:hub.nextStepFirstTitle"),
+        detailTag: null as string | null,
+        minutes: null as number | null,
         body: t("studentHome:hub.nextStepFirstBody"),
       };
 
@@ -252,19 +261,24 @@ export function AiPracticeHubView({
               defaultValue: topPlan.detailTag,
             })
           : "";
+      const title =
+        topPlan.reason === "PlacementInProgress"
+          ? t("selfStudy:placement.inProgressTitle")
+          : topPlan.reason === "PracticeCeilingReached"
+            ? t("selfStudy:placement.ceilingTitle")
+            : t("selfStudy:placement.title");
       return {
         open: () => navigate("/student/proficiency"),
-        title:
-          topPlan.reason === "PlacementInProgress"
-            ? t("selfStudy:placement.inProgressTitle")
-            : topPlan.reason === "PracticeCeilingReached"
-              ? t("selfStudy:placement.ceilingTitle")
-              : t("selfStudy:placement.title"),
+        title,
+        accessibleTitle: title,
+        detailTag: null as string | null,
+        minutes: topPlan.minutes > 0 ? topPlan.minutes : null,
         body: t(`selfStudy:reasons.${topPlan.reason}`, { skill: skillName }),
       };
     }
     if (topPlan.skill) {
       const skillLabel = t(`selfStudy:skills.${topPlan.skill}`);
+      const baseTitle = t("selfStudy:suggestTitle", { skill: skillLabel });
       return {
         // One tap: the set starts and its first question opens. Before the server can keep sessions, the page explains why not.
         open: () =>
@@ -275,12 +289,15 @@ export function AiPracticeHubView({
                 reason: topPlan.reason,
               })
             : navigate(`/student/self-study?skill=${topPlan.skill}`),
-        title: topPlan.detailTag
+        title: baseTitle,
+        accessibleTitle: topPlan.detailTag
           ? t("selfStudy:suggestTitleDetail", {
               skill: skillLabel,
               label: topPlan.detailTag,
             })
-          : t("selfStudy:suggestTitle", { skill: skillLabel }),
+          : baseTitle,
+        detailTag: topPlan.detailTag ?? null,
+        minutes: topPlan.minutes > 0 ? topPlan.minutes : null,
         body: t(`selfStudy:reasons.${topPlan.reason}`, { skill: skillLabel }),
       };
     }
@@ -288,16 +305,16 @@ export function AiPracticeHubView({
   })();
 
   return (
-    <div className="h-full overflow-y-auto px-[clamp(22px,3.2vw,52px)] pb-[78px] pt-[32px] max-[1080px]:pt-6 max-md:px-4 max-md:pb-[90px]">
-      <div className="mx-auto w-full max-w-[1480px] space-y-6">
-        {/* 1. Header: Clean & unboxed title area on canvas */}
-        <header className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-          <div className="min-w-0 flex-1 space-y-1.5">
+    <div className="h-full overflow-y-auto px-[clamp(22px,3.2vw,52px)] pb-[78px] pt-[24px] max-[1080px]:pt-5 max-md:px-4 max-md:pb-6">
+      <div className="mx-auto w-full max-w-[1480px] space-y-5">
+        {/* 1. Header: Clean & compact title area so the mission & skills stay above the fold */}
+        <header className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
+          <div className="min-w-0 flex-1 space-y-1">
             <div className="inline-flex items-center gap-1.5 rounded-full border border-sky-200/80 bg-sky-100/80 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-sky-900">
               <Sparkles size={12} className="text-amber-500" aria-hidden />
               <span>{t("studentHome:hub.hubBadge")}</span>
             </div>
-            <h1 className="text-[clamp(1.6rem,2.4vw,2.2rem)] font-extrabold leading-[1.12] tracking-tight text-[var(--blue-950)]">
+            <h1 className="text-[clamp(1.5rem,2.2vw,2rem)] font-extrabold leading-[1.12] tracking-tight text-[var(--blue-950)]">
               {t("studentHome:hub.welcomeHub")}
             </h1>
             <p className="max-w-2xl text-xs sm:text-sm leading-relaxed text-ink-muted">
@@ -305,7 +322,7 @@ export function AiPracticeHubView({
             </p>
           </div>
 
-          <div className="flex shrink-0 items-center gap-3.5 self-start sm:self-center">
+          <div className="flex shrink-0 items-center gap-3 self-start sm:self-end">
             {contextState === "loading" ? (
               <div
                 aria-hidden
@@ -333,17 +350,13 @@ export function AiPracticeHubView({
                 )}
               </span>
             ) : null}
-
-            <div className="hidden shrink-0 sm:block">
-              <DolphinMascot size={66} mood="happy" swim pop />
-            </div>
           </div>
         </header>
 
         {/* 2. Main Workspace Layout */}
         <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-12">
           <main className="min-w-0 space-y-5 lg:col-span-8">
-            {/* Unified Today's Mission & Momentum Card */}
+            {/* Unified Ocean-Brand Today's Mission & Momentum Card */}
             <section
               data-hub-context={contextState}
               aria-busy={contextState === "loading"}
@@ -351,10 +364,23 @@ export function AiPracticeHubView({
                 ? { "aria-label": t("studentHome:hub.contextLoading") }
                 : { "aria-labelledby": "today-title" })}
               className={cn(
-                TILE_CLASS,
-                "overflow-hidden bg-gradient-to-br from-white via-sky-50/30 to-amber-50/20 p-5 sm:p-6 transition-all space-y-5",
+                ready
+                  ? "relative overflow-hidden rounded-[26px] border border-sky-400/25 bg-gradient-to-br from-[#082e4f] via-[#0c4a7a] to-[#0369a1] p-5 sm:p-6 text-white shadow-[0_14px_38px_rgb(8,46,79,0.22)] space-y-5"
+                  : cn(TILE_CLASS, "overflow-hidden p-5 sm:p-6 space-y-5"),
               )}
             >
+              {ready && (
+                <>
+                  <div
+                    aria-hidden
+                    className="pointer-events-none absolute -right-16 -top-16 size-56 rounded-full bg-sky-300/20 blur-3xl"
+                  />
+                  <div
+                    aria-hidden
+                    className="pointer-events-none absolute -left-10 bottom-10 size-44 rounded-full bg-cyan-300/10 blur-2xl"
+                  />
+                </>
+              )}
               {contextState === "loading" ? (
                 <div role="status" className="space-y-3">
                   <span className="sr-only">
@@ -428,54 +454,95 @@ export function AiPracticeHubView({
                       onPracticeMore={() => navigate("/student/self-study")}
                     />
                   ) : (
-                    <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-                      <div className="min-w-0 flex-1 space-y-2">
-                        <div className="flex flex-wrap items-center gap-2.5">
-                          <span className="inline-flex items-center gap-1.5 rounded-full border border-sky-200 bg-sky-50 px-2.5 py-0.5 text-xs font-bold uppercase tracking-wider text-sky-900">
-                            <span
-                              className="size-2 rounded-full bg-amber-500 animate-pulse"
-                              aria-hidden
-                            />
-                            {t("studentHome:hub.nextStepLabel")}
-                          </span>
+                    <div className="relative flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
+                      <div className="flex min-w-0 flex-1 items-start gap-4">
+                        <div className="hidden shrink-0 self-center sm:grid size-20 place-items-center rounded-full border border-white/20 bg-white/10 backdrop-blur-xs">
+                          <DolphinMascot size={60} mood="happy" swim pop />
                         </div>
 
-                        <h2
-                          id="today-title"
-                          className="text-lg sm:text-xl font-extrabold tracking-tight text-[var(--blue-950)]"
-                        >
-                          {nextStep.title}
-                        </h2>
-                        <p className="text-xs sm:text-sm leading-relaxed text-ink-muted max-w-2xl">
-                          {nextStep.body}
-                        </p>
+                        <div className="min-w-0 flex-1 space-y-2">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-2.5 py-0.5 text-xs font-bold uppercase tracking-wider text-sky-100">
+                              <span
+                                className="size-2 rounded-full bg-amber-400 animate-pulse"
+                                aria-hidden
+                              />
+                              {t("studentHome:hub.nextStepLabel")}
+                            </span>
+                            {nextStep.minutes && (
+                              <span className="inline-flex items-center gap-1 rounded-full border border-white/20 bg-white/10 px-2.5 py-0.5 text-[11px] font-semibold tabular-nums text-sky-100">
+                                <Clock
+                                  size={11}
+                                  className="text-amber-300"
+                                  aria-hidden
+                                />
+                                {t("selfStudy:hub.minutesShort", {
+                                  count: nextStep.minutes,
+                                })}
+                              </span>
+                            )}
+                          </div>
+
+                          <h2
+                            id="today-title"
+                            aria-label={nextStep.accessibleTitle}
+                            className="flex flex-wrap items-center gap-2 text-xl sm:text-2xl font-extrabold tracking-tight text-white"
+                          >
+                            <span>{nextStep.title}</span>
+                            {nextStep.detailTag && (
+                              <span className="inline-flex items-center gap-1 rounded-full border border-white/25 bg-white/15 px-2.5 py-0.5 text-xs font-semibold tracking-normal text-sky-50 backdrop-blur-xs">
+                                <Tag
+                                  size={11}
+                                  className="text-amber-300"
+                                  aria-hidden
+                                />
+                                <span>{nextStep.detailTag}</span>
+                              </span>
+                            )}
+                          </h2>
+                          <p className="text-xs sm:text-sm leading-relaxed text-sky-100/90 max-w-2xl">
+                            {nextStep.body}
+                          </p>
+                        </div>
                       </div>
 
                       <div className="flex shrink-0 items-center justify-end">
-                        <Button
-                          variant="primary"
-                          icon={ArrowRight}
-                          isLoading={selfStudy.isStarting}
+                        <button
+                          type="button"
+                          disabled={selfStudy.isStarting}
                           onClick={nextStep.open}
-                          className="rounded-xl px-6 py-2.5 font-bold cursor-pointer shadow-sm hover:shadow-md transition-all text-sm"
+                          className="inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-xl border-b-[3px] border-sky-200 bg-white px-6 py-2.5 text-sm font-extrabold text-[#082e4f] shadow-[0_8px_22px_rgba(4,24,43,0.28)] transition-all hover:-translate-y-0.5 hover:bg-sky-50 active:translate-y-[1px] active:border-b-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white disabled:opacity-70"
                         >
-                          {t("studentHome:hub.start")}
-                        </Button>
+                          {selfStudy.isStarting ? (
+                            <Loader2
+                              size={16}
+                              className="animate-spin"
+                              aria-hidden
+                            />
+                          ) : (
+                            <ArrowRight size={16} aria-hidden />
+                          )}
+                          <span>{t("studentHome:hub.start")}</span>
+                        </button>
                       </div>
                     </div>
                   )}
 
-                  {/* Integrated Weekly Momentum Strip */}
-                  <div className="pt-4 border-t border-[var(--blue-100)] flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                    <div className="flex items-center gap-3">
-                      <div className="flex items-center gap-1.5 text-xs font-bold text-brand-900">
+                  {/* Integrated Frosted Ocean Weekly Momentum Strip */}
+                  <div className="relative -mx-5 -mb-5 sm:-mx-6 sm:-mb-6 border-t border-white/15 bg-[#06233d]/35 px-5 py-3.5 sm:px-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="flex flex-wrap items-center gap-3">
+                      <div className="flex items-center gap-1.5 text-xs font-bold text-white">
                         <Flame
-                          size={14}
-                          className="text-brand-600"
+                          size={15}
+                          className={
+                            activeDays.size > 0
+                              ? "text-amber-300"
+                              : "text-sky-300/60"
+                          }
                           aria-hidden
                         />
                         <span>{t("studentHome:hub.thisWeek")}</span>
-                        <span className="text-ink-muted font-normal">
+                        <span className="text-sky-200/80 font-medium">
                           (
                           {t("studentHome:hub.daysOfSeven", {
                             active: activeDays.size,
@@ -497,15 +564,15 @@ export function AiPracticeHubView({
                                 className={cn(
                                   "grid size-6 place-items-center rounded-lg text-[10px] font-bold transition-all",
                                   done
-                                    ? "bg-brand-600 text-white shadow-2xs"
+                                    ? "bg-emerald-400 text-[#06233d] shadow-sm"
                                     : isToday
-                                      ? "bg-accent-100 text-accent-800 ring-2 ring-accent-600 font-extrabold"
-                                      : "bg-slate-100 text-ink-subtle",
+                                      ? "bg-amber-400/25 text-amber-100 ring-2 ring-amber-300 font-extrabold"
+                                      : "bg-white/10 text-sky-200/75",
                                 )}
                               >
                                 {done ? (
                                   <Check
-                                    size={11}
+                                    size={12}
                                     strokeWidth={3}
                                     aria-hidden
                                   />
@@ -528,15 +595,20 @@ export function AiPracticeHubView({
                     </div>
 
                     <div className="flex items-center gap-2.5 text-xs">
-                      <span className="font-semibold text-ink-muted">
+                      <span className="font-semibold text-sky-100/90 tabular-nums">
                         {t("studentHome:hub.weeklyTarget", {
                           active: activeDays.size,
                           target: 5,
                         })}
                       </span>
-                      <div className="h-2 w-24 overflow-hidden rounded-full bg-slate-100 border border-slate-200/50">
+                      <div className="h-2 w-24 overflow-hidden rounded-full bg-white/15">
                         <div
-                          className="h-full rounded-full bg-gradient-to-r from-brand-600 to-sky-500 transition-all duration-500"
+                          className={cn(
+                            "h-full rounded-full transition-all duration-500",
+                            activeDays.size >= 5
+                              ? "bg-emerald-400"
+                              : "bg-gradient-to-r from-amber-300 to-amber-400",
+                          )}
                           style={{
                             width: `${Math.min(100, Math.round((activeDays.size / 5) * 100))}%`,
                           }}
@@ -621,9 +693,10 @@ export function AiPracticeHubView({
                   description={t("studentHome:hub.cardListeningDesc")}
                   className={cn("col-span-12", cardSpan)}
                   visual={
-                    <div className="flex items-center gap-1 rounded-full bg-purple-100/80 border border-purple-200/70 px-2 py-0.5 text-[10px] font-extrabold text-purple-900 shadow-2xs">
-                      <span
-                        className="size-1.5 rounded-full bg-purple-600 animate-ping"
+                    <div className="flex items-center gap-1.5 rounded-full bg-purple-100/90 border border-purple-200/80 px-2.5 py-1 text-[10px] font-extrabold text-purple-900 shadow-2xs">
+                      <Play
+                        size={10}
+                        className="fill-purple-600 text-purple-600"
                         aria-hidden
                       />
                       <span>{t("studentHome:hub.tagYoutube")}</span>
@@ -657,6 +730,7 @@ export function AiPracticeHubView({
             <StudentProficiencyCard
               context={context}
               contextState={contextState}
+              promoteRetake={topPlan?.reason === "PracticeCeilingReached"}
             />
 
             {/* AI Coach Note: Speaking mistakes only (kept separate from teacher-authored class feedback) */}

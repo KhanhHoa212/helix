@@ -1,16 +1,29 @@
 import { Link, useNavigate } from "react-router-dom";
-import { ArrowRight, Flame, History, Loader2 } from "lucide-react";
+import { ArrowRight, Flame, History, Loader2, Sparkles } from "lucide-react";
 import { Badge } from "@/components/ui";
 import { cn } from "@/shared/utils/cn";
 import { useTranslation } from "@/shared/i18n";
 import { useStartSelfStudy } from "../hooks/useStartSelfStudy";
+import {
+  computeLevelProgressVisual,
+  SELF_STUDY_SKILL_THEMES,
+} from "../levelProgressVisual";
 import { SESSION_SIZES, useSessionSize } from "../sessionSize";
 import type { SelfStudyOverview, SelfStudySkill } from "../types";
 import { SELF_STUDY_SKILL_ICONS } from "./PracticeStage";
 
-/** The same Bento tile surface the Learning Hub uses for its cards. */
-const TILE_CLASS =
-  "rounded-[22px] border border-[var(--blue-100)] bg-white shadow-[0_1px_2px_rgb(8,46,79,0.04),0_10px_30px_rgb(8,46,79,0.05)]";
+const SKILL_CARD_SURFACE: Record<SelfStudySkill, string> = {
+  Grammar:
+    "border-indigo-200/80 border-b-[3px] border-b-indigo-200 bg-gradient-to-b from-indigo-50/65 via-white to-white hover:border-indigo-300 hover:border-b-indigo-400",
+  Vocabulary:
+    "border-emerald-200/80 border-b-[3px] border-b-emerald-200 bg-gradient-to-b from-emerald-50/65 via-white to-white hover:border-emerald-300 hover:border-b-emerald-400",
+  Reading:
+    "border-sky-200/80 border-b-[3px] border-b-sky-200 bg-gradient-to-b from-sky-50/65 via-white to-white hover:border-sky-300 hover:border-b-sky-400",
+};
+
+/** Lighter container surface so the 3 tactile pastel skill cards stand out clearly. */
+const SECTION_CLASS =
+  "rounded-[24px] border border-[var(--blue-100)] bg-white/80 backdrop-blur-xs shadow-[0_2px_10px_rgb(8,46,79,0.04)]";
 
 interface HubSelfStudySectionProps {
   overview: SelfStudyOverview;
@@ -38,10 +51,10 @@ export function HubSelfStudySection({
     <section
       data-hub-self-study="ready"
       aria-labelledby="hub-self-study-title"
-      className={cn(TILE_CLASS, "space-y-4 p-5 sm:p-6", className)}
+      className={cn(SECTION_CLASS, "space-y-3.5 p-4 sm:p-5", className)}
     >
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <div className="min-w-0 space-y-1">
+      <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+        <div className="min-w-0 space-y-0.5">
           <h3
             id="hub-self-study-title"
             className="text-base font-extrabold text-[var(--blue-950)]"
@@ -53,39 +66,59 @@ export function HubSelfStudySection({
           </p>
         </div>
 
-        <div
-          role="radiogroup"
-          aria-label={t("selfStudy:size.label")}
-          className="grid shrink-0 grid-cols-4 gap-1 rounded-xl border border-slate-200/80 bg-slate-50/90 p-1 sm:inline-flex"
-        >
-          {SESSION_SIZES.map((option) => (
-            <button
-              key={option}
-              type="button"
-              role="radio"
-              aria-checked={size === option}
-              aria-label={t("selfStudy:size.optionLabel", { count: option })}
-              data-hub-session-size={option}
-              onClick={() => setSize(option)}
-              className={cn(
-                "min-h-8 cursor-pointer whitespace-nowrap rounded-lg px-3 py-1 text-xs font-bold tabular-nums transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                size === option
-                  ? "bg-brand-600 text-white shadow-sm"
-                  : "text-ink-muted hover:bg-white hover:text-brand-700",
-              )}
-            >
-              {option}
-            </button>
-          ))}
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <span
+            aria-hidden
+            className="text-xs font-semibold text-ink-muted whitespace-nowrap"
+          >
+            {t("selfStudy:size.shortLabel")}
+          </span>
+          <div
+            role="radiogroup"
+            aria-label={t("selfStudy:size.label")}
+            className="grid grid-cols-4 gap-1 rounded-xl border border-slate-200/80 bg-white/90 p-1 sm:inline-flex"
+          >
+            {SESSION_SIZES.map((option) => (
+              <button
+                key={option}
+                type="button"
+                role="radio"
+                aria-checked={size === option}
+                aria-label={t("selfStudy:size.optionLabel", { count: option })}
+                data-hub-session-size={option}
+                onClick={() => setSize(option)}
+                className={cn(
+                  "min-h-7 cursor-pointer whitespace-nowrap rounded-lg px-2.5 py-1 text-xs font-bold tabular-nums transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                  size === option
+                    ? "bg-brand-600 text-white shadow-sm"
+                    : "text-ink-muted hover:bg-slate-50 hover:text-brand-700",
+                )}
+              >
+                {option}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
 
       <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
         {overview.skills.map((state) => {
           const Icon = SELF_STUDY_SKILL_ICONS[state.skill];
+          const theme = SELF_STUDY_SKILL_THEMES[state.skill];
           const suggested = suggestedSkill === state.skill;
           const open = Boolean(state.openSessionId);
           const waiting = startingSkill === state.skill;
+          const progressVisual =
+            state.available && state.levelProgress
+              ? computeLevelProgressVisual(state.levelProgress)
+              : null;
+          const progressBarColor =
+            progressVisual?.tone === "amber"
+              ? "bg-amber-500"
+              : progressVisual?.tone === "emerald"
+                ? "bg-emerald-500"
+                : theme.barFill;
+
           return (
             <button
               key={state.skill}
@@ -102,36 +135,64 @@ export function HubSelfStudySection({
                   : start({ skill: state.skill })
               }
               className={cn(
-                "group flex cursor-pointer flex-col gap-3 rounded-2xl border border-[var(--blue-100)] bg-white p-4 text-left transition-all hover:-translate-y-0.5 hover:border-brand-400 hover:shadow-[0_4px_16px_rgb(8,46,79,0.08)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default disabled:opacity-60 disabled:hover:translate-y-0 disabled:hover:border-[var(--blue-100)] disabled:hover:shadow-none",
-                suggested && "border-brand-500 ring-2 ring-brand-500/30",
+                "group flex cursor-pointer flex-col gap-3 rounded-2xl border p-4 text-left shadow-[0_2px_8px_rgb(8,46,79,0.04)] transition-all hover:-translate-y-0.5 hover:shadow-[0_8px_22px_rgb(8,46,79,0.09)] active:translate-y-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default disabled:border-slate-200 disabled:border-b disabled:bg-white disabled:bg-none disabled:opacity-60 disabled:hover:translate-y-0 disabled:hover:shadow-none",
+                state.available
+                  ? SKILL_CARD_SURFACE[state.skill]
+                  : "border-slate-200 bg-white",
+                suggested &&
+                  state.available &&
+                  "ring-2 ring-brand-500/35 shadow-[0_8px_24px_rgb(2,132,199,0.12)]",
               )}
             >
               <span className="flex items-start justify-between gap-2">
-                <span className="grid size-10 shrink-0 place-items-center rounded-2xl bg-brand-50 text-brand-700">
+                <span
+                  className={cn(
+                    "grid size-10 shrink-0 place-items-center rounded-2xl transition-transform group-hover:scale-[1.03]",
+                    theme.iconBg,
+                    theme.iconText,
+                  )}
+                >
                   <Icon size={20} aria-hidden />
                 </span>
                 <span className="flex flex-wrap items-center justify-end gap-1.5">
                   {suggested && state.available && (
-                    <Badge tone="success">{t("selfStudy:hub.suggested")}</Badge>
+                    <Badge tone="success">
+                      <span className="inline-flex items-center gap-1">
+                        <Sparkles size={10} aria-hidden />
+                        {t("selfStudy:hub.suggested")}
+                      </span>
+                    </Badge>
                   )}
                   {state.available && (
-                    <Badge tone="info">
-                      {state.measuredLevel &&
-                      state.measuredLevel !== state.practiceLevel
-                        ? t("selfStudy:assessedAndPractising", {
-                            measured: state.measuredLevel,
-                            practice: state.practiceLevel,
-                          })
-                        : t("selfStudy:practisingLevel", {
-                            level: state.practiceLevel,
-                          })}
-                    </Badge>
+                    <span
+                      className={cn(
+                        "inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-bold tabular-nums",
+                        theme.badgeBg,
+                        theme.badgeText,
+                      )}
+                    >
+                      {t("selfStudy:practisingLevel", {
+                        level: state.practiceLevel,
+                      })}
+                    </span>
                   )}
                 </span>
               </span>
+
               <span className="flex-1 space-y-1">
-                <span className="block text-sm font-extrabold text-[var(--blue-950)]">
-                  {t(`selfStudy:skills.${state.skill}`)}
+                <span className="flex items-baseline justify-between gap-2">
+                  <span className="text-sm font-extrabold text-[var(--blue-950)]">
+                    {t(`selfStudy:skills.${state.skill}`)}
+                  </span>
+                  {state.available &&
+                    state.measuredLevel &&
+                    state.measuredLevel !== state.practiceLevel && (
+                      <span className="text-[11px] font-medium tabular-nums text-ink-muted">
+                        {t("selfStudy:hub.measuredShort", {
+                          level: state.measuredLevel,
+                        })}
+                      </span>
+                    )}
                 </span>
                 <span className="block text-xs leading-relaxed text-ink-muted">
                   {state.available
@@ -139,6 +200,37 @@ export function HubSelfStudySection({
                     : t("selfStudy:notEnough")}
                 </span>
               </span>
+
+              {progressVisual && (
+                <span className="block space-y-1">
+                  <span className="flex items-center justify-between gap-2 text-[11px] font-medium tabular-nums text-ink-muted">
+                    <span
+                      className={cn(
+                        "truncate",
+                        progressVisual.tone === "amber" &&
+                          "font-semibold text-amber-800",
+                      )}
+                    >
+                      {t(progressVisual.labelKey, progressVisual.values)}
+                    </span>
+                  </span>
+                  <span
+                    aria-hidden
+                    className="block h-1.5 w-full overflow-hidden rounded-full bg-slate-100"
+                  >
+                    <span
+                      className={cn(
+                        "block h-full rounded-full transition-all duration-300",
+                        progressBarColor,
+                      )}
+                      style={{
+                        width: `${Math.max(progressVisual.percent, progressVisual.percent > 0 ? 6 : 0)}%`,
+                      }}
+                    />
+                  </span>
+                </span>
+              )}
+
               {state.available && (
                 <span className="flex items-center justify-between gap-2 border-t border-slate-100 pt-2.5">
                   <span className="flex items-center gap-1 text-sm font-bold text-brand-700">
@@ -165,7 +257,7 @@ export function HubSelfStudySection({
         })}
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--blue-100)] pt-3 text-sm">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--blue-100)] pt-2.5 text-sm">
         {overview.openMistakeCount > 0 ? (
           <Link
             to="/student/self-study?review=1"

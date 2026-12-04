@@ -37,8 +37,10 @@ public static class PronunciationSessionStats
 
     public static AiSessionPronunciationDto? Build(IEnumerable<AiTurnFeedbackDto?> userTurnFeedback)
     {
+        // An "uncertain" turn (the quality gate saw the recording not fit its transcript) stays visible on its own card but must not
+        // move the session scores, the weak sounds or the level. Reliable and unverified results count.
         var scored = userTurnFeedback
-            .Where(f => f?.PronunciationScores is not null)
+            .Where(f => f?.PronunciationScores is { } s && s.Reliability != PronunciationReliability.Uncertain)
             .Select(f => f!)
             .ToList();
         if (scored.Count == 0)

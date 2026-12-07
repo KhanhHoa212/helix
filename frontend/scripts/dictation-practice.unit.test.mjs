@@ -382,3 +382,70 @@ test("roundLifecycle resolves terminal won/lost states once and blocks finished 
     true,
   );
 });
+
+test("rainLaneScheduler spreads drops across lanes without overlapping upper cards", async () => {
+  const scheduler = await vite.ssrLoadModule(
+    "/src/features/student/dictation-practice/utils/rainLaneScheduler.ts",
+  );
+
+  for (const mode of ["sound", "meaning", "meteor", "word"]) {
+    const first = scheduler.pickRainSpawnSlot({
+      subMode: mode,
+      pace: "normal",
+      queueIdx: 0,
+      activeCards: [],
+      lastLaneX: null,
+    });
+    assert.ok(first);
+
+    const second = scheduler.pickRainSpawnSlot({
+      subMode: mode,
+      pace: "normal",
+      queueIdx: 1,
+      activeCards: [{ xPct: first.xPct, yPct: 14, speedMultiplier: first.speedMultiplier }],
+      lastLaneX: first.xPct,
+    });
+    assert.ok(second);
+    assert.notEqual(second.xPct, first.xPct);
+  }
+
+  // When every lane is still crowded near the top, scheduler returns null instead of overlapping.
+  const crowded = scheduler
+    .getRainLanesForMode("meaning")
+    .map((xPct) => ({ xPct, yPct: 16, speedMultiplier: 1 }));
+  assert.equal(
+    scheduler.pickRainSpawnSlot({
+      subMode: "meaning",
+      pace: "hard",
+      queueIdx: 4,
+      activeCards: crowded,
+      lastLaneX: 50,
+    }),
+    null,
+  );
+
+  // Upper card in same lane is clamped so it cannot overtake a slower lower card.
+  const sameLane = scheduler.pickRainSpawnSlot({
+    subMode: "meaning",
+    pace: "normal",
+    queueIdx: 2,
+    activeCards: [
+      { xPct: 17, yPct: 12 },
+      { xPct: 33, yPct: 12 },
+      { xPct: 50, yPct: 60, speedMultiplier: 0.94 },
+      { xPct: 67, yPct: 12 },
+      { xPct: 81, yPct: 12 },
+    ],
+    lastLaneX: 33,
+  });
+  assert.ok(sameLane);
+  assert.equal(sameLane.xPct, 50);
+  assert.ok(sameLane.speedMultiplier <= 0.94);
+
+  const lowest = scheduler.pickLowestActiveCard([
+    { uid: "top", xPct: 20, yPct: 22 },
+    { uid: "low", xPct: 60, yPct: 71 },
+    { uid: "mid", xPct: 40, yPct: 45 },
+  ]);
+  assert.equal(lowest?.uid, "low");
+});

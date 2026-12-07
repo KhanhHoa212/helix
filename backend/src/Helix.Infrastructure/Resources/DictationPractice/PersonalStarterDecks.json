@@ -1,0 +1,406 @@
+[
+  {
+    "studentEmail": "student1@helix.com",
+    "slug": "custom-starter-cap1-morning",
+    "title": "Bộ tự học: Buổi sáng vui vẻ (Cấp 1)",
+    "description": "Những câu ngắn hằng ngày giúp các bạn nhỏ luyện nghe và gõ từ vựng buổi sáng.",
+    "cefrLevel": "A1",
+    "topicTag": "Custom",
+    "items": [
+      {
+        "orderIndex": 1,
+        "englishText": "I wake up early and open the sunny window.",
+        "vietnameseMeaning": "Mình thức dậy sớm và mở cửa sổ đón nắng.",
+        "ipaTranscription": "/aɪ weɪk ʌp ˈɜːrli ænd ˈoʊpən ðə ˈsʌni ˈwɪndoʊ/",
+        "grammarNote": "Hiện tại đơn tả thói quen buổi sáng.",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 1,
+        "focusWords": [
+          { "word": "early", "ipa": "/ˈɜːrli/", "meaningVi": "sớm" },
+          { "word": "sunny", "ipa": "/ˈsʌni/", "meaningVi": "có nắng" },
+          { "word": "window", "ipa": "/ˈwɪndoʊ/", "meaningVi": "cửa sổ" }
+        ]
+      },
+      {
+        "orderIndex": 2,
+        "englishText": "Mom makes warm toast with honey and fresh butter.",
+        "vietnameseMeaning": "Mẹ làm bánh mì nướng ấm với mật ong và bơ tươi.",
+        "ipaTranscription": "/mɑːm meɪks wɔːrm toʊst wɪð ˈhʌni ænd freʃ ˈbʌtər/",
+        "grammarNote": "Động từ chia với chủ ngữ số ít: makes.",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 1,
+        "focusWords": [
+          { "word": "toast", "ipa": "/toʊst/", "meaningVi": "bánh mì nướng" },
+          { "word": "honey", "ipa": "/ˈhʌni/", "meaningVi": "mật ong" },
+          { "word": "butter", "ipa": "/ˈbʌtər/", "meaningVi": "bơ" }
+        ]
+      },
+      {
+        "orderIndex": 3,
+        "englishText": "My little sister packs a blue backpack for school.",
+        "vietnameseMeaning": "Em gái nhỏ của mình soạn ba lô xanh đi học.",
+        "ipaTranscription": "/maɪ ˈlɪtl ˈsɪstər pæks ə bluː ˈbækpæk fɔːr skuːl/",
+        "grammarNote": "Tính từ đứng trước danh từ: blue backpack.",
+        "defaultVoiceName": "en-GB-SoniaNeural",
+        "difficultyRank": 1,
+        "focusWords": [
+          { "word": "sister", "ipa": "/ˈsɪstər/", "meaningVi": "chị/em gái" },
+          { "word": "backpack", "ipa": "/ˈbækpæk/", "meaningVi": "ba lô" },
+          { "word": "school", "ipa": "/skuːl/", "meaningVi": "trường học" }
+        ]
+      },
+      {
+        "orderIndex": 4,
+        "englishText": "We drink a glass of milk before riding our bicycles.",
+        "vietnameseMeaning": "Chúng mình uống một ly sữa trước khi đạp xe.",
+        "ipaTranscription": "/wi drɪŋk ə ɡlæs əv mɪlk bɪˈfɔːr ˈraɪdɪŋ ˈaʊər ˈbaɪsɪklz/",
+        "grammarNote": "Sau giới từ before dùng V-ing: before riding.",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 1,
+        "focusWords": [
+          { "word": "glass", "ipa": "/ɡlæs/", "meaningVi": "cái ly" },
+          { "word": "milk", "ipa": "/mɪlk/", "meaningVi": "sữa" },
+          { "word": "bicycles", "ipa": "/ˈbaɪsɪklz/", "meaningVi": "xe đạp" }
+        ]
+      },
+      {
+        "orderIndex": 5,
+        "englishText": "Our friendly dog wags its tail by the front door.",
+        "vietnameseMeaning": "Chú chó thân thiện vẫy đuôi cạnh cửa trước.",
+        "ipaTranscription": "/ˈaʊər ˈfrendli dɔːɡ wæɡz ɪts teɪl baɪ ðə frʌnt dɔːr/",
+        "grammarNote": "Giới từ chỉ vị trí: by the front door.",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 1,
+        "focusWords": [
+          { "word": "friendly", "ipa": "/ˈfrendli/", "meaningVi": "thân thiện" },
+          { "word": "tail", "ipa": "/teɪl/", "meaningVi": "cái đuôi" },
+          { "word": "door", "ipa": "/dɔːr/", "meaningVi": "cánh cửa" }
+        ]
+      },
+      {
+        "orderIndex": 6,
+        "englishText": "Please put your sharp pencil and eraser in the box.",
+        "vietnameseMeaning": "Hãy đặt bút chì gọt nhọn và cục tẩy vào hộp nhé.",
+        "ipaTranscription": "/pliːz pʊt jʊr ʃɑːrp ˈpensl ænd ɪˈreɪsər ɪn ðə bɑːks/",
+        "grammarNote": "Câu đề nghị lịch sự: Please + V-nguyên mẫu.",
+        "defaultVoiceName": "en-GB-RyanNeural",
+        "difficultyRank": 1,
+        "focusWords": [
+          { "word": "pencil", "ipa": "/ˈpensl/", "meaningVi": "bút chì" },
+          { "word": "eraser", "ipa": "/ɪˈreɪsər/", "meaningVi": "cục tẩy" },
+          { "word": "sharp", "ipa": "/ʃɑːrp/", "meaningVi": "sắc nhọn" }
+        ]
+      },
+      {
+        "orderIndex": 7,
+        "englishText": "I water the green flowers on the balcony every morning.",
+        "vietnameseMeaning": "Mình tưới những bông hoa xanh trên ban công mỗi sáng.",
+        "ipaTranscription": "/aɪ ˈwɔːtər ðə ɡriːn ˈflaʊərz ɑːn ðə ˈbælkəni ˈevri ˈmɔːrnɪŋ/",
+        "grammarNote": "Water vừa là danh từ vừa là động từ (tưới nước).",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 1,
+        "focusWords": [
+          { "word": "water", "ipa": "/ˈwɔːtər/", "meaningVi": "tưới nước" },
+          { "word": "flowers", "ipa": "/ˈflaʊərz/", "meaningVi": "bông hoa" },
+          { "word": "balcony", "ipa": "/ˈbælkəni/", "meaningVi": "ban công" }
+        ]
+      },
+      {
+        "orderIndex": 8,
+        "englishText": "The yellow school bus stops right outside our street.",
+        "vietnameseMeaning": "Xe buýt trường màu vàng dừng ngay ngoài con đường nhà mình.",
+        "ipaTranscription": "/ðə ˈjeloʊ skuːl bʌs stɑːps raɪt ˌaʊtˈsaɪd ˈaʊər striːt/",
+        "grammarNote": "Danh từ ghép: school bus (xe buýt trường học).",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 1,
+        "focusWords": [
+          { "word": "yellow", "ipa": "/ˈjeloʊ/", "meaningVi": "màu vàng" },
+          { "word": "outside", "ipa": "/ˌaʊtˈsaɪd/", "meaningVi": "bên ngoài" },
+          { "word": "street", "ipa": "/striːt/", "meaningVi": "con đường" }
+        ]
+      }
+    ]
+  },
+  {
+    "studentEmail": "student1@helix.com",
+    "slug": "custom-starter-cap2-classroom",
+    "title": "Bộ tự học: Giao tiếp lớp học (Cấp 2)",
+    "description": "Mẫu câu hỏi bài, làm việc nhóm và ghi chú dành cho học sinh THCS.",
+    "cefrLevel": "A2",
+    "topicTag": "Custom",
+    "items": [
+      {
+        "orderIndex": 1,
+        "englishText": "Could you repeat the second question a little more slowly?",
+        "vietnameseMeaning": "Bạn có thể nhắc lại câu hỏi thứ hai chậm hơn một chút không?",
+        "ipaTranscription": "/kʊd juː rɪˈpiːt ðə ˈsekənd ˈkwestʃən ə ˈlɪtl mɔːr ˈsloʊli/",
+        "grammarNote": "Could you + V-nguyên mẫu: câu nhờ vả lịch sự.",
+        "defaultVoiceName": "en-GB-SoniaNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          { "word": "repeat", "ipa": "/rɪˈpiːt/", "meaningVi": "nhắc lại" },
+          { "word": "question", "ipa": "/ˈkwestʃən/", "meaningVi": "câu hỏi" },
+          { "word": "slowly", "ipa": "/ˈsloʊli/", "meaningVi": "chậm rãi" }
+        ]
+      },
+      {
+        "orderIndex": 2,
+        "englishText": "Our science team will present a colorful poster tomorrow afternoon.",
+        "vietnameseMeaning": "Nhóm khoa học của chúng mình sẽ thuyết trình tấm áp phích nhiều màu chiều mai.",
+        "ipaTranscription": "/ˈaʊər ˈsaɪəns tiːm wɪl prɪˈzent ə ˈkʌlərfəl ˈpoʊstər təˈmɑːroʊ ˌæftərˈnuːn/",
+        "grammarNote": "Thì tương lai đơn: will + V-nguyên mẫu.",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          { "word": "science", "ipa": "/ˈsaɪəns/", "meaningVi": "khoa học" },
+          { "word": "present", "ipa": "/prɪˈzent/", "meaningVi": "trình bày" },
+          { "word": "poster", "ipa": "/ˈpoʊstər/", "meaningVi": "áp phích" }
+        ]
+      },
+      {
+        "orderIndex": 3,
+        "englishText": "Remember to underline every difficult keyword in your notebook.",
+        "vietnameseMeaning": "Hãy nhớ gạch chân mọi từ khóa khó trong vở ghi chép của bạn.",
+        "ipaTranscription": "/rɪˈmembər tuː ˌʌndərˈlaɪn ˈevri ˈdɪfɪkəlt ˈkiːwɜːrd ɪn jʊr ˈnoʊtbʊk/",
+        "grammarNote": "Remember to + V: nhớ phải làm gì.",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          { "word": "underline", "ipa": "/ˌʌndərˈlaɪn/", "meaningVi": "gạch chân" },
+          { "word": "keyword", "ipa": "/ˈkiːwɜːrd/", "meaningVi": "từ khóa" },
+          { "word": "notebook", "ipa": "/ˈnoʊtbʊk/", "meaningVi": "quyển vở" }
+        ]
+      },
+      {
+        "orderIndex": 4,
+        "englishText": "We borrowed three history books from the quiet school library.",
+        "vietnameseMeaning": "Chúng mình đã mượn ba cuốn sách lịch sử từ thư viện trường yên tĩnh.",
+        "ipaTranscription": "/wi ˈbɑːroʊd θriː ˈhɪstri bʊks frʌm ðə ˈkwaɪət skuːl ˈlaɪbreri/",
+        "grammarNote": "Quá khứ đơn: borrow -> borrowed.",
+        "defaultVoiceName": "en-GB-RyanNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          { "word": "borrowed", "ipa": "/ˈbɑːroʊd/", "meaningVi": "đã mượn" },
+          { "word": "history", "ipa": "/ˈhɪstri/", "meaningVi": "lịch sử" },
+          { "word": "library", "ipa": "/ˈlaɪbreri/", "meaningVi": "thư viện" }
+        ]
+      },
+      {
+        "orderIndex": 5,
+        "englishText": "Practicing ten minutes a day helps you remember vocabulary longer.",
+        "vietnameseMeaning": "Luyện tập mười phút mỗi ngày giúp bạn nhớ từ vựng lâu hơn.",
+        "ipaTranscription": "/ˈpræktɪsɪŋ ten ˈmɪnɪts ə deɪ helps juː rɪˈmembər vəˈkæbjəleri ˈlɔːŋɡər/",
+        "grammarNote": "Danh động từ (V-ing) làm chủ ngữ đi với động từ số ít.",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          { "word": "practicing", "ipa": "/ˈpræktɪsɪŋ/", "meaningVi": "luyện tập" },
+          { "word": "minutes", "ipa": "/ˈmɪnɪts/", "meaningVi": "phút" },
+          { "word": "vocabulary", "ipa": "/vəˈkæbjəleri/", "meaningVi": "từ vựng" }
+        ]
+      },
+      {
+        "orderIndex": 6,
+        "englishText": "The music club meets every Friday after our afternoon classes.",
+        "vietnameseMeaning": "Câu lạc bộ âm nhạc họp vào mỗi thứ Sáu sau tiết học chiều.",
+        "ipaTranscription": "/ðə ˈmjuːzɪk klʌb miːts ˈevri ˈfraɪdeɪ ˈæftər ˈaʊər ˌæftərˈnuːn ˈklæsɪz/",
+        "grammarNote": "Trạng từ tần suất: every Friday.",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          { "word": "music", "ipa": "/ˈmjuːzɪk/", "meaningVi": "âm nhạc" },
+          { "word": "meets", "ipa": "/miːts/", "meaningVi": "gặp mặt" },
+          { "word": "classes", "ipa": "/ˈklæsɪz/", "meaningVi": "tiết học" }
+        ]
+      },
+      {
+        "orderIndex": 7,
+        "englishText": "Please check your spelling carefully before clicking the submit button.",
+        "vietnameseMeaning": "Vui lòng kiểm tra chính tả cẩn thận trước khi bấm nút nộp bài.",
+        "ipaTranscription": "/pliːz tʃek jʊr ˈspelɪŋ ˈkerfəli bɪˈfɔːr ˈklɪkɪŋ ðə səbˈmɪt ˈbʌtn/",
+        "grammarNote": "Trạng từ bổ nghĩa động từ: check carefully.",
+        "defaultVoiceName": "en-GB-SoniaNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          { "word": "spelling", "ipa": "/ˈspelɪŋ/", "meaningVi": "chính tả" },
+          { "word": "carefully", "ipa": "/ˈkerfəli/", "meaningVi": "cẩn thận" },
+          { "word": "submit", "ipa": "/səbˈmɪt/", "meaningVi": "nộp bài" }
+        ]
+      },
+      {
+        "orderIndex": 8,
+        "englishText": "Sharing ideas with a partner makes difficult homework much easier.",
+        "vietnameseMeaning": "Chia sẻ ý tưởng với bạn cùng bàn giúp bài tập khó trở nên dễ hơn nhiều.",
+        "ipaTranscription": "/ˈʃerɪŋ aɪˈdɪəz wɪð ə ˈpɑːrtnər meɪks ˈdɪfɪkəlt ˈhoʊmwɜːrk mʌtʃ ˈiːziər/",
+        "grammarNote": "So sánh hơn của tính từ ngắn kết thúc bằng -y: easy -> easier.",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          { "word": "sharing", "ipa": "/ˈʃerɪŋ/", "meaningVi": "chia sẻ" },
+          { "word": "partner", "ipa": "/ˈpɑːrtnər/", "meaningVi": "bạn đồng hành" },
+          { "word": "homework", "ipa": "/ˈhoʊmwɜːrk/", "meaningVi": "bài tập về nhà" }
+        ]
+      }
+    ]
+  },
+  {
+    "studentEmail": "student1@helix.com",
+    "slug": "custom-starter-cap3-presentation",
+    "title": "Bộ tự học: Thuyết trình & Công nghệ (Cấp 3)",
+    "description": "Từ vựng trọng tâm cho học sinh THPT luyện thuyết trình và viết luận ngắn.",
+    "cefrLevel": "B1",
+    "topicTag": "Custom",
+    "items": [
+      {
+        "orderIndex": 1,
+        "englishText": "Clear visuals help the audience follow complex arguments smoothly.",
+        "vietnameseMeaning": "Hình ảnh rõ ràng giúp khán giả theo dõi lập luận phức tạp một cách mạch lạc.",
+        "ipaTranscription": "/klɪr ˈvɪʒuəlz help ði ˈɔːdiəns ˈfɑːloʊ ˈkɑːmpleks ˈɑːrɡjumənts ˈsmuːðli/",
+        "grammarNote": "Cấu trúc help + tân ngữ + động từ nguyên mẫu: help the audience follow.",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 3,
+        "focusWords": [
+          { "word": "audience", "ipa": "/ˈɔːdiəns/", "meaningVi": "khán giả" },
+          { "word": "complex", "ipa": "/ˈkɑːmpleks/", "meaningVi": "phức tạp" },
+          { "word": "smoothly", "ipa": "/ˈsmuːðli/", "meaningVi": "mượt mà" }
+        ]
+      },
+      {
+        "orderIndex": 2,
+        "englishText": "Students should verify online sources before citing any statistics.",
+        "vietnameseMeaning": "Học sinh nên xác minh nguồn trực tuyến trước khi trích dẫn số liệu thống kê.",
+        "ipaTranscription": "/ˈstuːdnts ʃʊd ˈverɪfaɪ ˈɑːnlaɪn ˈsɔːrsɪz bɪˈfɔːr ˈsaɪtɪŋ ˈeni stəˈtɪstɪks/",
+        "grammarNote": "Động từ khuyết thiếu should + V-nguyên mẫu đưa ra lời khuyên.",
+        "defaultVoiceName": "en-GB-SoniaNeural",
+        "difficultyRank": 3,
+        "focusWords": [
+          { "word": "verify", "ipa": "/ˈverɪfaɪ/", "meaningVi": "xác minh" },
+          { "word": "sources", "ipa": "/ˈsɔːrsɪz/", "meaningVi": "nguồn tài liệu" },
+          { "word": "statistics", "ipa": "/stəˈtɪstɪks/", "meaningVi": "số liệu thống kê" }
+        ]
+      },
+      {
+        "orderIndex": 3,
+        "englishText": "Renewable solar energy reduces carbon emissions across modern cities.",
+        "vietnameseMeaning": "Năng lượng mặt trời tái tạo giúp giảm khí thải carbon tại các đô thị hiện đại.",
+        "ipaTranscription": "/rɪˈnuːəbl ˈsoʊlər ˈenərdʒi rɪˈduːsɪz ˈkɑːrbən ɪˈmɪʃnz əˈkrɔːs ˈmɑːdərn ˈsɪtiz/",
+        "grammarNote": "Tính từ + danh từ chuyên ngành môi trường: renewable energy.",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 3,
+        "focusWords": [
+          { "word": "renewable", "ipa": "/rɪˈnuːəbl/", "meaningVi": "tái tạo" },
+          { "word": "energy", "ipa": "/ˈenərdʒi/", "meaningVi": "năng lượng" },
+          { "word": "emissions", "ipa": "/ɪˈmɪʃnz/", "meaningVi": "khí thải" }
+        ]
+      },
+      {
+        "orderIndex": 4,
+        "englishText": "Effective teamwork depends on active listening and mutual respect.",
+        "vietnameseMeaning": "Làm việc nhóm hiệu quả phụ thuộc vào lắng nghe chủ động và tôn trọng lẫn nhau.",
+        "ipaTranscription": "/ɪˈfektɪv ˈtiːmwɜːrk dɪˈpendz ɑːn ˈæktɪv ˈlɪsnɪŋ ænd ˈmjuːtʃuəl rɪˈspekt/",
+        "grammarNote": "Cụm động từ cố định: depend on + danh từ.",
+        "defaultVoiceName": "en-GB-RyanNeural",
+        "difficultyRank": 3,
+        "focusWords": [
+          { "word": "effective", "ipa": "/ɪˈfektɪv/", "meaningVi": "hiệu quả" },
+          { "word": "teamwork", "ipa": "/ˈtiːmwɜːrk/", "meaningVi": "làm việc nhóm" },
+          { "word": "respect", "ipa": "/rɪˈspekt/", "meaningVi": "sự tôn trọng" }
+        ]
+      },
+      {
+        "orderIndex": 5,
+        "englishText": "Consistent sleep habits strongly improve memory and daily concentration.",
+        "vietnameseMeaning": "Thói quen ngủ đều đặn cải thiện mạnh mẽ trí nhớ và sự tập trung hằng ngày.",
+        "ipaTranscription": "/kənˈsɪstənt sliːp ˈhæbɪts ˈstrɔːŋli ɪmˈpruːv ˈmeməri ænd ˈdeɪli ˌkɑːnsnˈtreɪʃn/",
+        "grammarNote": "Trạng từ bổ nghĩa cho động từ: strongly improve.",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 3,
+        "focusWords": [
+          { "word": "consistent", "ipa": "/kənˈsɪstənt/", "meaningVi": "đều đặn" },
+          { "word": "improve", "ipa": "/ɪmˈpruːv/", "meaningVi": "cải thiện" },
+          { "word": "memory", "ipa": "/ˈmeməri/", "meaningVi": "trí nhớ" }
+        ]
+      },
+      {
+        "orderIndex": 6,
+        "englishText": "Artificial intelligence tools assist learners when used with curiosity.",
+        "vietnameseMeaning": "Công cụ trí tuệ nhân tạo hỗ trợ người học khi được dùng với tinh thần ham học hỏi.",
+        "ipaTranscription": "/ˌɑːrtɪˈfɪʃl ɪnˈtelɪdʒəns tuːlz əˈsɪst ˈlɜːrnərz wen juːzd wɪð ˌkjʊriˈɑːsəti/",
+        "grammarNote": "Rút gọn mệnh đề trạng ngữ bị động: when used.",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 3,
+        "focusWords": [
+          { "word": "assist", "ipa": "/əˈsɪst/", "meaningVi": "hỗ trợ" },
+          { "word": "learners", "ipa": "/ˈlɜːrnərz/", "meaningVi": "người học" },
+          { "word": "curiosity", "ipa": "/ˌkjʊriˈɑːsəti/", "meaningVi": "sự tò mò học hỏi" }
+        ]
+      }
+    ]
+  },
+  {
+    "studentEmail": "student2@helix.com",
+    "slug": "custom-starter-cap2-everyday-phrasal",
+    "title": "Bộ tự học: Cụm động từ quen thuộc",
+    "description": "Bộ từ cá nhân luyện cụm động từ thông dụng trong đời sống học đường.",
+    "cefrLevel": "A2",
+    "topicTag": "Custom",
+    "items": [
+      {
+        "orderIndex": 1,
+        "englishText": "Please turn off the bright classroom lights before leaving.",
+        "vietnameseMeaning": "Vui lòng tắt đèn lớp học sáng trước khi ra về nhé.",
+        "ipaTranscription": "/pliːz tɜːrn ɔːf ðə braɪt ˈklæsruːm laɪts bɪˈfɔːr ˈliːvɪŋ/",
+        "grammarNote": "Cụm động từ turn off: tắt (thiết bị, đèn).",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 1,
+        "focusWords": [
+          { "word": "bright", "ipa": "/braɪt/", "meaningVi": "sáng" },
+          { "word": "lights", "ipa": "/laɪts/", "meaningVi": "bóng đèn" },
+          { "word": "leaving", "ipa": "/ˈliːvɪŋ/", "meaningVi": "rời đi" }
+        ]
+      },
+      {
+        "orderIndex": 2,
+        "englishText": "Let us pick up the plastic bottles around the school playground.",
+        "vietnameseMeaning": "Hãy cùng nhặt chai nhựa quanh sân chơi trường học.",
+        "ipaTranscription": "/let ʌs pɪk ʌp ðə ˈplæstɪk ˈbɑːtlz əˈraʊnd ðə skuːl ˈpleɪɡraʊnd/",
+        "grammarNote": "Cụm động từ pick up: nhặt lên.",
+        "defaultVoiceName": "en-GB-SoniaNeural",
+        "difficultyRank": 1,
+        "focusWords": [
+          { "word": "plastic", "ipa": "/ˈplæstɪk/", "meaningVi": "nhựa" },
+          { "word": "bottles", "ipa": "/ˈbɑːtlz/", "meaningVi": "chai lọ" },
+          { "word": "playground", "ipa": "/ˈpleɪɡraʊnd/", "meaningVi": "sân chơi" }
+        ]
+      },
+      {
+        "orderIndex": 3,
+        "englishText": "I look up new English words in a pocket dictionary.",
+        "vietnameseMeaning": "Mình tra từ tiếng Anh mới trong cuốn từ điển bỏ túi.",
+        "ipaTranscription": "/aɪ lʊk ʌp nuː ˈɪŋɡlɪʃ wɜːrdz ɪn ə ˈpɑːkɪt ˈdɪkʃəneri/",
+        "grammarNote": "Cụm động từ look up: tra cứu từ/thông tin.",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          { "word": "pocket", "ipa": "/ˈpɑːkɪt/", "meaningVi": "bỏ túi" },
+          { "word": "dictionary", "ipa": "/ˈdɪkʃəneri/", "meaningVi": "từ điển" },
+          { "word": "words", "ipa": "/wɜːrdz/", "meaningVi": "từ vựng" }
+        ]
+      },
+      {
+        "orderIndex": 4,
+        "englishText": "Never give up when a math puzzle feels challenging at first.",
+        "vietnameseMeaning": "Đừng bao giờ bỏ cuộc khi một bài toán đố lúc đầu hơi thử thách.",
+        "ipaTranscription": "/ˈnevər ɡɪv ʌp wen ə mæθ ˈpʌzl fiːlz ˈtʃælɪndʒɪŋ æt fɜːrst/",
+        "grammarNote": "Cụm động từ give up: bỏ cuộc.",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          { "word": "never", "ipa": "/ˈnevər/", "meaningVi": "không bao giờ" },
+          { "word": "puzzle", "ipa": "/ˈpʌzl/", "meaningVi": "câu đố" },
+          { "word": "challenging", "ipa": "/ˈtʃælɪndʒɪŋ/", "meaningVi": "thử thách" }
+        ]
+      }
+    ]
+  }
+]

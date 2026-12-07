@@ -38,6 +38,7 @@ import {
 import {
   getRainPaceProfile,
   pickLowestActiveCard,
+  pickPopupSafeSpot,
   pickRainSpawnSlot,
 } from "../utils/rainLaneScheduler";
 
@@ -103,6 +104,7 @@ interface SimState {
   lockedUid: string | null;
   lasers: LaserBeam[];
   popups: MeaningBurstPopup[];
+  lastFeedback: MeaningBurstPopup | null;
   particles: ExplosionParticle[];
   queueIdx: number;
   lastSpawnAt: number;
@@ -128,6 +130,7 @@ interface FrameSnapshot {
   lockedUid: string | null;
   lasers: LaserBeam[];
   popups: MeaningBurstPopup[];
+  lastFeedback: MeaningBurstPopup | null;
   particles: ExplosionParticle[];
   progressIndex: number;
   totalTargets: number;
@@ -168,6 +171,7 @@ function createInitialSim(totalTargets: number): SimState {
     lockedUid: null,
     lasers: [],
     popups: [],
+    lastFeedback: null,
     particles: [],
     queueIdx: 0,
     lastSpawnAt: 0,
@@ -195,6 +199,7 @@ function makeSnapshot(sim: SimState, totalTargets: number): FrameSnapshot {
     lockedUid: sim.lockedUid,
     lasers: [...sim.lasers],
     popups: [...sim.popups],
+    lastFeedback: sim.lastFeedback,
     particles: [...sim.particles],
     progressIndex: Math.min(totalTargets, sim.hits + sim.misses),
     totalTargets,
@@ -206,6 +211,36 @@ function makeSnapshot(sim: SimState, totalTargets: number): FrameSnapshot {
     damageFlashAt: sim.damageFlashAt,
     phinCheer: sim.phinCheer,
   };
+}
+
+function recordPopupFeedback(
+  sim: SimState,
+  target: WordShooterTarget,
+  xpDelta: number,
+  isHit: boolean,
+  originX: number,
+  originY: number,
+  now: number,
+): void {
+  const safeSpot = pickPopupSafeSpot({
+    originX,
+    originY,
+    activeCards: sim.active,
+  });
+  const entry: MeaningBurstPopup = {
+    id: `${isHit ? "hit" : "miss"}-${target.id}-${now}`,
+    xPct: safeSpot.xPct,
+    yPct: safeSpot.yPct,
+    word: target.word,
+    icon: target.icon,
+    ipa: target.ipa,
+    meaningVi: target.meaningVi,
+    xpDelta,
+    isHit,
+    bornAt: now,
+  };
+  sim.popups.push(entry);
+  sim.lastFeedback = entry;
 }
 
 function checkPhinComboCheer(sim: SimState, now: number): void {
@@ -337,6 +372,8 @@ export function WordShooterArena({
       sim.active = [];
       sim.lockedUid = null;
       sim.lasers = [];
+      sim.popups = [];
+      sim.lastFeedback = null;
       sim.phinCheer = null;
       pausedRef.current = false;
       setIsPaused(false);
@@ -513,18 +550,15 @@ export function WordShooterArena({
               gameSfx.playErrorBuzz();
             }
 
-            sim.popups.push({
-              id: `miss-${wordObj.uid}-${now}`,
-              xPct: wordObj.xPct,
-              yPct: FLOOR_Y_PCT - 8,
-              word: wordObj.target.word,
-              icon: wordObj.target.icon,
-              ipa: wordObj.target.ipa,
-              meaningVi: wordObj.target.meaningVi,
-              xpDelta: 0,
-              isHit: false,
-              bornAt: now,
-            });
+            recordPopupFeedback(
+              sim,
+              wordObj.target,
+              0,
+              false,
+              wordObj.xPct,
+              FLOOR_Y_PCT - 10,
+              now,
+            );
           } else {
             remaining.push(wordObj);
           }
@@ -545,9 +579,12 @@ export function WordShooterArena({
           }
         }
 
-        // Expire transient laser beams, particles & floating meaning bursts
+        // Expire transient laser beams, particles & floating XP/review feedback
         sim.lasers = sim.lasers.filter((l) => now - l.bornAt < 180);
-        sim.popups = sim.popups.filter((p) => now - p.bornAt < 2100);
+        sim.popups = sim.popups.filter((p) => now - p.bornAt < 750);
+        if (sim.lastFeedback && now - sim.lastFeedback.bornAt > 2600) {
+          sim.lastFeedback = null;
+        }
         sim.particles = sim.particles.filter((p) => now - p.bornAt < 550);
         if (sim.phinCheer && now - sim.phinCheer.bornAt > 2800) {
           sim.phinCheer = null;
@@ -708,18 +745,15 @@ export function WordShooterArena({
           playStyle,
         );
 
-        sim.popups.push({
-          id: `hit-${locked.uid}-${now}`,
-          xPct: locked.xPct,
-          yPct: locked.yPct,
-          word: locked.target.word,
-          icon: locked.target.icon,
-          ipa: locked.target.ipa,
-          meaningVi: locked.target.meaningVi,
-          xpDelta: xpGain,
-          isHit: true,
-          bornAt: now,
-        });
+        recordPopupFeedback(
+          sim,
+          locked.target,
+          xpGain,
+          true,
+          locked.xPct,
+          locked.yPct,
+          now,
+        );
 
         // Only speak target word if this is not the final completion to avoid leaking speech into victory modal
         if (outcome === null) {
@@ -869,18 +903,15 @@ export function WordShooterArena({
           playStyle,
         );
 
-        sim.popups.push({
-          id: `hit-${meteor.uid}-${now}`,
-          xPct: meteor.xPct,
-          yPct: meteor.yPct,
-          word: meteor.target.word,
-          icon: meteor.target.icon,
-          ipa: meteor.target.ipa,
-          meaningVi: meteor.target.meaningVi,
-          xpDelta: xpGain,
-          isHit: true,
-          bornAt: now,
-        });
+        recordPopupFeedback(
+          sim,
+          meteor.target,
+          xpGain,
+          true,
+          meteor.xPct,
+          meteor.yPct,
+          now,
+        );
 
         if (outcome === null) {
           speakTargetWord(meteor.target.word, meteor.target.voiceName);
@@ -1433,37 +1464,58 @@ export function WordShooterArena({
           );
         })}
 
-        {/* Floating Meaning Popups when a Word Explodes (Mode 1/2/3) */}
+        {/* Lightweight transient XP / Miss spark tags kept clear of active words */}
         {frame.popups.map((popup) => (
           <div
             key={popup.id}
             style={{
               left: `${popup.xPct}%`,
-              top: `${Math.max(18, popup.yPct - 4)}%`,
+              top: `${popup.yPct}%`,
             }}
-            className={`pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 rounded-2xl border px-3.5 py-2 text-center shadow-xl animate-bounce ${
+            className={`pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 rounded-full border px-2.5 py-0.5 text-xs font-black shadow-md transition-opacity ${
               popup.isHit
-                ? "border-emerald-300 bg-slate-950/90 text-white"
-                : "border-rose-400 bg-rose-950/95 text-rose-100"
+                ? "border-emerald-300/80 bg-emerald-950/90 text-emerald-200"
+                : "border-rose-400/80 bg-rose-950/90 text-rose-200"
             }`}
           >
-            <div className="flex items-center justify-center gap-1.5 text-sm font-black">
+            {popup.isHit ? `+${popup.xpDelta} XP` : popup.word}
+          </div>
+        ))}
+
+        {/* Dedicated non-overlapping Word Review Dock anchored below the falling lanes */}
+        {frame.lastFeedback && (
+          <div
+            key={frame.lastFeedback.id}
+            className={`pointer-events-none absolute left-3 sm:left-5 bottom-2 z-20 max-w-[calc(50%-36px)] rounded-xl border px-3 py-1.5 backdrop-blur-md shadow-lg ${
+              frame.lastFeedback.isHit
+                ? "border-emerald-400/60 bg-slate-950/90 text-white"
+                : "border-rose-400/70 bg-rose-950/92 text-rose-100"
+            }`}
+          >
+            <div className="flex flex-wrap items-center gap-1.5 text-xs font-black leading-tight">
               <span
-                className={popup.isHit ? "text-amber-300" : "text-rose-300"}
+                className={
+                  frame.lastFeedback.isHit ? "text-amber-300" : "text-rose-200"
+                }
               >
-                {popup.word}
+                {frame.lastFeedback.word}
               </span>
-              {popup.xpDelta > 0 && (
+              {frame.lastFeedback.ipa && (
+                <span className="font-mono text-[10px] font-medium text-slate-300">
+                  {frame.lastFeedback.ipa}
+                </span>
+              )}
+              {frame.lastFeedback.xpDelta > 0 && (
                 <span className="rounded-full bg-emerald-500/25 px-1.5 py-0.5 text-[10px] text-emerald-300">
-                  +{popup.xpDelta} XP
+                  +{frame.lastFeedback.xpDelta} XP
                 </span>
               )}
             </div>
-            <p className="text-xs font-extrabold text-sky-200 m-0">
-              {popup.meaningVi}
+            <p className="mt-0.5 truncate text-[11px] font-semibold text-sky-200 m-0">
+              {frame.lastFeedback.meaningVi}
             </p>
           </div>
-        ))}
+        )}
       </div>
 
       {/* Live Mascot Phin Combo Cheer Bubble */}

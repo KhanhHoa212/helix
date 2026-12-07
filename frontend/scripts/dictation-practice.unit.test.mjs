@@ -287,3 +287,98 @@ test("stagePresentation maps real backend slugs and categories without mock deck
     false,
   );
 });
+
+test("roundLifecycle resolves terminal won/lost states once and blocks finished input", async () => {
+  const lifecycle = await vite.ssrLoadModule(
+    "/src/features/student/dictation-practice/utils/roundLifecycle.ts",
+  );
+
+  assert.equal(
+    lifecycle.resolveRoundOutcome(
+      {
+        queueIdx: 10,
+        activeCount: 0,
+        hits: 8,
+        misses: 2,
+        hearts: 3,
+        finished: false,
+      },
+      10,
+      "Challenge",
+    ),
+    "won",
+  );
+
+  assert.equal(
+    lifecycle.resolveRoundOutcome(
+      {
+        queueIdx: 5,
+        activeCount: 1,
+        hits: 3,
+        misses: 5,
+        hearts: 0,
+        finished: false,
+      },
+      10,
+      "Challenge",
+    ),
+    "lost",
+  );
+
+  assert.equal(
+    lifecycle.resolveRoundOutcome(
+      {
+        queueIdx: 5,
+        activeCount: 1,
+        hits: 3,
+        misses: 5,
+        hearts: 0,
+        finished: false,
+      },
+      10,
+      "Chill",
+    ),
+    null,
+  );
+
+  assert.equal(
+    lifecycle.resolveRoundOutcome(
+      {
+        queueIdx: 10,
+        activeCount: 0,
+        hits: 10,
+        misses: 0,
+        hearts: 5,
+        finished: true,
+      },
+      10,
+      "Challenge",
+    ),
+    null,
+  );
+
+  assert.equal(
+    lifecycle.canAcceptArenaInput({
+      finished: true,
+      paused: false,
+      activeCount: 1,
+    }),
+    false,
+  );
+  assert.equal(
+    lifecycle.canAcceptArenaInput({
+      finished: false,
+      paused: true,
+      activeCount: 1,
+    }),
+    false,
+  );
+  assert.equal(
+    lifecycle.canAcceptArenaInput({
+      finished: false,
+      paused: false,
+      activeCount: 1,
+    }),
+    true,
+  );
+});

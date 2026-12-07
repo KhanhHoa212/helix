@@ -31,6 +31,10 @@ import {
   type ShooterSubMode,
   type WordShooterTarget,
 } from "../utils/wordShooterTargets";
+import {
+  canAcceptArenaInput,
+  resolveRoundOutcome,
+} from "../utils/roundLifecycle";
 
 interface FallingWordEntity {
   uid: string;
@@ -294,6 +298,9 @@ export function WordShooterArena({
   const cfg = useMemo(() => paceConfig(pace, subMode), [pace, subMode]);
 
   const [isPaused, setIsPaused] = useState(false);
+  const [isRoundFinished, setIsRoundFinished] = useState(
+    () => targets.length === 0,
+  );
   const [sfxMuted, setLocalSfxMuted] = useState(() => isSfxMuted());
   const [nowClock, setNowClock] = useState(() => 0);
 
@@ -301,6 +308,14 @@ export function WordShooterArena({
   const startedAtRef = useRef<number>(0);
   const lastFrameAtRef = useRef<number>(0);
   const pausedRef = useRef<boolean>(false);
+  const roundCompletedRef = useRef<boolean>(targets.length === 0);
+
+  // Keep latest callbacks/inputs in refs so parent re-renders (e.g. submitAttempt
+  // state updates) never re-trigger the animation loop and restart the round.
+  const onCompleteRoundRef = useRef(onCompleteRound);
+  const itemsRef = useRef(items);
+  const targetsRef = useRef(targets);
+  const playStyleRef = useRef(playStyle);
 
   const [frame, setFrame] = useState<FrameSnapshot>(() =>
     makeSnapshot(createInitialSim(targets.length), targets.length),
@@ -323,6 +338,7 @@ export function WordShooterArena({
 
   const speakTargetWord = useCallback(
     (word: string, voiceName: string) => {
+      if (roundCompletedRef.current || simRef.current.finished) return;
       if (subMode === "sound") {
         gameSfx.playTargetChime();
       }
@@ -330,12 +346,28 @@ export function WordShooterArena({
     },
     [speak, subMode],
   );
+  const speakTargetWordRef = useRef(speakTargetWord);
+  useEffect(() => {
+    onCompleteRoundRef.current = onCompleteRound;
+    itemsRef.current = items;
+    targetsRef.current = targets;
+    playStyleRef.current = playStyle;
+    speakTargetWordRef.current = speakTargetWord;
+  }, [items, onCompleteRound, playStyle, speakTargetWord, targets]);
 
   const finishRound = useCallback(
     (isCompleted: boolean) => {
       const sim = simRef.current;
-      if (sim.finished) return;
+      if (sim.finished || roundCompletedRef.current) return;
+      roundCompletedRef.current = true;
       sim.finished = true;
+      sim.active = [];
+      sim.lockedUid = null;
+      sim.lasers = [];
+      sim.phinCheer = null;
+      pausedRef.current = false;
+      setIsPaused(false);
+      setIsRoundFinished(true);
       stop();
       if (typeof window !== "undefined" && "speechSynthesis" in window) {
         try {
@@ -351,11 +383,15 @@ export function WordShooterArena({
         gameSfx.playDefeatJingle();
       }
 
-      const playedItemIds = new Set(targets.map((t) => t.sourceItemId));
+      const currentTargets = targetsRef.current;
+      const currentItems = itemsRef.current;
+      const currentPlayStyle = playStyleRef.current;
+
+      const playedItemIds = new Set(currentTargets.map((t) => t.sourceItemId));
       const playedItems =
         playedItemIds.size > 0
-          ? items.filter((item) => playedItemIds.has(item.id))
-          : items;
+          ? currentItems.filter((item) => playedItemIds.has(item.id))
+          : currentItems;
 
       const itemResults: SubmitDictationItemInput[] = playedItems.map(
         (item) => {
@@ -376,24 +412,28 @@ export function WordShooterArena({
         Math.round((Date.now() - startedAtRef.current) / 1000),
       );
 
-      onCompleteRound({
+      setFrame(makeSnapshot(sim, currentTargets.length));
+      onCompleteRoundRef.current({
         durationSeconds: elapsedSec,
         hintsUsedCount: sim.hintsUsed,
-        heartsRemaining: playStyle === "Challenge" ? sim.hearts : MAX_HEARTS,
+        heartsRemaining:
+          currentPlayStyle === "Challenge" ? sim.hearts : MAX_HEARTS,
         isCompleted,
         items: itemResults,
       });
     },
-    [items, onCompleteRound, playStyle, stop, targets],
+    [stop],
   );
 
   const spawnNextTarget = useCallback(
     (now: number) => {
       const sim = simRef.current;
-      if (sim.queueIdx >= targets.length) return;
+      const currentTargets = targetsRef.current;
+      if (sim.finished || roundCompletedRef.current) return;
+      if (sim.queueIdx >= currentTargets.length) return;
       if (sim.active.length >= cfg.maxConcurrent) return;
 
-      const nextTarget = targets[sim.queueIdx];
+      const nextTarget = currentTargets[sim.queueIdx];
       // Pick an x lane that avoids crowding active capsules
       const candidateLane =
         subMode === "word"
@@ -421,7 +461,7 @@ export function WordShooterArena({
         wrongFlashAt: 0,
         choices:
           subMode === "meteor"
-            ? generateMeteorChoices(nextTarget.word, targets)
+            ? generateMeteorChoices(nextTarget.word, currentTargets)
             : undefined,
       };
 
@@ -431,10 +471,10 @@ export function WordShooterArena({
 
       // Mode 1 (Sound Shooter): automatically speak word as it starts falling!
       if (subMode === "sound") {
-        speakTargetWord(nextTarget.word, nextTarget.voiceName);
+        speakTargetWordRef.current(nextTarget.word, nextTarget.voiceName);
       }
     },
-    [cfg.maxConcurrent, speakTargetWord, subMode, targets],
+    [cfg.maxConcurrent, subMode],
   );
 
   // Main 60FPS Arcade Loop
@@ -443,6 +483,10 @@ export function WordShooterArena({
   }, [isPaused]);
 
   useEffect(() => {
+    if (roundCompletedRef.current || targets.length === 0) {
+      return;
+    }
+
     simRef.current = createInitialSim(targets.length);
     lastFrameAtRef.current = performance.now();
 
@@ -450,7 +494,7 @@ export function WordShooterArena({
 
     const tick = (now: number) => {
       const sim = simRef.current;
-      if (sim.finished) return;
+      if (sim.finished || roundCompletedRef.current) return;
 
       const rawDtSec = (now - lastFrameAtRef.current) / 1000;
       lastFrameAtRef.current = now;
@@ -521,18 +565,23 @@ export function WordShooterArena({
           p.vy += 16 * dtSec;
         }
 
-        if (playStyle === "Challenge" && sim.hearts <= 0) {
-          setFrame(makeSnapshot(sim, targets.length));
+        const outcome = resolveRoundOutcome(
+          {
+            queueIdx: sim.queueIdx,
+            activeCount: sim.active.length,
+            hits: sim.hits,
+            misses: sim.misses,
+            hearts: sim.hearts,
+            finished: sim.finished,
+          },
+          targets.length,
+          playStyle,
+        );
+        if (outcome === "lost") {
           finishRound(false);
           return;
         }
-
-        if (
-          sim.queueIdx >= targets.length &&
-          sim.active.length === 0 &&
-          sim.hits + sim.misses >= targets.length
-        ) {
-          setFrame(makeSnapshot(sim, targets.length));
+        if (outcome === "won") {
           finishRound(true);
           return;
         }
@@ -559,7 +608,16 @@ export function WordShooterArena({
   const handleShootCharacter = useCallback(
     (charLower: string) => {
       const sim = simRef.current;
-      if (sim.finished || pausedRef.current || sim.active.length === 0) return;
+      if (
+        roundCompletedRef.current ||
+        !canAcceptArenaInput({
+          finished: sim.finished,
+          paused: pausedRef.current,
+          activeCount: sim.active.length,
+        })
+      ) {
+        return;
+      }
 
       const now = performance.now();
       let locked = sim.active.find((w) => w.uid === sim.lockedUid) ?? null;
@@ -643,13 +701,18 @@ export function WordShooterArena({
           });
         }
 
-        // Only speak target word if this is not the final completion to avoid leaking speech into victory modal
-        const isFinalTarget =
-          sim.hits + sim.misses >= targets.length ||
-          (sim.queueIdx >= targets.length && sim.active.length === 0);
-        if (!isFinalTarget && (subMode === "meaning" || subMode === "word")) {
-          speakTargetWord(locked.target.word, locked.target.voiceName);
-        }
+        const outcome = resolveRoundOutcome(
+          {
+            queueIdx: sim.queueIdx,
+            activeCount: sim.active.length,
+            hits: sim.hits,
+            misses: sim.misses,
+            hearts: sim.hearts,
+            finished: sim.finished,
+          },
+          targets.length,
+          playStyle,
+        );
 
         sim.popups.push({
           id: `hit-${locked.uid}-${now}`,
@@ -663,16 +726,35 @@ export function WordShooterArena({
           isHit: true,
           bornAt: now,
         });
+
+        // Only speak target word if this is not the final completion to avoid leaking speech into victory modal
+        if (outcome === null && (subMode === "meaning" || subMode === "word")) {
+          speakTargetWord(locked.target.word, locked.target.voiceName);
+        }
+
+        if (outcome === "won") {
+          finishRound(true);
+          return;
+        }
       }
 
       setFrame(makeSnapshot(sim, targets.length));
     },
-    [speakTargetWord, subMode, targets.length],
+    [finishRound, playStyle, speakTargetWord, subMode, targets.length],
   );
 
   const handlePeekNextLetter = useCallback(() => {
     const sim = simRef.current;
-    if (sim.finished || pausedRef.current || sim.active.length === 0) return;
+    if (
+      roundCompletedRef.current ||
+      !canAcceptArenaInput({
+        finished: sim.finished,
+        paused: pausedRef.current,
+        activeCount: sim.active.length,
+      })
+    ) {
+      return;
+    }
 
     const targetEntity =
       sim.active.find((w) => w.uid === sim.lockedUid) ??
@@ -687,6 +769,9 @@ export function WordShooterArena({
 
   const handleReplayActiveAudio = useCallback(() => {
     const sim = simRef.current;
+    if (roundCompletedRef.current || sim.finished || sim.active.length === 0) {
+      return;
+    }
     const targetEntity =
       sim.active.find((w) => w.uid === sim.lockedUid) ??
       [...sim.active].sort((a, b) => b.yPct - a.yPct)[0];
@@ -697,10 +782,19 @@ export function WordShooterArena({
 
   const handleSelectMeteorChoice = useCallback(
     (choiceKey: "1" | "2" | "3" | "4") => {
+      const sim = simRef.current;
+      if (
+        roundCompletedRef.current ||
+        !canAcceptArenaInput({
+          finished: sim.finished,
+          paused: pausedRef.current,
+          activeCount: sim.active.length,
+        })
+      ) {
+        return;
+      }
       setActivePressedKey(choiceKey);
       setTimeout(() => setActivePressedKey(null), 180);
-      const sim = simRef.current;
-      if (sim.finished || pausedRef.current || sim.active.length === 0) return;
       const meteor = sim.active[0];
       if (!meteor || !meteor.choices) return;
 
@@ -756,13 +850,18 @@ export function WordShooterArena({
           });
         }
 
-        // Only speak target word if this is not the final completion to avoid leaking speech into victory modal
-        const isFinalTarget =
-          sim.hits + sim.misses >= targets.length ||
-          (sim.queueIdx >= targets.length && sim.active.length === 0);
-        if (!isFinalTarget) {
-          speakTargetWord(meteor.target.word, meteor.target.voiceName);
-        }
+        const outcome = resolveRoundOutcome(
+          {
+            queueIdx: sim.queueIdx,
+            activeCount: sim.active.length,
+            hits: sim.hits,
+            misses: sim.misses,
+            hearts: sim.hearts,
+            finished: sim.finished,
+          },
+          targets.length,
+          playStyle,
+        );
 
         sim.popups.push({
           id: `hit-${meteor.uid}-${now}`,
@@ -776,23 +875,53 @@ export function WordShooterArena({
           isHit: true,
           bornAt: now,
         });
+
+        if (outcome === null) {
+          speakTargetWord(meteor.target.word, meteor.target.voiceName);
+        }
+
+        if (outcome === "won") {
+          finishRound(true);
+          return;
+        }
       } else {
         meteor.wrongFlashAt = now;
         sim.damageFlashAt = now;
-        gameSfx.playErrorBuzz();
         if (playStyle === "Challenge") {
           sim.hearts = Math.max(0, sim.hearts - 1);
         }
         sim.combo = 0;
+        if (playStyle !== "Challenge" || sim.hearts > 0) {
+          gameSfx.playErrorBuzz();
+        }
+        const outcome = resolveRoundOutcome(
+          {
+            queueIdx: sim.queueIdx,
+            activeCount: sim.active.length,
+            hits: sim.hits,
+            misses: sim.misses,
+            hearts: sim.hearts,
+            finished: sim.finished,
+          },
+          targets.length,
+          playStyle,
+        );
+        if (outcome === "lost") {
+          finishRound(false);
+          return;
+        }
       }
       setFrame(makeSnapshot(sim, targets.length));
     },
-    [playStyle, speakTargetWord, targets.length],
+    [finishRound, playStyle, speakTargetWord, targets.length],
   );
 
   // Global physical keyboard capture (no need to click an input box!)
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
+      if (isRoundFinished || roundCompletedRef.current || simRef.current.finished) {
+        return;
+      }
       const targetEl = event.target as HTMLElement | null;
       if (
         targetEl &&
@@ -861,6 +990,7 @@ export function WordShooterArena({
     handleSelectMeteorChoice,
     handleShootCharacter,
     isPaused,
+    isRoundFinished,
     subMode,
   ]);
 
@@ -962,7 +1092,10 @@ export function WordShooterArena({
         </button>
         <button
           type="button"
-          onClick={() => setIsPaused((p) => !p)}
+          onClick={() => {
+            if (!isRoundFinished) setIsPaused((p) => !p);
+          }}
+          disabled={isRoundFinished}
           title={
             isPaused
               ? t("dictation.shooter.resumeBtn")
@@ -973,7 +1106,7 @@ export function WordShooterArena({
               ? t("dictation.shooter.resumeBtn")
               : t("dictation.shooter.pauseBtn")
           }
-          className="flex h-9 w-9 items-center justify-center rounded-full bg-slate-950/80 border border-white/20 text-white hover:bg-white/20 transition-colors cursor-pointer backdrop-blur-sm"
+          className="flex h-9 w-9 items-center justify-center rounded-full bg-slate-950/80 border border-white/20 text-white hover:bg-white/20 transition-colors cursor-pointer backdrop-blur-sm disabled:opacity-40 disabled:cursor-not-allowed"
         >
           {isPaused ? <Play size={15} /> : <Pause size={15} />}
         </button>

@@ -35,12 +35,18 @@ import {
   canAcceptArenaInput,
   resolveRoundOutcome,
 } from "../utils/roundLifecycle";
+import {
+  getRainPaceProfile,
+  pickLowestActiveCard,
+  pickRainSpawnSlot,
+} from "../utils/rainLaneScheduler";
 
 interface FallingWordEntity {
   uid: string;
   target: WordShooterTarget;
   xPct: number;
   yPct: number;
+  speedMultiplier: number;
   typedCount: number;
   variant: "emerald" | "violet" | "amber";
   wrongFlashAt: number;
@@ -100,6 +106,7 @@ interface SimState {
   particles: ExplosionParticle[];
   queueIdx: number;
   lastSpawnAt: number;
+  lastLaneX: number | null;
   hits: number;
   misses: number;
   hearts: number;
@@ -154,41 +161,6 @@ interface WordShooterArenaProps {
 
 const MAX_HEARTS = 5;
 const FLOOR_Y_PCT = 85;
-const LANE_X_POSITIONS = [22, 42, 62, 78, 32, 54, 72] as const;
-
-function paceConfig(pace: ShooterPace, subMode: ShooterSubMode) {
-  const baseSpeed = pace === "easy" ? 4.2 : pace === "normal" ? 6.0 : 8.4;
-  // Slightly gentler drop speed for meaning reading & listening comprehension
-  const factor = subMode === "word" ? 1 : subMode === "meteor" ? 0.82 : 0.78;
-  const maxConcurrent =
-    subMode === "sound" || subMode === "meteor"
-      ? 1
-      : subMode === "meaning"
-        ? pace === "hard"
-          ? 2
-          : 1
-        : pace === "easy"
-          ? 2
-          : pace === "normal"
-            ? 3
-            : 4;
-  const spawnIntervalMs =
-    subMode === "word"
-      ? pace === "easy"
-        ? 2300
-        : pace === "normal"
-          ? 1850
-          : 1350
-      : subMode === "meteor"
-        ? 600
-        : 700;
-
-  return {
-    speedPerSec: baseSpeed * factor,
-    maxConcurrent,
-    spawnIntervalMs,
-  };
-}
 
 function createInitialSim(totalTargets: number): SimState {
   return {
@@ -199,6 +171,7 @@ function createInitialSim(totalTargets: number): SimState {
     particles: [],
     queueIdx: 0,
     lastSpawnAt: 0,
+    lastLaneX: null,
     hits: 0,
     misses: 0,
     hearts: MAX_HEARTS,
@@ -295,7 +268,7 @@ export function WordShooterArena({
     }
     return rawTargets;
   }, [rawTargets, targetCount]);
-  const cfg = useMemo(() => paceConfig(pace, subMode), [pace, subMode]);
+  const cfg = useMemo(() => getRainPaceProfile(pace, subMode), [pace, subMode]);
 
   const [isPaused, setIsPaused] = useState(false);
   const [isRoundFinished, setIsRoundFinished] = useState(
@@ -434,21 +407,23 @@ export function WordShooterArena({
       if (sim.active.length >= cfg.maxConcurrent) return;
 
       const nextTarget = currentTargets[sim.queueIdx];
-      // Pick an x lane that avoids crowding active capsules
-      const candidateLane =
-        subMode === "word"
-          ? LANE_X_POSITIONS[
-              (sim.queueIdx * 3 + Math.floor(Math.random() * 2)) %
-                LANE_X_POSITIONS.length
-            ]
-          : 50;
+      const placement = pickRainSpawnSlot({
+        subMode,
+        pace,
+        queueIdx: sim.queueIdx,
+        activeCards: sim.active,
+        lastLaneX: sim.lastLaneX,
+      });
+      if (!placement) return;
 
+      const hadActiveBefore = sim.active.length > 0;
       const variants = ["emerald", "violet", "amber"] as const;
       const entity: FallingWordEntity = {
         uid: `${nextTarget.id}-${sim.queueIdx}`,
         target: nextTarget,
-        xPct: candidateLane,
-        yPct: 8,
+        xPct: placement.xPct,
+        yPct: placement.yPct,
+        speedMultiplier: placement.speedMultiplier,
         typedCount: 0,
         variant:
           subMode === "sound"
@@ -468,13 +443,15 @@ export function WordShooterArena({
       sim.active.push(entity);
       sim.queueIdx += 1;
       sim.lastSpawnAt = now;
+      sim.lastLaneX = placement.xPct;
 
-      // Mode 1 (Sound Shooter): automatically speak word as it starts falling!
-      if (subMode === "sound") {
+      // Mode 1 (Sound Shooter): speak only when this drop becomes the immediate focus,
+      // so staggered raindrops never talk over one another.
+      if (subMode === "sound" && !hadActiveBefore) {
         speakTargetWordRef.current(nextTarget.word, nextTarget.voiceName);
       }
     },
-    [cfg.maxConcurrent, subMode],
+    [cfg.maxConcurrent, pace, subMode],
   );
 
   // Main 60FPS Arcade Loop
@@ -513,9 +490,11 @@ export function WordShooterArena({
 
         // Advance falling Y coordinates & check floor hits
         const remaining: FallingWordEntity[] = [];
+        let missedLowestCard = false;
         for (const wordObj of sim.active) {
-          wordObj.yPct += cfg.speedPerSec * dtSec;
+          wordObj.yPct += cfg.speedPerSec * wordObj.speedMultiplier * dtSec;
           if (wordObj.yPct >= FLOOR_Y_PCT) {
+            missedLowestCard = true;
             sim.misses += 1;
             sim.combo = 0;
             sim.phinCheer = null;
@@ -551,6 +530,20 @@ export function WordShooterArena({
           }
         }
         sim.active = remaining;
+
+        if (
+          missedLowestCard &&
+          subMode === "sound" &&
+          (playStyle !== "Challenge" || sim.hearts > 0)
+        ) {
+          const nextAudioTarget = pickLowestActiveCard(sim.active);
+          if (nextAudioTarget) {
+            speakTargetWordRef.current(
+              nextAudioTarget.target.word,
+              nextAudioTarget.target.voiceName,
+            );
+          }
+        }
 
         // Expire transient laser beams, particles & floating meaning bursts
         sim.lasers = sim.lasers.filter((l) => now - l.bornAt < 180);
@@ -601,6 +594,7 @@ export function WordShooterArena({
     finishRound,
     playStyle,
     spawnNextTarget,
+    subMode,
     targets.length,
   ]);
 
@@ -728,8 +722,18 @@ export function WordShooterArena({
         });
 
         // Only speak target word if this is not the final completion to avoid leaking speech into victory modal
-        if (outcome === null && (subMode === "meaning" || subMode === "word")) {
-          speakTargetWord(locked.target.word, locked.target.voiceName);
+        if (outcome === null) {
+          if (subMode === "meaning" || subMode === "word") {
+            speakTargetWord(locked.target.word, locked.target.voiceName);
+          } else if (subMode === "sound") {
+            const nextAudioTarget = pickLowestActiveCard(sim.active);
+            if (nextAudioTarget) {
+              speakTargetWord(
+                nextAudioTarget.target.word,
+                nextAudioTarget.target.voiceName,
+              );
+            }
+          }
         }
 
         if (outcome === "won") {
@@ -795,7 +799,7 @@ export function WordShooterArena({
       }
       setActivePressedKey(choiceKey);
       setTimeout(() => setActivePressedKey(null), 180);
-      const meteor = sim.active[0];
+      const meteor = pickLowestActiveCard(sim.active);
       if (!meteor || !meteor.choices) return;
 
       const chosen = meteor.choices.find((c) => c.key === choiceKey);
@@ -803,7 +807,9 @@ export function WordShooterArena({
 
       const now = performance.now();
       if (chosen.isCorrect) {
-        sim.turretAngleDeg = 0;
+        const dx = meteor.xPct - 50;
+        const dy = 88 - meteor.yPct;
+        sim.turretAngleDeg = Math.round((Math.atan2(dx, dy) * 180) / Math.PI);
         sim.turretFlashAt = now;
         sim.lasers.push({
           id: `meteor-laser-${now}`,
@@ -814,7 +820,7 @@ export function WordShooterArena({
           bornAt: now,
         });
 
-        sim.active = [];
+        sim.active = sim.active.filter((w) => w.uid !== meteor.uid);
         sim.lockedUid = null;
         sim.hits += 1;
         sim.combo += 1;
@@ -1009,6 +1015,12 @@ export function WordShooterArena({
         : "from-[#07213a] via-[#0b3860] to-[#051629] border-brand-400/50";
 
   const lockedTarget = frame.active.find((w) => w.uid === frame.lockedUid);
+  const priorityMeteor =
+    subMode === "meteor" ? pickLowestActiveCard(frame.active) : null;
+  const prioritySoundCard =
+    subMode === "sound"
+      ? (lockedTarget ?? pickLowestActiveCard(frame.active))
+      : null;
   const damageFlashing =
     frame.damageFlashAt > 0 && nowClock - frame.damageFlashAt < 260;
 
@@ -1276,23 +1288,32 @@ export function WordShooterArena({
               ) : subMode === "sound" ? (
                 /* Mode 1: Audio Icon + Visual Hint Clue + Hidden _ _ _ _ _ tiles */
                 <div
-                  className={`flex flex-col items-center gap-1 rounded-2xl border-2 px-4 py-2.5 backdrop-blur-sm ${pillTheme} ${
-                    isLocked ? "ring-4 ring-amber-300/80 scale-105" : ""
+                  className={`flex flex-col items-center gap-1 rounded-2xl border-2 px-4 py-2.5 backdrop-blur-sm transition-transform ${pillTheme} ${
+                    isLocked
+                      ? "ring-4 ring-amber-300/80 scale-105"
+                      : prioritySoundCard?.uid === entity.uid
+                        ? "ring-2 ring-amber-300/60"
+                        : "opacity-90"
                   }`}
                 >
                   <button
                     type="button"
-                    onClick={() =>
+                    onClick={() => {
+                      simRef.current.lockedUid = entity.uid;
                       speakTargetWord(
                         entity.target.word,
                         entity.target.voiceName,
-                      )
-                    }
+                      );
+                    }}
                     className="inline-flex items-center gap-1.5 text-[11px] font-extrabold text-amber-200 hover:text-white cursor-pointer"
                   >
                     <Volume2
                       size={14}
-                      className="animate-pulse text-amber-300"
+                      className={
+                        prioritySoundCard?.uid === entity.uid
+                          ? "animate-pulse text-amber-300"
+                          : "text-amber-300/75"
+                      }
                     />
                     <span>
                       {t("dictation.shooter.soundFallPrompt", {
@@ -1379,7 +1400,13 @@ export function WordShooterArena({
                   </div>
 
                   {/* Prompt Card */}
-                  <div className="relative z-20 flex flex-col items-center rounded-2xl border-2 border-amber-400 bg-slate-950/95 px-5 py-2.5 shadow-[0_0_24px_rgba(245,158,11,0.5)] backdrop-blur-md">
+                  <div
+                    className={`relative z-20 flex flex-col items-center rounded-2xl border-2 bg-slate-950/95 px-5 py-2.5 backdrop-blur-md transition-transform ${
+                      priorityMeteor?.uid === entity.uid
+                        ? "border-amber-300 shadow-[0_0_24px_rgba(245,158,11,0.65)] ring-2 ring-amber-300/75 scale-105"
+                        : "border-amber-500/60 opacity-90"
+                    }`}
+                  >
                     <span className="text-base sm:text-lg font-black text-white text-center max-w-[260px] drop-shadow-md leading-tight">
                       {entity.target.meaningVi}
                     </span>
@@ -1475,10 +1502,10 @@ export function WordShooterArena({
       )}
 
       {/* Meteor Mode 1-2-3-4 Choice Pads */}
-      {subMode === "meteor" && frame.active[0]?.choices && (
+      {subMode === "meteor" && priorityMeteor?.choices && (
         <div className="relative z-20 border-t-2 border-amber-500/75 bg-slate-950/85 px-4 py-3 backdrop-blur-md">
           <div className="mx-auto max-w-3xl grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-            {frame.active[0].choices.map((choice) => {
+            {priorityMeteor.choices.map((choice) => {
               const isPressed = activePressedKey === choice.key;
               return (
                 <button

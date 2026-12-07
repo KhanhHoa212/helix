@@ -182,3 +182,46 @@ export function pickLowestActiveCard<T extends RainCardSnapshot>(
     card.yPct > lowest.yPct ? card : lowest,
   );
 }
+
+/**
+ * Nudges an explosion XP tag away from active falling cards so transient badges never cover words.
+ */
+export function pickPopupSafeSpot(params: {
+  originX: number;
+  originY: number;
+  activeCards: readonly RainCardSnapshot[];
+}): { xPct: number; yPct: number } {
+  const { originX, originY, activeCards } = params;
+  const candidateOffsets = [
+    { dx: 0, dy: -4 },
+    { dx: -16, dy: -6 },
+    { dx: 16, dy: -6 },
+    { dx: -22, dy: 4 },
+    { dx: 22, dy: 4 },
+  ];
+
+  let best = {
+    xPct: Math.max(14, Math.min(82, originX)),
+    yPct: Math.max(16, Math.min(76, originY - 4)),
+  };
+  let bestScore = -1;
+
+  for (const offset of candidateOffsets) {
+    const xPct = Math.max(14, Math.min(82, originX + offset.dx));
+    const yPct = Math.max(16, Math.min(76, originY + offset.dy));
+    const minCardDistance = activeCards.reduce((min, card) => {
+      const dist = Math.hypot((card.xPct - xPct) * 0.9, card.yPct - yPct);
+      return Math.min(min, dist);
+    }, 100);
+
+    if (minCardDistance >= 22) {
+      return { xPct, yPct };
+    }
+    if (minCardDistance > bestScore) {
+      bestScore = minCardDistance;
+      best = { xPct, yPct };
+    }
+  }
+
+  return best;
+}

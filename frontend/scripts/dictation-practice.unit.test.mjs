@@ -448,4 +448,13 @@ test("rainLaneScheduler spreads drops across lanes without overlapping upper car
     { uid: "mid", xPct: 40, yPct: 45 },
   ]);
   assert.equal(lowest?.uid, "low");
+
+  const safeSpot = scheduler.pickPopupSafeSpot({
+    originX: 50,
+    originY: 40,
+    activeCards: [{ xPct: 50, yPct: 36 }],
+  });
+  assert.ok(Math.hypot(safeSpot.xPct - 50, safeSpot.yPct - 36) >= 15);
+  assert.ok(safeSpot.xPct >= 14 && safeSpot.xPct <= 82);
+  assert.ok(safeSpot.yPct >= 16 && safeSpot.yPct <= 76);
 });

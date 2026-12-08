@@ -37,6 +37,10 @@ export function SubmissionComments({
   const resource = useApiResource(
     (signal) => gradesApi.comments(submissionId, page, { signal }),
     [submissionId, page],
+    {
+      queryKey: ["submission-comments", submissionId, page],
+      staleTime: 30_000,
+    },
   );
   async function send() {
     if (posting.current || !text.trim()) return;

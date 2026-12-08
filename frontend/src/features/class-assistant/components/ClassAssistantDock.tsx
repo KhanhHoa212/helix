@@ -75,9 +75,12 @@ const headerButton =
 export default function ClassAssistantDock({
   links,
   onCreated,
+  hideLauncher = false,
 }: {
   links: AssistantLinks;
   onCreated?: (kind: DraftTarget, id: number) => void;
+  /** When true, the dock is launched from the unified global Phin dolphin instead of its own floating button. */
+  hideLauncher?: boolean;
 }) {
   const { t } = useTranslation("classAssistant");
   const language = useLanguage();
@@ -121,7 +124,8 @@ export default function ClassAssistantDock({
     wasOpen.current = open;
   }, [open]);
 
-  if (!open)
+  if (!open) {
+    if (hideLauncher) return null;
     return (
       <button
         ref={launcherRef}
@@ -144,6 +148,7 @@ export default function ClassAssistantDock({
         </span>
       </button>
     );
+  }
 
   const completed = assistant.status === "Completed";
   const drafting = !completed;

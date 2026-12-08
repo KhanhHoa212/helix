@@ -216,7 +216,11 @@ export function formatStatusLabel(status: unknown = ""): string {
     InProgress: "status.inProgress",
     Published: "status.published",
     Closed: "status.closed",
+    PastDue: "status.pastDue",
     Submitted: "status.submitted",
+    Graded: "status.graded",
+    NotSubmitted: "status.notSubmitted",
+    Withdrawn: "status.withdrawn",
     Returned: "status.returned",
     Transferred: "status.transferred",
     Present: "status.present",
@@ -535,7 +539,9 @@ export function SearchField({
             onClear?.();
           }}
           className="absolute right-2.5 top-1/2 -translate-y-1/2 cursor-pointer rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600 transition-colors"
-          aria-label={t("actions.clearSearch", { defaultValue: "Clear search" })}
+          aria-label={t("actions.clearSearch", {
+            defaultValue: "Clear search",
+          })}
           title={t("actions.clearSearch", { defaultValue: "Clear search" })}
         >
           <X className="w-3.5 h-3.5 stroke-[2.5]" />
@@ -823,11 +829,7 @@ export function Modal({
     const handler = (event: globalThis.KeyboardEvent) => {
       if (topModal() !== dialog) return;
       if (event.key === "Escape") {
-        if (
-          document.querySelector(
-            `[data-dialog-owner="${headingId}"]`,
-          )
-        )
+        if (document.querySelector(`[data-dialog-owner="${headingId}"]`))
           return;
         event.preventDefault();
         onCloseRef.current?.();

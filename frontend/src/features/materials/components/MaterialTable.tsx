@@ -6,11 +6,19 @@ import { cn } from "@/shared/utils/cn";
 import { useTranslation } from "@/shared/i18n";
 
 const types = {
-  Pdf: { label: "PDF", tone: "bg-blue-50 text-blue-700", icon: FileText },
-  Docx: { label: "Word", tone: "bg-indigo-50 text-indigo-700", icon: FileText },
-  Video: { label: "Video", tone: "bg-purple-50 text-purple-700", icon: Video },
-  Audio: { label: "Audio", tone: "bg-blue-50 text-blue-700", icon: Headphones },
-  Link: { label: "Link", tone: "bg-teal-50 text-teal-700", icon: ExternalLink },
+  Pdf: { label: "PDF", tone: "bg-red-50 text-red-700", icon: FileText },
+  Docx: { label: "Word", tone: "bg-blue-50 text-blue-700", icon: FileText },
+  Video: {
+    label: "Video",
+    tone: "bg-emerald-50 text-emerald-700",
+    icon: Video,
+  },
+  Audio: {
+    label: "Audio",
+    tone: "bg-amber-50 text-amber-700",
+    icon: Headphones,
+  },
+  Link: { label: "Link", tone: "bg-sky-50 text-sky-700", icon: ExternalLink },
 } satisfies Record<
   FileType,
   { label: string; tone: string; icon: typeof FileText }

@@ -34,10 +34,8 @@ import {
   RecentResults,
   summariseSkills,
 } from "@/features/student/home/HomeRail";
-import {
-  WelcomePhin,
-  type AgendaItem,
-} from "@/features/student/home/WelcomePhin";
+import type { AgendaItem } from "@/features/student/home/WelcomePhin";
+import { PhinPageContextBridge } from "@/features/phin-dock/PhinDockProvider";
 import {
   MentorNoteTile,
   QuestsTile,
@@ -544,15 +542,17 @@ export default function StudentDashboardPage() {
               ),
             ]}
       </div>
-      <WelcomePhin
-        name={name}
-        mood={mood}
-        items={agenda}
-        freeText={phinSays}
-        tips={tips}
-        action={isNewStudent ? undefined : primary}
-        onOpenTimetable={() => navigate("/student/timetable")}
-        onOpenPond={() => navigate("/student/pond")}
+      <PhinPageContextBridge
+        syncKey={`student-home:${name}:${mood}:${agenda.length}:${phinSays}:${isNewStudent ? 1 : 0}`}
+        data={{
+          key: "student-home",
+          mood,
+          greetingName: name,
+          agendaItems: agenda,
+          freeText: phinSays,
+          tips,
+          primaryAction: isNewStudent ? undefined : primary,
+        }}
       />
     </>
   );

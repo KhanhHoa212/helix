@@ -14,7 +14,8 @@ export type WorkspaceViewMode =
   | "assignments"
   | "session"
   | "materials"
-  | "results";
+  | "results"
+  | "messages";
 
 function formatSlotDate(dateStr?: string): string {
   if (!dateStr) return "";

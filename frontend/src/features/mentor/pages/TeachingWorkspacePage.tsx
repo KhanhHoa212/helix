@@ -21,6 +21,7 @@ import {
   Users,
   Search,
   BarChart3,
+  MessageSquare,
 } from "lucide-react";
 import { useAuth } from "@/features/auth/AuthContext";
 import { classesApi } from "@/features/coordinator/api/classesApi";
@@ -35,6 +36,9 @@ import {
 import { ClassAssignmentsView } from "../components/ClassAssignmentsView";
 import { ClassMaterialsView } from "../components/ClassMaterialsView";
 import { ClassResultsView } from "../components/ClassResultsView";
+import { MentorClassQaView } from "@/features/class-messages/components/MentorClassQaView";
+import { classMessagesApi } from "@/features/class-messages/api/classMessagesApi";
+import { PhinPageContextBridge } from "@/features/phin-dock/PhinDockProvider";
 import { SessionOverviewTab } from "../components/SessionOverviewTab";
 import { SessionMaterialsTab } from "../components/SessionMaterialsTab";
 import { SessionExercisesTab } from "../components/SessionExercisesTab";
@@ -82,6 +86,7 @@ function sessionHasEnded(session: {
 
 export default function TeachingWorkspacePage() {
   useTranslation("mentor");
+  const { t: tQa } = useTranslation("classQa");
   const queryClient = useQueryClient();
   const { classId: paramClassId, sessionId: paramSessionId } = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -96,9 +101,11 @@ export default function TeachingWorkspacePage() {
   const activeView: WorkspaceViewMode =
     viewParam === "assignments" ||
     viewParam === "materials" ||
-    viewParam === "results"
+    viewParam === "results" ||
+    viewParam === "messages"
       ? viewParam
       : "session";
+  const initialQaStudentId = Number(searchParams.get("studentId")) || null;
   const sessionActiveTab: SessionTab =
     activeTabParam === "exercises" ||
     activeTabParam === "materials" ||
@@ -231,6 +238,17 @@ export default function TeachingWorkspacePage() {
       ),
     enabled: !!selectedClassId,
   });
+  const { data: qaThreads } = useQuery({
+    queryKey: ["class-message-threads", selectedClassId],
+    queryFn: ({ signal }) =>
+      classMessagesApi.getThreads(selectedClassId!, signal),
+    enabled: !!selectedClassId,
+    staleTime: 30_000,
+  });
+  const qaUnreadCount = useMemo(
+    () => (qaThreads ?? []).reduce((sum, item) => sum + item.unreadCount, 0),
+    [qaThreads],
+  );
   const [clock, setClock] = useState(() => Date.now());
   useEffect(() => {
     const timer = window.setInterval(() => setClock(Date.now()), 30_000);
@@ -769,6 +787,12 @@ export default function TeachingWorkspacePage() {
                     icon: BarChart3,
                     count: currentClass?.activeEnrollmentsCount ?? 0,
                   },
+                  {
+                    mode: "messages",
+                    label: tQa("mentorInboxTitle"),
+                    icon: MessageSquare,
+                    count: qaUnreadCount,
+                  },
                 ] as const
               ).map(({ mode, label, icon: Icon, count }) => (
                 <button
@@ -842,6 +866,18 @@ export default function TeachingWorkspacePage() {
             <ClassResultsView
               key={currentClass.id}
               currentClass={currentClass}
+            />
+          </div>
+        )}
+
+        {/* VIEW: Student Q&A messaging */}
+        {activeView === "messages" && currentClass && (
+          <div className="min-w-0">
+            <MentorClassQaView
+              key={currentClass.id}
+              classId={currentClass.id}
+              initialStudentId={initialQaStudentId}
+              sessions={availableSessions}
             />
           </div>
         )}
@@ -1318,6 +1354,18 @@ export default function TeachingWorkspacePage() {
           </>
         )}
       </div>
+      {selectedClassId ? (
+        <PhinPageContextBridge
+          syncKey={`mentor-class:${selectedClassId}:${currentClass?.name ?? ""}:${activeView}`}
+          data={{
+            key: "mentor-class",
+            classId: selectedClassId,
+            classNameLabel: currentClass?.name,
+            hideChatEntry: activeView === "messages",
+            avoidBottomRightComposer: activeView === "messages",
+          }}
+        />
+      ) : null}
     </div>
   );
 }

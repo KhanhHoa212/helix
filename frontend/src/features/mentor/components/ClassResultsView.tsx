@@ -57,52 +57,25 @@ export function ClassResultsView({
   const rows = onlyAttention ? attention : (data?.students ?? []);
 
   return (
-    <div className="flex min-w-0 flex-col bg-transparent p-4 sm:p-6">
-      <div className="flex min-w-0 flex-col gap-4 border-b border-line pb-4 xl:flex-row xl:items-start xl:justify-between">
-        <div className="min-w-0">
-          <span className="break-words rounded-lg bg-brand-50 px-2 py-1 text-xs font-semibold text-brand-700 [overflow-wrap:anywhere]">
-            {currentClass.name}
-          </span>
-          <h2 className="mt-2 text-xl font-semibold text-ink">
-            {mentorText("resultsTitle")}
-          </h2>
-          <p className="mt-1 max-w-2xl text-sm leading-5 text-ink-muted text-pretty">
-            {mentorText("resultsHint")}
-          </p>
-        </div>
-        <Button
-          size="sm"
-          variant="secondary"
-          icon={RotateCcw}
-          disabled={results.isFetching}
-          onClick={() => void results.refetch()}
-        >
-          {mentorText("refresh")}
-        </Button>
-      </div>
-
+    <div className="flex min-w-0 flex-col gap-4 bg-transparent px-4 pb-6 pt-1 sm:px-5 lg:px-6">
       {results.isPending ? (
-        <div className="pt-4">
-          <SkeletonState />
-        </div>
+        <SkeletonState />
       ) : results.isError ? (
-        <div className="pt-4">
-          <ErrorState
-            error={results.error}
-            onRetry={() => void results.refetch()}
-          />
-        </div>
+        <ErrorState
+          error={results.error}
+          onRetry={() => void results.refetch()}
+        />
       ) : data && data.students.length === 0 ? (
-        <p className="py-10 text-center text-sm text-ink-muted">
+        <div className="rounded-2xl border border-dashed border-line bg-surface py-12 text-center text-sm text-ink-muted">
           {mentorText("resultsNoStudents")}
-        </p>
+        </div>
       ) : data ? (
         <>
-          <div className="flex flex-col gap-3 py-4 md:flex-row md:items-center md:justify-between">
-            <div className="flex flex-wrap gap-2 text-xs">
+          <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+            <div className="flex flex-wrap items-center gap-2 text-xs">
               <span
                 className={cn(
-                  "inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 font-semibold",
+                  "inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 font-semibold",
                   attention.length
                     ? "bg-rose-50 text-rose-800"
                     : "bg-emerald-50 text-emerald-800",
@@ -118,11 +91,11 @@ export function ClassResultsView({
                   total: data.students.length,
                 })}
               </span>
-              <span className="inline-flex items-center gap-1.5 rounded-lg bg-amber-50 px-2.5 py-1.5 font-semibold text-amber-800">
+              <span className="inline-flex items-center gap-1.5 rounded-xl bg-amber-50 px-3 py-1.5 font-semibold text-amber-800">
                 <Clock className="size-3.5" aria-hidden />
                 {mentorText("resultsAwaitingGrade", { count: awaiting })}
               </span>
-              <span className="inline-flex items-center rounded-lg bg-surface-2 px-2.5 py-1.5 text-ink-muted">
+              <span className="inline-flex items-center rounded-xl border border-line/70 bg-surface px-3 py-1.5 text-ink-muted">
                 {mentorText(
                   data.absenceRule === "Course"
                     ? "resultsRuleCourse"
@@ -137,25 +110,36 @@ export function ClassResultsView({
                 })}
               </span>
             </div>
-            <div className="flex items-center gap-1 rounded-xl border border-line bg-surface-2/60 p-1">
-              {[false, true].map((value) => (
-                <button
-                  key={String(value)}
-                  type="button"
-                  aria-pressed={onlyAttention === value}
-                  onClick={() => setOnlyAttention(value)}
-                  className={cn(
-                    "rounded-lg px-3 py-1.5 text-xs font-bold transition-colors",
-                    onlyAttention === value
-                      ? "bg-surface text-ink shadow-xs"
-                      : "text-ink-muted hover:text-ink",
-                  )}
-                >
-                  {mentorText(
-                    value ? "resultsShowAttention" : "resultsShowAll",
-                  )}
-                </button>
-              ))}
+            <div className="flex shrink-0 items-center gap-2">
+              <div className="inline-flex items-center gap-1 rounded-xl border border-line bg-surface-muted/70 p-1">
+                {[false, true].map((value) => (
+                  <button
+                    key={String(value)}
+                    type="button"
+                    aria-pressed={onlyAttention === value}
+                    onClick={() => setOnlyAttention(value)}
+                    className={cn(
+                      "rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors",
+                      onlyAttention === value
+                        ? "bg-surface text-ink shadow-xs"
+                        : "text-ink-muted hover:text-ink",
+                    )}
+                  >
+                    {mentorText(
+                      value ? "resultsShowAttention" : "resultsShowAll",
+                    )}
+                  </button>
+                ))}
+              </div>
+              <Button
+                size="sm"
+                variant="secondary"
+                icon={RotateCcw}
+                disabled={results.isFetching}
+                onClick={() => void results.refetch()}
+              >
+                {mentorText("refresh")}
+              </Button>
             </div>
           </div>
 
@@ -324,7 +308,7 @@ function StudentRow({
           title={mentorText("resultsLevelViewDetail", {
             name: student.fullName,
           })}
-          className="inline-flex size-8 cursor-pointer items-center justify-center rounded-lg border border-line bg-white text-ink-muted transition-colors hover:border-brand-300 hover:bg-brand-50 hover:text-brand-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600"
+          className="inline-flex size-8 cursor-pointer items-center justify-center rounded-lg border border-line bg-surface text-ink-muted transition-colors hover:border-brand-300 hover:bg-brand-50 hover:text-brand-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600"
         >
           <Eye className="size-4" aria-hidden />
         </button>

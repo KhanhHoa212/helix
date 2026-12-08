@@ -56,7 +56,6 @@ import { PhinPageContextBridge } from "@/features/phin-dock/PhinDockProvider";
 import {
   compactDate,
   isSubmitted,
-  JOIN_LEAD_MS,
   sessionInstant,
   shortDayMonth,
   shortMonthLabel,
@@ -272,8 +271,9 @@ function ClassSessionSpace({
   const live = now >= start && !ended;
   const minutesToStart = Math.ceil((start - now) / 60_000);
   const hasMeetingLink = isMeetingLink(current.meetingLink);
+  const hasOnlineRoom = Boolean(current.hasMeetingLink) || hasMeetingLink;
   const hasRecordingLink = isMeetingLink(current.recordingLink);
-  const joinable = hasMeetingLink && now >= start - JOIN_LEAD_MS && !ended;
+  const joinable = hasMeetingLink && !ended;
   const index = slots.findIndex((s) => s.id === current.id);
   const number = current.classSessionNumber ?? (index >= 0 ? index + 1 : null);
   const total = slots.length || 1;
@@ -637,9 +637,9 @@ function ClassSessionSpace({
                   <span
                     className={cn(
                       "grid h-11 w-11 shrink-0 place-items-center rounded-xl",
-                      hasMeetingLink
+                      hasOnlineRoom
                         ? "bg-emerald-600 text-white"
-                        : "bg-slate-200 text-ink-muted",
+                        : "bg-surface-muted text-ink-muted",
                     )}
                   >
                     <Video className="h-5 w-5" aria-hidden="true" />
@@ -649,8 +649,12 @@ function ClassSessionSpace({
                       <p className="text-sm font-semibold text-ink">
                         {t("googleMeetRoom")}
                       </p>
-                      {hasMeetingLink && (
-                        <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-700">
+                      {hasOnlineRoom && (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-700">
+                          <span
+                            className="h-1.5 w-1.5 rounded-full bg-emerald-600"
+                            aria-hidden="true"
+                          />
                           {t("googleMeetReady")}
                         </span>
                       )}
@@ -658,13 +662,17 @@ function ClassSessionSpace({
                     <p className="mt-0.5 truncate text-xs text-ink-muted">
                       {hasMeetingLink
                         ? `${displayHostPath(current.meetingLink!)} · ${
-                            joinable
-                              ? t("status.live")
-                              : t("joinOpensAt", {
-                                  time: current.startTime.slice(0, 5),
-                                })
+                            ended
+                              ? t("status.ended")
+                              : live
+                                ? t("status.live")
+                                : t("status.upcoming")
                           }`
-                        : t("googleMeetWaiting")}
+                        : hasOnlineRoom
+                          ? `${t("online")} · ${
+                              ended ? t("status.ended") : t("status.upcoming")
+                            }`
+                          : t("googleMeetWaiting")}
                     </p>
                   </div>
                 </div>
@@ -695,19 +703,12 @@ function ClassSessionSpace({
                       <Copy className="h-4 w-4" aria-hidden="true" />
                     </button>
                   )}
-                  {hasMeetingLink && (
+                  {hasOnlineRoom && !ended && (
                     <button
                       type="button"
                       disabled={!joinable}
                       onClick={join}
-                      title={
-                        !joinable
-                          ? t("joinOpensAt", {
-                              time: current.startTime.slice(0, 5),
-                            })
-                          : undefined
-                      }
-                      className="inline-flex h-9 min-w-[144px] items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 text-xs font-semibold text-white transition-colors hover:bg-emerald-700 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-ink-subtle"
+                      className="inline-flex h-9 min-w-[144px] items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 text-xs font-semibold text-white transition-colors hover:bg-emerald-700 disabled:cursor-not-allowed disabled:bg-surface-muted disabled:text-ink-subtle"
                     >
                       <Video className="h-4 w-4" aria-hidden="true" />
                       {t("joinGoogleMeet")}
@@ -1089,6 +1090,7 @@ function SessionRail({
     const absent = mark === "Absent";
     const active = s.id === currentId;
     const isToday = s.sessionDate === today;
+    const online = Boolean(s.hasMeetingLink) || isMeetingLink(s.meetingLink);
     const n = s.classSessionNumber ?? slots.indexOf(s) + 1;
     const shortDate = compactDate(s.sessionDate, now, dayLabels, false);
 
@@ -1116,7 +1118,15 @@ function SessionRail({
             </span>
             {shortDayMonth(s.sessionDate)}
           </span>
-          <span>{t("sessionShort", { number: n })}</span>
+          <span className="inline-flex items-center gap-1">
+            {t("sessionShort", { number: n })}
+            {online && (
+              <Video
+                className="h-3 w-3 shrink-0 text-emerald-600"
+                aria-label={t("online")}
+              />
+            )}
+          </span>
           {owesWork.has(s.id) && (
             <span className="absolute right-1 top-1 h-2 w-2 rounded-full bg-red-500" />
           )}
@@ -1167,8 +1177,17 @@ function SessionRail({
           </span>
         </span>
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-sm font-semibold leading-tight text-ink">
-            {t("sessionShort", { number: n })}
+          <span className="flex items-center gap-1.5 text-sm font-semibold leading-tight text-ink">
+            <span className="truncate">{t("sessionShort", { number: n })}</span>
+            {online && (
+              <span
+                className="inline-flex shrink-0 items-center text-emerald-600"
+                title={t("online")}
+                aria-label={t("online")}
+              >
+                <Video className="h-3.5 w-3.5" aria-hidden="true" />
+              </span>
+            )}
           </span>
           <span className="mt-0.5 block truncate text-xs leading-tight tabular-nums text-ink-muted">
             {isToday && !past ? (

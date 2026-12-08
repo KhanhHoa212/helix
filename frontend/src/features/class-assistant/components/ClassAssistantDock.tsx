@@ -9,15 +9,24 @@ import {
 import { useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
+  ArrowLeft,
+  ArrowUpRight,
+  BookOpen,
+  ChevronRight,
+  ClipboardCheck,
+  Columns2,
+  GraduationCap,
   History,
+  Layers,
   Maximize2,
   Minimize2,
   Plus,
-  Sparkles,
+  Users,
   X,
 } from "lucide-react";
 import { LoadingState } from "@/components/common/AsyncStates";
 import { DolphinMascot } from "@/components/common/DolphinMascot";
+import { Badge } from "@/components/ui";
 import {
   readNumericLayoutPreference,
   writeNumericLayoutPreference,
@@ -25,6 +34,7 @@ import {
 import { getErrorMessage } from "@/shared/i18n/errorMessages";
 import { useLanguage, useTranslation } from "@/shared/i18n";
 import { cn } from "@/shared/utils/cn";
+import "../styles/assistantMotion.css";
 import { classAssistantKeys } from "../api/classAssistantKeys";
 import { useClassAssistant } from "../hooks/useClassAssistant";
 import { useClassAssistantState } from "../state/ClassAssistantStateProvider";
@@ -32,24 +42,29 @@ import AssistantComposer, {
   type AssistantComposerHandle,
 } from "./AssistantComposer";
 import AssistantReviewCard from "./AssistantReviewCard";
+import InlineDraftSummaryCard from "./InlineDraftSummaryCard";
 import type { AssistantLinks } from "./draftCardParts";
 import type { ClassAssistantDraftEdit, DraftTarget } from "../types";
 import AssistantHistoryList from "./AssistantHistoryList";
 import AssistantMessageList from "./AssistantMessageList";
 
 const NOT_CONFIGURED = "ASSISTANT_NOT_CONFIGURED";
-/** Starters on the empty state; each one fills the composer, none sends. */
-const QUICK_START_CHIPS = [
-  "createClass",
-  "createAll",
-  "freeMentors",
-  "openCourses",
+
+/** Starters on the empty state; `direct` sends immediately, templates fill the composer for editing. */
+const QUICK_STARTERS = [
+  { key: "createClass", icon: GraduationCap, direct: false },
+  { key: "createAll", icon: Layers, direct: false },
+  { key: "freeMentors", icon: Users, direct: false },
+  { key: "openCourses", icon: BookOpen, direct: true },
 ] as const;
+
 const CLASS_ASSISTANT_WIDTH_KEY = "helix.ui.classAssistant.width";
-const MIN_DOCK_WIDTH = 400;
-const MAX_DOCK_WIDTH = 860;
-const DEFAULT_DOCK_WIDTH = 460;
-const EXPANDED_DOCK_WIDTH = 760;
+const MIN_DOCK_WIDTH = 390;
+const MAX_DOCK_WIDTH = 960;
+const DEFAULT_DOCK_WIDTH = 440;
+const EXPANDED_DOCK_WIDTH = 740;
+const SPLIT_DOCK_WIDTH = 880;
+const SPLIT_THRESHOLD = 780;
 
 function maxAllowedWidth(): number {
   if (typeof window === "undefined") return MAX_DOCK_WIDTH;
@@ -65,12 +80,17 @@ function clampDockWidth(value: number): number {
   );
 }
 
-const headerButton =
-  "inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-xl px-2.5 text-xs font-semibold text-ink-muted transition-all duration-150 hover:bg-brand-100/70 hover:text-brand-900 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 disabled:cursor-not-allowed disabled:opacity-40";
+const headerActionBtn =
+  "inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg px-2 text-xs font-medium text-ink-muted transition-colors hover:bg-surface-hover hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 disabled:cursor-not-allowed disabled:opacity-40";
+
+const headerIconBtn =
+  "grid size-8 shrink-0 cursor-pointer place-items-center rounded-lg text-ink-muted transition-colors hover:bg-surface-hover hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 disabled:cursor-not-allowed disabled:opacity-40";
 
 /**
- * Floating chat for creating a class. It makes no request while it is closed, and keeps its open/view/conversation
- * state in the provider at the application root, so it survives a change of page.
+ * Docked AI academic assistant for Coordinators & Admins.
+ * Supports smooth single-pane Chat <-> Full-Height Draft Inspector slide transitions on compact/mobile
+ * and a side-by-side Split Workspace on expanded desktop viewports, with zero nested scrollbars and
+ * continuous post-creation chat + direct record editing.
  */
 export default function ClassAssistantDock({
   links,
@@ -101,12 +121,19 @@ export default function ClassAssistantDock({
       MAX_DOCK_WIDTH,
     ),
   );
+  const [windowWidth, setWindowWidth] = useState<number>(() =>
+    typeof window === "undefined" ? 1440 : window.innerWidth,
+  );
   const [resizing, setResizing] = useState(false);
   const [reviewPinnedId, setReviewPinnedId] = useState<number | null>(null);
-  // The review card is choosing a mentor: the same buttons are not drawn a second time in the chat log.
   const [mentorPickerOpen, setMentorPickerOpen] = useState(false);
-  // True from a review-card edit until the next chat action: the replies it writes must not scroll the message list.
   const cardEditRef = useRef(false);
+
+  useEffect(() => {
+    const onResize = () => setWindowWidth(window.innerWidth);
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
 
   useEffect(
     () => () => {
@@ -117,12 +144,50 @@ export default function ClassAssistantDock({
     [],
   );
 
-  // Keyboard users land in the panel when it opens and return to the launcher when it closes.
   useEffect(() => {
     if (open) panelRef.current?.focus();
     else if (wasOpen.current) launcherRef.current?.focus();
     wasOpen.current = open;
   }, [open]);
+
+  const completed = assistant.status === "Completed";
+  const hasCreatedAnything = Boolean(
+    assistant.createdClassId ||
+      assistant.createdCourseId ||
+      assistant.createdProgramId,
+  );
+  // After creating a class/course/program, keep the conversation alive so the user can edit or continue!
+  const composerLocked =
+    assistant.error?.code === NOT_CONFIGURED ||
+    (completed && !hasCreatedAnything);
+  const drafting = !completed;
+  const busy = assistant.sending || assistant.confirming;
+  const notConfigured = assistant.error?.code === NOT_CONFIGURED;
+  const errorText = assistant.error ? getErrorMessage(assistant.error) : "";
+
+  const hasReviewableDraft = Boolean(
+    drafting &&
+      assistant.latestPayload &&
+      !assistant.awaiting &&
+      (assistant.latestPayload.canConfirm ||
+        (assistant.conversationId !== null &&
+          reviewPinnedId === assistant.conversationId)),
+  );
+
+  const canSplitOnScreen = windowWidth >= 1024;
+  const isSplitMode = Boolean(
+    hasReviewableDraft &&
+      canSplitOnScreen &&
+      dockWidth >= SPLIT_THRESHOLD &&
+      view !== "history",
+  );
+
+  // If the user is on the standalone "draft" slide-over view and the draft disappears (e.g. confirmed or reset), return to chat cleanly.
+  useEffect(() => {
+    if (view === "draft" && !hasReviewableDraft) {
+      setView("chat");
+    }
+  }, [view, hasReviewableDraft, setView]);
 
   if (!open) {
     if (hideLauncher) return null;
@@ -133,28 +198,17 @@ export default function ClassAssistantDock({
         onClick={() => setOpen(true)}
         aria-label={t("launcher")}
         title={t("launcher")}
-        className="group fixed bottom-6 right-6 z-50 inline-flex h-14 w-14 cursor-pointer items-center justify-center rounded-2xl hero-blue text-white shadow-[0_12px_28px_rgb(11_111_187_/_0.32)] ring-1 ring-white/25 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_16px_34px_rgb(11_111_187_/_0.42)] active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2 max-md:bottom-[84px] max-md:right-4"
+        className="group fixed bottom-5 right-5 z-[65] inline-flex h-13 w-13 cursor-pointer items-center justify-center rounded-2xl border border-line bg-surface text-ink shadow-xl transition-all duration-200 hover:-translate-y-0.5 hover:border-brand-300 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2 max-md:bottom-[84px] max-md:right-4"
       >
         <DolphinMascot
-          size={34}
+          size={32}
           pop
           className="transition-transform duration-200 group-hover:scale-105"
         />
-        <span
-          aria-hidden="true"
-          className="absolute -right-1 -top-1 grid h-5 w-5 place-items-center rounded-full border border-brand-200 bg-white text-brand-700 shadow-xs"
-        >
-          <Sparkles size={11} />
-        </span>
       </button>
     );
   }
 
-  const completed = assistant.status === "Completed";
-  const drafting = !completed;
-  const busy = assistant.sending || assistant.confirming;
-  const notConfigured = assistant.error?.code === NOT_CONFIGURED;
-  const errorText = assistant.error ? getErrorMessage(assistant.error) : "";
   const showEmpty =
     view === "chat" &&
     !assistant.loading &&
@@ -179,17 +233,33 @@ export default function ClassAssistantDock({
   const confirmDraft = async () => {
     setReviewPinnedId(null);
     const result = await assistant.confirmDraft();
-    if (result) onCreated?.(result.kind, result.id);
+    if (result) {
+      setView("chat");
+      onCreated?.(result.kind, result.id);
+    }
   };
 
   const handleReviewEdit = async (edit: ClassAssistantDraftEdit) => {
-    // reaskMentor keeps the card: its own mentor picker shows the suggestions.
     const isReask = Boolean(
       edit.reaskCourse || edit.reaskProgram || edit.backToStep,
     );
     setReviewPinnedId(isReask ? null : assistant.conversationId);
+    if (isReask) setView("chat");
     cardEditRef.current = true;
     return assistant.editDraft(edit);
+  };
+
+  const openDraftInspector = () => {
+    if (!hasReviewableDraft) return;
+    if (isSplitMode) return;
+    setView("draft");
+  };
+
+  const openSplitWorkspace = () => {
+    const target = clampDockWidth(SPLIT_DOCK_WIDTH);
+    setDockWidth(target);
+    writeNumericLayoutPreference(CLASS_ASSISTANT_WIDTH_KEY, target);
+    setView("chat");
   };
 
   const startResize = (event: ReactPointerEvent<HTMLDivElement>) => {
@@ -200,8 +270,6 @@ export default function ClassAssistantDock({
     let latest = startWidth;
     setResizing(true);
 
-    // While dragging, the width goes straight to the panel's CSS variable, one write per frame: React state (and the
-    // whole message list) is only updated once, when the drag ends.
     const applyFrame = () => {
       dragFrameRef.current = null;
       panelRef.current?.style.setProperty("--assistant-width", `${latest}px`);
@@ -223,7 +291,6 @@ export default function ClassAssistantDock({
     };
     const onUp = () => {
       cleanup();
-      // Same value React will render next; written here too in case it equals the state and React skips the update.
       panelRef.current?.style.setProperty("--assistant-width", `${latest}px`);
       setResizing(false);
       setDockWidth(latest);
@@ -250,20 +317,234 @@ export default function ClassAssistantDock({
 
   const isExpanded = dockWidth >= 640;
   const toggleExpand = () => {
+    const expandedTarget =
+      hasReviewableDraft && canSplitOnScreen
+        ? SPLIT_DOCK_WIDTH
+        : EXPANDED_DOCK_WIDTH;
     const target = isExpanded
       ? DEFAULT_DOCK_WIDTH
-      : clampDockWidth(EXPANDED_DOCK_WIDTH);
+      : clampDockWidth(expandedTarget);
     setDockWidth(target);
     writeNumericLayoutPreference(CLASS_ASSISTANT_WIDTH_KEY, target);
+    if (!isExpanded && hasReviewableDraft && canSplitOnScreen) {
+      setView("chat");
+    }
   };
 
-  const showReviewCard = Boolean(
-    drafting &&
-      assistant.latestPayload &&
-      !assistant.awaiting &&
-      (assistant.latestPayload.canConfirm ||
-        (assistant.conversationId !== null &&
-          reviewPinnedId === assistant.conversationId)),
+  const payload = assistant.latestPayload;
+  const draftBannerTitle = payload
+    ? payload.target === "Program" && !payload.isBundle
+      ? (payload.program?.name ?? t("draft.programTitle"))
+      : payload.target === "Course" && !payload.isBundle
+        ? (payload.course?.name ?? t("draft.courseTitle"))
+        : (payload.draft.name ?? t("review.sectionClass"))
+    : "";
+  const draftHasBlocking = Boolean(payload?.notices?.some((n) => n.blocking));
+  const draftMissingMentor = Boolean(
+    payload &&
+      payload.target === "Class" &&
+      payload.canConfirm &&
+      !payload.draft.mentorId &&
+      !payload.draft.mentorDeferred,
+  );
+  const draftBadgeTone = draftHasBlocking
+    ? "danger"
+    : draftMissingMentor
+      ? "warning"
+      : payload?.canConfirm
+        ? "success"
+        : "info";
+  const draftBadgeLabel = draftHasBlocking
+    ? t("draft.badgeNeedsFix")
+    : draftMissingMentor
+      ? t("draft.badgeNoMentor")
+      : payload?.canConfirm
+        ? t("draft.badgeReady")
+        : t("draft.badgeDrafting");
+
+  const headerTitle =
+    view === "history"
+      ? t("history.title")
+      : view === "draft" && !isSplitMode
+        ? t("header.draftTitle")
+        : t("title");
+
+  const showBackButton =
+    view === "history" || (view === "draft" && !isSplitMode);
+
+  const handlePostCreateAction = (prompt: string, direct = false) => {
+    if (direct) {
+      cardEditRef.current = false;
+      setReviewPinnedId(null);
+      void assistant.send(prompt);
+    } else {
+      composerRef.current?.fill(prompt);
+    }
+  };
+
+  const chatPane = (
+    <div className="assistant-view-left flex min-h-0 min-w-0 flex-1 flex-col">
+      {/* Compact Sticky Draft Bar (replaces buried bottom card; lets user jump to full Draft Inspector anytime) */}
+      {hasReviewableDraft && !isSplitMode && payload ? (
+        <div className="assistant-banner-in flex shrink-0 items-center justify-between gap-2 border-b border-line bg-surface-muted/55 px-3.5 py-2">
+          <div className="flex min-w-0 items-center gap-2">
+            <ClipboardCheck
+              size={14}
+              aria-hidden="true"
+              className="shrink-0 text-brand-600"
+            />
+            <span className="min-w-0 truncate text-xs font-semibold text-ink">
+              {draftBannerTitle}
+            </span>
+            <Badge tone={draftBadgeTone} className="shrink-0">
+              {draftBadgeLabel}
+            </Badge>
+          </div>
+          <button
+            type="button"
+            onClick={openDraftInspector}
+            className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg border border-line-dark bg-surface px-2.5 py-1 text-xs font-semibold text-ink transition-all hover:border-brand-400 hover:bg-surface-hover active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600"
+          >
+            {t("header.viewDraft")}
+            <ChevronRight size={13} aria-hidden="true" />
+          </button>
+        </div>
+      ) : null}
+
+      {assistant.loading ? (
+        <div className="flex flex-1 items-center justify-center bg-surface">
+          <LoadingState label={t("loading")} />
+        </div>
+      ) : showEmpty ? (
+        <div className="flex min-h-0 flex-1 flex-col justify-between overflow-y-auto overscroll-contain bg-surface px-4 pb-3 pt-6">
+          <div className="mx-auto my-auto flex w-full max-w-md flex-col items-start gap-2 py-2">
+            <DolphinMascot size={36} mood="happy" />
+            <h3 className="m-0 text-base font-semibold tracking-tight text-ink">
+              {t("empty.title")}
+            </h3>
+            <p className="m-0 text-sm leading-relaxed text-ink-muted">
+              {t("empty.description")}
+            </p>
+          </div>
+
+          <div className="mx-auto mt-4 w-full max-w-md space-y-2">
+            <p className="m-0 text-xs font-medium text-ink-muted">
+              {t("empty.chipsLabel")}
+            </p>
+            <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
+              {QUICK_STARTERS.map(({ key, icon: Icon, direct }, idx) => {
+                const prompt = t(`empty.chips.${key}.prompt`);
+                return (
+                  <li
+                    key={key}
+                    className="assistant-chip-in"
+                    style={{ animationDelay: `${idx * 40}ms` }}
+                  >
+                    <button
+                      type="button"
+                      disabled={busy || notConfigured}
+                      onClick={() => {
+                        if (direct) {
+                          cardEditRef.current = false;
+                          setReviewPinnedId(null);
+                          void assistant.send(prompt);
+                        } else {
+                          composerRef.current?.fill(prompt);
+                        }
+                      }}
+                      className="group flex w-full cursor-pointer items-center gap-3 rounded-xl border border-line bg-surface px-3 py-2.5 text-left transition-all hover:border-brand-300 hover:bg-surface-hover active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      <span
+                        aria-hidden="true"
+                        className="grid size-8 shrink-0 place-items-center rounded-lg bg-surface-muted text-ink-muted transition-colors group-hover:bg-brand-50 group-hover:text-brand-700"
+                      >
+                        <Icon size={15} />
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm font-medium text-ink">
+                          {t(`empty.chips.${key}.label`)}
+                        </span>
+                        <span className="mt-0.5 block truncate text-xs text-ink-muted">
+                          {prompt}
+                        </span>
+                      </span>
+                      <ArrowUpRight
+                        size={14}
+                        aria-hidden="true"
+                        className="shrink-0 text-ink-subtle opacity-0 transition-opacity group-hover:opacity-100"
+                      />
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        </div>
+      ) : (
+        <AssistantMessageList
+          messages={assistant.messages}
+          pending={assistant.pending}
+          liveSteps={assistant.liveSteps}
+          stepsByMessageId={assistant.stepsByMessageId}
+          sending={assistant.sending}
+          drafting={drafting}
+          busy={busy}
+          ratingIds={assistant.ratingIds}
+          retryTarget={assistant.retryTarget}
+          links={links}
+          createdClassRemoved={assistant.createdClassRemoved}
+          createdProgramRemoved={assistant.createdProgramRemoved}
+          createdCourseRemoved={assistant.createdCourseRemoved}
+          hideMentorChoices={mentorPickerOpen && isSplitMode}
+          hideReviewNoticeChoices={isSplitMode}
+          suppressReplyScroll={cardEditRef}
+          onChoice={(choice) => {
+            cardEditRef.current = false;
+            setReviewPinnedId(null);
+            void assistant.applyChoice(choice);
+          }}
+          onRetry={(message) => {
+            cardEditRef.current = false;
+            void assistant.retry(message);
+          }}
+          onRate={(message, rating) => void assistant.rate(message, rating)}
+          onPostCreateAction={handlePostCreateAction}
+          footer={
+            hasReviewableDraft && !isSplitMode && payload ? (
+              <InlineDraftSummaryCard
+                payload={payload}
+                busy={busy}
+                confirming={assistant.confirming}
+                onInspect={openDraftInspector}
+                onConfirm={() => void confirmDraft()}
+              />
+            ) : null
+          }
+        />
+      )}
+
+      <AssistantComposer
+        ref={composerRef}
+        busy={busy}
+        locked={composerLocked}
+        lockedHint={
+          completed && !hasCreatedAnything
+            ? t("composer.completedHint")
+            : undefined
+        }
+        placeholderOverride={
+          hasCreatedAnything && !hasReviewableDraft
+            ? t("composer.postCreatePlaceholder")
+            : undefined
+        }
+        onStop={assistant.stoppable ? assistant.stop : undefined}
+        onSend={(text) => {
+          cardEditRef.current = false;
+          setReviewPinnedId(null);
+          return assistant.send(text);
+        }}
+      />
+    </div>
   );
 
   return (
@@ -272,7 +553,6 @@ export default function ClassAssistantDock({
       tabIndex={-1}
       aria-label={t("title")}
       onKeyDown={(event) => {
-        // Escape stops a running turn. Closing the panel never does.
         if (
           event.key !== "Escape" ||
           event.defaultPrevented ||
@@ -285,12 +565,12 @@ export default function ClassAssistantDock({
       }}
       style={{ "--assistant-width": `${dockWidth}px` } as CSSProperties}
       className={cn(
-        "fixed bottom-6 right-6 z-50 flex h-[min(690px,calc(100dvh-48px))] w-[440px] md:w-[var(--assistant-width)] max-w-[calc(100vw-24px)] flex-col overflow-hidden rounded-[22px] border border-brand-200/80 bg-white shadow-[0_20px_50px_rgb(8_46_79_/_0.18)] ring-1 ring-brand-950/[0.04] outline-none motion-safe:animate-in motion-safe:fade-in motion-safe:zoom-in-95 duration-150",
+        "assistant-dock-enter fixed bottom-4 right-4 z-[65] flex h-[min(720px,calc(100dvh-84px))] min-h-[380px] w-[440px] max-w-[calc(100vw-24px)] flex-col overflow-hidden rounded-2xl border border-line bg-surface text-ink shadow-2xl outline-none transition-[width] duration-300 ease-out md:w-[var(--assistant-width)]",
         resizing && "select-none transition-none",
-        // Full screen on a phone: above the app header, below the dialogs opened from inside the panel.
-        "max-md:inset-0 max-md:z-[70] max-md:h-auto max-md:w-auto max-md:max-w-none max-md:rounded-none max-md:border-0 max-md:ring-0",
+        "max-md:inset-0 max-md:z-[70] max-md:h-dvh max-md:min-h-0 max-md:w-full max-md:max-w-none max-md:rounded-none max-md:border-0",
       )}
     >
+      {/* Left-edge drag resizer (desktop) */}
       <div
         role="separator"
         tabIndex={0}
@@ -313,32 +593,43 @@ export default function ClassAssistantDock({
           )}
         />
       </div>
-      <header className="dashboard-hero-surface flex items-center gap-1.5 border-b border-brand-100/90 px-3.5 py-2.5">
-        <h2 className="m-0 mr-auto flex min-w-0 items-center gap-2.5 text-sm font-extrabold tracking-tight text-brand-950">
+
+      {/* Fixed clean header (48px) */}
+      <header className="flex h-12 shrink-0 items-center gap-1 border-b border-line bg-surface px-3.5">
+        {showBackButton ? (
+          <button
+            type="button"
+            onClick={() => setView("chat")}
+            aria-label={t("header.back")}
+            title={t("header.back")}
+            className={cn(headerIconBtn, "-ml-1")}
+          >
+            <ArrowLeft size={16} aria-hidden="true" />
+          </button>
+        ) : (
           <span
             aria-hidden="true"
-            className="grid h-8 w-8 shrink-0 place-items-center rounded-xl border border-brand-200/80 bg-white shadow-[0_2px_6px_rgb(13_121_199_/_0.08)]"
+            className="grid size-7 shrink-0 place-items-center"
           >
             <DolphinMascot size={22} />
           </span>
-          <span className="truncate">
-            {view === "history" ? t("history.title") : t("title")}
-          </span>
+        )}
+        <h2 className="m-0 mr-auto min-w-0 truncate text-sm font-semibold tracking-tight text-ink">
+          {headerTitle}
         </h2>
-        <button
-          type="button"
-          onClick={toggleExpand}
-          aria-label={isExpanded ? t("header.collapse") : t("header.expand")}
-          title={isExpanded ? t("header.collapse") : t("header.expand")}
-          aria-pressed={isExpanded}
-          className="grid h-8 w-8 cursor-pointer place-items-center rounded-xl text-ink-muted transition-colors hover:bg-brand-100/70 hover:text-brand-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 max-md:hidden"
-        >
-          {isExpanded ? (
-            <Minimize2 size={15} aria-hidden="true" />
-          ) : (
-            <Maximize2 size={15} aria-hidden="true" />
-          )}
-        </button>
+
+        {view === "draft" && !isSplitMode && canSplitOnScreen ? (
+          <button
+            type="button"
+            onClick={openSplitWorkspace}
+            aria-label={t("header.splitDraft")}
+            title={t("header.splitDraft")}
+            className={headerIconBtn}
+          >
+            <Columns2 size={15} aria-hidden="true" />
+          </button>
+        ) : null}
+
         <button
           type="button"
           disabled={busy}
@@ -347,24 +638,44 @@ export default function ClassAssistantDock({
             setView(view === "history" ? "chat" : "history");
           }}
           aria-pressed={view === "history"}
+          title={t("header.history")}
           className={cn(
-            headerButton,
-            view === "history" &&
-              "bg-brand-100 text-brand-900 ring-1 ring-brand-200/80",
+            headerActionBtn,
+            view === "history" && "bg-surface-muted text-ink",
           )}
         >
           <History size={15} aria-hidden="true" />
-          {t("header.history")}
+          <span className="hidden sm:inline">{t("header.history")}</span>
         </button>
+
         <button
           type="button"
           disabled={busy}
           onClick={startNew}
-          className={headerButton}
+          title={t("header.new")}
+          className={headerActionBtn}
         >
           <Plus size={15} aria-hidden="true" />
-          {t("header.new")}
+          <span className="hidden sm:inline">{t("header.new")}</span>
         </button>
+
+        <button
+          type="button"
+          onClick={toggleExpand}
+          aria-label={isExpanded ? t("header.collapse") : t("header.expand")}
+          title={isExpanded ? t("header.collapse") : t("header.expand")}
+          aria-pressed={isExpanded}
+          className={cn(headerIconBtn, "max-md:hidden")}
+        >
+          {isExpanded ? (
+            <Minimize2 size={15} aria-hidden="true" />
+          ) : (
+            <Maximize2 size={15} aria-hidden="true" />
+          )}
+        </button>
+
+        <span aria-hidden="true" className="mx-0.5 h-4 w-px shrink-0 bg-line" />
+
         <button
           type="button"
           onClick={() => {
@@ -373,23 +684,23 @@ export default function ClassAssistantDock({
           }}
           aria-label={t("header.close")}
           title={t("header.close")}
-          className="grid h-8 w-8 cursor-pointer place-items-center rounded-xl text-ink-muted transition-colors hover:bg-brand-100/70 hover:text-brand-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600"
+          className={headerIconBtn}
         >
-          <X size={17} aria-hidden="true" />
+          <X size={16} aria-hidden="true" />
         </button>
       </header>
 
+      {/* Top error banner */}
       {errorText ? (
         <div
           role="alert"
-          className="flex items-start gap-2.5 border-b border-[#efcbc8] bg-[#fff7f6] px-4 py-2.5 text-xs font-medium text-[var(--red-700)]"
+          className="assistant-banner-in flex shrink-0 items-start gap-2.5 border-b border-rose-500/25 bg-rose-500/10 px-4 py-2.5 text-xs font-medium text-rose-700"
         >
-          <span
+          <AlertTriangle
+            size={15}
             aria-hidden="true"
-            className="mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-md bg-[#fae8e7] text-[var(--red-700)] ring-1 ring-[#efcbc8]"
-          >
-            <AlertTriangle size={12} />
-          </span>
+            className="mt-0.5 shrink-0"
+          />
           <p className="m-0 min-w-0 flex-1 whitespace-pre-wrap break-words leading-relaxed">
             {errorText}
           </p>
@@ -398,7 +709,7 @@ export default function ClassAssistantDock({
               type="button"
               onClick={assistant.clearError}
               aria-label={t("header.dismissError")}
-              className="shrink-0 cursor-pointer rounded-lg p-1 text-[var(--red-700)] transition-colors hover:bg-[#fae8e7] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--red-700)]"
+              className="shrink-0 cursor-pointer rounded-md p-0.5 text-rose-700 transition-colors hover:bg-rose-500/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-600"
             >
               <X size={14} aria-hidden="true" />
             </button>
@@ -406,126 +717,51 @@ export default function ClassAssistantDock({
         </div>
       ) : null}
 
+      {/* Main body: History | Full-Height Slide-Over Draft | Side-by-Side Split (Desktop) | Chat */}
       {view === "history" ? (
-        <AssistantHistoryList
-          currentId={assistant.conversationId}
-          onOpen={(id) => {
-            setReviewPinnedId(null);
-            void assistant.open(id);
-          }}
-          onDeleted={forgetDeleted}
-        />
-      ) : (
-        <>
-          {assistant.loading ? (
-            <div className="flex flex-1 items-center justify-center bg-gradient-to-b from-brand-50/45 via-slate-50/40 to-white">
-              <LoadingState label={t("loading")} />
-            </div>
-          ) : showEmpty ? (
-            <div className="flex flex-1 flex-col items-center overflow-y-auto bg-gradient-to-b from-brand-50/50 via-slate-50/45 to-white px-6 py-6 text-center">
-              <div className="dashboard-hero-surface my-auto w-full max-w-[360px] rounded-2xl border border-brand-100/90 p-5 shadow-[0_6px_22px_rgb(8_46_79_/_0.05)]">
-                <DolphinMascot
-                  size={64}
-                  swim
-                  mood="excited"
-                  className="mx-auto"
-                />
-                <h3 className="m-0 mt-2 text-[15px] font-extrabold tracking-tight text-brand-950">
-                  {t("empty.title")}
-                </h3>
-                <p className="m-0 mt-1.5 text-xs leading-relaxed text-ink-muted">
-                  {t("empty.description")}
-                </p>
-                <p className="m-0 mb-2 mt-4 text-left text-[11px] font-bold uppercase tracking-wide text-ink-muted">
-                  {t("empty.chipsLabel")}
-                </p>
-                <ul className="m-0 flex list-none flex-col gap-2 p-0">
-                  {QUICK_START_CHIPS.map((chip) => (
-                    <li key={chip}>
-                      <button
-                        type="button"
-                        disabled={busy || notConfigured}
-                        onClick={() =>
-                          composerRef.current?.fill(
-                            t(`empty.chips.${chip}.prompt`),
-                          )
-                        }
-                        className="flex w-full cursor-pointer items-start gap-2.5 rounded-xl border border-brand-200/80 bg-white/95 px-3.5 py-2 text-left text-xs text-brand-950 shadow-2xs transition-all duration-150 hover:border-brand-300 hover:bg-brand-50/60 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 disabled:cursor-not-allowed disabled:opacity-40"
-                      >
-                        <Sparkles
-                          size={14}
-                          className="mt-0.5 shrink-0 text-brand-600"
-                          aria-hidden="true"
-                        />
-                        <span className="min-w-0 flex-1">
-                          <span className="block font-semibold text-brand-900">
-                            {t(`empty.chips.${chip}.label`)}
-                          </span>
-                          <span className="mt-0.5 line-clamp-2 block text-[11px] italic text-ink-muted">
-                            {t(`empty.chips.${chip}.prompt`)}
-                          </span>
-                        </span>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            </div>
-          ) : (
-            <AssistantMessageList
-              messages={assistant.messages}
-              pending={assistant.pending}
-              sending={assistant.sending}
-              drafting={drafting}
-              busy={busy}
-              ratingIds={assistant.ratingIds}
-              retryTarget={assistant.retryTarget}
-              links={links}
-              createdClassRemoved={assistant.createdClassRemoved}
-              createdProgramRemoved={assistant.createdProgramRemoved}
-              createdCourseRemoved={assistant.createdCourseRemoved}
-              hideMentorChoices={mentorPickerOpen}
-              hideReviewNoticeChoices={showReviewCard}
-              suppressReplyScroll={cardEditRef}
-              onChoice={(choice) => {
-                cardEditRef.current = false;
-                setReviewPinnedId(null);
-                void assistant.applyChoice(choice);
-              }}
-              onRetry={(message) => {
-                cardEditRef.current = false;
-                void assistant.retry(message);
-              }}
-              onRate={(message, rating) => void assistant.rate(message, rating)}
-              footer={
-                showReviewCard && assistant.latestPayload ? (
-                  <AssistantReviewCard
-                    payload={assistant.latestPayload}
-                    conversationId={assistant.conversationId}
-                    language={language}
-                    busy={busy}
-                    confirming={assistant.confirming}
-                    onEdit={handleReviewEdit}
-                    onConfirm={() => void confirmDraft()}
-                    onMentorPickerChange={setMentorPickerOpen}
-                  />
-                ) : null
-              }
-            />
-          )}
-          <AssistantComposer
-            ref={composerRef}
-            busy={busy}
-            locked={completed || notConfigured}
-            lockedHint={completed ? t("composer.completedHint") : undefined}
-            onStop={assistant.stoppable ? assistant.stop : undefined}
-            onSend={(text) => {
-              cardEditRef.current = false;
+        <div className="assistant-view-right flex min-h-0 flex-1 flex-col">
+          <AssistantHistoryList
+            currentId={assistant.conversationId}
+            onOpen={(id) => {
               setReviewPinnedId(null);
-              return assistant.send(text);
+              void assistant.open(id);
             }}
+            onDeleted={forgetDeleted}
           />
-        </>
+        </div>
+      ) : view === "draft" && !isSplitMode && hasReviewableDraft && payload ? (
+        <div className="assistant-view-right flex min-h-0 flex-1 flex-col">
+          <AssistantReviewCard
+            variant="panel"
+            payload={payload}
+            conversationId={assistant.conversationId}
+            language={language}
+            busy={busy}
+            confirming={assistant.confirming}
+            onEdit={handleReviewEdit}
+            onConfirm={() => void confirmDraft()}
+            onMentorPickerChange={setMentorPickerOpen}
+          />
+        </div>
+      ) : isSplitMode && payload ? (
+        <div className="flex min-h-0 flex-1">
+          {chatPane}
+          <aside className="assistant-view-right flex min-h-0 w-[405px] shrink-0 flex-col border-l border-line bg-surface">
+            <AssistantReviewCard
+              variant="panel"
+              payload={payload}
+              conversationId={assistant.conversationId}
+              language={language}
+              busy={busy}
+              confirming={assistant.confirming}
+              onEdit={handleReviewEdit}
+              onConfirm={() => void confirmDraft()}
+              onMentorPickerChange={setMentorPickerOpen}
+            />
+          </aside>
+        </div>
+      ) : (
+        chatPane
       )}
     </section>
   );

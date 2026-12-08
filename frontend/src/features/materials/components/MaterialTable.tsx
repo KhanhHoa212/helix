@@ -83,10 +83,10 @@ export function MaterialTable({
             <th className="w-20 px-2 py-3 font-medium">
               {t("materials:format")}
             </th>
-            <th className="w-24 px-2 py-3 font-medium">
+            <th className="w-32 px-2 py-3 font-medium">
               {t("materials:skill")}
             </th>
-            <th className="w-24 px-2 py-3 font-medium">
+            <th className="w-28 px-2 py-3 font-medium">
               {t("materials:level")}
             </th>
             <th className="w-28 px-2 py-3 font-medium">

@@ -184,7 +184,7 @@ export const MentorAiFeedbackReleaseEditor: React.FC<
   const apiError = approve.isError ? normalizeApiError(approve.error) : null;
 
   return (
-    <div className="rounded-lg border border-line bg-white p-3 space-y-3 text-xs">
+    <div className="space-y-3 rounded-xl border border-line bg-surface p-3 text-xs">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           {isApproved ? (

@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ClipboardList,
@@ -9,16 +9,13 @@ import {
   Link2,
 } from "lucide-react";
 import { translate as tr } from "@/shared/i18n/config";
-import { formatNumber } from "@/shared/i18n/formatting";
 import { normalizeUiError } from "@/shared/i18n/message";
 import { normalizeApiError } from "@/shared/api/apiError";
 import { formatDate } from "@/shared/utils/date";
 import { toast } from "@/shared/utils/toast";
 import { ErrorState, SkeletonState } from "@/components/common/AsyncStates";
 import { MentorNotice, mentorMessage } from "@/features/mentor/i18n";
-import { attendanceApi } from "@/features/attendance/api/attendanceApi";
-import type { Attendance } from "@/features/attendance/types";
-import { fieldControlClassName } from "@/components/ui";
+import { AttendanceRollCallSheet } from "@/features/attendance/components/AttendanceRollCallSheet";
 import { assignmentsApi } from "@/features/assignments/api/assignmentsApi";
 import { sessionsApi } from "@/features/sessions/api/sessionsApi";
 import { materialsApi } from "@/features/materials/api/materialsApi";
@@ -29,137 +26,9 @@ import {
   materialDownloadName,
 } from "@/features/materials/utils/downloadMaterial";
 import type { Material, SessionMaterial } from "@/features/materials/types";
-import { attendanceStyle } from "@/features/hope-school/components/report/statusStyles";
-import StudentAvatar from "@/features/hope-school/components/StudentAvatar";
 import AdminAssignmentCard from "./AdminAssignmentCard";
 
-const ORDER = [
-  "Present",
-  "Late",
-  "Absent",
-  "Excused",
-  "NotRecorded",
-  "Upcoming",
-] as const;
-
-type AttendanceRowData = Attendance & {
-  state: keyof typeof attendanceStyle;
-};
-
-/** One student's roll call line: status toggles save at once, the note saves on blur or Enter. */
-function AdminAttendanceRow({
-  row,
-  index,
-  canEdit,
-  saving,
-  onSave,
-}: {
-  row: AttendanceRowData;
-  index: number;
-  canEdit: boolean;
-  saving: boolean;
-  onSave: (
-    row: AttendanceRowData,
-    status: "Present" | "Absent",
-    note: string,
-  ) => void;
-}) {
-  const [note, setNote] = useState(row.note ?? "");
-  const style = attendanceStyle[row.state];
-  const disabled = !canEdit || saving;
-  const current =
-    row.isRecorded && (row.status === "Present" || row.status === "Absent")
-      ? row.status
-      : null;
-  const noteChanged = note.trim() !== (row.note ?? "").trim();
-
-  function commitNote() {
-    // A note alone cannot create a record: it travels with the first status choice.
-    if (!current || !noteChanged || disabled) return;
-    onSave(row, current, note);
-  }
-
-  return (
-    <tr className={row.state === "Absent" ? "bg-rose-50/40" : undefined}>
-      <td className="px-3 py-2.5 tabular-nums text-ink-subtle">{index + 1}</td>
-      <td className="px-3 py-2.5">
-        <div className="flex items-center gap-2.5">
-          <StudentAvatar name={row.studentName} />
-          <div className="min-w-0">
-            <p className="min-w-0 truncate font-semibold text-ink">
-              {row.studentName}
-            </p>
-            {row.isLocked ? (
-              <p className="text-[11px] text-ink-subtle">
-                {tr("admin:classWorkspace.attendanceLockedHint")}
-              </p>
-            ) : null}
-          </div>
-        </div>
-      </td>
-      <td className="px-3 py-2.5">
-        <div className="flex flex-wrap items-center gap-2">
-          <span
-            className={`inline-flex items-center rounded-md border px-1.5 py-0.5 text-[11px] font-medium ${style.tone}`}
-          >
-            {tr(style.key)}
-          </span>
-          <div
-            className="inline-flex items-center gap-0.5 rounded-lg border border-line bg-surface-2 p-0.5"
-            role="group"
-            aria-label={row.studentName}
-          >
-            {(["Present", "Absent"] as const).map((status) => (
-              <button
-                key={status}
-                type="button"
-                aria-pressed={current === status}
-                disabled={disabled}
-                // Keep focus in the note: its blur would save first and swallow this click.
-                // The status save already carries the note text.
-                onMouseDown={(event) => event.preventDefault()}
-                onClick={() => {
-                  if (current !== status) onSave(row, status, note);
-                }}
-                className={`min-h-8 rounded-md px-2.5 py-1 text-xs font-medium disabled:cursor-not-allowed disabled:opacity-60 [@media(pointer:coarse)]:min-h-11 ${
-                  current === status
-                    ? "bg-brand-100 text-brand-900"
-                    : "text-ink-muted hover:bg-white hover:text-ink"
-                }`}
-              >
-                {tr(
-                  status === "Present"
-                    ? "attendanceSheet:present"
-                    : "attendanceSheet:absent",
-                )}
-              </button>
-            ))}
-          </div>
-        </div>
-      </td>
-      <td className="px-3 py-2.5">
-        <input
-          className={`${fieldControlClassName} h-8 min-h-8 rounded-md border-line bg-surface-2 px-2.5 py-1 text-xs leading-5 focus:bg-white [@media(pointer:coarse)]:h-11`}
-          maxLength={255}
-          value={note}
-          disabled={disabled}
-          aria-label={`${tr("attendanceSheet:note")} - ${row.studentName}`}
-          placeholder={tr("attendanceSheet:note")}
-          onChange={(event) => setNote(event.target.value)}
-          onBlur={commitNote}
-          onKeyDown={(event) => {
-            if (event.key === "Enter") {
-              event.preventDefault();
-              commitNote();
-            }
-          }}
-        />
-      </td>
-    </tr>
-  );
-}
-
-/** Roll call of one lesson. Admin may record or correct any student at any time once it started. */
+/** Roll call of one lesson. Admin may record or correct the class sheet at any time once it started. */
 export function AdminSessionAttendance({
   sessionId,
   cancelled,
@@ -167,162 +36,29 @@ export function AdminSessionAttendance({
 }: {
   sessionId: number;
   cancelled: boolean;
-  /** Whether the lesson is over, so an empty mark reads "not recorded" instead of "upcoming". */
+  /** Whether the lesson is over, so Admin remains able to record or correct attendance. */
   ended: boolean;
 }) {
   const queryClient = useQueryClient();
-  const [saving, setSaving] = useState<ReadonlySet<number>>(new Set());
-  const inFlight = useRef(new Set<number>());
-  const query = useQuery({
-    queryKey: ["admin-class-workspace", "attendance", sessionId],
-    queryFn: ({ signal }) =>
-      attendanceApi.list(
-        sessionId,
-        { pageNumber: 1, pageSize: 100 },
-        { signal },
-      ),
-    enabled: !cancelled,
-  });
-  const rows = useMemo<AttendanceRowData[]>(
-    () =>
-      (query.data?.items ?? []).map((row) => ({
-        ...row,
-        state: row.isRecorded
-          ? row.status
-          : ended
-            ? ("NotRecorded" as const)
-            : ("Upcoming" as const),
-      })),
-    [query.data, ended],
-  );
-  const counts = useMemo(() => {
-    const result = new Map<string, number>();
-    for (const row of rows)
-      result.set(row.state, (result.get(row.state) ?? 0) + 1);
-    return result;
-  }, [rows]);
-  // Editing opens when the lesson starts, judged on the server clock carried by the rows
-  // (refreshed on every refetch, including window focus).
-  const first = rows[0];
-  const serverNow = Date.parse(first?.serverNow ?? "");
-  const opensAt = Date.parse(first?.editableFrom ?? "");
-  const canEdit =
-    ended ||
-    (Number.isFinite(serverNow) &&
-      Number.isFinite(opensAt) &&
-      serverNow >= opensAt);
-
-  async function save(
-    row: AttendanceRowData,
-    status: "Present" | "Absent",
-    note: string,
-  ) {
-    if (inFlight.current.has(row.studentId)) return;
-    inFlight.current.add(row.studentId);
-    setSaving(new Set(inFlight.current));
-    try {
-      await attendanceApi.update(sessionId, row.studentId, {
-        status,
-        note: note.trim() || null,
-        expectedUpdatedAt: row.isRecorded ? (row.updatedAt ?? null) : null,
-      });
-      toast.success(
-        tr("admin:classWorkspace.attendanceSaved", { name: row.studentName }),
-      );
-    } catch (cause) {
-      const error = normalizeApiError(cause);
-      toast.error(error.message);
-    }
-    // Refetch on success and on conflict alike, so the sheet shows the latest server state.
-    try {
-      await Promise.all([
-        queryClient.invalidateQueries({
-          queryKey: ["admin-class-workspace", "attendance", sessionId],
-        }),
-        queryClient.invalidateQueries({ queryKey: ["attendance-summary"] }),
-      ]);
-    } finally {
-      inFlight.current.delete(row.studentId);
-      setSaving(new Set(inFlight.current));
-    }
-  }
-
-  if (cancelled)
-    return (
-      <p className="py-8 text-center text-sm text-ink-subtle">
-        {tr("hopeRep:cancelledNoAttendance")}
-      </p>
-    );
-  if (query.isPending) return <SkeletonState />;
-  if (query.isError)
-    return (
-      <ErrorState
-        error={normalizeApiError(query.error)}
-        onRetry={() => void query.refetch()}
-      />
-    );
-  if (rows.length === 0)
-    return (
-      <p className="py-8 text-center text-sm text-ink-subtle">
-        {tr("hopeRep:noAttendanceRoster")}
-      </p>
-    );
 
   return (
-    <div className="space-y-3">
-      <p className="text-xs text-ink-muted">
-        {canEdit
-          ? tr("admin:classWorkspace.attendanceNote")
-          : tr("admin:classWorkspace.attendanceNotStarted")}
-      </p>
-      <div className="flex flex-wrap gap-1.5">
-        {ORDER.filter((key) => (counts.get(key) ?? 0) > 0).map((key) => (
-          <span
-            key={key}
-            className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-xs font-medium ${attendanceStyle[key].tone}`}
-          >
-            {tr(attendanceStyle[key].key)}
-            <strong className="tabular-nums">
-              {formatNumber(counts.get(key) ?? 0)}
-            </strong>
-          </span>
-        ))}
-      </div>
-      <div className="relative overflow-x-auto rounded-lg border border-line">
-        <table className="w-full min-w-[720px] text-left text-xs">
-          <thead className="bg-slate-50 text-[11px] font-semibold uppercase tracking-wider text-ink-subtle">
-            <tr>
-              <th scope="col" className="w-12 px-3 py-2.5">
-                #
-              </th>
-              <th scope="col" className="px-3 py-2.5">
-                {tr("hopeRep:student")}
-              </th>
-              <th scope="col" className="px-3 py-2.5">
-                {tr("hopeRep:reportAttendanceRate")}
-              </th>
-              <th scope="col" className="px-3 py-2.5">
-                {tr("hopeRep:sessionNote")}
-              </th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-line">
-            {rows.map((row, index) => (
-              <AdminAttendanceRow
-                key={`${row.studentId}:${row.updatedAt ?? ""}`}
-                row={row}
-                index={index}
-                canEdit={canEdit}
-                saving={saving.has(row.studentId)}
-                onSave={(target, status, note) =>
-                  void save(target, status, note)
-                }
-              />
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </div>
+    <AttendanceRollCallSheet
+      sessionId={sessionId}
+      mode="admin"
+      cancelled={cancelled}
+      ended={ended}
+      editableHint={tr("admin:classWorkspace.attendanceNote")}
+      lockedHint={tr("admin:classWorkspace.attendanceNotStarted")}
+      savedToast={tr("admin:classWorkspace.attendanceSheetSaved")}
+      onSaved={() => {
+        void queryClient.invalidateQueries({
+          queryKey: ["admin-class-workspace", "attendance", sessionId],
+        });
+        void queryClient.invalidateQueries({
+          queryKey: ["sessions", "admin-class-workspace"],
+        });
+      }}
+    />
   );
 }
 

@@ -19,19 +19,21 @@ import {
   ChevronRight,
   History,
   RefreshCw,
-  Search,
   Users,
+  CheckCircle2,
 } from "lucide-react";
 import {
   Button,
   DataTable,
   Modal,
+  SearchField,
   StatusBadge,
   Field,
   fieldControlClassName,
   Toast,
   type DataTableColumn,
 } from "@/components/ui";
+import { WorkspacePageHeader } from "@/components/common/WorkspacePageHeader";
 import ActionMenu from "@/components/common/ActionMenu";
 import ConfirmDialog from "@/components/common/ConfirmDialog";
 import Pagination from "@/components/common/Pagination";
@@ -364,62 +366,53 @@ function GradingWorkspace() {
   }, [queueEnabled, linkedSubmissionId]);
   return (
     <div className="flex min-h-[calc(100dvh-170px)] min-w-0 flex-col gap-5">
-      <header className="flex items-start justify-between gap-4 border-b border-line/60 pb-4">
-        <div className="min-w-0">
-          <h1 className="text-xl font-bold tracking-tight text-ink">
-            {mentorText("grading")}
-          </h1>
-          <p className="mt-1 text-sm text-ink-muted">
-            {assignmentId
-              ? mentorText(
-                  "reviewSubmissionsSaveGradesAndReturnResultsToStudents",
-                )
-              : classId
-                ? mentorText("chooseAnAssignmentToReviewStudentWork")
-                : mentorText("chooseAClassThenAnAssignmentToStartGrading")}
-          </p>
-        </div>
-        <div className="flex shrink-0 items-center gap-2">
-          {returnTo && (
+      <WorkspacePageHeader
+        title={mentorText("grading")}
+        actions={
+          <>
+            {returnTo && (
+              <Button
+                variant="secondary"
+                size="sm"
+                icon={ArrowLeft}
+                onClick={() => navigate(returnTo)}
+              >
+                {mentorText("backToClass")}
+              </Button>
+            )}
             <Button
               variant="secondary"
               size="sm"
-              icon={ArrowLeft}
-              onClick={() => navigate(returnTo)}
+              icon={RefreshCw}
+              disabled={
+                busy ||
+                (assignmentId
+                  ? single.loading ||
+                    single.refreshing ||
+                    submissions.refreshing
+                  : classId
+                    ? classDetail.loading ||
+                      classDetail.refreshing ||
+                      assignments.refreshing
+                    : classes.loading || classes.refreshing) ||
+                invalidSelection ||
+                classMismatch
+              }
+              onClick={() => {
+                if (assignmentId) {
+                  single.reload();
+                  if (queueEnabled) submissions.reload();
+                } else if (classId) {
+                  classDetail.reload();
+                  assignments.reload();
+                } else classes.reload();
+              }}
             >
-              {mentorText("backToClass")}
+              {mentorText("refresh")}
             </Button>
-          )}
-          <Button
-            variant="secondary"
-            size="sm"
-            icon={RefreshCw}
-            disabled={
-              busy ||
-              (assignmentId
-                ? single.loading || single.refreshing || submissions.refreshing
-                : classId
-                  ? classDetail.loading ||
-                    classDetail.refreshing ||
-                    assignments.refreshing
-                  : classes.loading || classes.refreshing) ||
-              invalidSelection ||
-              classMismatch
-            }
-            onClick={() => {
-              if (assignmentId) {
-                single.reload();
-                if (queueEnabled) submissions.reload();
-              } else if (classId) {
-                classDetail.reload();
-                assignments.reload();
-              } else classes.reload();
-            }}
-          >
-            {mentorText("refresh")}{" "}
-          </Button>
-        </div>
-      </header>
+          </>
+        }
+      />
       {(classId > 0 || assignmentId || invalidSelection) && (
         <nav
           aria-label={mentorText("gradingNavigation")}
@@ -491,13 +484,8 @@ function GradingWorkspace() {
                   </span>
                 )}
               </h2>
-              <div className="relative w-full sm:max-w-xs">
-                <Search
-                  aria-hidden="true"
-                  className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted"
-                />
-                <input
-                  type="search"
+              <div className="w-full sm:max-w-xs">
+                <SearchField
                   aria-label={
                     classId
                       ? mentorText("searchAssignments2")
@@ -508,15 +496,13 @@ function GradingWorkspace() {
                       ? mentorText("searchAssignments")
                       : mentorText("searchClasses2")
                   }
-                  className="h-10 w-full rounded-xl border border-line bg-white pl-10 pr-3 text-sm text-ink placeholder:text-ink-muted placeholder:opacity-100"
                   value={classId ? assignmentSearch : classSearch}
-                  maxLength={200}
-                  onChange={(event) => {
+                  onChange={(value) => {
                     if (classId) {
-                      setAssignmentSearch(event.target.value);
+                      setAssignmentSearch(value);
                       setAssignmentPage(1);
                     } else {
-                      setClassSearch(event.target.value);
+                      setClassSearch(value);
                       setClassPage(1);
                     }
                   }}
@@ -560,7 +546,7 @@ function GradingWorkspace() {
                     {pageItems(assignments.data).map((item) => (
                       <li
                         key={item.id}
-                        className="flex min-w-0 flex-col gap-4 rounded-2xl border border-line bg-white p-5"
+                        className="flex min-w-0 flex-col gap-4 rounded-2xl border border-line bg-surface p-5 transition-colors hover:border-brand-300"
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <span className="rounded-md border border-brand-200/70 bg-brand-50 px-2 py-1 text-xs font-semibold text-brand-800">
@@ -645,47 +631,70 @@ function GradingWorkspace() {
                   aria-label={mentorText("gradingClasses")}
                   className="grid min-w-0 grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3"
                 >
-                  {pageItems(classes.data).map((item) => (
-                    <li
-                      key={item.id}
-                      className="flex min-w-0 flex-col gap-4 rounded-2xl border border-line bg-white p-5"
-                    >
-                      <div className="flex items-center justify-between gap-3">
-                        <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-700">
-                          <BookOpen aria-hidden="true" className="h-4 w-4" />
-                        </span>
-                        <StatusBadge status={item.status} />
-                      </div>
-                      <div className="min-w-0">
-                        <h3 className="break-words text-base font-semibold text-ink [overflow-wrap:anywhere]">
-                          {item.name}
-                        </h3>
-                        <p className="mt-1 break-words text-sm text-ink-muted [overflow-wrap:anywhere]">
-                          {[item.courseName, item.programName]
-                            .filter(Boolean)
-                            .join(" · ")}
+                  {pageItems(classes.data).map((item) => {
+                    const isCompleted = item.status === "Completed";
+                    const isUpcoming = item.status === "Upcoming";
+                    const iconBg = isCompleted
+                      ? "bg-emerald-600 text-white"
+                      : isUpcoming
+                        ? "bg-amber-500 text-white"
+                        : "bg-brand-600 text-white";
+                    return (
+                      <li
+                        key={item.id}
+                        className="group flex min-w-0 flex-col gap-4 rounded-2xl border border-line bg-surface p-5 transition-colors hover:border-brand-400"
+                      >
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="flex min-w-0 items-center gap-3">
+                            <span
+                              className={`grid size-10 shrink-0 place-items-center rounded-xl ${iconBg}`}
+                            >
+                              {isCompleted ? (
+                                <CheckCircle2
+                                  aria-hidden="true"
+                                  className="size-4.5"
+                                />
+                              ) : (
+                                <BookOpen
+                                  aria-hidden="true"
+                                  className="size-4.5"
+                                />
+                              )}
+                            </span>
+                            <div className="min-w-0">
+                              <h3 className="m-0 truncate text-base font-bold text-ink transition-colors group-hover:text-brand-700">
+                                {item.name}
+                              </h3>
+                              <p className="m-0 mt-0.5 truncate text-xs text-ink-muted">
+                                {[item.courseName, item.programName]
+                                  .filter(Boolean)
+                                  .join(" · ")}
+                              </p>
+                            </div>
+                          </div>
+                          <StatusBadge status={item.status} />
+                        </div>
+                        <p className="m-0 flex items-center gap-1.5 text-xs font-medium text-ink-muted tabular-nums">
+                          <Users
+                            aria-hidden="true"
+                            className="size-3.5 shrink-0 text-ink-subtle"
+                          />
+                          {item.activeEnrollmentsCount} / {item.capacity}{" "}
+                          {mentorText("students")}
                         </p>
-                      </div>
-                      <p className="flex items-center gap-2 text-sm text-ink-muted">
-                        <Users
-                          aria-hidden="true"
-                          className="h-4 w-4 shrink-0"
-                        />
-                        {item.activeEnrollmentsCount} / {item.capacity}{" "}
-                        {mentorText("students")}{" "}
-                      </p>
-                      <div className="mt-auto flex justify-end border-t border-line pt-3">
-                        <Button
-                          size="sm"
-                          variant="secondary"
-                          icon={ArrowRight}
-                          onClick={() => selectClass(item.id)}
-                        >
-                          {mentorText("viewAssignments")}{" "}
-                        </Button>
-                      </div>
-                    </li>
-                  ))}
+                        <div className="mt-auto flex justify-end border-t border-line/70 pt-3">
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            icon={ArrowRight}
+                            onClick={() => selectClass(item.id)}
+                          >
+                            {mentorText("viewAssignments")}
+                          </Button>
+                        </div>
+                      </li>
+                    );
+                  })}
                 </ul>
               )}
             </div>
@@ -724,7 +733,7 @@ function GradingWorkspace() {
       {assignmentId && (
         <section
           aria-label={mentorText("submissionQueue")}
-          className="min-w-0 overflow-hidden rounded-2xl border border-line bg-white"
+          className="min-w-0 overflow-hidden rounded-2xl border border-line bg-surface"
         >
           {queueEnabled && selectedAssignment && (
             <div className="flex flex-wrap items-start justify-between gap-3 border-b border-line p-4 sm:p-5">

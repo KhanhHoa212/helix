@@ -636,7 +636,7 @@ export default function GlobalPhinDock() {
         aria-label={open ? t("closeMenu") : t("openMenu")}
         data-global-phin-dock="true"
         className={cn(
-          "global-phin-dock pointer-events-none fixed right-3 z-[55] flex flex-col items-end transition-[bottom,right] duration-300 ease-out md:right-4",
+          "global-phin-dock pointer-events-none fixed right-3 z-[65] flex flex-col items-end transition-[bottom,right] duration-300 ease-out md:right-4",
           avoidComposer
             ? "bottom-[104px] max-md:bottom-[120px]"
             : role === "Student"

@@ -4976,6 +4976,14 @@ namespace Helix.Infrastructure.Persistence.Migrations
                         .HasDefaultValue(3)
                         .HasColumnName("estimated_minutes");
 
+                    b.Property<string>("GradeBand")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasDefaultValue("Cap2")
+                        .HasColumnName("grade_band");
+
                     b.Property<bool>("IsPublished")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("boolean")
@@ -5034,6 +5042,8 @@ namespace Helix.Infrastructure.Persistence.Migrations
                     b.ToTable("practice_decks", null, t =>
                         {
                             t.HasCheckConstraint("ck_practice_decks_cefr", "cefr_level IN ('A1', 'A2', 'B1', 'B2', 'C1', 'C2')");
+
+                            t.HasCheckConstraint("ck_practice_decks_grade_band", "grade_band IN ('Cap1', 'Cap2', 'Cap3')");
 
                             t.HasCheckConstraint("ck_practice_decks_source", "source IN ('System', 'AiGenerated')");
                         });

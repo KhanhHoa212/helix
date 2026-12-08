@@ -47,9 +47,9 @@ public class DictationPracticeSeedDataTests
             context.Object,
             NullLogger.Instance);
 
-        Assert.Equal(4, firstAdded);
+        Assert.Equal(6, firstAdded);
         Assert.Equal(3, decks.Count(d => d.OwnerStudentId == 101));
-        Assert.Equal(1, decks.Count(d => d.OwnerStudentId == 102));
+        Assert.Equal(3, decks.Count(d => d.OwnerStudentId == 102));
         Assert.All(decks, d =>
         {
             Assert.Equal("AiGenerated", d.Source);
@@ -63,7 +63,7 @@ public class DictationPracticeSeedDataTests
             NullLogger.Instance);
 
         Assert.Equal(0, secondAdded);
-        Assert.Equal(4, decks.Count);
+        Assert.Equal(6, decks.Count);
     }
 
     [Fact]

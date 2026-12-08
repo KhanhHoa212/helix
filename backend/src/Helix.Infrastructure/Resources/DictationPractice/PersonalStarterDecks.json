@@ -16,9 +16,21 @@
         "defaultVoiceName": "en-US-JennyNeural",
         "difficultyRank": 1,
         "focusWords": [
-          { "word": "early", "ipa": "/ˈɜːrli/", "meaningVi": "sớm" },
-          { "word": "sunny", "ipa": "/ˈsʌni/", "meaningVi": "có nắng" },
-          { "word": "window", "ipa": "/ˈwɪndoʊ/", "meaningVi": "cửa sổ" }
+          {
+            "word": "early",
+            "ipa": "/ˈɜːrli/",
+            "meaningVi": "sớm"
+          },
+          {
+            "word": "sunny",
+            "ipa": "/ˈsʌni/",
+            "meaningVi": "có nắng"
+          },
+          {
+            "word": "window",
+            "ipa": "/ˈwɪndoʊ/",
+            "meaningVi": "cửa sổ"
+          }
         ]
       },
       {
@@ -30,9 +42,21 @@
         "defaultVoiceName": "en-US-JennyNeural",
         "difficultyRank": 1,
         "focusWords": [
-          { "word": "toast", "ipa": "/toʊst/", "meaningVi": "bánh mì nướng" },
-          { "word": "honey", "ipa": "/ˈhʌni/", "meaningVi": "mật ong" },
-          { "word": "butter", "ipa": "/ˈbʌtər/", "meaningVi": "bơ" }
+          {
+            "word": "toast",
+            "ipa": "/toʊst/",
+            "meaningVi": "bánh mì nướng"
+          },
+          {
+            "word": "honey",
+            "ipa": "/ˈhʌni/",
+            "meaningVi": "mật ong"
+          },
+          {
+            "word": "butter",
+            "ipa": "/ˈbʌtər/",
+            "meaningVi": "bơ"
+          }
         ]
       },
       {
@@ -44,9 +68,21 @@
         "defaultVoiceName": "en-GB-SoniaNeural",
         "difficultyRank": 1,
         "focusWords": [
-          { "word": "sister", "ipa": "/ˈsɪstər/", "meaningVi": "chị/em gái" },
-          { "word": "backpack", "ipa": "/ˈbækpæk/", "meaningVi": "ba lô" },
-          { "word": "school", "ipa": "/skuːl/", "meaningVi": "trường học" }
+          {
+            "word": "sister",
+            "ipa": "/ˈsɪstər/",
+            "meaningVi": "chị/em gái"
+          },
+          {
+            "word": "backpack",
+            "ipa": "/ˈbækpæk/",
+            "meaningVi": "ba lô"
+          },
+          {
+            "word": "school",
+            "ipa": "/skuːl/",
+            "meaningVi": "trường học"
+          }
         ]
       },
       {
@@ -58,9 +94,21 @@
         "defaultVoiceName": "en-US-GuyNeural",
         "difficultyRank": 1,
         "focusWords": [
-          { "word": "glass", "ipa": "/ɡlæs/", "meaningVi": "cái ly" },
-          { "word": "milk", "ipa": "/mɪlk/", "meaningVi": "sữa" },
-          { "word": "bicycles", "ipa": "/ˈbaɪsɪklz/", "meaningVi": "xe đạp" }
+          {
+            "word": "glass",
+            "ipa": "/ɡlæs/",
+            "meaningVi": "cái ly"
+          },
+          {
+            "word": "milk",
+            "ipa": "/mɪlk/",
+            "meaningVi": "sữa"
+          },
+          {
+            "word": "bicycles",
+            "ipa": "/ˈbaɪsɪklz/",
+            "meaningVi": "xe đạp"
+          }
         ]
       },
       {
@@ -72,9 +120,21 @@
         "defaultVoiceName": "en-US-JennyNeural",
         "difficultyRank": 1,
         "focusWords": [
-          { "word": "friendly", "ipa": "/ˈfrendli/", "meaningVi": "thân thiện" },
-          { "word": "tail", "ipa": "/teɪl/", "meaningVi": "cái đuôi" },
-          { "word": "door", "ipa": "/dɔːr/", "meaningVi": "cánh cửa" }
+          {
+            "word": "friendly",
+            "ipa": "/ˈfrendli/",
+            "meaningVi": "thân thiện"
+          },
+          {
+            "word": "tail",
+            "ipa": "/teɪl/",
+            "meaningVi": "cái đuôi"
+          },
+          {
+            "word": "door",
+            "ipa": "/dɔːr/",
+            "meaningVi": "cánh cửa"
+          }
         ]
       },
       {
@@ -86,9 +146,21 @@
         "defaultVoiceName": "en-GB-RyanNeural",
         "difficultyRank": 1,
         "focusWords": [
-          { "word": "pencil", "ipa": "/ˈpensl/", "meaningVi": "bút chì" },
-          { "word": "eraser", "ipa": "/ɪˈreɪsər/", "meaningVi": "cục tẩy" },
-          { "word": "sharp", "ipa": "/ʃɑːrp/", "meaningVi": "sắc nhọn" }
+          {
+            "word": "pencil",
+            "ipa": "/ˈpensl/",
+            "meaningVi": "bút chì"
+          },
+          {
+            "word": "eraser",
+            "ipa": "/ɪˈreɪsər/",
+            "meaningVi": "cục tẩy"
+          },
+          {
+            "word": "sharp",
+            "ipa": "/ʃɑːrp/",
+            "meaningVi": "sắc nhọn"
+          }
         ]
       },
       {
@@ -100,9 +172,21 @@
         "defaultVoiceName": "en-US-JennyNeural",
         "difficultyRank": 1,
         "focusWords": [
-          { "word": "water", "ipa": "/ˈwɔːtər/", "meaningVi": "tưới nước" },
-          { "word": "flowers", "ipa": "/ˈflaʊərz/", "meaningVi": "bông hoa" },
-          { "word": "balcony", "ipa": "/ˈbælkəni/", "meaningVi": "ban công" }
+          {
+            "word": "water",
+            "ipa": "/ˈwɔːtər/",
+            "meaningVi": "tưới nước"
+          },
+          {
+            "word": "flowers",
+            "ipa": "/ˈflaʊərz/",
+            "meaningVi": "bông hoa"
+          },
+          {
+            "word": "balcony",
+            "ipa": "/ˈbælkəni/",
+            "meaningVi": "ban công"
+          }
         ]
       },
       {
@@ -114,9 +198,21 @@
         "defaultVoiceName": "en-US-GuyNeural",
         "difficultyRank": 1,
         "focusWords": [
-          { "word": "yellow", "ipa": "/ˈjeloʊ/", "meaningVi": "màu vàng" },
-          { "word": "outside", "ipa": "/ˌaʊtˈsaɪd/", "meaningVi": "bên ngoài" },
-          { "word": "street", "ipa": "/striːt/", "meaningVi": "con đường" }
+          {
+            "word": "yellow",
+            "ipa": "/ˈjeloʊ/",
+            "meaningVi": "màu vàng"
+          },
+          {
+            "word": "outside",
+            "ipa": "/ˌaʊtˈsaɪd/",
+            "meaningVi": "bên ngoài"
+          },
+          {
+            "word": "street",
+            "ipa": "/striːt/",
+            "meaningVi": "con đường"
+          }
         ]
       }
     ]
@@ -138,9 +234,21 @@
         "defaultVoiceName": "en-GB-SoniaNeural",
         "difficultyRank": 2,
         "focusWords": [
-          { "word": "repeat", "ipa": "/rɪˈpiːt/", "meaningVi": "nhắc lại" },
-          { "word": "question", "ipa": "/ˈkwestʃən/", "meaningVi": "câu hỏi" },
-          { "word": "slowly", "ipa": "/ˈsloʊli/", "meaningVi": "chậm rãi" }
+          {
+            "word": "repeat",
+            "ipa": "/rɪˈpiːt/",
+            "meaningVi": "nhắc lại"
+          },
+          {
+            "word": "question",
+            "ipa": "/ˈkwestʃən/",
+            "meaningVi": "câu hỏi"
+          },
+          {
+            "word": "slowly",
+            "ipa": "/ˈsloʊli/",
+            "meaningVi": "chậm rãi"
+          }
         ]
       },
       {
@@ -152,9 +260,21 @@
         "defaultVoiceName": "en-US-JennyNeural",
         "difficultyRank": 2,
         "focusWords": [
-          { "word": "science", "ipa": "/ˈsaɪəns/", "meaningVi": "khoa học" },
-          { "word": "present", "ipa": "/prɪˈzent/", "meaningVi": "trình bày" },
-          { "word": "poster", "ipa": "/ˈpoʊstər/", "meaningVi": "áp phích" }
+          {
+            "word": "science",
+            "ipa": "/ˈsaɪəns/",
+            "meaningVi": "khoa học"
+          },
+          {
+            "word": "present",
+            "ipa": "/prɪˈzent/",
+            "meaningVi": "trình bày"
+          },
+          {
+            "word": "poster",
+            "ipa": "/ˈpoʊstər/",
+            "meaningVi": "áp phích"
+          }
         ]
       },
       {
@@ -166,9 +286,21 @@
         "defaultVoiceName": "en-US-GuyNeural",
         "difficultyRank": 2,
         "focusWords": [
-          { "word": "underline", "ipa": "/ˌʌndərˈlaɪn/", "meaningVi": "gạch chân" },
-          { "word": "keyword", "ipa": "/ˈkiːwɜːrd/", "meaningVi": "từ khóa" },
-          { "word": "notebook", "ipa": "/ˈnoʊtbʊk/", "meaningVi": "quyển vở" }
+          {
+            "word": "underline",
+            "ipa": "/ˌʌndərˈlaɪn/",
+            "meaningVi": "gạch chân"
+          },
+          {
+            "word": "keyword",
+            "ipa": "/ˈkiːwɜːrd/",
+            "meaningVi": "từ khóa"
+          },
+          {
+            "word": "notebook",
+            "ipa": "/ˈnoʊtbʊk/",
+            "meaningVi": "quyển vở"
+          }
         ]
       },
       {
@@ -180,9 +312,21 @@
         "defaultVoiceName": "en-GB-RyanNeural",
         "difficultyRank": 2,
         "focusWords": [
-          { "word": "borrowed", "ipa": "/ˈbɑːroʊd/", "meaningVi": "đã mượn" },
-          { "word": "history", "ipa": "/ˈhɪstri/", "meaningVi": "lịch sử" },
-          { "word": "library", "ipa": "/ˈlaɪbreri/", "meaningVi": "thư viện" }
+          {
+            "word": "borrowed",
+            "ipa": "/ˈbɑːroʊd/",
+            "meaningVi": "đã mượn"
+          },
+          {
+            "word": "history",
+            "ipa": "/ˈhɪstri/",
+            "meaningVi": "lịch sử"
+          },
+          {
+            "word": "library",
+            "ipa": "/ˈlaɪbreri/",
+            "meaningVi": "thư viện"
+          }
         ]
       },
       {
@@ -194,9 +338,21 @@
         "defaultVoiceName": "en-US-JennyNeural",
         "difficultyRank": 2,
         "focusWords": [
-          { "word": "practicing", "ipa": "/ˈpræktɪsɪŋ/", "meaningVi": "luyện tập" },
-          { "word": "minutes", "ipa": "/ˈmɪnɪts/", "meaningVi": "phút" },
-          { "word": "vocabulary", "ipa": "/vəˈkæbjəleri/", "meaningVi": "từ vựng" }
+          {
+            "word": "practicing",
+            "ipa": "/ˈpræktɪsɪŋ/",
+            "meaningVi": "luyện tập"
+          },
+          {
+            "word": "minutes",
+            "ipa": "/ˈmɪnɪts/",
+            "meaningVi": "phút"
+          },
+          {
+            "word": "vocabulary",
+            "ipa": "/vəˈkæbjəleri/",
+            "meaningVi": "từ vựng"
+          }
         ]
       },
       {
@@ -208,9 +364,21 @@
         "defaultVoiceName": "en-US-GuyNeural",
         "difficultyRank": 2,
         "focusWords": [
-          { "word": "music", "ipa": "/ˈmjuːzɪk/", "meaningVi": "âm nhạc" },
-          { "word": "meets", "ipa": "/miːts/", "meaningVi": "gặp mặt" },
-          { "word": "classes", "ipa": "/ˈklæsɪz/", "meaningVi": "tiết học" }
+          {
+            "word": "music",
+            "ipa": "/ˈmjuːzɪk/",
+            "meaningVi": "âm nhạc"
+          },
+          {
+            "word": "meets",
+            "ipa": "/miːts/",
+            "meaningVi": "gặp mặt"
+          },
+          {
+            "word": "classes",
+            "ipa": "/ˈklæsɪz/",
+            "meaningVi": "tiết học"
+          }
         ]
       },
       {
@@ -222,9 +390,21 @@
         "defaultVoiceName": "en-GB-SoniaNeural",
         "difficultyRank": 2,
         "focusWords": [
-          { "word": "spelling", "ipa": "/ˈspelɪŋ/", "meaningVi": "chính tả" },
-          { "word": "carefully", "ipa": "/ˈkerfəli/", "meaningVi": "cẩn thận" },
-          { "word": "submit", "ipa": "/səbˈmɪt/", "meaningVi": "nộp bài" }
+          {
+            "word": "spelling",
+            "ipa": "/ˈspelɪŋ/",
+            "meaningVi": "chính tả"
+          },
+          {
+            "word": "carefully",
+            "ipa": "/ˈkerfəli/",
+            "meaningVi": "cẩn thận"
+          },
+          {
+            "word": "submit",
+            "ipa": "/səbˈmɪt/",
+            "meaningVi": "nộp bài"
+          }
         ]
       },
       {
@@ -236,9 +416,21 @@
         "defaultVoiceName": "en-US-JennyNeural",
         "difficultyRank": 2,
         "focusWords": [
-          { "word": "sharing", "ipa": "/ˈʃerɪŋ/", "meaningVi": "chia sẻ" },
-          { "word": "partner", "ipa": "/ˈpɑːrtnər/", "meaningVi": "bạn đồng hành" },
-          { "word": "homework", "ipa": "/ˈhoʊmwɜːrk/", "meaningVi": "bài tập về nhà" }
+          {
+            "word": "sharing",
+            "ipa": "/ˈʃerɪŋ/",
+            "meaningVi": "chia sẻ"
+          },
+          {
+            "word": "partner",
+            "ipa": "/ˈpɑːrtnər/",
+            "meaningVi": "bạn đồng hành"
+          },
+          {
+            "word": "homework",
+            "ipa": "/ˈhoʊmwɜːrk/",
+            "meaningVi": "bài tập về nhà"
+          }
         ]
       }
     ]
@@ -260,9 +452,21 @@
         "defaultVoiceName": "en-US-GuyNeural",
         "difficultyRank": 3,
         "focusWords": [
-          { "word": "audience", "ipa": "/ˈɔːdiəns/", "meaningVi": "khán giả" },
-          { "word": "complex", "ipa": "/ˈkɑːmpleks/", "meaningVi": "phức tạp" },
-          { "word": "smoothly", "ipa": "/ˈsmuːðli/", "meaningVi": "mượt mà" }
+          {
+            "word": "audience",
+            "ipa": "/ˈɔːdiəns/",
+            "meaningVi": "khán giả"
+          },
+          {
+            "word": "complex",
+            "ipa": "/ˈkɑːmpleks/",
+            "meaningVi": "phức tạp"
+          },
+          {
+            "word": "smoothly",
+            "ipa": "/ˈsmuːðli/",
+            "meaningVi": "mượt mà"
+          }
         ]
       },
       {
@@ -274,9 +478,21 @@
         "defaultVoiceName": "en-GB-SoniaNeural",
         "difficultyRank": 3,
         "focusWords": [
-          { "word": "verify", "ipa": "/ˈverɪfaɪ/", "meaningVi": "xác minh" },
-          { "word": "sources", "ipa": "/ˈsɔːrsɪz/", "meaningVi": "nguồn tài liệu" },
-          { "word": "statistics", "ipa": "/stəˈtɪstɪks/", "meaningVi": "số liệu thống kê" }
+          {
+            "word": "verify",
+            "ipa": "/ˈverɪfaɪ/",
+            "meaningVi": "xác minh"
+          },
+          {
+            "word": "sources",
+            "ipa": "/ˈsɔːrsɪz/",
+            "meaningVi": "nguồn tài liệu"
+          },
+          {
+            "word": "statistics",
+            "ipa": "/stəˈtɪstɪks/",
+            "meaningVi": "số liệu thống kê"
+          }
         ]
       },
       {
@@ -288,9 +504,21 @@
         "defaultVoiceName": "en-US-JennyNeural",
         "difficultyRank": 3,
         "focusWords": [
-          { "word": "renewable", "ipa": "/rɪˈnuːəbl/", "meaningVi": "tái tạo" },
-          { "word": "energy", "ipa": "/ˈenərdʒi/", "meaningVi": "năng lượng" },
-          { "word": "emissions", "ipa": "/ɪˈmɪʃnz/", "meaningVi": "khí thải" }
+          {
+            "word": "renewable",
+            "ipa": "/rɪˈnuːəbl/",
+            "meaningVi": "tái tạo"
+          },
+          {
+            "word": "energy",
+            "ipa": "/ˈenərdʒi/",
+            "meaningVi": "năng lượng"
+          },
+          {
+            "word": "emissions",
+            "ipa": "/ɪˈmɪʃnz/",
+            "meaningVi": "khí thải"
+          }
         ]
       },
       {
@@ -302,9 +530,21 @@
         "defaultVoiceName": "en-GB-RyanNeural",
         "difficultyRank": 3,
         "focusWords": [
-          { "word": "effective", "ipa": "/ɪˈfektɪv/", "meaningVi": "hiệu quả" },
-          { "word": "teamwork", "ipa": "/ˈtiːmwɜːrk/", "meaningVi": "làm việc nhóm" },
-          { "word": "respect", "ipa": "/rɪˈspekt/", "meaningVi": "sự tôn trọng" }
+          {
+            "word": "effective",
+            "ipa": "/ɪˈfektɪv/",
+            "meaningVi": "hiệu quả"
+          },
+          {
+            "word": "teamwork",
+            "ipa": "/ˈtiːmwɜːrk/",
+            "meaningVi": "làm việc nhóm"
+          },
+          {
+            "word": "respect",
+            "ipa": "/rɪˈspekt/",
+            "meaningVi": "sự tôn trọng"
+          }
         ]
       },
       {
@@ -316,9 +556,21 @@
         "defaultVoiceName": "en-US-JennyNeural",
         "difficultyRank": 3,
         "focusWords": [
-          { "word": "consistent", "ipa": "/kənˈsɪstənt/", "meaningVi": "đều đặn" },
-          { "word": "improve", "ipa": "/ɪmˈpruːv/", "meaningVi": "cải thiện" },
-          { "word": "memory", "ipa": "/ˈmeməri/", "meaningVi": "trí nhớ" }
+          {
+            "word": "consistent",
+            "ipa": "/kənˈsɪstənt/",
+            "meaningVi": "đều đặn"
+          },
+          {
+            "word": "improve",
+            "ipa": "/ɪmˈpruːv/",
+            "meaningVi": "cải thiện"
+          },
+          {
+            "word": "memory",
+            "ipa": "/ˈmeməri/",
+            "meaningVi": "trí nhớ"
+          }
         ]
       },
       {
@@ -330,9 +582,21 @@
         "defaultVoiceName": "en-US-GuyNeural",
         "difficultyRank": 3,
         "focusWords": [
-          { "word": "assist", "ipa": "/əˈsɪst/", "meaningVi": "hỗ trợ" },
-          { "word": "learners", "ipa": "/ˈlɜːrnərz/", "meaningVi": "người học" },
-          { "word": "curiosity", "ipa": "/ˌkjʊriˈɑːsəti/", "meaningVi": "sự tò mò học hỏi" }
+          {
+            "word": "assist",
+            "ipa": "/əˈsɪst/",
+            "meaningVi": "hỗ trợ"
+          },
+          {
+            "word": "learners",
+            "ipa": "/ˈlɜːrnərz/",
+            "meaningVi": "người học"
+          },
+          {
+            "word": "curiosity",
+            "ipa": "/ˌkjʊriˈɑːsəti/",
+            "meaningVi": "sự tò mò học hỏi"
+          }
         ]
       }
     ]
@@ -354,9 +618,21 @@
         "defaultVoiceName": "en-US-JennyNeural",
         "difficultyRank": 1,
         "focusWords": [
-          { "word": "bright", "ipa": "/braɪt/", "meaningVi": "sáng" },
-          { "word": "lights", "ipa": "/laɪts/", "meaningVi": "bóng đèn" },
-          { "word": "leaving", "ipa": "/ˈliːvɪŋ/", "meaningVi": "rời đi" }
+          {
+            "word": "bright",
+            "ipa": "/braɪt/",
+            "meaningVi": "sáng"
+          },
+          {
+            "word": "lights",
+            "ipa": "/laɪts/",
+            "meaningVi": "bóng đèn"
+          },
+          {
+            "word": "leaving",
+            "ipa": "/ˈliːvɪŋ/",
+            "meaningVi": "rời đi"
+          }
         ]
       },
       {
@@ -368,9 +644,21 @@
         "defaultVoiceName": "en-GB-SoniaNeural",
         "difficultyRank": 1,
         "focusWords": [
-          { "word": "plastic", "ipa": "/ˈplæstɪk/", "meaningVi": "nhựa" },
-          { "word": "bottles", "ipa": "/ˈbɑːtlz/", "meaningVi": "chai lọ" },
-          { "word": "playground", "ipa": "/ˈpleɪɡraʊnd/", "meaningVi": "sân chơi" }
+          {
+            "word": "plastic",
+            "ipa": "/ˈplæstɪk/",
+            "meaningVi": "nhựa"
+          },
+          {
+            "word": "bottles",
+            "ipa": "/ˈbɑːtlz/",
+            "meaningVi": "chai lọ"
+          },
+          {
+            "word": "playground",
+            "ipa": "/ˈpleɪɡraʊnd/",
+            "meaningVi": "sân chơi"
+          }
         ]
       },
       {
@@ -382,9 +670,21 @@
         "defaultVoiceName": "en-US-GuyNeural",
         "difficultyRank": 2,
         "focusWords": [
-          { "word": "pocket", "ipa": "/ˈpɑːkɪt/", "meaningVi": "bỏ túi" },
-          { "word": "dictionary", "ipa": "/ˈdɪkʃəneri/", "meaningVi": "từ điển" },
-          { "word": "words", "ipa": "/wɜːrdz/", "meaningVi": "từ vựng" }
+          {
+            "word": "pocket",
+            "ipa": "/ˈpɑːkɪt/",
+            "meaningVi": "bỏ túi"
+          },
+          {
+            "word": "dictionary",
+            "ipa": "/ˈdɪkʃəneri/",
+            "meaningVi": "từ điển"
+          },
+          {
+            "word": "words",
+            "ipa": "/wɜːrdz/",
+            "meaningVi": "từ vựng"
+          }
         ]
       },
       {
@@ -396,9 +696,251 @@
         "defaultVoiceName": "en-US-JennyNeural",
         "difficultyRank": 2,
         "focusWords": [
-          { "word": "never", "ipa": "/ˈnevər/", "meaningVi": "không bao giờ" },
-          { "word": "puzzle", "ipa": "/ˈpʌzl/", "meaningVi": "câu đố" },
-          { "word": "challenging", "ipa": "/ˈtʃælɪndʒɪŋ/", "meaningVi": "thử thách" }
+          {
+            "word": "never",
+            "ipa": "/ˈnevər/",
+            "meaningVi": "không bao giờ"
+          },
+          {
+            "word": "puzzle",
+            "ipa": "/ˈpʌzl/",
+            "meaningVi": "câu đố"
+          },
+          {
+            "word": "challenging",
+            "ipa": "/ˈtʃælɪndʒɪŋ/",
+            "meaningVi": "thử thách"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "studentEmail": "student2@helix.com",
+    "slug": "personal-starter-5-family-kitchen",
+    "title": "My Family Kitchen & Mealtime (A1)",
+    "description": "Simple personal starter pack for home kitchen words and warm family meals.",
+    "cefrLevel": "A1",
+    "topicTag": "Cap 1 - Personal Kitchen",
+    "items": [
+      {
+        "orderIndex": 1,
+        "englishText": "Mother slices fresh red apples in the sunny kitchen.",
+        "vietnameseMeaning": "Mẹ gọt những quả táo đỏ tươi trong căn bếp đầy nắng.",
+        "ipaTranscription": "ˈmʌðər · ˈæpl · ˈkɪtʃɪn",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 1,
+        "focusWords": [
+          {
+            "word": "mother",
+            "ipa": "/ˈmʌðər/",
+            "meaningVi": "mẹ"
+          },
+          {
+            "word": "apple",
+            "ipa": "/ˈæpl/",
+            "meaningVi": "quả táo"
+          },
+          {
+            "word": "kitchen",
+            "ipa": "/ˈkɪtʃɪn/",
+            "meaningVi": "nhà bếp"
+          }
+        ]
+      },
+      {
+        "orderIndex": 2,
+        "englishText": "Put warm white rice neatly into every small bowl.",
+        "vietnameseMeaning": "Xới cơm trắng nóng gọn gàng vào từng chiếc bát nhỏ.",
+        "ipaTranscription": "raɪs · bəʊl",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 1,
+        "focusWords": [
+          {
+            "word": "rice",
+            "ipa": "/raɪs/",
+            "meaningVi": "cơm trắng"
+          },
+          {
+            "word": "bowl",
+            "ipa": "/bəʊl/",
+            "meaningVi": "cái bát"
+          }
+        ]
+      },
+      {
+        "orderIndex": 3,
+        "englishText": "Please bring two clean spoons and four dinner plates.",
+        "vietnameseMeaning": "Làm ơn mang giúp hai chiếc thìa sạch và bốn cái đĩa ăn tối.",
+        "ipaTranscription": "spuːn · pleɪt · ˈdɪnər",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 1,
+        "focusWords": [
+          {
+            "word": "spoon",
+            "ipa": "/spuːn/",
+            "meaningVi": "cái thìa"
+          },
+          {
+            "word": "plate",
+            "ipa": "/pleɪt/",
+            "meaningVi": "cái đĩa"
+          },
+          {
+            "word": "dinner",
+            "ipa": "/ˈdɪnər/",
+            "meaningVi": "bữa tối"
+          }
+        ]
+      },
+      {
+        "orderIndex": 4,
+        "englishText": "My family shares soft bread and hot tea every evening.",
+        "vietnameseMeaning": "Gia đình em cùng thưởng thức bánh mì mềm và trà ấm mỗi tối.",
+        "ipaTranscription": "bred · tiː",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "bread",
+            "ipa": "/bred/",
+            "meaningVi": "bánh mì"
+          },
+          {
+            "word": "tea",
+            "ipa": "/tiː/",
+            "meaningVi": "trà ấm"
+          }
+        ]
+      },
+      {
+        "orderIndex": 5,
+        "englishText": "After dinner, children help clean the dining table together.",
+        "vietnameseMeaning": "Sau bữa tối, các con cùng phụ giúp lau dọn bàn ăn.",
+        "ipaTranscription": "ˈdɪnər · ˈkɪtʃɪn",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "dinner",
+            "ipa": "/ˈdɪnər/",
+            "meaningVi": "bữa tối"
+          },
+          {
+            "word": "kitchen",
+            "ipa": "/ˈkɪtʃɪn/",
+            "meaningVi": "nhà bếp"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "studentEmail": "student2@helix.com",
+    "slug": "personal-starter-6-debate-connectors",
+    "title": "Personal IELTS Debate Connectors (B2)",
+    "description": "High-impact discourse markers and critical-thinking sentences curated for student2 review.",
+    "cefrLevel": "B2",
+    "topicTag": "Cap 3 - Personal Rhetoric",
+    "items": [
+      {
+        "orderIndex": 1,
+        "englishText": "Although digital tools speed up reading, critical focus still matters.",
+        "vietnameseMeaning": "Mặc dù công cụ số tăng tốc đọc hiểu, sự tập trung phản biện vẫn rất quan trọng.",
+        "ipaTranscription": "ɔːlˈðəʊ · ˈkrɪtɪkl",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "although",
+            "ipa": "/ɔːlˈðəʊ/",
+            "meaningVi": "mặc dù"
+          },
+          {
+            "word": "critical",
+            "ipa": "/ˈkrɪtɪkl/",
+            "meaningVi": "phản biện"
+          }
+        ]
+      },
+      {
+        "orderIndex": 2,
+        "englishText": "Clean public data is essential; therefore, students verify every source.",
+        "vietnameseMeaning": "Dữ liệu công khai sạch rất thiết yếu; do đó học sinh cần kiểm chứng mọi nguồn tin.",
+        "ipaTranscription": "ˈðerfɔːr · ˈevɪdəns",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "therefore",
+            "ipa": "/ˈðerfɔːr/",
+            "meaningVi": "do đó"
+          },
+          {
+            "word": "evidence",
+            "ipa": "/ˈevɪdəns/",
+            "meaningVi": "bằng chứng"
+          }
+        ]
+      },
+      {
+        "orderIndex": 3,
+        "englishText": "Every respectful classroom debate considers historical context carefully.",
+        "vietnameseMeaning": "Mọi cuộc tranh biện tôn trọng trên lớp đều xem xét kỹ bối cảnh lịch sử.",
+        "ipaTranscription": "dɪˈbeɪt · ˈkɒntekst",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 3,
+        "focusWords": [
+          {
+            "word": "debate",
+            "ipa": "/dɪˈbeɪt/",
+            "meaningVi": "tranh luận"
+          },
+          {
+            "word": "context",
+            "ipa": "/ˈkɒntekst/",
+            "meaningVi": "bối cảnh"
+          }
+        ]
+      },
+      {
+        "orderIndex": 4,
+        "englishText": "However, short slogans rarely explain complex economic policy trade-offs.",
+        "vietnameseMeaning": "Tuy nhiên, khẩu hiệu ngắn hiếm khi giải thích đủ sự đánh đổi của chính sách kinh tế.",
+        "ipaTranscription": "haʊˈevər · ˈpɒləsi",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 3,
+        "focusWords": [
+          {
+            "word": "however",
+            "ipa": "/haʊˈevər/",
+            "meaningVi": "tuy nhiên"
+          },
+          {
+            "word": "policy",
+            "ipa": "/ˈpɒləsi/",
+            "meaningVi": "chính sách"
+          }
+        ]
+      },
+      {
+        "orderIndex": 5,
+        "englishText": "Furthermore, persuasive writing pairs clear logic with verified evidence.",
+        "vietnameseMeaning": "Hơn nữa, bài viết thuyết phục luôn kết hợp lập luận rõ với bằng chứng xác thực.",
+        "ipaTranscription": "ˌfɜːrðərˈmɔːr · ˈevɪdəns",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 3,
+        "focusWords": [
+          {
+            "word": "furthermore",
+            "ipa": "/ˌfɜːrðərˈmɔːr/",
+            "meaningVi": "hơn nữa"
+          },
+          {
+            "word": "evidence",
+            "ipa": "/ˈevɪdəns/",
+            "meaningVi": "bằng chứng"
+          }
         ]
       }
     ]

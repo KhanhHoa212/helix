@@ -245,3 +245,30 @@ export const DolphinLauncherSvg = memo(function DolphinLauncherSvg({
     </svg>
   );
 });
+
+/**
+ * Clean vector Phin dolphin badge for combo cheer callouts.
+ */
+export const DolphinBadgeSvg = memo(function DolphinBadgeSvg() {
+  return (
+    <svg viewBox="0 0 56 56" className="h-full w-full" fill="none" aria-hidden="true">
+      <rect x="2" y="2" width="52" height="52" rx="14" fill="#0284c7" />
+      <path
+        d="M12 36 C15 21 27 14 40 16 C43 17 46 21 47 24 C42 25 39 24 37 23 C36 28 32 33 26 35 L23 43 L19 36 C16 37 13 37 12 36 Z"
+        fill="#e0f2fe"
+      />
+      <path
+        d="M27 16 L31 9 L34 16 Z"
+        fill="#7dd3fc"
+      />
+      <circle cx="38.5" cy="20" r="1.8" fill="#0f172a" />
+      <circle cx="39.2" cy="19.4" r="0.6" fill="#ffffff" />
+      <path
+        d="M40 24.5 Q42.5 26 44.5 24"
+        stroke="#0284c7"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+});

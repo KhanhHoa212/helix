@@ -171,6 +171,30 @@ export const gameSfx = {
     });
   },
 
+  playWrongKeyTap() {
+    playTone(220, 55, {
+      type: "triangle",
+      gainPeak: 0.032,
+      slideToFreq: 140,
+    });
+  },
+
+  playHintReveal() {
+    playTone(620, 85, {
+      type: "sine",
+      gainPeak: 0.05,
+      slideToFreq: 880,
+    });
+  },
+
+  playTargetLock() {
+    playTone(740, 45, {
+      type: "sine",
+      gainPeak: 0.035,
+      slideToFreq: 920,
+    });
+  },
+
   playWordExplosion(combo: number) {
     const rootFreq =
       540 * Math.pow(2, Math.min(Math.max(combo - 1, 0), 7) / 12);

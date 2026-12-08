@@ -44,6 +44,7 @@ import {
 } from "../utils/rainLaneScheduler";
 import {
   ArenaBackdrop,
+  DolphinBadgeSvg,
   DolphinLauncherSvg,
   MeteorRockSvg,
 } from "./ArenaArt";
@@ -90,6 +91,15 @@ interface ExplosionParticle {
   vy: number;
   color: string;
   size: number;
+  rotationDeg: number;
+  bornAt: number;
+}
+
+interface ShockwaveRing {
+  id: string;
+  xPct: number;
+  yPct: number;
+  color: string;
   bornAt: number;
 }
 
@@ -112,6 +122,7 @@ interface SimState {
   popups: MeaningBurstPopup[];
   lastFeedback: MeaningBurstPopup | null;
   particles: ExplosionParticle[];
+  shockwaves: ShockwaveRing[];
   queueIdx: number;
   lastSpawnAt: number;
   lastLaneX: number | null;
@@ -138,6 +149,7 @@ interface FrameSnapshot {
   popups: MeaningBurstPopup[];
   lastFeedback: MeaningBurstPopup | null;
   particles: ExplosionParticle[];
+  shockwaves: ShockwaveRing[];
   progressIndex: number;
   totalTargets: number;
   hearts: number;
@@ -179,6 +191,7 @@ function createInitialSim(totalTargets: number): SimState {
     popups: [],
     lastFeedback: null,
     particles: [],
+    shockwaves: [],
     queueIdx: 0,
     lastSpawnAt: 0,
     lastLaneX: null,
@@ -207,6 +220,7 @@ function makeSnapshot(sim: SimState, totalTargets: number): FrameSnapshot {
     popups: [...sim.popups],
     lastFeedback: sim.lastFeedback,
     particles: [...sim.particles],
+    shockwaves: [...sim.shockwaves],
     progressIndex: Math.min(totalTargets, sim.hits + sim.misses),
     totalTargets,
     hearts: sim.hearts,
@@ -217,6 +231,44 @@ function makeSnapshot(sim: SimState, totalTargets: number): FrameSnapshot {
     damageFlashAt: sim.damageFlashAt,
     phinCheer: sim.phinCheer,
   };
+}
+
+function emitImpactBurst(
+  sim: SimState,
+  xPct: number,
+  yPct: number,
+  count: number,
+  colors: readonly string[],
+  ringColor: string,
+  now: number,
+  speedRange: [number, number] = [20, 44],
+  sizeRange: [number, number] = [0.9, 1.8],
+): void {
+  sim.shockwaves.push({
+    id: `ring-${now}-${Math.round(xPct)}-${Math.round(yPct)}`,
+    xPct,
+    yPct,
+    color: ringColor,
+    bornAt: now,
+  });
+
+  const [minSpeed, maxSpeed] = speedRange;
+  const [minSize, maxSize] = sizeRange;
+  for (let i = 0; i < count; i += 1) {
+    const angle = (i / count) * Math.PI * 2 + (Math.random() - 0.5) * 0.4;
+    const speed = minSpeed + Math.random() * (maxSpeed - minSpeed);
+    sim.particles.push({
+      id: `spark-${now}-${i}`,
+      xPct,
+      yPct,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed,
+      color: colors[i % colors.length],
+      size: minSize + Math.random() * (maxSize - minSize),
+      rotationDeg: Math.round(Math.random() * 360),
+      bornAt: now,
+    });
+  }
 }
 
 function recordPopupFeedback(
@@ -592,6 +644,7 @@ export function WordShooterArena({
           sim.lastFeedback = null;
         }
         sim.particles = sim.particles.filter((p) => now - p.bornAt < 550);
+        sim.shockwaves = sim.shockwaves.filter((s) => now - s.bornAt < 460);
         if (sim.phinCheer && now - sim.phinCheer.bornAt > 2800) {
           sim.phinCheer = null;
         }
@@ -599,6 +652,7 @@ export function WordShooterArena({
           p.xPct += p.vx * dtSec;
           p.yPct += p.vy * dtSec;
           p.vy += 16 * dtSec;
+          p.rotationDeg = (p.rotationDeg + 220 * dtSec) % 360;
         }
 
         const outcome = resolveRoundOutcome(
@@ -672,6 +726,7 @@ export function WordShooterArena({
 
       if (!locked) {
         sim.turretFlashAt = now;
+        gameSfx.playWrongKeyTap();
         return;
       }
 
@@ -679,6 +734,7 @@ export function WordShooterArena({
       if (charLower !== expectedChar) {
         locked.wrongFlashAt = now;
         sim.turretFlashAt = now;
+        gameSfx.playWrongKeyTap();
         return;
       }
 
@@ -715,28 +771,16 @@ export function WordShooterArena({
 
         gameSfx.playWordExplosion(sim.combo);
 
-        // Spawn sparkling burst particles around destroyed capsule
-        const sparkColors = [
-          "#fde047",
-          "#38bdf8",
-          "#4ade80",
-          "#f472b6",
-          "#fb923c",
-        ];
-        for (let i = 0; i < 14; i += 1) {
-          const angle = (i / 14) * Math.PI * 2 + (Math.random() - 0.5) * 0.4;
-          const speed = 20 + Math.random() * 24;
-          sim.particles.push({
-            id: `spark-${now}-${i}`,
-            xPct: locked.xPct,
-            yPct: locked.yPct,
-            vx: Math.cos(angle) * speed,
-            vy: Math.sin(angle) * speed,
-            color: sparkColors[i % sparkColors.length],
-            size: 0.9 + Math.random() * 0.9,
-            bornAt: now,
-          });
-        }
+        // Spawn shockwave & sparkling burst particles around destroyed capsule
+        emitImpactBurst(
+          sim,
+          locked.xPct,
+          locked.yPct,
+          14,
+          ["#fde047", "#38bdf8", "#4ade80", "#f472b6", "#fb923c"],
+          subMode === "sound" ? "#fbbf24" : "#38bdf8",
+          now,
+        );
 
         const outcome = resolveRoundOutcome(
           {
@@ -808,6 +852,7 @@ export function WordShooterArena({
     const nextChar = targetEntity.target.cleanKey[targetEntity.typedCount];
     if (!nextChar) return;
     sim.hintsUsed += 1;
+    gameSfx.playHintReveal();
     handleShootCharacter(nextChar);
   }, [handleShootCharacter]);
 
@@ -874,27 +919,17 @@ export function WordShooterArena({
 
         gameSfx.playWordExplosion(sim.combo);
 
-        const sparkColors = [
-          "#fde047",
-          "#f97316",
-          "#ef4444",
-          "#38bdf8",
-          "#ec4899",
-        ];
-        for (let i = 0; i < 20; i += 1) {
-          const angle = (i / 20) * Math.PI * 2 + (Math.random() - 0.5) * 0.4;
-          const speed = 25 + Math.random() * 30;
-          sim.particles.push({
-            id: `spark-meteor-${now}-${i}`,
-            xPct: meteor.xPct,
-            yPct: meteor.yPct,
-            vx: Math.cos(angle) * speed,
-            vy: Math.sin(angle) * speed,
-            color: sparkColors[i % sparkColors.length],
-            size: 1.2 + Math.random() * 1.2,
-            bornAt: now,
-          });
-        }
+        emitImpactBurst(
+          sim,
+          meteor.xPct,
+          meteor.yPct,
+          20,
+          ["#fde047", "#f97316", "#ef4444", "#38bdf8", "#ec4899"],
+          "#fb923c",
+          now,
+          [25, 55],
+          [1.2, 2.4],
+        );
 
         const outcome = resolveRoundOutcome(
           {
@@ -1065,7 +1100,9 @@ export function WordShooterArena({
     <div
       onPointerDown={() => gameSfx.warmup()}
       className={`relative overflow-hidden rounded-[22px] border-2 bg-gradient-to-b shadow-[0_14px_34px_rgb(8,46,79,0.22)] select-none transition-transform ${stageBackdropClass} ${
-        damageFlashing ? "ring-4 ring-rose-500/80" : ""
+        damageFlashing
+          ? "ring-4 ring-rose-500/80 motion-safe:translate-x-[2px] motion-safe:scale-[0.996]"
+          : ""
       }`}
       style={{ minHeight: "560px" }}
     >
@@ -1083,9 +1120,17 @@ export function WordShooterArena({
             <span className="tabular-nums">{frame.scoreXp}</span>
           </div>
           {frame.combo >= 2 && (
-            <div className="inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-amber-500 to-rose-500 px-3 py-1 text-xs font-black text-white shadow-md animate-pulse">
+            <div className="inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-amber-500 to-rose-500 px-3 py-1 text-xs font-black text-white shadow-md">
               <Sparkles size={12} />
               <span>{frame.combo}x COMBO</span>
+              <span className="h-1.5 w-10 overflow-hidden rounded-full bg-black/25">
+                <span
+                  className="block h-full rounded-full bg-white transition-all duration-150"
+                  style={{
+                    width: `${Math.min(100, frame.combo * 10)}%`,
+                  }}
+                />
+              </span>
             </div>
           )}
         </div>
@@ -1247,16 +1292,33 @@ export function WordShooterArena({
           />
         )}
 
-        {/* Burst Explosion Particles */}
+        {/* Expanding Shockwave Rings */}
+        {frame.shockwaves.map((ring) => {
+          const progress = Math.min(1, (nowClock - ring.bornAt) / 460);
+          return (
+            <circle
+              key={ring.id}
+              cx={ring.xPct}
+              cy={ring.yPct}
+              r={2 + progress * 11}
+              fill="none"
+              stroke={ring.color}
+              strokeWidth={1.1 * (1 - progress * 0.6)}
+              opacity={Math.max(0, (1 - progress) * 0.78)}
+            />
+          );
+        })}
+
+        {/* Burst Explosion Shards */}
         {frame.particles.map((p) => {
           const ageRatio = Math.min(1, (nowClock - p.bornAt) / 550);
           const opacity = Math.max(0, 1 - ageRatio);
+          const s = p.size * (1 - ageRatio * 0.35);
           return (
-            <circle
+            <polygon
               key={p.id}
-              cx={p.xPct}
-              cy={p.yPct}
-              r={p.size * (1 - ageRatio * 0.4)}
+              points={`0,${-s * 1.4} ${s},0 0,${s * 1.4} ${-s},0`}
+              transform={`translate(${p.xPct} ${p.yPct}) rotate(${p.rotationDeg})`}
               fill={p.color}
               opacity={opacity}
             />
@@ -1296,6 +1358,7 @@ export function WordShooterArena({
                   type="button"
                   onClick={() => {
                     simRef.current.lockedUid = entity.uid;
+                    gameSfx.playTargetLock();
                   }}
                   className={`flex flex-col items-center gap-1.5 rounded-2xl border-2 px-4 py-2.5 backdrop-blur-sm text-center cursor-pointer transition-transform ${pillTheme} ${
                     isLocked ? "ring-4 ring-amber-300/80 scale-105" : ""
@@ -1401,6 +1464,7 @@ export function WordShooterArena({
                   type="button"
                   onClick={() => {
                     simRef.current.lockedUid = entity.uid;
+                    gameSfx.playTargetLock();
                   }}
                   className={`inline-flex items-center rounded-full border-2 px-4 py-1.5 text-base sm:text-lg font-black tracking-wide backdrop-blur-sm cursor-pointer transition-transform ${pillTheme} ${
                     isLocked ? "ring-4 ring-sky-300/80 scale-110" : ""
@@ -1496,12 +1560,7 @@ export function WordShooterArena({
           </div>
 
           <div className="relative flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl border-2 border-sky-300/80 bg-gradient-to-b from-sky-400 to-brand-700 p-0.5 shadow-lg ring-2 ring-white/40">
-            <img
-              src="/assets/games/spelling-bee.webp"
-              alt="Phin the Dolphin"
-              decoding="async"
-              className="h-full w-full object-cover rounded-xl"
-            />
+            <DolphinBadgeSvg />
             <span className="absolute -top-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-amber-400 text-slate-950 shadow-xs">
               <Sparkles size={10} />
             </span>

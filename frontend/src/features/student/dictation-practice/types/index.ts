@@ -4,6 +4,8 @@ export type DictationPlayStyle = "Challenge" | "Chill";
 
 export type DictationBlankStrategy = "QuickFill" | "FullSentence";
 
+export type DictationGradeBand = "Cap1" | "Cap2" | "Cap3";
+
 export interface FocusWord {
   word: string;
   ipa?: string | null;
@@ -17,6 +19,7 @@ export interface PracticeStageSummary {
   description: string;
   category: string;
   cefrLevel: string;
+  gradeBand?: DictationGradeBand | string;
   topicTag: string;
   estimatedMinutes: number;
   itemCount: number;
@@ -49,6 +52,7 @@ export interface PracticeStageDetail {
   description: string;
   category: string;
   cefrLevel: string;
+  gradeBand?: DictationGradeBand | string;
   topicTag: string;
   estimatedMinutes: number;
   source: string;

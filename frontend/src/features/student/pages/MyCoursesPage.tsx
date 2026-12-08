@@ -17,9 +17,9 @@ import {
   SkeletonState,
 } from "@/components/common/AsyncStates";
 import { sessionsApi } from "@/features/sessions/api/sessionsApi";
-import { classesApi } from "@/features/coordinator/api/classesApi";
+import { classesApi } from "@/features/classes/api/classesApi";
 import { assignmentsApi } from "@/features/assignments/api/assignmentsApi";
-import type { ClassStatus } from "@/features/coordinator/types";
+import type { ClassStatus } from "@/features/classes/types";
 import { useApiResource } from "@/shared/hooks/useApiResource";
 import { collectPagedItems } from "@/shared/api/collectPagedItems";
 import StudentAttendanceReport from "@/features/student/components/StudentAttendanceReport";

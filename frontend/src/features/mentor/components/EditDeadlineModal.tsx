@@ -3,12 +3,16 @@ import {
   mentorMessage,
   mentorText,
 } from "@/features/mentor/i18n";
-
 import { useTranslation } from "@/shared/i18n";
-
-import React, { useRef, useState } from "react";
-import { Clock, Save, X } from "lucide-react";
-import { Button, Toast } from "@/components/ui";
+import React, { useId, useRef, useState } from "react";
+import { Clock, Save } from "lucide-react";
+import {
+  Button,
+  Field,
+  InlineNotice,
+  Modal,
+  fieldControlClassName,
+} from "@/components/ui";
 import { assignmentsApi } from "@/features/assignments/api/assignmentsApi";
 import { normalizeApiError } from "@/shared/api/apiError";
 import type { Assignment } from "@/features/assignments/types";
@@ -29,6 +33,7 @@ export const EditDeadlineModal: React.FC<EditDeadlineModalProps> = ({
   onSuccess,
 }) => {
   useTranslation("mentor");
+  const formId = useId();
   const [deadline, setDeadline] = useState(() => {
     if (
       isReopen ||
@@ -90,80 +95,73 @@ export const EditDeadlineModal: React.FC<EditDeadlineModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-[75] flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm">
-      <div className="bg-white rounded-xl shadow-xl border border-slate-200 w-full max-w-md overflow-hidden animate-in fade-in zoom-in-95 duration-150">
-        <div className="p-4 border-b border-slate-100 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <Clock className="w-5 h-5 text-brand-600" />
-            <h3 className="text-sm font-bold text-slate-900">
-              {isReopen
-                ? mentorText("reopenAssignment2")
-                : mentorText("updateDeadline")}
-            </h3>
-          </div>
-          <button
+    <Modal
+      open
+      size="sm"
+      onClose={busy ? undefined : onClose}
+      title={
+        <span className="inline-flex items-center gap-2.5">
+          <span className="grid size-8 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-700">
+            <Clock size={16} aria-hidden="true" />
+          </span>
+          <span>
+            {isReopen
+              ? mentorText("reopenAssignment2")
+              : mentorText("updateDeadline")}
+          </span>
+        </span>
+      }
+      description={
+        <>
+          {isReopen
+            ? mentorText("reopeningSubmissionsFor")
+            : mentorText("extendingDeadlineFor")}{" "}
+          <strong className="font-semibold text-ink">{assignment.title}</strong>
+        </>
+      }
+      footer={
+        <>
+          <Button
             type="button"
-            aria-label={mentorText("closeDeadlineDialog")}
-            disabled={busy}
+            variant="secondary"
             onClick={onClose}
-            className="text-slate-400 hover:text-slate-600"
+            disabled={busy}
           >
-            <X className="w-5 h-5" />
-          </button>
-        </div>
+            {mentorText("cancel")}
+          </Button>
+          <Button type="submit" form={formId} icon={Save} disabled={busy}>
+            {busy
+              ? mentorText("processing")
+              : isReopen
+                ? mentorText("reopenAssignment2")
+                : mentorText("saveDeadline")}
+          </Button>
+        </>
+      }
+    >
+      <form id={formId} onSubmit={handleSubmit} className="space-y-4">
+        {feedback && (
+          <InlineNotice
+            tone={feedback.tone === "danger" ? "danger" : "info"}
+            title={<MentorNotice message={feedback.text} />}
+          />
+        )}
 
-        <form onSubmit={handleSubmit} className="p-4 space-y-4">
-          {feedback && (
-            <Toast tone={feedback.tone} onClose={() => setFeedback(null)}>
-              <MentorNotice message={feedback.text} />
-            </Toast>
-          )}
-
-          <div>
-            <p className="text-xs text-slate-600 mb-2">
-              {isReopen
-                ? mentorText("reopeningSubmissionsFor")
-                : mentorText("extendingDeadlineFor")}
-              <strong className="text-slate-900">{assignment.title}</strong>
-            </p>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">
-              {mentorText("newDeadlineLocalTime")}{" "}
-            </label>
-            <input
-              type="datetime-local"
-              required
-              disabled={busy}
-              value={deadline}
-              onChange={(e) => setDeadline(e.target.value)}
-              className="w-full text-sm px-3 py-2 rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500"
-            />
-            <p className="text-[11px] text-slate-400 mt-1">
-              {mentorText(
-                "theNewDeadlineMustBeInTheFutureItWillBeConverted",
-              )}{" "}
-            </p>
-          </div>
-
-          <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
-            <Button
-              type="button"
-              variant="ghost"
-              onClick={onClose}
-              disabled={busy}
-            >
-              {mentorText("cancel")}{" "}
-            </Button>
-            <Button type="submit" disabled={busy}>
-              <Save className="w-4 h-4 mr-1" />
-              {busy
-                ? mentorText("processing")
-                : isReopen
-                  ? mentorText("reopenAssignment2")
-                  : mentorText("saveDeadline")}
-            </Button>
-          </div>
-        </form>
-      </div>
-    </div>
+        <Field
+          label={mentorText("newDeadlineLocalTime")}
+          required
+          hint={mentorText("theNewDeadlineMustBeInTheFutureItWillBeConverted")}
+        >
+          <input
+            type="datetime-local"
+            required
+            disabled={busy}
+            value={deadline}
+            onChange={(e) => setDeadline(e.target.value)}
+            className={fieldControlClassName}
+          />
+        </Field>
+      </form>
+    </Modal>
   );
 };

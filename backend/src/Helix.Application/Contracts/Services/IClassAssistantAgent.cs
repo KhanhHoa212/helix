@@ -8,6 +8,17 @@ public sealed record AssistantAgentMessage(
     string Role, // "user" | "model"
     string Content);
 
+public sealed record AssistantCreatedContext(
+    long? ProgramId,
+    string? ProgramName,
+    long? CourseId,
+    string? CourseName,
+    long? ClassId,
+    string? ClassName,
+    string? ClassMentorName,
+    int? ClassCapacity,
+    int? ClassSessionsCount);
+
 public sealed record AssistantAgentRequest(
     string CoordinatorMessage,
     DateOnly Today,
@@ -18,7 +29,8 @@ public sealed record AssistantAgentRequest(
     IReadOnlyList<AssistantProgramOption> OpenPrograms,
     IReadOnlyList<TimetableSlot> Timetable,
     bool TimetableConfigured,
-    IAssistantTurnProgress? Progress = null);
+    IAssistantTurnProgress? Progress = null,
+    AssistantCreatedContext? RecentlyCreated = null);
 
 public sealed record AssistantAgentExecutionState(
     ClassAssistantDraft CurrentDraft,

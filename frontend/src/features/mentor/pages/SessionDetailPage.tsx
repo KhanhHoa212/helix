@@ -19,12 +19,12 @@ import {
   Button,
   DataTable,
   Field,
-  PageHeader,
   Section,
   StatusBadge,
   Toast,
   type DataTableColumn,
 } from "@/components/ui";
+import { WorkspacePageHeader } from "@/components/common/WorkspacePageHeader";
 import ConfirmDialog from "@/components/common/ConfirmDialog";
 import Pagination from "@/components/common/Pagination";
 import {
@@ -264,17 +264,17 @@ export default function SessionDetailPage() {
     },
   ];
   return (
-    <>
-      <PageHeader
-        eyebrow={mentorText("mentor2")}
+    <div className="space-y-5">
+      <WorkspacePageHeader
         title={mentorText("sessionWorkspace")}
-        description={mentorText(
-          "updateTeachingDetailsManageSessionMaterialsAndCompleteTheSession",
-        )}
         actions={
           selected?.status === "Upcoming" ? (
-            <Button icon={CheckCircle2} onClick={() => setCompleting(true)}>
-              {mentorText("completeSession")}{" "}
+            <Button
+              size="sm"
+              icon={CheckCircle2}
+              onClick={() => setCompleting(true)}
+            >
+              {mentorText("completeSession")}
             </Button>
           ) : null
         }
@@ -310,7 +310,7 @@ export default function SessionDetailPage() {
           />
         ) : (
           <>
-            <div className="mb-5 flex min-h-[74px] items-center justify-between border border-line bg-white px-[18px] py-[13px]">
+            <div className="mb-5 flex min-h-[74px] items-center justify-between rounded-xl border border-line bg-surface-muted/50 px-4 py-3">
               <div className="grid gap-1">
                 <strong className="text-ink">{selected.className}</strong>
                 <small className="text-ink-subtle">
@@ -423,6 +423,6 @@ export default function SessionDetailPage() {
           <MentorNotice message={feedback.text} />
         </Toast>
       ) : null}
-    </>
+    </div>
   );
 }

@@ -34,19 +34,12 @@ public sealed class GetClassMessageInboxQueryHandler
 
         if (actor.Role == UserRole.Student)
         {
-            var enrolledClassIds = await _context.Enrollments.AsNoTracking()
+            var enrolledClassIds = _context.Enrollments.AsNoTracking()
                 .Where(e => e.StudentId == actor.Id && e.Status == EnrollmentStatus.Active)
-                .Select(e => e.ClassId)
-                .Distinct()
-                .ToListAsync(cancellationToken);
-
-            if (enrolledClassIds.Count == 0)
-            {
-                return new ClassMessageInboxSummaryDto(0, []);
-            }
+                .Select(e => e.ClassId);
 
             classes = await _context.Classes.AsNoTracking()
-                .Where(c => enrolledClassIds.Contains(c.Id) && c.Status != ClassStatus.Archived)
+                .Where(c => c.Status != ClassStatus.Archived && enrolledClassIds.Contains(c.Id))
                 .Select(c => new ClassCandidate(
                     c.Id,
                     c.Name,
@@ -56,11 +49,9 @@ public sealed class GetClassMessageInboxQueryHandler
         }
         else if (actor.Role == UserRole.Mentor)
         {
-            var sessionClassIds = await _context.Sessions.AsNoTracking()
+            var sessionClassIds = _context.Sessions.AsNoTracking()
                 .Where(s => s.MentorId == actor.Id)
-                .Select(s => s.ClassId)
-                .Distinct()
-                .ToListAsync(cancellationToken);
+                .Select(s => s.ClassId);
 
             classes = await _context.Classes.AsNoTracking()
                 .Where(c => c.Status != ClassStatus.Archived
@@ -92,37 +83,41 @@ public sealed class GetClassMessageInboxQueryHandler
             messagesQuery = messagesQuery.Where(m => m.StudentId == actor.Id);
         }
 
-        var rawMessages = await messagesQuery
-            .Select(m => new
+        var groupedSummaries = await messagesQuery
+            .GroupBy(m => m.ClassId)
+            .Select(g => new
             {
-                m.Id,
-                m.ClassId,
-                m.StudentId,
-                StudentName = m.Student != null ? m.Student.FullName : null,
-                m.SenderId,
-                m.Content,
-                m.CreatedAt,
-                m.ReadAt,
-                HasAttachments = m.Attachments.Any()
+                ClassId = g.Key,
+                MessageCount = g.Count(),
+                UnreadCount = g.Count(m => m.SenderId != actor.Id && m.ReadAt == null),
+                Latest = g.OrderByDescending(m => m.CreatedAt).ThenByDescending(m => m.Id)
+                    .Select(m => new
+                    {
+                        m.Content,
+                        m.CreatedAt,
+                        m.StudentId,
+                        StudentName = m.Student != null ? m.Student.FullName : null,
+                        HasAttachments = m.Attachments.Any()
+                    })
+                    .FirstOrDefault()
             })
             .ToListAsync(cancellationToken);
 
-        var statsByClass = rawMessages
-            .GroupBy(m => m.ClassId)
+        var statsByClass = groupedSummaries
+            .Where(g => g.Latest != null)
             .ToDictionary(
-                g => g.Key,
+                g => g.ClassId,
                 g =>
                 {
-                    var latest = g.OrderByDescending(m => m.CreatedAt).ThenByDescending(m => m.Id).First();
-                    var unread = g.Count(m => m.SenderId != actor.Id && m.ReadAt == null);
+                    var latest = g.Latest!;
                     var preview = string.IsNullOrWhiteSpace(latest.Content)
                         ? null
                         : latest.Content.Length > 120
                             ? latest.Content[..120].TrimEnd() + "…"
                             : latest.Content;
                     return new ClassStats(
-                        unread,
-                        g.Count(),
+                        g.UnreadCount,
+                        g.MessageCount,
                         preview,
                         latest.HasAttachments,
                         latest.CreatedAt,

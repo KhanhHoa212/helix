@@ -86,15 +86,20 @@ public class GetSessionByIdQueryHandler : IRequestHandler<GetSessionByIdQuery, S
             throw new ForbiddenAccessException("The session is outside the user's assigned scope.");
         }
 
+        var hasMeetingLink = session.Dto.Status != SessionStatus.Cancelled
+            && !string.IsNullOrWhiteSpace(session.Dto.MeetingLink);
+
         if (actor.Role != UserRole.Student)
         {
-            return session.Dto;
+            return session.Dto with { HasMeetingLink = hasMeetingLink };
         }
 
-        var meetingLink = session.Dto.Status != SessionStatus.Cancelled
-            && SessionJoinWindow.CanJoin(session.Dto.SessionDate, session.Dto.StartTime, _clock.UtcNow)
-                ? session.Dto.MeetingLink
-                : null;
-        return session.Dto with { MeetingLink = meetingLink, RecordingLink = null, Notes = null };
+        return session.Dto with
+        {
+            MeetingLink = hasMeetingLink ? session.Dto.MeetingLink : null,
+            HasMeetingLink = hasMeetingLink,
+            RecordingLink = null,
+            Notes = null
+        };
     }
 }

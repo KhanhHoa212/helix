@@ -2464,7 +2464,7 @@
     "slotTime": "Buổi học và giờ học",
     "status": "Trạng thái",
     "open": "Mở",
-    "schoolSlots": "Khung giờ chung",
+    "schoolSlots": "Khung giờ",
     "schoolSlot": "Khung giờ {{number}}",
     "classSession": "Buổi {{number}}",
     "session": "Buổi học",
@@ -2474,17 +2474,22 @@
     "assignLabel": "Tạo buổi học ngày {{date}}, {{slot}}",
     "createOnDate": "Tạo buổi học ngày {{date}}",
     "assign": "Xếp lịch",
-    "outside": "Buổi học ngoài khung giờ đã cấu hình",
-    "outsideHelp": "Các buổi học này giữ nguyên giờ đã xếp. Chọn một buổi để xem lại lịch.",
+    "outside": "Buổi học ngoài khung giờ",
+    "outsideHelp": "Các buổi học này giữ nguyên giờ đã xếp.",
     "mobileView": "{{title}} trên thiết bị di động",
-    "noScheduled": "Chưa có buổi học được xếp lịch",
+    "noScheduled": "Trống",
     "slotHelp": "Khung giờ học hằng ngày được dùng chung toàn trường. Số buổi trên mỗi thẻ là thứ tự buổi học trong lớp đó.",
+    "slotLegendHint": "Chọn một buổi học để xem chi tiết.",
+    "summarySessions": "{{count}} buổi học",
+    "summaryOnline": "{{count}} trực tuyến",
+    "clearFilters": "Xóa lọc",
     "details": "Chi tiết buổi học",
     "assignAnother": "Xếp thêm lớp",
     "edit": "Chỉnh sửa buổi học",
-    "openClass": "Mở các buổi học của lớp",
+    "openClass": "Vào lớp học",
     "mentorName": "Giảng viên: {{name}}",
-    "meeting": "Mở liên kết phòng học",
+    "meeting": "Vào phòng học trực tuyến",
+    "meetingReady": "Phòng học trực tuyến",
     "cancelSession": "Hủy buổi học",
     "editorDescription": "Chọn khung giờ chung của trường cho lớp này.",
     "saveFailed": "Không thể lưu buổi học",
@@ -7434,10 +7439,12 @@
   },
   "admin": {
     "classWorkspace": {
-      "attendanceNote": "Quản trị viên có thể ghi nhận hoặc sửa điểm danh bất kỳ lúc nào; mọi thay đổi đều được ghi vào nhật ký hệ thống.",
+      "attendanceNote": "Quản trị viên có thể ghi nhận hoặc sửa điểm danh bất kỳ lúc nào. Chọn Có mặt hoặc Vắng rồi bấm Lưu điểm danh cho cả lớp; mọi thay đổi đều được ghi vào nhật ký hệ thống.",
       "attendanceNotStarted": "Buổi học chưa bắt đầu nên chưa thể ghi nhận điểm danh.",
       "attendanceLockedHint": "Đã khóa với mentor",
       "attendanceSaved": "Đã lưu điểm danh của {{name}}.",
+      "attendanceSheetSaved": "Đã lưu điểm danh cho cả lớp.",
+      "manageSessions": "Lịch buổi học",
       "assignmentsIntro": "Mọi bài tập của lớp cùng hạn nộp, thang điểm và tiến độ nộp bài. Chỉ để xem.",
       "noLessonsHelp": "Hãy tạo các buổi học từ lịch học hằng tuần trong phần Cài đặt."
     },
@@ -9226,7 +9233,12 @@
     "refresh": "Kiểm tra danh sách đã lưu mới nhất",
     "completedToday": "Đã điểm danh hôm nay",
     "completedOn": "Đã điểm danh ngày {{date}}",
-    "unsaved": "Có thay đổi chưa lưu. Bấm Lưu điểm danh để cập nhật cả lớp."
+    "unsaved": "Có thay đổi chưa lưu. Bấm Lưu điểm danh để cập nhật cả lớp.",
+    "markAllPresent": "Có mặt tất cả",
+    "studentHeader": "Học viên",
+    "statusHeader": "Trạng thái",
+    "noteHeader": "Ghi chú",
+    "unsavedBadge": "Chưa lưu"
   },
   "studentHome": {
     "greetingMorning": "Chào buổi sáng, {{name}}",
@@ -11301,18 +11313,22 @@
     "title": "Trợ lý học vụ",
     "loading": "Đang tải cuộc trò chuyện",
     "header": {
+      "back": "Quay lại hội thoại",
       "history": "Lịch sử",
       "new": "Mới",
       "close": "Đóng trợ lý",
       "dismissError": "Ẩn thông báo lỗi",
       "resize": "Kéo để điều chỉnh độ rộng trợ lý",
       "expand": "Mở rộng khung trợ lý",
-      "collapse": "Thu gọn khung trợ lý"
+      "collapse": "Thu gọn khung trợ lý",
+      "draftTitle": "Bản nháp",
+      "viewDraft": "Xem bảng nháp",
+      "splitDraft": "Mở song song"
     },
     "empty": {
-      "title": "Tạo chương trình, khóa học hoặc lớp bằng chat",
-      "description": "Mô tả chương trình, khóa học hoặc lớp bạn muốn tạo. Mình sẽ hỏi lại phần còn thiếu, rồi bạn xem bản nháp và bấm nút tạo.",
-      "chipsLabel": "Gợi ý nhanh",
+      "title": "Trợ lý học vụ",
+      "description": "Hỏi thông tin lớp học, lịch giảng viên, dữ liệu hệ thống hoặc mô tả chương trình, khóa, lớp cần tạo.",
+      "chipsLabel": "Thử bắt đầu",
       "chips": {
         "createClass": {
           "label": "Tạo lớp cho khóa có sẵn",
@@ -11334,14 +11350,20 @@
     },
     "composer": {
       "label": "Yêu cầu của bạn",
-      "placeholder": "Nhập yêu cầu…",
+      "placeholder": "Hỏi dữ liệu hệ thống, lịch mentor hoặc mô tả lớp cần tạo…",
+      "postCreatePlaceholder": "Nhờ sửa lớp vừa tạo, gán giảng viên hoặc hỏi tiếp…",
       "send": "Gửi",
-      "stop": "Dừng",
-      "completedHint": "Cuộc trò chuyện đã kết thúc; bấm + Mới để tạo tiếp."
+      "stop": "Dừng trả lời",
+      "completedHint": "Cuộc trò chuyện đã kết thúc; bấm Mới để tạo tiếp."
     },
     "messages": {
       "log": "Tin nhắn với trợ lý",
+      "copy": "Sao chép",
+      "copied": "Đã sao chép",
+      "scrollToBottom": "Cuộn xuống tin mới nhất",
       "choices": "Lựa chọn nhanh",
+      "showMoreChoices": "+ Xem thêm {{count}} lựa chọn",
+      "showLessChoices": "Thu gọn",
       "choicesGroup": {
         "course": "Khóa học gợi ý",
         "program": "Chương trình",
@@ -11360,7 +11382,25 @@
       "courseRemoved": "Khóa học đã bị xóa",
       "interrupted": "Tin nhắn chưa nhận được phản hồi do gián đoạn.",
       "retry": "Thử lại",
-      "processing": "Hệ thống đang xử lý…"
+      "processing": "Đang soạn câu trả lời…"
+    },
+    "progress": {
+      "thinking": "Đang phân tích yêu cầu…",
+      "saving": "Đang lưu bản nháp…",
+      "runningCount": "Đang chạy {{count}} bước",
+      "doneCount": "Đã thực hiện {{count}} bước kiểm tra",
+      "tools": {
+        "get_school_catalog": "Tra cứu chương trình và khóa học",
+        "query_school_data": "Tra cứu dữ liệu hệ thống",
+        "update_existing_record": "Cập nhật thông tin vào hệ thống",
+        "check_mentor_availability": "Kiểm tra lịch trống giảng viên",
+        "select_existing_program_or_course": "Đối chiếu chương trình / khóa học",
+        "configure_new_program_draft": "Cập nhật bản nháp chương trình",
+        "configure_new_course_draft": "Cập nhật bản nháp khóa học",
+        "configure_class_draft": "Dựng lịch học và bản nháp lớp",
+        "manage_conversation_flow": "Chuẩn bị bước tiếp theo",
+        "default": "Kiểm tra dữ liệu hệ thống"
+      }
     },
     "feedback": {
       "groupLabel": "Đánh giá câu trả lời",
@@ -11388,6 +11428,8 @@
       "schedule": "Lịch tuần",
       "noTime": "chưa có giờ",
       "mentor": "Mentor",
+      "mentorDeferred": "Chưa gán giảng viên",
+      "pickMentorNow": "Chọn ngay",
       "mentorLater": "Để sau · chưa sinh buổi học",
       "mentorChosen": "Đã chọn",
       "mentorPicker": "Chọn mentor cho lớp",
@@ -11427,10 +11469,27 @@
       },
       "ready": "Đã đủ thông tin",
       "badgeReady": "Sẵn sàng",
+      "badgeNoMentor": "Chưa chọn mentor",
       "badgeNeedsFix": "Cần kiểm tra",
       "badgeDrafting": "Đang điền",
       "createProgram": "Tạo chương trình",
       "createCourse": "Tạo khóa học"
+    },
+    "inlineDraft": {
+      "inspectDetails": "Chỉnh sửa chi tiết",
+      "capacity": "Tối đa {{count}} HV",
+      "sessionsCount": "{{count}} buổi học"
+    },
+    "postCreate": {
+      "label": "Tiếp tục thao tác nhanh",
+      "assignMentor": "Gán giảng viên & sinh lịch",
+      "assignMentorPrompt": "Gán giảng viên rảnh vào lớp vừa tạo và sinh lịch buổi học giúp mình",
+      "editNameCapacity": "Đổi tên / sĩ số",
+      "editNameCapacityPrompt": "Đổi tên lớp vừa tạo thành ... và cập nhật sĩ số thành ",
+      "editSchedule": "Đổi lịch học",
+      "editSchedulePrompt": "Đổi lịch học của lớp vừa tạo sang ",
+      "createAnother": "Tạo thêm lớp mới",
+      "createAnotherPrompt": "Tạo thêm một lớp mới nữa"
     },
     "review": {
       "bundleTitle": "Bảng tổng hợp xác nhận",
@@ -11438,9 +11497,9 @@
       "sectionProgram": "Chương trình",
       "sectionCourse": "Khóa học",
       "sectionClass": "Lớp học",
-      "tagNewDraft": "Tạo mới · Active",
-      "tagNewActive": "Tạo mới · Active",
-      "tagNewUpcoming": "Tạo mới · Upcoming",
+      "tagNewDraft": "Tạo mới · Đang mở",
+      "tagNewActive": "Tạo mới · Đang mở",
+      "tagNewUpcoming": "Tạo mới · Sắp mở",
       "tagExisting": "Có sẵn",
       "sessionsPreview": "Buổi học dự kiến",
       "viewSessions": "Xem lịch các buổi",

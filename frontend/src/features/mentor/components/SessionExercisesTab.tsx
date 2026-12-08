@@ -396,7 +396,7 @@ export function SessionExercisesTab({
     <div className="space-y-4">
       <section
         aria-labelledby="session-assignment-heading"
-        className="min-w-0 rounded-2xl border border-line bg-white"
+        className="min-w-0 rounded-2xl border border-line bg-surface"
       >
         <header className="flex flex-wrap items-start justify-between gap-4 border-b border-line p-4 sm:p-5">
           <div className="min-w-0">
@@ -568,7 +568,7 @@ export function SessionExercisesTab({
       {(loadingUnassignedAssignments ||
         unassignedAssignmentsError ||
         (unassignedAssignmentsPage?.totalCount ?? 0) > 0) && (
-        <section className="min-w-0 rounded-2xl bg-white px-5 py-4">
+        <section className="min-w-0 rounded-2xl bg-surface px-5 py-4">
           <button
             type="button"
             onClick={() => setUnassignedExpanded(!unassignedExpanded)}

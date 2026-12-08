@@ -208,7 +208,8 @@ export function CountdownTile({
   const start = sessionInstant(session, "start");
   const end = sessionInstant(session, "end");
   const live = now >= start && now < end;
-  const canJoin = Boolean(session.meetingLink) && now >= start - JOIN_LEAD_MS;
+  const hasOnline = Boolean(session.hasMeetingLink || session.meetingLink);
+  const canJoin = Boolean(session.meetingLink) && now < end;
   const until = start - now;
   // Round once to whole minutes, then split, so 18:59:30 shows 19:00 and never 18:60.
   const totalMinutes = Math.max(Math.ceil(until / 60_000), 0);
@@ -296,7 +297,7 @@ export function CountdownTile({
         </div>
       </dl>
       <div className="mt-auto flex flex-wrap items-center gap-2 pt-5">
-        {session.meetingLink && (
+        {hasOnline && (
           <button
             type="button"
             disabled={!canJoin}
@@ -320,7 +321,7 @@ export function CountdownTile({
           {t("openLesson")}
         </button>
       </div>
-      {session.meetingLink && !canJoin && (
+      {hasOnline && !canJoin && (
         <p className="m-0 mt-2 text-xs text-ink-subtle">
           {t("joinOpensAt", { time: vnTime(start - JOIN_LEAD_MS) })}
         </p>

@@ -4,7 +4,7 @@ import { mentorText } from "@/features/mentor/i18n";
 
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { X, Eye, BookOpen, AlertCircle, Sparkles } from "lucide-react";
+import { X, Eye, BookOpen, AlertCircle, Info } from "lucide-react";
 import { exercisesApi } from "@/features/exercises/api/exercisesApi";
 import { ExerciseAudioPlayer } from "@/features/exercises/components/ExerciseAudioPlayer";
 import AnswerQuestion from "@/components/common/AnswerQuestion";
@@ -105,7 +105,7 @@ export function ExercisePreviewModal({
 
         {/* Modal Notice Bar */}
         <div className="flex items-center gap-2 px-6 py-2.5 bg-brand-50/70 border-b border-brand-100 text-xs text-brand-900 shrink-0">
-          <Sparkles className="h-4 w-4 text-brand-600 shrink-0" />
+          <Info className="h-4 w-4 text-brand-600 shrink-0" />
           <span>
             {mentorText(
               "thisSimulatesTheStudentTestTakingInterfaceMentorsCanTestSelectingChoices",

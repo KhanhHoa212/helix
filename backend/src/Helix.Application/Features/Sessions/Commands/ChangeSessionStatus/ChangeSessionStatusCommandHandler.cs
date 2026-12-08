@@ -121,6 +121,7 @@ public class ChangeSessionStatusCommandHandler : IRequestHandler<ChangeSessionSt
         return new SessionDto(
             session.Id, session.ClassId, session.Class.Name, session.MentorId, session.Mentor.FullName,
             session.SessionDate, session.StartTime, session.EndTime, session.Status,
-            session.MeetingLink, session.RecordingLink, session.Notes, session.CreatedAt, session.UpdatedAt);
+            session.MeetingLink, session.RecordingLink, session.Notes, session.CreatedAt, session.UpdatedAt,
+            HasMeetingLink: session.Status != SessionStatus.Cancelled && !string.IsNullOrWhiteSpace(session.MeetingLink));
     }
 }

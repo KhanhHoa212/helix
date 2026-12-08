@@ -61,11 +61,11 @@ function SectionHeader({
   isNew: boolean;
 }) {
   return (
-    <div className="flex items-center justify-between gap-2 bg-slate-50/90 px-3.5 py-2">
-      <div className="flex min-w-0 items-center gap-1.5 text-xs font-bold text-brand-950">
+    <div className="flex items-center justify-between gap-2 bg-surface-muted/55 px-3.5 py-2">
+      <div className="flex min-w-0 items-center gap-1.5 text-xs font-semibold text-ink">
         <Icon
           size={13}
-          className="shrink-0 text-brand-700"
+          className="shrink-0 text-brand-600"
           aria-hidden="true"
         />
         <span className="truncate">{title}</span>
@@ -86,6 +86,8 @@ export default function AssistantReviewCard({
   language,
   busy,
   confirming,
+  variant = "card",
+  headerRight,
   onEdit,
   onConfirm,
   onMentorPickerChange,
@@ -96,6 +98,8 @@ export default function AssistantReviewCard({
   language: AssistantLanguage;
   busy: boolean;
   confirming: boolean;
+  variant?: "card" | "panel";
+  headerRight?: React.ReactNode;
   onEdit(edit: ClassAssistantDraftEdit): Promise<boolean>;
   onConfirm: () => void;
   /** Tells the chat that the mentor picker is open, so it does not draw the same buttons in the log. */
@@ -522,10 +526,15 @@ export default function AssistantReviewCard({
       icon={cardIcon}
       canConfirm={payload.canConfirm}
       notices={payload.notices}
+      variant={variant}
+      headerRight={headerRight}
     >
       <div
         ref={bodyRef}
-        className="max-h-[min(360px,46dvh)] divide-y divide-slate-200/80 overflow-y-auto"
+        className={cn(
+          "divide-y divide-line overflow-y-auto overscroll-contain",
+          variant === "panel" ? "min-h-0 flex-1" : "max-h-[min(360px,46dvh)]",
+        )}
       >
         {hasProgramSection ? (
           <div>
@@ -541,7 +550,7 @@ export default function AssistantReviewCard({
                 isNew={isNewProgram}
               />
             ) : null}
-            <dl className="m-0 divide-y divide-slate-100 px-3.5">
+            <dl className="m-0 divide-y divide-line/70 px-3.5">
               <DraftRow
                 label={t("draft.programName")}
                 editLabel={t("draft.edit", { field: t("draft.programName") })}
@@ -572,7 +581,7 @@ export default function AssistantReviewCard({
                     />
                   </div>
                 ) : effectiveProgramName ? (
-                  <span className="inline-flex flex-wrap items-center gap-1.5 font-medium text-brand-950">
+                  <span className="inline-flex flex-wrap items-center gap-1.5 font-medium text-ink">
                     <span>{effectiveProgramName}</span>
                     {isNewProgram && hasDuplicateProgram ? (
                       <Badge tone="warning">{t("draft.duplicateBadge")}</Badge>
@@ -674,7 +683,7 @@ export default function AssistantReviewCard({
                 isNew={isNewCourse}
               />
             ) : null}
-            <dl className="m-0 divide-y divide-slate-100 px-3.5">
+            <dl className="m-0 divide-y divide-line/70 px-3.5">
               <DraftRow
                 label={t("draft.courseName")}
                 editLabel={t("draft.edit", { field: t("draft.courseName") })}
@@ -703,7 +712,7 @@ export default function AssistantReviewCard({
                     />
                   </div>
                 ) : effectiveCourseName ? (
-                  <span className="inline-flex flex-wrap items-center gap-1.5 font-medium text-brand-950">
+                  <span className="inline-flex flex-wrap items-center gap-1.5 font-medium text-ink">
                     <span>{effectiveCourseName}</span>
                     {isNewCourse && hasDuplicateCourse ? (
                       <Badge tone="warning">{t("draft.duplicateBadge")}</Badge>
@@ -735,7 +744,7 @@ export default function AssistantReviewCard({
                                 "h-8 cursor-pointer rounded-lg border px-2.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 disabled:cursor-not-allowed disabled:opacity-40",
                                 course.level === level
                                   ? "border-brand-600 bg-brand-600 text-white"
-                                  : "border-line bg-white text-ink-muted hover:bg-slate-100",
+                                  : "border-line bg-surface text-ink-muted hover:bg-surface-hover hover:text-ink",
                               )}
                             >
                               {t(`levels.${level}`)}
@@ -795,7 +804,7 @@ export default function AssistantReviewCard({
               tag={t("review.tagNewUpcoming")}
               isNew
             />
-            <dl className="m-0 divide-y divide-slate-100 px-3.5">
+            <dl className="m-0 divide-y divide-line/70 px-3.5">
               <DraftRow
                 label={t("draft.name")}
                 editLabel={t("draft.edit", { field: t("draft.name") })}
@@ -821,7 +830,7 @@ export default function AssistantReviewCard({
                     />
                   </div>
                 ) : draft.name ? (
-                  <span className="inline-flex flex-wrap items-center gap-1.5 font-medium text-brand-950">
+                  <span className="inline-flex flex-wrap items-center gap-1.5 font-medium text-ink">
                     <span>
                       {draft.name}{" "}
                       {draft.nameIsTemplate ? (
@@ -914,7 +923,7 @@ export default function AssistantReviewCard({
                       return (
                         <span
                           key={`${index}-${days}-${time}`}
-                          className="inline-flex items-center rounded-lg border border-brand-200/80 bg-brand-50/70 px-2 py-0.5 text-xs font-medium text-brand-900"
+                          className="inline-flex items-center rounded-lg border border-line bg-surface-muted px-2 py-0.5 text-xs font-medium text-ink"
                         >
                           {days} · {time}
                         </span>
@@ -1000,10 +1009,10 @@ export default function AssistantReviewCard({
                                     aria-current={current ? "true" : undefined}
                                     onClick={() => pickMentor(choice)}
                                     className={cn(
-                                      "cursor-pointer rounded-xl border px-3 py-1.5 text-left text-xs font-semibold shadow-2xs transition-all duration-150 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 disabled:cursor-not-allowed disabled:opacity-40",
+                                      "cursor-pointer rounded-xl border px-3 py-1.5 text-left text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 disabled:cursor-not-allowed disabled:opacity-40",
                                       current
-                                        ? "border-brand-400 bg-brand-50 text-brand-900"
-                                        : "border-brand-200/90 bg-white text-brand-800 hover:border-brand-300 hover:bg-brand-50",
+                                        ? "border-brand-500 bg-brand-50 text-brand-800"
+                                        : "border-line-dark bg-surface text-ink hover:border-brand-400 hover:bg-surface-hover",
                                     )}
                                   >
                                     {choice.label}
@@ -1025,7 +1034,7 @@ export default function AssistantReviewCard({
                             type="button"
                             disabled={locked}
                             onClick={chooseMentorLater}
-                            className="cursor-pointer whitespace-nowrap rounded-full border border-dashed border-line-dark bg-white px-3 py-1 text-xs font-medium text-ink-muted shadow-2xs transition-all duration-150 hover:border-brand-300 hover:bg-slate-50 hover:text-ink active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 disabled:cursor-not-allowed disabled:opacity-40"
+                            className="cursor-pointer whitespace-nowrap rounded-xl border border-dashed border-line-dark bg-surface px-3 py-1 text-xs font-medium text-ink-muted transition-colors hover:border-brand-400 hover:bg-surface-hover hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 disabled:cursor-not-allowed disabled:opacity-40"
                           >
                             {t("draft.mentorLaterOption")}
                           </button>
@@ -1041,8 +1050,20 @@ export default function AssistantReviewCard({
                       </>
                     )}
                   </div>
-                ) : (
+                ) : draft.mentorId ? (
                   mentorText
+                ) : (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span>{mentorText}</span>
+                    <button
+                      type="button"
+                      disabled={locked}
+                      onClick={() => void openMentorPicker()}
+                      className="cursor-pointer rounded-lg border border-brand-400/70 bg-brand-50/70 px-2 py-0.5 text-xs font-semibold text-brand-700 transition-colors hover:bg-brand-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      {t("draft.pickMentorNow")}
+                    </button>
+                  </div>
                 )}
               </DraftRow>
 
@@ -1085,9 +1106,7 @@ export default function AssistantReviewCard({
                   <span
                     className={cn(
                       "inline-flex items-center gap-1.5 text-xs font-semibold",
-                      willGenerate
-                        ? "text-[var(--green-700)]"
-                        : "text-ink-muted",
+                      willGenerate ? "text-emerald-700" : "text-ink-muted",
                     )}
                   >
                     {willGenerate ? (

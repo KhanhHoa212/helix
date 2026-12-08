@@ -60,8 +60,14 @@ public sealed class SendClassAssistantMessageCommandHandler(
             conversation = retry.Conversation;
             if (request.ConversationId.HasValue && request.ConversationId.Value != conversation.Id)
                 throw new NotFoundException(nameof(AssistantConversation), request.ConversationId.Value);
-            if (conversation.Status == AssistantConversationStatus.Completed)
+            var hasCreatedOnRetry = HasCreatedRecord(conversation);
+            if (conversation.Status == AssistantConversationStatus.Completed && !hasCreatedOnRetry)
                 throw new ConflictException(CompletedMessage, "ASSISTANT_CONVERSATION_COMPLETED");
+            if (conversation.Status == AssistantConversationStatus.Completed && hasCreatedOnRetry)
+            {
+                conversation.Status = AssistantConversationStatus.Drafting;
+                conversation.CurrentDraftJson = ClassAssistantConversations.WriteDraft(ClassAssistantDraft.Empty);
+            }
 
             var answered = await AnswerForRetryAsync(conversation, retry, cancellationToken);
             if (answered is not null)
@@ -88,8 +94,19 @@ public sealed class SendClassAssistantMessageCommandHandler(
                 context.AssistantConversations.Add(conversation);
             }
 
+            var hasCreated = HasCreatedRecord(conversation);
             if (conversation.Status == AssistantConversationStatus.Completed)
-                throw new ConflictException(CompletedMessage, "ASSISTANT_CONVERSATION_COMPLETED");
+            {
+                if (hasCreated)
+                {
+                    conversation.Status = AssistantConversationStatus.Drafting;
+                    conversation.CurrentDraftJson = ClassAssistantConversations.WriteDraft(ClassAssistantDraft.Empty);
+                }
+                else
+                {
+                    throw new ConflictException(CompletedMessage, "ASSISTANT_CONVERSATION_COMPLETED");
+                }
+            }
             if (conversation.UserMessageCount >= ClassAssistantLimits.MaxUserMessages)
                 throw new ConflictException(
                     $"This conversation reached {ClassAssistantLimits.MaxUserMessages} messages.", "ASSISTANT_CONVERSATION_FULL");
@@ -126,10 +143,14 @@ public sealed class SendClassAssistantMessageCommandHandler(
         using var operation = usageTracker?.Begin(AiFeature.AcademicAssistant, cancellationToken);
         if (useAgent)
         {
+            var hasCreatedInConversation = HasCreatedRecord(conversation);
+            var recentlyCreated = hasCreatedInConversation
+                ? await LoadRecentlyCreatedAsync(conversation, cancellationToken)
+                : null;
             var agentHistory = await RecentAgentMessagesAsync(conversation.Id, userMessage, language, cancellationToken);
-            var toolSession = new AssistantToolSession(context, clock, current, language, catalog);
+            var toolSession = new AssistantToolSession(context, clock, current, language, catalog, recentlyCreated);
             var agentResult = await agent!.RunTurnAsync(new AssistantAgentRequest(
-                userMessage.Content, today, language, current, agentHistory, courses, programs, timetable.Slots, timetable.IsConfigured, progress),
+                userMessage.Content, today, language, current, agentHistory, courses, programs, timetable.Slots, timetable.IsConfigured, progress, recentlyCreated),
                 toolSession, cancellationToken);
 
             if (!agentResult.Succeeded && !agentResult.DraftChanged && agentResult.LatencyMs <= InterpreterFallbackMaxAgentLatencyMs
@@ -187,28 +208,43 @@ public sealed class SendClassAssistantMessageCommandHandler(
                     conversation.CurrentDraftJson = ClassAssistantConversations.WriteDraft(agentResult.FinalDraft with { Awaiting = null });
                     conversation.Status = AssistantConversationStatus.Completed;
                     reply.Kind = AssistantMessageKind.Text;
-                    reply.Content = CleanAgentReply(agentResult.ReplyText, agentResult.FinalDraft)
+                    reply.Content = CleanAgentReply(agentResult.ReplyText, agentResult.FinalDraft, hasCreatedInConversation)
                         ?? ClassAssistantReplyComposer.Finished(language);
                 }
                 else
                 {
                     conversation.LatencyMsTotal += agentResult.LatencyMs;
-                    var evaluation = agentResult.FinalEvaluation
-                        ?? await AssistantDraftEvaluation.EvaluateAsync(context, clock, agentResult.FinalDraft, language, cancellationToken, catalog);
-                    if (evaluation.AskMentor && evaluation.Target == DraftTarget.Class)
-                        evaluation = evaluation with { Draft = evaluation.Draft with { MentorAsked = true } };
+                    var cleanedReply = CleanAgentReply(agentResult.ReplyText, agentResult.FinalDraft, hasCreatedInConversation);
+                    var pureInquiry = !agentResult.DraftChanged
+                        && agentResult.FinalEvaluation is null
+                        && !HasActiveDraft(agentResult.FinalDraft);
 
-                    var payload = evaluation.Draft.Awaiting is not null
-                        ? ClassAssistantReplyComposer.AwaitingPayload(evaluation, language)
-                        : ClassAssistantReplyComposer.ToPayload(evaluation, language);
-                    var fallback = evaluation.Draft.Awaiting is { } waitingStep
-                        ? ClassAssistantReplyComposer.AwaitingReminder(waitingStep, language)
-                        : ClassAssistantReplyComposer.Compose(evaluation, AssistantIntent.ProvideInfo, language, current).Text;
+                    if (pureInquiry && !string.IsNullOrWhiteSpace(cleanedReply))
+                    {
+                        reply.Kind = AssistantMessageKind.Text;
+                        reply.Content = cleanedReply;
+                        reply.PayloadJson = null;
+                        conversation.CurrentDraftJson = ClassAssistantConversations.WriteDraft(agentResult.FinalDraft);
+                    }
+                    else
+                    {
+                        var evaluation = agentResult.FinalEvaluation
+                            ?? await AssistantDraftEvaluation.EvaluateAsync(context, clock, agentResult.FinalDraft, language, cancellationToken, catalog);
+                        if (evaluation.AskMentor && evaluation.Target == DraftTarget.Class)
+                            evaluation = evaluation with { Draft = evaluation.Draft with { MentorAsked = true } };
 
-                    reply.Kind = AssistantMessageKind.Text;
-                    reply.Content = CleanAgentReply(agentResult.ReplyText, agentResult.FinalDraft) ?? fallback;
-                    reply.PayloadJson = JsonSerializer.Serialize(payload, ClassAssistantJson.Options);
-                    conversation.CurrentDraftJson = ClassAssistantConversations.WriteDraft(evaluation.Draft);
+                        var payload = evaluation.Draft.Awaiting is not null
+                            ? ClassAssistantReplyComposer.AwaitingPayload(evaluation, language)
+                            : ClassAssistantReplyComposer.ToPayload(evaluation, language);
+                        var fallback = evaluation.Draft.Awaiting is { } waitingStep
+                            ? ClassAssistantReplyComposer.AwaitingReminder(waitingStep, language)
+                            : ClassAssistantReplyComposer.Compose(evaluation, AssistantIntent.ProvideInfo, language, current).Text;
+
+                        reply.Kind = AssistantMessageKind.Text;
+                        reply.Content = cleanedReply ?? fallback;
+                        reply.PayloadJson = JsonSerializer.Serialize(payload, ClassAssistantJson.Options);
+                        conversation.CurrentDraftJson = ClassAssistantConversations.WriteDraft(evaluation.Draft);
+                    }
                 }
             }
         }
@@ -398,18 +434,65 @@ public sealed class SendClassAssistantMessageCommandHandler(
     /// Plain text only, and never a claim that something was created: a chat turn creates nothing, so only a draft that
     /// already records an earlier confirmed creation may mention one. Null means "use the template reply".
     /// </summary>
-    private string? CleanAgentReply(string? text, ClassAssistantDraft draft)
+    private string? CleanAgentReply(string? text, ClassAssistantDraft draft, bool hasCreatedInConversation = false)
     {
         if (string.IsNullOrWhiteSpace(text)) return null;
         var plain = AssistantReplySanitizer.ToPlainText(text);
         if (plain.Length == 0) return null;
-        if (AssistantReplySanitizer.ClaimsCreation(plain) && !draft.ProgramCreated && !draft.CourseCreated)
+        if (AssistantReplySanitizer.ClaimsCreation(plain) && !draft.ProgramCreated && !draft.CourseCreated && !hasCreatedInConversation)
         {
             logger?.LogWarning("Class assistant agent reply replaced: it claimed a record was created, but nothing was.");
             return null;
         }
 
         return plain;
+    }
+
+    private static bool HasCreatedRecord(AssistantConversation conversation) =>
+        conversation.CreatedClassId.HasValue
+        || conversation.CreatedCourseId.HasValue
+        || conversation.CreatedProgramId.HasValue;
+
+    private async Task<AssistantCreatedContext?> LoadRecentlyCreatedAsync(AssistantConversation conversation, CancellationToken ct)
+    {
+        string? programName = null;
+        string? courseName = null;
+        string? className = null;
+        string? classMentorName = null;
+        int? classCapacity = null;
+        int? classSessionsCount = null;
+
+        if (conversation.CreatedProgramId is { } pid && context.Programs is not null)
+            programName = await context.Programs.AsNoTracking().Where(p => p.Id == pid).Select(p => p.Name).SingleOrDefaultAsync(ct);
+
+        if (conversation.CreatedCourseId is { } cid && context.Courses is not null)
+            courseName = await context.Courses.AsNoTracking().Where(c => c.Id == cid).Select(c => c.Name).SingleOrDefaultAsync(ct);
+
+        if (conversation.CreatedClassId is { } classId && context.Classes is not null)
+        {
+            var cls = await context.Classes.AsNoTracking()
+                .Where(c => c.Id == classId)
+                .Select(c => new
+                {
+                    c.Name,
+                    MentorName = c.Mentor != null ? c.Mentor.FullName : null,
+                    c.Capacity,
+                    SessionsCount = c.Sessions.Count(s => s.Status != SessionStatus.Cancelled)
+                })
+                .SingleOrDefaultAsync(ct);
+            if (cls is not null)
+            {
+                className = cls.Name;
+                classMentorName = cls.MentorName;
+                classCapacity = cls.Capacity;
+                classSessionsCount = cls.SessionsCount;
+            }
+        }
+
+        return new AssistantCreatedContext(
+            conversation.CreatedProgramId, programName,
+            conversation.CreatedCourseId, courseName,
+            conversation.CreatedClassId, className, classMentorName, classCapacity, classSessionsCount);
     }
 
     private async Task<string> WriteNaturalReplyAsync(
@@ -483,14 +566,18 @@ public sealed class SendClassAssistantMessageCommandHandler(
             .Where(m => m.ConversationId == conversationId
                 && m.Id != current.Id
                 && (m.Role == AssistantMessageRole.User
-                    || (m.Role == AssistantMessageRole.Assistant && m.Kind == AssistantMessageKind.Text)))
+                    || (m.Role == AssistantMessageRole.Assistant && m.Kind == AssistantMessageKind.Text)
+                    || (m.Role == AssistantMessageRole.System
+                        && (m.Kind == AssistantMessageKind.ClassCreated
+                            || m.Kind == AssistantMessageKind.CourseCreated
+                            || m.Kind == AssistantMessageKind.ProgramCreated))))
             .OrderByDescending(m => m.Id)
             .Take(12)
             .Select(m => new { m.Role, m.Kind, m.Content })
             .ToListAsync(ct);
         rows.Reverse();
         return rows.Select(r => new AssistantAgentMessage(
-            r.Role == AssistantMessageRole.Assistant ? "model" : "user",
+            r.Role == AssistantMessageRole.User ? "user" : "model",
             r.Role == AssistantMessageRole.User && r.Kind == AssistantMessageKind.DraftEdit
                 ? (string.Equals(language, "en", StringComparison.OrdinalIgnoreCase) ? $"[Button choice: {r.Content}]" : $"[Thao tác chọn nút: {r.Content}]")
                 : r.Content)).ToList();
@@ -498,6 +585,41 @@ public sealed class SendClassAssistantMessageCommandHandler(
 
     private ValueTask ReportAsync(AssistantProgressStep step, CancellationToken ct) =>
         progress is null ? ValueTask.CompletedTask : progress.ReportAsync(step, ct);
+
+    private static bool HasActiveDraft(ClassAssistantDraft d) =>
+        d.Target != DraftTarget.Class
+        || d.Awaiting is not null
+        || d.ProgramCreated
+        || d.CourseCreated
+        || d.BundleToClass
+        || d.CreatingProgram
+        || d.CreatingCourse
+        || d.BrowsePrograms
+        || d.ProgramId is not null
+        || !string.IsNullOrWhiteSpace(d.ProgramText)
+        || !string.IsNullOrWhiteSpace(d.NewProgramName)
+        || d.ProgramStartDate is not null
+        || d.ProgramEndDate is not null
+        || !string.IsNullOrWhiteSpace(d.ProgramDescription)
+        || !string.IsNullOrWhiteSpace(d.HopeSchoolLink)
+        || !string.IsNullOrWhiteSpace(d.NewCourseName)
+        || d.CourseLevel is not null
+        || !string.IsNullOrWhiteSpace(d.CourseLevelText)
+        || !string.IsNullOrWhiteSpace(d.CourseGoal)
+        || !string.IsNullOrWhiteSpace(d.CourseDescription)
+        || d.CourseId is not null
+        || !string.IsNullOrWhiteSpace(d.CourseText)
+        || !string.IsNullOrWhiteSpace(d.Name)
+        || d.NameIsTemplate
+        || d.NameDeferred
+        || d.StartDate is not null
+        || d.EndDate is not null
+        || (d.Slots is { Count: > 0 })
+        || d.MentorId is not null
+        || !string.IsNullOrWhiteSpace(d.MentorText)
+        || d.MentorDeferred
+        || d.MentorAsked
+        || d.Capacity is not null;
 
     private async Task SaveAsync(CancellationToken ct)
     {

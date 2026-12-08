@@ -2464,7 +2464,7 @@
     "slotTime": "Slot & time",
     "status": "Status",
     "open": "Open",
-    "schoolSlots": "School slots",
+    "schoolSlots": "Time slots",
     "schoolSlot": "Time slot {{number}}",
     "classSession": "Session {{number}}",
     "session": "Session",
@@ -2474,17 +2474,22 @@
     "assignLabel": "Create session on {{date}}, {{slot}}",
     "createOnDate": "Create session on {{date}}",
     "assign": "Assign",
-    "outside": "Sessions outside configured hours",
-    "outsideHelp": "These sessions keep their assigned times. Select one to review its schedule.",
+    "outside": "Outside configured slots",
+    "outsideHelp": "These sessions keep their saved times.",
     "mobileView": "{{title}} mobile view",
-    "noScheduled": "No sessions scheduled",
+    "noScheduled": "Free",
     "slotHelp": "Daily time slots are shared across the school. Slot numbers on cards refer to sessions within each class.",
+    "slotLegendHint": "Select any session to view details.",
+    "summarySessions": "{{count}} sessions",
+    "summaryOnline": "{{count}} online",
+    "clearFilters": "Clear filters",
     "details": "Session details",
     "assignAnother": "Assign another class",
     "edit": "Edit session",
-    "openClass": "Open class sessions",
+    "openClass": "Open class",
     "mentorName": "Mentor: {{name}}",
-    "meeting": "Open meeting link",
+    "meeting": "Join online classroom",
+    "meetingReady": "Online classroom",
     "cancelSession": "Cancel session",
     "editorDescription": "Choose a school-wide slot for this class.",
     "saveFailed": "Session could not be saved",
@@ -7434,10 +7439,12 @@
   },
   "admin": {
     "classWorkspace": {
-      "attendanceNote": "Admins can record or correct attendance at any time; every change is written to the audit log.",
+      "attendanceNote": "Admins can record or correct attendance at any time. Mark each student Present or Absent, then save the sheet for the whole class; every change is written to the audit log.",
       "attendanceNotStarted": "This lesson has not started, so attendance cannot be recorded yet.",
       "attendanceLockedHint": "Locked for the mentor",
       "attendanceSaved": "Attendance saved for {{name}}.",
+      "attendanceSheetSaved": "Attendance saved for the class.",
+      "manageSessions": "Sessions",
       "assignmentsIntro": "Every assignment given to this class with its deadline, score and submission progress. View only.",
       "noLessonsHelp": "Generate the lessons from the weekly schedule in Settings."
     },
@@ -9226,7 +9233,12 @@
     "refresh": "Review latest saved roster",
     "completedToday": "Attendance completed today",
     "completedOn": "Attendance completed on {{date}}",
-    "unsaved": "Unsaved changes. Save attendance to update the whole class."
+    "unsaved": "Unsaved changes. Save attendance to update the whole class.",
+    "markAllPresent": "Mark all present",
+    "studentHeader": "Student",
+    "statusHeader": "Status",
+    "noteHeader": "Note",
+    "unsavedBadge": "Unsaved"
   },
   "studentHome": {
     "greetingMorning": "Good morning, {{name}}",
@@ -11301,18 +11313,22 @@
     "title": "Academic assistant",
     "loading": "Loading the conversation",
     "header": {
+      "back": "Back to chat",
       "history": "History",
       "new": "New",
       "close": "Close the assistant",
       "dismissError": "Dismiss the error",
       "resize": "Drag to resize the assistant panel",
       "expand": "Expand assistant panel",
-      "collapse": "Collapse assistant panel"
+      "collapse": "Collapse assistant panel",
+      "draftTitle": "Draft",
+      "viewDraft": "Review draft",
+      "splitDraft": "Open side by side"
     },
     "empty": {
-      "title": "Create a program, course or class by chat",
-      "description": "Describe the program, course or class you want. I will ask for what is missing, then you review the draft and press the create button.",
-      "chipsLabel": "Quick start",
+      "title": "Academic assistant",
+      "description": "Ask about classes, mentor schedules, or school data — or describe a program, course, or class to draft.",
+      "chipsLabel": "Try asking",
       "chips": {
         "createClass": {
           "label": "Create a class for an existing course",
@@ -11334,14 +11350,20 @@
     },
     "composer": {
       "label": "Your request",
-      "placeholder": "Type your request…",
+      "placeholder": "Ask about school data, mentor schedules, or a class to create…",
+      "postCreatePlaceholder": "Ask to edit the created class, assign a mentor, or keep chatting…",
       "send": "Send",
-      "stop": "Stop",
-      "completedHint": "This conversation has ended; press + New to start another."
+      "stop": "Stop response",
+      "completedHint": "This conversation has ended; press New to start another."
     },
     "messages": {
       "log": "Messages with the assistant",
+      "copy": "Copy",
+      "copied": "Copied",
+      "scrollToBottom": "Scroll to latest message",
       "choices": "Quick choices",
+      "showMoreChoices": "+ Show {{count}} more",
+      "showLessChoices": "Show less",
       "choicesGroup": {
         "course": "Suggested courses",
         "program": "Programs",
@@ -11360,7 +11382,25 @@
       "courseRemoved": "The course was deleted",
       "interrupted": "This message was interrupted before getting a reply.",
       "retry": "Try again",
-      "processing": "Processing…"
+      "processing": "Drafting response…"
+    },
+    "progress": {
+      "thinking": "Analyzing request…",
+      "saving": "Saving draft state…",
+      "runningCount": "Running {{count}} steps",
+      "doneCount": "Checked {{count}} steps",
+      "tools": {
+        "get_school_catalog": "Checking programs and courses",
+        "query_school_data": "Querying school data",
+        "update_existing_record": "Updating record in system",
+        "check_mentor_availability": "Checking mentor availability",
+        "select_existing_program_or_course": "Matching existing program or course",
+        "configure_new_program_draft": "Updating program draft",
+        "configure_new_course_draft": "Updating course draft",
+        "configure_class_draft": "Building class schedule and draft",
+        "manage_conversation_flow": "Preparing next step",
+        "default": "Checking school data"
+      }
     },
     "feedback": {
       "groupLabel": "Rate this response",
@@ -11388,6 +11428,8 @@
       "schedule": "Weekly schedule",
       "noTime": "no time yet",
       "mentor": "Mentor",
+      "mentorDeferred": "No mentor assigned yet",
+      "pickMentorNow": "Pick mentor",
       "mentorLater": "Later · no sessions yet",
       "mentorChosen": "Selected",
       "mentorPicker": "Choose a mentor for the class",
@@ -11427,10 +11469,27 @@
       },
       "ready": "Everything is filled in",
       "badgeReady": "Ready",
+      "badgeNoMentor": "No mentor yet",
       "badgeNeedsFix": "Needs review",
       "badgeDrafting": "In progress",
       "createProgram": "Create program",
       "createCourse": "Create course"
+    },
+    "inlineDraft": {
+      "inspectDetails": "Edit details",
+      "capacity": "Up to {{count}} students",
+      "sessionsCount": "{{count}} sessions"
+    },
+    "postCreate": {
+      "label": "Quick follow-ups",
+      "assignMentor": "Assign mentor & generate sessions",
+      "assignMentorPrompt": "Assign an available mentor to the class just created and generate sessions",
+      "editNameCapacity": "Rename / capacity",
+      "editNameCapacityPrompt": "Rename the created class to ... and set capacity to ",
+      "editSchedule": "Change schedule",
+      "editSchedulePrompt": "Update the schedule of the created class to ",
+      "createAnother": "Create another class",
+      "createAnotherPrompt": "Create another new class"
     },
     "review": {
       "bundleTitle": "Summary & Confirmation",

@@ -7,6 +7,7 @@ import { useClassAssistantState } from "../state/ClassAssistantStateProvider";
 import type {
   AssistantConversationStatus,
   AssistantLanguage,
+  AssistantProgress,
   CourseLevel,
   ClassAssistantConversation,
   ClassAssistantDraftEdit,
@@ -19,6 +20,14 @@ import type {
 /** A message the user just sent, shown until the server has answered. */
 export interface PendingMessage {
   text: string;
+}
+
+/** One streamed tool/activity step reported by the backend NDJSON stream. */
+export interface AssistantProgressEntry {
+  id: string;
+  step: AssistantProgress["step"];
+  tool?: string;
+  done: boolean;
 }
 
 /** Replace a message with the same id, or add it at the end. */
@@ -82,6 +91,8 @@ export function findAwaiting(
   if (status === "Completed") return { awaiting: null, latestPayload: null };
   for (let index = messages.length - 1; index >= 0; index -= 1) {
     const message = messages[index];
+    if (message.kind === "ClassCreated")
+      return { awaiting: null, latestPayload: null };
     if (message.createdItem)
       return {
         awaiting: message.createdItem.kind === "Program" ? "Course" : "Class",
@@ -137,6 +148,10 @@ export function useClassAssistant(language: AssistantLanguage) {
   } = useClassAssistantState();
   const [pending, setPending] = useState<PendingMessage | null>(null);
   const [sending, setSending] = useState(false);
+  const [liveSteps, setLiveSteps] = useState<AssistantProgressEntry[]>([]);
+  const [stepsByMessageId, setStepsByMessageId] = useState<
+    Record<number, AssistantProgressEntry[]>
+  >({});
   // The means to cancel the running chat turn. Draft edits and confirms cannot be cancelled.
   const [stoppable, setStoppable] = useState(false);
   const abortController = useRef<AbortController | null>(null);
@@ -167,6 +182,7 @@ export function useClassAssistant(language: AssistantLanguage) {
     unsent.current = null;
     setConversationId(null);
     setPending(null);
+    setLiveSteps([]);
     setError(null);
   }, [cancelOpen, setConversationId]);
 
@@ -328,6 +344,8 @@ export function useClassAssistant(language: AssistantLanguage) {
       setError(null);
       setSending(true);
       setStoppable(true);
+      setLiveSteps([]);
+      const collectedSteps: AssistantProgressEntry[] = [];
       // A retried message is already in the list, so it is not drawn a second time.
       setPending(showPending ? { text } : null);
       try {
@@ -338,14 +356,49 @@ export function useClassAssistant(language: AssistantLanguage) {
             text,
             language,
           },
-          { signal: controller.signal },
+          {
+            signal: controller.signal,
+            onProgress: (progress) => {
+              // Mark previous active step completed when the next step arrives.
+              for (const entry of collectedSteps) entry.done = true;
+              const entry: AssistantProgressEntry = {
+                id: `${collectedSteps.length}-${progress.step}-${progress.tool ?? ""}`,
+                step: progress.step,
+                tool: progress.tool,
+                done: false,
+              };
+              // Avoid duplicate consecutive identical step labels (e.g. Thinking -> Thinking).
+              const prev = collectedSteps[collectedSteps.length - 1];
+              if (
+                prev &&
+                prev.step === entry.step &&
+                prev.tool === entry.tool
+              ) {
+                prev.done = false;
+              } else {
+                collectedSteps.push(entry);
+              }
+              setLiveSteps(collectedSteps.map((item) => ({ ...item })));
+            },
+          },
         );
+        const toolSteps = collectedSteps
+          .filter((item) => item.step === "ToolStarted")
+          .map((item) => ({ ...item, done: true }));
+        if (toolSteps.length > 0 && turn.assistantMessage?.id) {
+          setStepsByMessageId((prev) => ({
+            ...prev,
+            [turn.assistantMessage.id]: toolSteps,
+          }));
+        }
         writeConversation(turn.conversationId, (previous) => ({
           id: turn.conversationId,
           title: previous?.title ?? null,
           status: turn.status,
           currentPayload:
-            turn.assistantMessage.payload ?? previous?.currentPayload,
+            previous?.status === "Completed"
+              ? (turn.assistantMessage.payload ?? null)
+              : (turn.assistantMessage.payload ?? previous?.currentPayload),
           createdClassId: previous?.createdClassId ?? null,
           createdClassRemoved: previous?.createdClassRemoved ?? false,
           createdProgramId: previous?.createdProgramId ?? null,
@@ -358,6 +411,12 @@ export function useClassAssistant(language: AssistantLanguage) {
           ]),
           version: turn.version,
         }));
+        if (toolSteps.some((step) => step.tool === "update_existing_record")) {
+          void queryClient.invalidateQueries({ queryKey: ["classes"] });
+          void queryClient.invalidateQueries({ queryKey: ["courses"] });
+          void queryClient.invalidateQueries({ queryKey: ["programs"] });
+          void queryClient.invalidateQueries({ queryKey: ["sessions"] });
+        }
         if (targetId === null && activeId.current === null)
           setConversationId(turn.conversationId);
         void queryClient.invalidateQueries({
@@ -385,6 +444,7 @@ export function useClassAssistant(language: AssistantLanguage) {
           abortController.current = null;
         setStoppable(false);
         setPending(null);
+        setLiveSteps([]);
         setSending(false);
       }
     },
@@ -506,6 +566,7 @@ export function useClassAssistant(language: AssistantLanguage) {
                 ...previous,
                 status: "Completed",
                 title: result.className,
+                currentPayload: null,
                 createdClassId: result.classId,
                 createdClassRemoved: false,
                 createdProgramId:
@@ -561,6 +622,9 @@ export function useClassAssistant(language: AssistantLanguage) {
       void queryClient.invalidateQueries({
         queryKey: ["class-assistant", "stats"],
       });
+      void queryClient.invalidateQueries({ queryKey: ["classes"] });
+      void queryClient.invalidateQueries({ queryKey: ["courses"] });
+      void queryClient.invalidateQueries({ queryKey: ["programs"] });
       return created;
     } catch (raw) {
       fail(raw, targetId);
@@ -688,6 +752,8 @@ export function useClassAssistant(language: AssistantLanguage) {
     version: conversation?.version ?? null,
     status,
     createdClassId: conversation?.createdClassId ?? null,
+    createdProgramId: conversation?.createdProgramId ?? null,
+    createdCourseId: conversation?.createdCourseId ?? null,
     createdClassRemoved: conversation?.createdClassRemoved ?? false,
     createdProgramRemoved: conversation?.createdProgramRemoved ?? false,
     createdCourseRemoved: conversation?.createdCourseRemoved ?? false,
@@ -695,6 +761,8 @@ export function useClassAssistant(language: AssistantLanguage) {
     latestPayload,
     awaiting,
     pending,
+    liveSteps,
+    stepsByMessageId,
     stoppable,
     loading: conversationId !== null && dockOpen && conversationQuery.isPending,
     sending,

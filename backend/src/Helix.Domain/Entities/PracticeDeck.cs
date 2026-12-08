@@ -14,6 +14,8 @@ public class PracticeDeck : BaseEntity
 
     public string CefrLevel { get; set; } = "A1";
 
+    public string GradeBand { get; set; } = "Cap2";
+
     public string TopicTag { get; set; } = string.Empty;
 
     public int EstimatedMinutes { get; set; } = 3;

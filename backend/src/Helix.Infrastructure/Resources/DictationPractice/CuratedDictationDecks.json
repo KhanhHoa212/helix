@@ -39883,5 +39883,2771 @@
         ]
       }
     ]
+  },
+  {
+    "id": 19,
+    "slug": "highschool-future-careers",
+    "title": "Future Careers, Portfolios & Interviews",
+    "description": "B1 practical English for Grade 10-12 students preparing resumes, internships, and university interviews.",
+    "category": "Business",
+    "cefrLevel": "B1",
+    "topicTag": "Cap 3 - Future Careers",
+    "estimatedMinutes": 15,
+    "items": [
+      {
+        "id": 2531,
+        "orderIndex": 1,
+        "englishText": "Senior high school students should polish a concise personal resume and project portfolio.",
+        "vietnameseMeaning": "Học sinh cuối cấp trung học phổ thông nên hoàn thiện sơ yếu lý lịch súc tích cùng hồ sơ năng lực.",
+        "ipaTranscription": "ˌjuːnɪˈvɜːrsəti · ˈrezəmeɪ · pɔːrtˈfəʊliəʊ",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 1,
+        "focusWords": [
+          {
+            "word": "university",
+            "ipa": "/ˌjuːnɪˈvɜːrsəti/",
+            "meaningVi": "trường đại học"
+          },
+          {
+            "word": "resume",
+            "ipa": "/ˈrezəmeɪ/",
+            "meaningVi": "sơ yếu lý lịch"
+          },
+          {
+            "word": "portfolio",
+            "ipa": "/pɔːrtˈfəʊliəʊ/",
+            "meaningVi": "hồ sơ năng lực"
+          }
+        ]
+      },
+      {
+        "id": 2532,
+        "orderIndex": 2,
+        "englishText": "Senior high school students should prepare thoughtful answers before every practice interview.",
+        "vietnameseMeaning": "Học sinh cuối cấp trung học phổ thông nên chuẩn bị câu trả lời thấu đáo trước mỗi buổi phỏng vấn thử.",
+        "ipaTranscription": "ˌjuːnɪˈvɜːrsəti · ˈɪntərvjuː · ˈkɒnfɪdəns",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 1,
+        "focusWords": [
+          {
+            "word": "university",
+            "ipa": "/ˌjuːnɪˈvɜːrsəti/",
+            "meaningVi": "trường đại học"
+          },
+          {
+            "word": "interview",
+            "ipa": "/ˈɪntərvjuː/",
+            "meaningVi": "buổi phỏng vấn"
+          },
+          {
+            "word": "confidence",
+            "ipa": "/ˈkɒnfɪdəns/",
+            "meaningVi": "sự tự tin"
+          }
+        ]
+      },
+      {
+        "id": 2533,
+        "orderIndex": 3,
+        "englishText": "Senior high school students should request honest career feedback from an experienced mentor.",
+        "vietnameseMeaning": "Học sinh cuối cấp trung học phổ thông nên xin nhận xét nghề nghiệp chân thành từ người cố vấn giàu kinh nghiệm.",
+        "ipaTranscription": "ˌjuːnɪˈvɜːrsəti · ˈfiːdbæk · ˈmentɔːr",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "university",
+            "ipa": "/ˌjuːnɪˈvɜːrsəti/",
+            "meaningVi": "trường đại học"
+          },
+          {
+            "word": "feedback",
+            "ipa": "/ˈfiːdbæk/",
+            "meaningVi": "nhận xét góp ý"
+          },
+          {
+            "word": "mentor",
+            "ipa": "/ˈmentɔːr/",
+            "meaningVi": "người hướng dẫn"
+          }
+        ]
+      },
+      {
+        "id": 2534,
+        "orderIndex": 4,
+        "englishText": "Senior high school students should deliver a clear five-minute career presentation.",
+        "vietnameseMeaning": "Học sinh cuối cấp trung học phổ thông nên thực hiện bài thuyết trình nghề nghiệp năm phút rõ ràng.",
+        "ipaTranscription": "ˌjuːnɪˈvɜːrsəti · ˌpreznˈteɪʃn · ˈklærəti",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "university",
+            "ipa": "/ˌjuːnɪˈvɜːrsəti/",
+            "meaningVi": "trường đại học"
+          },
+          {
+            "word": "presentation",
+            "ipa": "/ˌpreznˈteɪʃn/",
+            "meaningVi": "bài thuyết trình"
+          },
+          {
+            "word": "clarity",
+            "ipa": "/ˈklærəti/",
+            "meaningVi": "sự rõ ràng"
+          }
+        ]
+      },
+      {
+        "id": 2535,
+        "orderIndex": 5,
+        "englishText": "Senior high school students should meet shared team deadlines reliably during busy weeks.",
+        "vietnameseMeaning": "Học sinh cuối cấp trung học phổ thông nên hoàn thành đúng hạn chung của nhóm trong những tuần cao điểm.",
+        "ipaTranscription": "ˌjuːnɪˈvɜːrsəti · ˈdedlaɪn · ˈtiːmwɜːrk",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "university",
+            "ipa": "/ˌjuːnɪˈvɜːrsəti/",
+            "meaningVi": "trường đại học"
+          },
+          {
+            "word": "deadline",
+            "ipa": "/ˈdedlaɪn/",
+            "meaningVi": "thời hạn"
+          },
+          {
+            "word": "teamwork",
+            "ipa": "/ˈtiːmwɜːrk/",
+            "meaningVi": "hợp tác nhóm"
+          }
+        ]
+      },
+      {
+        "id": 2536,
+        "orderIndex": 6,
+        "englishText": "Senior high school students should attend communication workshops to explore future goals.",
+        "vietnameseMeaning": "Học sinh cuối cấp trung học phổ thông nên tham gia hội thảo giao tiếp để định hướng mục tiêu tương lai.",
+        "ipaTranscription": "ˌjuːnɪˈvɜːrsəti · ˈwɜːrkʃɒp · ɡəʊl",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "university",
+            "ipa": "/ˌjuːnɪˈvɜːrsəti/",
+            "meaningVi": "trường đại học"
+          },
+          {
+            "word": "workshop",
+            "ipa": "/ˈwɜːrkʃɒp/",
+            "meaningVi": "hội thảo thực hành"
+          },
+          {
+            "word": "goal",
+            "ipa": "/ɡəʊl/",
+            "meaningVi": "mục tiêu"
+          }
+        ]
+      },
+      {
+        "id": 2537,
+        "orderIndex": 7,
+        "englishText": "Senior high school students should balance academic study carefully alongside career discovery.",
+        "vietnameseMeaning": "Học sinh cuối cấp trung học phổ thông nên cân bằng học tập học thuật cùng hành trình khám phá nghề nghiệp.",
+        "ipaTranscription": "ˌjuːnɪˈvɜːrsəti · kəˈrɪr · ˈliːdərʃɪp",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "university",
+            "ipa": "/ˌjuːnɪˈvɜːrsəti/",
+            "meaningVi": "trường đại học"
+          },
+          {
+            "word": "career",
+            "ipa": "/kəˈrɪr/",
+            "meaningVi": "nghề nghiệp"
+          },
+          {
+            "word": "leadership",
+            "ipa": "/ˈliːdərʃɪp/",
+            "meaningVi": "năng lực lãnh đạo"
+          }
+        ]
+      },
+      {
+        "id": 2538,
+        "orderIndex": 8,
+        "englishText": "Dedicated summer interns should polish a concise personal resume and project portfolio.",
+        "vietnameseMeaning": "Các thực tập sinh mùa hè tận tâm nên hoàn thiện sơ yếu lý lịch súc tích cùng hồ sơ năng lực.",
+        "ipaTranscription": "ˈɪntɜːrnʃɪp · ˈrezəmeɪ · pɔːrtˈfəʊliəʊ",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 1,
+        "focusWords": [
+          {
+            "word": "internship",
+            "ipa": "/ˈɪntɜːrnʃɪp/",
+            "meaningVi": "kỳ thực tập"
+          },
+          {
+            "word": "resume",
+            "ipa": "/ˈrezəmeɪ/",
+            "meaningVi": "sơ yếu lý lịch"
+          },
+          {
+            "word": "portfolio",
+            "ipa": "/pɔːrtˈfəʊliəʊ/",
+            "meaningVi": "hồ sơ năng lực"
+          }
+        ]
+      },
+      {
+        "id": 2539,
+        "orderIndex": 9,
+        "englishText": "Dedicated summer interns should prepare thoughtful answers before every practice interview.",
+        "vietnameseMeaning": "Các thực tập sinh mùa hè tận tâm nên chuẩn bị câu trả lời thấu đáo trước mỗi buổi phỏng vấn thử.",
+        "ipaTranscription": "ˈɪntɜːrnʃɪp · ˈɪntərvjuː · ˈkɒnfɪdəns",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 1,
+        "focusWords": [
+          {
+            "word": "internship",
+            "ipa": "/ˈɪntɜːrnʃɪp/",
+            "meaningVi": "kỳ thực tập"
+          },
+          {
+            "word": "interview",
+            "ipa": "/ˈɪntərvjuː/",
+            "meaningVi": "buổi phỏng vấn"
+          },
+          {
+            "word": "confidence",
+            "ipa": "/ˈkɒnfɪdəns/",
+            "meaningVi": "sự tự tin"
+          }
+        ]
+      },
+      {
+        "id": 2540,
+        "orderIndex": 10,
+        "englishText": "Dedicated summer interns should request honest career feedback from an experienced mentor.",
+        "vietnameseMeaning": "Các thực tập sinh mùa hè tận tâm nên xin nhận xét nghề nghiệp chân thành từ người cố vấn giàu kinh nghiệm.",
+        "ipaTranscription": "ˈɪntɜːrnʃɪp · ˈfiːdbæk · ˈmentɔːr",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "internship",
+            "ipa": "/ˈɪntɜːrnʃɪp/",
+            "meaningVi": "kỳ thực tập"
+          },
+          {
+            "word": "feedback",
+            "ipa": "/ˈfiːdbæk/",
+            "meaningVi": "nhận xét góp ý"
+          },
+          {
+            "word": "mentor",
+            "ipa": "/ˈmentɔːr/",
+            "meaningVi": "người hướng dẫn"
+          }
+        ]
+      },
+      {
+        "id": 2541,
+        "orderIndex": 11,
+        "englishText": "Dedicated summer interns should deliver a clear five-minute career presentation.",
+        "vietnameseMeaning": "Các thực tập sinh mùa hè tận tâm nên thực hiện bài thuyết trình nghề nghiệp năm phút rõ ràng.",
+        "ipaTranscription": "ˈɪntɜːrnʃɪp · ˌpreznˈteɪʃn · ˈklærəti",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "internship",
+            "ipa": "/ˈɪntɜːrnʃɪp/",
+            "meaningVi": "kỳ thực tập"
+          },
+          {
+            "word": "presentation",
+            "ipa": "/ˌpreznˈteɪʃn/",
+            "meaningVi": "bài thuyết trình"
+          },
+          {
+            "word": "clarity",
+            "ipa": "/ˈklærəti/",
+            "meaningVi": "sự rõ ràng"
+          }
+        ]
+      },
+      {
+        "id": 2542,
+        "orderIndex": 12,
+        "englishText": "Dedicated summer interns should meet shared team deadlines reliably during busy weeks.",
+        "vietnameseMeaning": "Các thực tập sinh mùa hè tận tâm nên hoàn thành đúng hạn chung của nhóm trong những tuần cao điểm.",
+        "ipaTranscription": "ˈɪntɜːrnʃɪp · ˈdedlaɪn · ˈtiːmwɜːrk",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "internship",
+            "ipa": "/ˈɪntɜːrnʃɪp/",
+            "meaningVi": "kỳ thực tập"
+          },
+          {
+            "word": "deadline",
+            "ipa": "/ˈdedlaɪn/",
+            "meaningVi": "thời hạn"
+          },
+          {
+            "word": "teamwork",
+            "ipa": "/ˈtiːmwɜːrk/",
+            "meaningVi": "hợp tác nhóm"
+          }
+        ]
+      },
+      {
+        "id": 2543,
+        "orderIndex": 13,
+        "englishText": "Dedicated summer interns should attend communication workshops to explore future goals.",
+        "vietnameseMeaning": "Các thực tập sinh mùa hè tận tâm nên tham gia hội thảo giao tiếp để định hướng mục tiêu tương lai.",
+        "ipaTranscription": "ˈɪntɜːrnʃɪp · ˈwɜːrkʃɒp · ɡəʊl",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "internship",
+            "ipa": "/ˈɪntɜːrnʃɪp/",
+            "meaningVi": "kỳ thực tập"
+          },
+          {
+            "word": "workshop",
+            "ipa": "/ˈwɜːrkʃɒp/",
+            "meaningVi": "hội thảo thực hành"
+          },
+          {
+            "word": "goal",
+            "ipa": "/ɡəʊl/",
+            "meaningVi": "mục tiêu"
+          }
+        ]
+      },
+      {
+        "id": 2544,
+        "orderIndex": 14,
+        "englishText": "Dedicated summer interns should balance academic study carefully alongside career discovery.",
+        "vietnameseMeaning": "Các thực tập sinh mùa hè tận tâm nên cân bằng học tập học thuật cùng hành trình khám phá nghề nghiệp.",
+        "ipaTranscription": "ˈɪntɜːrnʃɪp · kəˈrɪr · ˈliːdərʃɪp",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "internship",
+            "ipa": "/ˈɪntɜːrnʃɪp/",
+            "meaningVi": "kỳ thực tập"
+          },
+          {
+            "word": "career",
+            "ipa": "/kəˈrɪr/",
+            "meaningVi": "nghề nghiệp"
+          },
+          {
+            "word": "leadership",
+            "ipa": "/ˈliːdərʃɪp/",
+            "meaningVi": "năng lực lãnh đạo"
+          }
+        ]
+      },
+      {
+        "id": 2545,
+        "orderIndex": 15,
+        "englishText": "Confident scholarship applicants should polish a concise personal resume and project portfolio.",
+        "vietnameseMeaning": "Những ứng viên học bổng tự tin nên hoàn thiện sơ yếu lý lịch súc tích cùng hồ sơ năng lực.",
+        "ipaTranscription": "ˈskɒlərʃɪp · ˈrezəmeɪ · pɔːrtˈfəʊliəʊ",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 1,
+        "focusWords": [
+          {
+            "word": "scholarship",
+            "ipa": "/ˈskɒlərʃɪp/",
+            "meaningVi": "học bổng"
+          },
+          {
+            "word": "resume",
+            "ipa": "/ˈrezəmeɪ/",
+            "meaningVi": "sơ yếu lý lịch"
+          },
+          {
+            "word": "portfolio",
+            "ipa": "/pɔːrtˈfəʊliəʊ/",
+            "meaningVi": "hồ sơ năng lực"
+          }
+        ]
+      },
+      {
+        "id": 2546,
+        "orderIndex": 16,
+        "englishText": "Confident scholarship applicants should prepare thoughtful answers before every practice interview.",
+        "vietnameseMeaning": "Những ứng viên học bổng tự tin nên chuẩn bị câu trả lời thấu đáo trước mỗi buổi phỏng vấn thử.",
+        "ipaTranscription": "ˈskɒlərʃɪp · ˈɪntərvjuː · ˈkɒnfɪdəns",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 1,
+        "focusWords": [
+          {
+            "word": "scholarship",
+            "ipa": "/ˈskɒlərʃɪp/",
+            "meaningVi": "học bổng"
+          },
+          {
+            "word": "interview",
+            "ipa": "/ˈɪntərvjuː/",
+            "meaningVi": "buổi phỏng vấn"
+          },
+          {
+            "word": "confidence",
+            "ipa": "/ˈkɒnfɪdəns/",
+            "meaningVi": "sự tự tin"
+          }
+        ]
+      },
+      {
+        "id": 2547,
+        "orderIndex": 17,
+        "englishText": "Confident scholarship applicants should request honest career feedback from an experienced mentor.",
+        "vietnameseMeaning": "Những ứng viên học bổng tự tin nên xin nhận xét nghề nghiệp chân thành từ người cố vấn giàu kinh nghiệm.",
+        "ipaTranscription": "ˈskɒlərʃɪp · ˈfiːdbæk · ˈmentɔːr",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "scholarship",
+            "ipa": "/ˈskɒlərʃɪp/",
+            "meaningVi": "học bổng"
+          },
+          {
+            "word": "feedback",
+            "ipa": "/ˈfiːdbæk/",
+            "meaningVi": "nhận xét góp ý"
+          },
+          {
+            "word": "mentor",
+            "ipa": "/ˈmentɔːr/",
+            "meaningVi": "người hướng dẫn"
+          }
+        ]
+      },
+      {
+        "id": 2548,
+        "orderIndex": 18,
+        "englishText": "Confident scholarship applicants should deliver a clear five-minute career presentation.",
+        "vietnameseMeaning": "Những ứng viên học bổng tự tin nên thực hiện bài thuyết trình nghề nghiệp năm phút rõ ràng.",
+        "ipaTranscription": "ˈskɒlərʃɪp · ˌpreznˈteɪʃn · ˈklærəti",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "scholarship",
+            "ipa": "/ˈskɒlərʃɪp/",
+            "meaningVi": "học bổng"
+          },
+          {
+            "word": "presentation",
+            "ipa": "/ˌpreznˈteɪʃn/",
+            "meaningVi": "bài thuyết trình"
+          },
+          {
+            "word": "clarity",
+            "ipa": "/ˈklærəti/",
+            "meaningVi": "sự rõ ràng"
+          }
+        ]
+      },
+      {
+        "id": 2549,
+        "orderIndex": 19,
+        "englishText": "Confident scholarship applicants should meet shared team deadlines reliably during busy weeks.",
+        "vietnameseMeaning": "Những ứng viên học bổng tự tin nên hoàn thành đúng hạn chung của nhóm trong những tuần cao điểm.",
+        "ipaTranscription": "ˈskɒlərʃɪp · ˈdedlaɪn · ˈtiːmwɜːrk",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "scholarship",
+            "ipa": "/ˈskɒlərʃɪp/",
+            "meaningVi": "học bổng"
+          },
+          {
+            "word": "deadline",
+            "ipa": "/ˈdedlaɪn/",
+            "meaningVi": "thời hạn"
+          },
+          {
+            "word": "teamwork",
+            "ipa": "/ˈtiːmwɜːrk/",
+            "meaningVi": "hợp tác nhóm"
+          }
+        ]
+      },
+      {
+        "id": 2550,
+        "orderIndex": 20,
+        "englishText": "Confident scholarship applicants should attend communication workshops to explore future goals.",
+        "vietnameseMeaning": "Những ứng viên học bổng tự tin nên tham gia hội thảo giao tiếp để định hướng mục tiêu tương lai.",
+        "ipaTranscription": "ˈskɒlərʃɪp · ˈwɜːrkʃɒp · ɡəʊl",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "scholarship",
+            "ipa": "/ˈskɒlərʃɪp/",
+            "meaningVi": "học bổng"
+          },
+          {
+            "word": "workshop",
+            "ipa": "/ˈwɜːrkʃɒp/",
+            "meaningVi": "hội thảo thực hành"
+          },
+          {
+            "word": "goal",
+            "ipa": "/ɡəʊl/",
+            "meaningVi": "mục tiêu"
+          }
+        ]
+      },
+      {
+        "id": 2551,
+        "orderIndex": 21,
+        "englishText": "Confident scholarship applicants should balance academic study carefully alongside career discovery.",
+        "vietnameseMeaning": "Những ứng viên học bổng tự tin nên cân bằng học tập học thuật cùng hành trình khám phá nghề nghiệp.",
+        "ipaTranscription": "ˈskɒlərʃɪp · kəˈrɪr · ˈliːdərʃɪp",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "scholarship",
+            "ipa": "/ˈskɒlərʃɪp/",
+            "meaningVi": "học bổng"
+          },
+          {
+            "word": "career",
+            "ipa": "/kəˈrɪr/",
+            "meaningVi": "nghề nghiệp"
+          },
+          {
+            "word": "leadership",
+            "ipa": "/ˈliːdərʃɪp/",
+            "meaningVi": "năng lực lãnh đạo"
+          }
+        ]
+      },
+      {
+        "id": 2552,
+        "orderIndex": 22,
+        "englishText": "Student club coordinators should polish a concise personal resume and project portfolio.",
+        "vietnameseMeaning": "Điều phối viên câu lạc bộ học sinh nên hoàn thiện sơ yếu lý lịch súc tích cùng hồ sơ năng lực.",
+        "ipaTranscription": "ˈliːdərʃɪp · ˈrezəmeɪ · pɔːrtˈfəʊliəʊ",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 1,
+        "focusWords": [
+          {
+            "word": "leadership",
+            "ipa": "/ˈliːdərʃɪp/",
+            "meaningVi": "năng lực lãnh đạo"
+          },
+          {
+            "word": "resume",
+            "ipa": "/ˈrezəmeɪ/",
+            "meaningVi": "sơ yếu lý lịch"
+          },
+          {
+            "word": "portfolio",
+            "ipa": "/pɔːrtˈfəʊliəʊ/",
+            "meaningVi": "hồ sơ năng lực"
+          }
+        ]
+      },
+      {
+        "id": 2553,
+        "orderIndex": 23,
+        "englishText": "Student club coordinators should prepare thoughtful answers before every practice interview.",
+        "vietnameseMeaning": "Điều phối viên câu lạc bộ học sinh nên chuẩn bị câu trả lời thấu đáo trước mỗi buổi phỏng vấn thử.",
+        "ipaTranscription": "ˈliːdərʃɪp · ˈɪntərvjuː · ˈkɒnfɪdəns",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 1,
+        "focusWords": [
+          {
+            "word": "leadership",
+            "ipa": "/ˈliːdərʃɪp/",
+            "meaningVi": "năng lực lãnh đạo"
+          },
+          {
+            "word": "interview",
+            "ipa": "/ˈɪntərvjuː/",
+            "meaningVi": "buổi phỏng vấn"
+          },
+          {
+            "word": "confidence",
+            "ipa": "/ˈkɒnfɪdəns/",
+            "meaningVi": "sự tự tin"
+          }
+        ]
+      },
+      {
+        "id": 2554,
+        "orderIndex": 24,
+        "englishText": "Student club coordinators should request honest career feedback from an experienced mentor.",
+        "vietnameseMeaning": "Điều phối viên câu lạc bộ học sinh nên xin nhận xét nghề nghiệp chân thành từ người cố vấn giàu kinh nghiệm.",
+        "ipaTranscription": "ˈliːdərʃɪp · ˈfiːdbæk · ˈmentɔːr",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "leadership",
+            "ipa": "/ˈliːdərʃɪp/",
+            "meaningVi": "năng lực lãnh đạo"
+          },
+          {
+            "word": "feedback",
+            "ipa": "/ˈfiːdbæk/",
+            "meaningVi": "nhận xét góp ý"
+          },
+          {
+            "word": "mentor",
+            "ipa": "/ˈmentɔːr/",
+            "meaningVi": "người hướng dẫn"
+          }
+        ]
+      },
+      {
+        "id": 2555,
+        "orderIndex": 25,
+        "englishText": "Student club coordinators should deliver a clear five-minute career presentation.",
+        "vietnameseMeaning": "Điều phối viên câu lạc bộ học sinh nên thực hiện bài thuyết trình nghề nghiệp năm phút rõ ràng.",
+        "ipaTranscription": "ˈliːdərʃɪp · ˌpreznˈteɪʃn · ˈklærəti",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "leadership",
+            "ipa": "/ˈliːdərʃɪp/",
+            "meaningVi": "năng lực lãnh đạo"
+          },
+          {
+            "word": "presentation",
+            "ipa": "/ˌpreznˈteɪʃn/",
+            "meaningVi": "bài thuyết trình"
+          },
+          {
+            "word": "clarity",
+            "ipa": "/ˈklærəti/",
+            "meaningVi": "sự rõ ràng"
+          }
+        ]
+      },
+      {
+        "id": 2556,
+        "orderIndex": 26,
+        "englishText": "Student club coordinators should meet shared team deadlines reliably during busy weeks.",
+        "vietnameseMeaning": "Điều phối viên câu lạc bộ học sinh nên hoàn thành đúng hạn chung của nhóm trong những tuần cao điểm.",
+        "ipaTranscription": "ˈliːdərʃɪp · ˈdedlaɪn · ˈtiːmwɜːrk",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "leadership",
+            "ipa": "/ˈliːdərʃɪp/",
+            "meaningVi": "năng lực lãnh đạo"
+          },
+          {
+            "word": "deadline",
+            "ipa": "/ˈdedlaɪn/",
+            "meaningVi": "thời hạn"
+          },
+          {
+            "word": "teamwork",
+            "ipa": "/ˈtiːmwɜːrk/",
+            "meaningVi": "hợp tác nhóm"
+          }
+        ]
+      },
+      {
+        "id": 2557,
+        "orderIndex": 27,
+        "englishText": "Student club coordinators should attend communication workshops to explore future goals.",
+        "vietnameseMeaning": "Điều phối viên câu lạc bộ học sinh nên tham gia hội thảo giao tiếp để định hướng mục tiêu tương lai.",
+        "ipaTranscription": "ˈliːdərʃɪp · ˈwɜːrkʃɒp · ɡəʊl",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "leadership",
+            "ipa": "/ˈliːdərʃɪp/",
+            "meaningVi": "năng lực lãnh đạo"
+          },
+          {
+            "word": "workshop",
+            "ipa": "/ˈwɜːrkʃɒp/",
+            "meaningVi": "hội thảo thực hành"
+          },
+          {
+            "word": "goal",
+            "ipa": "/ɡəʊl/",
+            "meaningVi": "mục tiêu"
+          }
+        ]
+      },
+      {
+        "id": 2558,
+        "orderIndex": 28,
+        "englishText": "Student club coordinators should balance academic study carefully alongside career discovery.",
+        "vietnameseMeaning": "Điều phối viên câu lạc bộ học sinh nên cân bằng học tập học thuật cùng hành trình khám phá nghề nghiệp.",
+        "ipaTranscription": "ˈliːdərʃɪp · kəˈrɪr · ˈliːdərʃɪp",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "leadership",
+            "ipa": "/ˈliːdərʃɪp/",
+            "meaningVi": "năng lực lãnh đạo"
+          },
+          {
+            "word": "career",
+            "ipa": "/kəˈrɪr/",
+            "meaningVi": "nghề nghiệp"
+          },
+          {
+            "word": "leadership",
+            "ipa": "/ˈliːdərʃɪp/",
+            "meaningVi": "năng lực lãnh đạo"
+          }
+        ]
+      },
+      {
+        "id": 2559,
+        "orderIndex": 29,
+        "englishText": "Ambitious graduate candidates should polish a concise personal resume and project portfolio.",
+        "vietnameseMeaning": "Các ứng viên tốt nghiệp giàu khát vọng nên hoàn thiện sơ yếu lý lịch súc tích cùng hồ sơ năng lực.",
+        "ipaTranscription": "ˈɡrædʒuət · ˈrezəmeɪ · pɔːrtˈfəʊliəʊ",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 1,
+        "focusWords": [
+          {
+            "word": "graduate",
+            "ipa": "/ˈɡrædʒuət/",
+            "meaningVi": "sinh viên tốt nghiệp"
+          },
+          {
+            "word": "resume",
+            "ipa": "/ˈrezəmeɪ/",
+            "meaningVi": "sơ yếu lý lịch"
+          },
+          {
+            "word": "portfolio",
+            "ipa": "/pɔːrtˈfəʊliəʊ/",
+            "meaningVi": "hồ sơ năng lực"
+          }
+        ]
+      },
+      {
+        "id": 2560,
+        "orderIndex": 30,
+        "englishText": "Ambitious graduate candidates should prepare thoughtful answers before every practice interview.",
+        "vietnameseMeaning": "Các ứng viên tốt nghiệp giàu khát vọng nên chuẩn bị câu trả lời thấu đáo trước mỗi buổi phỏng vấn thử.",
+        "ipaTranscription": "ˈɡrædʒuət · ˈɪntərvjuː · ˈkɒnfɪdəns",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 1,
+        "focusWords": [
+          {
+            "word": "graduate",
+            "ipa": "/ˈɡrædʒuət/",
+            "meaningVi": "sinh viên tốt nghiệp"
+          },
+          {
+            "word": "interview",
+            "ipa": "/ˈɪntərvjuː/",
+            "meaningVi": "buổi phỏng vấn"
+          },
+          {
+            "word": "confidence",
+            "ipa": "/ˈkɒnfɪdəns/",
+            "meaningVi": "sự tự tin"
+          }
+        ]
+      },
+      {
+        "id": 2561,
+        "orderIndex": 31,
+        "englishText": "Ambitious graduate candidates should request honest career feedback from an experienced mentor.",
+        "vietnameseMeaning": "Các ứng viên tốt nghiệp giàu khát vọng nên xin nhận xét nghề nghiệp chân thành từ người cố vấn giàu kinh nghiệm.",
+        "ipaTranscription": "ˈɡrædʒuət · ˈfiːdbæk · ˈmentɔːr",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "graduate",
+            "ipa": "/ˈɡrædʒuət/",
+            "meaningVi": "sinh viên tốt nghiệp"
+          },
+          {
+            "word": "feedback",
+            "ipa": "/ˈfiːdbæk/",
+            "meaningVi": "nhận xét góp ý"
+          },
+          {
+            "word": "mentor",
+            "ipa": "/ˈmentɔːr/",
+            "meaningVi": "người hướng dẫn"
+          }
+        ]
+      },
+      {
+        "id": 2562,
+        "orderIndex": 32,
+        "englishText": "Ambitious graduate candidates should deliver a clear five-minute career presentation.",
+        "vietnameseMeaning": "Các ứng viên tốt nghiệp giàu khát vọng nên thực hiện bài thuyết trình nghề nghiệp năm phút rõ ràng.",
+        "ipaTranscription": "ˈɡrædʒuət · ˌpreznˈteɪʃn · ˈklærəti",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "graduate",
+            "ipa": "/ˈɡrædʒuət/",
+            "meaningVi": "sinh viên tốt nghiệp"
+          },
+          {
+            "word": "presentation",
+            "ipa": "/ˌpreznˈteɪʃn/",
+            "meaningVi": "bài thuyết trình"
+          },
+          {
+            "word": "clarity",
+            "ipa": "/ˈklærəti/",
+            "meaningVi": "sự rõ ràng"
+          }
+        ]
+      },
+      {
+        "id": 2563,
+        "orderIndex": 33,
+        "englishText": "Ambitious graduate candidates should meet shared team deadlines reliably during busy weeks.",
+        "vietnameseMeaning": "Các ứng viên tốt nghiệp giàu khát vọng nên hoàn thành đúng hạn chung của nhóm trong những tuần cao điểm.",
+        "ipaTranscription": "ˈɡrædʒuət · ˈdedlaɪn · ˈtiːmwɜːrk",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "graduate",
+            "ipa": "/ˈɡrædʒuət/",
+            "meaningVi": "sinh viên tốt nghiệp"
+          },
+          {
+            "word": "deadline",
+            "ipa": "/ˈdedlaɪn/",
+            "meaningVi": "thời hạn"
+          },
+          {
+            "word": "teamwork",
+            "ipa": "/ˈtiːmwɜːrk/",
+            "meaningVi": "hợp tác nhóm"
+          }
+        ]
+      },
+      {
+        "id": 2564,
+        "orderIndex": 34,
+        "englishText": "Ambitious graduate candidates should attend communication workshops to explore future goals.",
+        "vietnameseMeaning": "Các ứng viên tốt nghiệp giàu khát vọng nên tham gia hội thảo giao tiếp để định hướng mục tiêu tương lai.",
+        "ipaTranscription": "ˈɡrædʒuət · ˈwɜːrkʃɒp · ɡəʊl",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "graduate",
+            "ipa": "/ˈɡrædʒuət/",
+            "meaningVi": "sinh viên tốt nghiệp"
+          },
+          {
+            "word": "workshop",
+            "ipa": "/ˈwɜːrkʃɒp/",
+            "meaningVi": "hội thảo thực hành"
+          },
+          {
+            "word": "goal",
+            "ipa": "/ɡəʊl/",
+            "meaningVi": "mục tiêu"
+          }
+        ]
+      },
+      {
+        "id": 2565,
+        "orderIndex": 35,
+        "englishText": "Ambitious graduate candidates should balance academic study carefully alongside career discovery.",
+        "vietnameseMeaning": "Các ứng viên tốt nghiệp giàu khát vọng nên cân bằng học tập học thuật cùng hành trình khám phá nghề nghiệp.",
+        "ipaTranscription": "ˈɡrædʒuət · kəˈrɪr · ˈliːdərʃɪp",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "graduate",
+            "ipa": "/ˈɡrædʒuət/",
+            "meaningVi": "sinh viên tốt nghiệp"
+          },
+          {
+            "word": "career",
+            "ipa": "/kəˈrɪr/",
+            "meaningVi": "nghề nghiệp"
+          },
+          {
+            "word": "leadership",
+            "ipa": "/ˈliːdərʃɪp/",
+            "meaningVi": "năng lực lãnh đạo"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": 20,
+    "slug": "highschool-science-discovery",
+    "title": "Science Labs, Space & Clean Energy",
+    "description": "B2 STEM dictation practice covering hypotheses, microscopes, solar turbines, and space telescopes.",
+    "category": "Technology",
+    "cefrLevel": "B2",
+    "topicTag": "Cap 3 - Science & Innovation",
+    "estimatedMinutes": 16,
+    "items": [
+      {
+        "id": 2566,
+        "orderIndex": 1,
+        "englishText": "High school chemistry teams test each clear hypothesis through careful indoor experiments.",
+        "vietnameseMeaning": "Nhóm hóa học trường trung học phổ thông kiểm chứng từng giả thuyết rõ ràng qua thí nghiệm cẩn trọng.",
+        "ipaTranscription": "ˈkemɪstri · haɪˈpɒθəsɪs · ɪkˈsperɪmənt",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 3,
+        "focusWords": [
+          {
+            "word": "chemistry",
+            "ipa": "/ˈkemɪstri/",
+            "meaningVi": "hóa học"
+          },
+          {
+            "word": "hypothesis",
+            "ipa": "/haɪˈpɒθəsɪs/",
+            "meaningVi": "giả thuyết"
+          },
+          {
+            "word": "experiment",
+            "ipa": "/ɪkˈsperɪmənt/",
+            "meaningVi": "thí nghiệm"
+          }
+        ]
+      },
+      {
+        "id": 2567,
+        "orderIndex": 2,
+        "englishText": "High school chemistry teams inspect tiny cell structures beneath a digital microscope.",
+        "vietnameseMeaning": "Nhóm hóa học trường trung học phổ thông quan sát cấu trúc tế bào siêu nhỏ dưới kính hiển vi số.",
+        "ipaTranscription": "ˈkemɪstri · ˈmaɪkrəskəʊp · dɪˈskʌvəri",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 3,
+        "focusWords": [
+          {
+            "word": "chemistry",
+            "ipa": "/ˈkemɪstri/",
+            "meaningVi": "hóa học"
+          },
+          {
+            "word": "microscope",
+            "ipa": "/ˈmaɪkrəskəʊp/",
+            "meaningVi": "kính hiển vi"
+          },
+          {
+            "word": "discovery",
+            "ipa": "/dɪˈskʌvəri/",
+            "meaningVi": "khám phá"
+          }
+        ]
+      },
+      {
+        "id": 2568,
+        "orderIndex": 3,
+        "englishText": "High school chemistry teams improve clean battery storage alongside efficient wind turbines.",
+        "vietnameseMeaning": "Nhóm hóa học trường trung học phổ thông cải thiện pin lưu trữ sạch cùng tuabin gió hiệu suất cao.",
+        "ipaTranscription": "ˈkemɪstri · ˈbætəri · ˈtɜːrbaɪn",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 3,
+        "focusWords": [
+          {
+            "word": "chemistry",
+            "ipa": "/ˈkemɪstri/",
+            "meaningVi": "hóa học"
+          },
+          {
+            "word": "battery",
+            "ipa": "/ˈbætəri/",
+            "meaningVi": "pin lưu trữ"
+          },
+          {
+            "word": "turbine",
+            "ipa": "/ˈtɜːrbaɪn/",
+            "meaningVi": "tuabin"
+          }
+        ]
+      },
+      {
+        "id": 2569,
+        "orderIndex": 4,
+        "englishText": "High school chemistry teams track bright distant planets using a calibrated telescope.",
+        "vietnameseMeaning": "Nhóm hóa học trường trung học phổ thông theo dõi các hành tinh xa xôi qua kính thiên văn hiệu chỉnh chuẩn.",
+        "ipaTranscription": "ˈkemɪstri · ˈtelɪskəʊp · ˈsætəlaɪt",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 3,
+        "focusWords": [
+          {
+            "word": "chemistry",
+            "ipa": "/ˈkemɪstri/",
+            "meaningVi": "hóa học"
+          },
+          {
+            "word": "telescope",
+            "ipa": "/ˈtelɪskəʊp/",
+            "meaningVi": "kính thiên văn"
+          },
+          {
+            "word": "satellite",
+            "ipa": "/ˈsætəlaɪt/",
+            "meaningVi": "vệ tinh"
+          }
+        ]
+      },
+      {
+        "id": 2570,
+        "orderIndex": 5,
+        "englishText": "High school chemistry teams apply practical robotics innovation inside school science fairs.",
+        "vietnameseMeaning": "Nhóm hóa học trường trung học phổ thông ứng dụng sáng tạo robotics thực tế trong hội chợ khoa học trường.",
+        "ipaTranscription": "ˈkemɪstri · rəʊˈbɒtɪks · ˌɪnəˈveɪʃn",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "chemistry",
+            "ipa": "/ˈkemɪstri/",
+            "meaningVi": "hóa học"
+          },
+          {
+            "word": "robotics",
+            "ipa": "/rəʊˈbɒtɪks/",
+            "meaningVi": "kỹ thuật người máy"
+          },
+          {
+            "word": "innovation",
+            "ipa": "/ˌɪnəˈveɪʃn/",
+            "meaningVi": "đổi mới sáng tạo"
+          }
+        ]
+      },
+      {
+        "id": 2571,
+        "orderIndex": 6,
+        "englishText": "High school chemistry teams record accurate numeric evidence before publishing discoveries.",
+        "vietnameseMeaning": "Nhóm hóa học trường trung học phổ thông ghi chép bằng chứng số liệu chính xác trước khi công bố phát hiện.",
+        "ipaTranscription": "ˈkemɪstri · ˈevɪdəns · dɪˈskʌvəri",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 3,
+        "focusWords": [
+          {
+            "word": "chemistry",
+            "ipa": "/ˈkemɪstri/",
+            "meaningVi": "hóa học"
+          },
+          {
+            "word": "evidence",
+            "ipa": "/ˈevɪdəns/",
+            "meaningVi": "bằng chứng"
+          },
+          {
+            "word": "discovery",
+            "ipa": "/dɪˈskʌvəri/",
+            "meaningVi": "khám phá"
+          }
+        ]
+      },
+      {
+        "id": 2572,
+        "orderIndex": 7,
+        "englishText": "High school chemistry teams study helpful plant genetics to protect future food crops.",
+        "vietnameseMeaning": "Nhóm hóa học trường trung học phổ thông nghiên cứu di truyền thực vật hữu ích để bảo vệ mùa màng tương lai.",
+        "ipaTranscription": "ˈkemɪstri · dʒəˈnetɪks · ˈmedɪsn",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 3,
+        "focusWords": [
+          {
+            "word": "chemistry",
+            "ipa": "/ˈkemɪstri/",
+            "meaningVi": "hóa học"
+          },
+          {
+            "word": "genetics",
+            "ipa": "/dʒəˈnetɪks/",
+            "meaningVi": "di truyền học"
+          },
+          {
+            "word": "medicine",
+            "ipa": "/ˈmedɪsn/",
+            "meaningVi": "y học"
+          }
+        ]
+      },
+      {
+        "id": 2573,
+        "orderIndex": 8,
+        "englishText": "Curious physics researchers test each clear hypothesis through careful indoor experiments.",
+        "vietnameseMeaning": "Những nhà nghiên cứu vật lý tò mò kiểm chứng từng giả thuyết rõ ràng qua thí nghiệm cẩn trọng.",
+        "ipaTranscription": "ɪkˈsperɪmənt · haɪˈpɒθəsɪs · ɪkˈsperɪmənt",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 3,
+        "focusWords": [
+          {
+            "word": "experiment",
+            "ipa": "/ɪkˈsperɪmənt/",
+            "meaningVi": "thí nghiệm"
+          },
+          {
+            "word": "hypothesis",
+            "ipa": "/haɪˈpɒθəsɪs/",
+            "meaningVi": "giả thuyết"
+          },
+          {
+            "word": "experiment",
+            "ipa": "/ɪkˈsperɪmənt/",
+            "meaningVi": "thí nghiệm"
+          }
+        ]
+      },
+      {
+        "id": 2574,
+        "orderIndex": 9,
+        "englishText": "Curious physics researchers inspect tiny cell structures beneath a digital microscope.",
+        "vietnameseMeaning": "Những nhà nghiên cứu vật lý tò mò quan sát cấu trúc tế bào siêu nhỏ dưới kính hiển vi số.",
+        "ipaTranscription": "ɪkˈsperɪmənt · ˈmaɪkrəskəʊp · dɪˈskʌvəri",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 3,
+        "focusWords": [
+          {
+            "word": "experiment",
+            "ipa": "/ɪkˈsperɪmənt/",
+            "meaningVi": "thí nghiệm"
+          },
+          {
+            "word": "microscope",
+            "ipa": "/ˈmaɪkrəskəʊp/",
+            "meaningVi": "kính hiển vi"
+          },
+          {
+            "word": "discovery",
+            "ipa": "/dɪˈskʌvəri/",
+            "meaningVi": "khám phá"
+          }
+        ]
+      },
+      {
+        "id": 2575,
+        "orderIndex": 10,
+        "englishText": "Curious physics researchers improve clean battery storage alongside efficient wind turbines.",
+        "vietnameseMeaning": "Những nhà nghiên cứu vật lý tò mò cải thiện pin lưu trữ sạch cùng tuabin gió hiệu suất cao.",
+        "ipaTranscription": "ɪkˈsperɪmənt · ˈbætəri · ˈtɜːrbaɪn",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 3,
+        "focusWords": [
+          {
+            "word": "experiment",
+            "ipa": "/ɪkˈsperɪmənt/",
+            "meaningVi": "thí nghiệm"
+          },
+          {
+            "word": "battery",
+            "ipa": "/ˈbætəri/",
+            "meaningVi": "pin lưu trữ"
+          },
+          {
+            "word": "turbine",
+            "ipa": "/ˈtɜːrbaɪn/",
+            "meaningVi": "tuabin"
+          }
+        ]
+      },
+      {
+        "id": 2576,
+        "orderIndex": 11,
+        "englishText": "Curious physics researchers track bright distant planets using a calibrated telescope.",
+        "vietnameseMeaning": "Những nhà nghiên cứu vật lý tò mò theo dõi các hành tinh xa xôi qua kính thiên văn hiệu chỉnh chuẩn.",
+        "ipaTranscription": "ɪkˈsperɪmənt · ˈtelɪskəʊp · ˈsætəlaɪt",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 3,
+        "focusWords": [
+          {
+            "word": "experiment",
+            "ipa": "/ɪkˈsperɪmənt/",
+            "meaningVi": "thí nghiệm"
+          },
+          {
+            "word": "telescope",
+            "ipa": "/ˈtelɪskəʊp/",
+            "meaningVi": "kính thiên văn"
+          },
+          {
+            "word": "satellite",
+            "ipa": "/ˈsætəlaɪt/",
+            "meaningVi": "vệ tinh"
+          }
+        ]
+      },
+      {
+        "id": 2577,
+        "orderIndex": 12,
+        "englishText": "Curious physics researchers apply practical robotics innovation inside school science fairs.",
+        "vietnameseMeaning": "Những nhà nghiên cứu vật lý tò mò ứng dụng sáng tạo robotics thực tế trong hội chợ khoa học trường.",
+        "ipaTranscription": "ɪkˈsperɪmənt · rəʊˈbɒtɪks · ˌɪnəˈveɪʃn",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "experiment",
+            "ipa": "/ɪkˈsperɪmənt/",
+            "meaningVi": "thí nghiệm"
+          },
+          {
+            "word": "robotics",
+            "ipa": "/rəʊˈbɒtɪks/",
+            "meaningVi": "kỹ thuật người máy"
+          },
+          {
+            "word": "innovation",
+            "ipa": "/ˌɪnəˈveɪʃn/",
+            "meaningVi": "đổi mới sáng tạo"
+          }
+        ]
+      },
+      {
+        "id": 2578,
+        "orderIndex": 13,
+        "englishText": "Curious physics researchers record accurate numeric evidence before publishing discoveries.",
+        "vietnameseMeaning": "Những nhà nghiên cứu vật lý tò mò ghi chép bằng chứng số liệu chính xác trước khi công bố phát hiện.",
+        "ipaTranscription": "ɪkˈsperɪmənt · ˈevɪdəns · dɪˈskʌvəri",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 3,
+        "focusWords": [
+          {
+            "word": "experiment",
+            "ipa": "/ɪkˈsperɪmənt/",
+            "meaningVi": "thí nghiệm"
+          },
+          {
+            "word": "evidence",
+            "ipa": "/ˈevɪdəns/",
+            "meaningVi": "bằng chứng"
+          },
+          {
+            "word": "discovery",
+            "ipa": "/dɪˈskʌvəri/",
+            "meaningVi": "khám phá"
+          }
+        ]
+      },
+      {
+        "id": 2579,
+        "orderIndex": 14,
+        "englishText": "Curious physics researchers study helpful plant genetics to protect future food crops.",
+        "vietnameseMeaning": "Những nhà nghiên cứu vật lý tò mò nghiên cứu di truyền thực vật hữu ích để bảo vệ mùa màng tương lai.",
+        "ipaTranscription": "ɪkˈsperɪmənt · dʒəˈnetɪks · ˈmedɪsn",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 3,
+        "focusWords": [
+          {
+            "word": "experiment",
+            "ipa": "/ɪkˈsperɪmənt/",
+            "meaningVi": "thí nghiệm"
+          },
+          {
+            "word": "genetics",
+            "ipa": "/dʒəˈnetɪks/",
+            "meaningVi": "di truyền học"
+          },
+          {
+            "word": "medicine",
+            "ipa": "/ˈmedɪsn/",
+            "meaningVi": "y học"
+          }
+        ]
+      },
+      {
+        "id": 2580,
+        "orderIndex": 15,
+        "englishText": "Renewable energy engineers test each clear hypothesis through careful indoor experiments.",
+        "vietnameseMeaning": "Kỹ sư năng lượng tái tạo kiểm chứng từng giả thuyết rõ ràng qua thí nghiệm cẩn trọng.",
+        "ipaTranscription": "ˈsəʊlər · haɪˈpɒθəsɪs · ɪkˈsperɪmənt",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 3,
+        "focusWords": [
+          {
+            "word": "solar",
+            "ipa": "/ˈsəʊlər/",
+            "meaningVi": "mặt trời"
+          },
+          {
+            "word": "hypothesis",
+            "ipa": "/haɪˈpɒθəsɪs/",
+            "meaningVi": "giả thuyết"
+          },
+          {
+            "word": "experiment",
+            "ipa": "/ɪkˈsperɪmənt/",
+            "meaningVi": "thí nghiệm"
+          }
+        ]
+      },
+      {
+        "id": 2581,
+        "orderIndex": 16,
+        "englishText": "Renewable energy engineers inspect tiny cell structures beneath a digital microscope.",
+        "vietnameseMeaning": "Kỹ sư năng lượng tái tạo quan sát cấu trúc tế bào siêu nhỏ dưới kính hiển vi số.",
+        "ipaTranscription": "ˈsəʊlər · ˈmaɪkrəskəʊp · dɪˈskʌvəri",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 3,
+        "focusWords": [
+          {
+            "word": "solar",
+            "ipa": "/ˈsəʊlər/",
+            "meaningVi": "mặt trời"
+          },
+          {
+            "word": "microscope",
+            "ipa": "/ˈmaɪkrəskəʊp/",
+            "meaningVi": "kính hiển vi"
+          },
+          {
+            "word": "discovery",
+            "ipa": "/dɪˈskʌvəri/",
+            "meaningVi": "khám phá"
+          }
+        ]
+      },
+      {
+        "id": 2582,
+        "orderIndex": 17,
+        "englishText": "Renewable energy engineers improve clean battery storage alongside efficient wind turbines.",
+        "vietnameseMeaning": "Kỹ sư năng lượng tái tạo cải thiện pin lưu trữ sạch cùng tuabin gió hiệu suất cao.",
+        "ipaTranscription": "ˈsəʊlər · ˈbætəri · ˈtɜːrbaɪn",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 3,
+        "focusWords": [
+          {
+            "word": "solar",
+            "ipa": "/ˈsəʊlər/",
+            "meaningVi": "mặt trời"
+          },
+          {
+            "word": "battery",
+            "ipa": "/ˈbætəri/",
+            "meaningVi": "pin lưu trữ"
+          },
+          {
+            "word": "turbine",
+            "ipa": "/ˈtɜːrbaɪn/",
+            "meaningVi": "tuabin"
+          }
+        ]
+      },
+      {
+        "id": 2583,
+        "orderIndex": 18,
+        "englishText": "Renewable energy engineers track bright distant planets using a calibrated telescope.",
+        "vietnameseMeaning": "Kỹ sư năng lượng tái tạo theo dõi các hành tinh xa xôi qua kính thiên văn hiệu chỉnh chuẩn.",
+        "ipaTranscription": "ˈsəʊlər · ˈtelɪskəʊp · ˈsætəlaɪt",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 3,
+        "focusWords": [
+          {
+            "word": "solar",
+            "ipa": "/ˈsəʊlər/",
+            "meaningVi": "mặt trời"
+          },
+          {
+            "word": "telescope",
+            "ipa": "/ˈtelɪskəʊp/",
+            "meaningVi": "kính thiên văn"
+          },
+          {
+            "word": "satellite",
+            "ipa": "/ˈsætəlaɪt/",
+            "meaningVi": "vệ tinh"
+          }
+        ]
+      },
+      {
+        "id": 2584,
+        "orderIndex": 19,
+        "englishText": "Renewable energy engineers apply practical robotics innovation inside school science fairs.",
+        "vietnameseMeaning": "Kỹ sư năng lượng tái tạo ứng dụng sáng tạo robotics thực tế trong hội chợ khoa học trường.",
+        "ipaTranscription": "ˈsəʊlər · rəʊˈbɒtɪks · ˌɪnəˈveɪʃn",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "solar",
+            "ipa": "/ˈsəʊlər/",
+            "meaningVi": "mặt trời"
+          },
+          {
+            "word": "robotics",
+            "ipa": "/rəʊˈbɒtɪks/",
+            "meaningVi": "kỹ thuật người máy"
+          },
+          {
+            "word": "innovation",
+            "ipa": "/ˌɪnəˈveɪʃn/",
+            "meaningVi": "đổi mới sáng tạo"
+          }
+        ]
+      },
+      {
+        "id": 2585,
+        "orderIndex": 20,
+        "englishText": "Renewable energy engineers record accurate numeric evidence before publishing discoveries.",
+        "vietnameseMeaning": "Kỹ sư năng lượng tái tạo ghi chép bằng chứng số liệu chính xác trước khi công bố phát hiện.",
+        "ipaTranscription": "ˈsəʊlər · ˈevɪdəns · dɪˈskʌvəri",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 3,
+        "focusWords": [
+          {
+            "word": "solar",
+            "ipa": "/ˈsəʊlər/",
+            "meaningVi": "mặt trời"
+          },
+          {
+            "word": "evidence",
+            "ipa": "/ˈevɪdəns/",
+            "meaningVi": "bằng chứng"
+          },
+          {
+            "word": "discovery",
+            "ipa": "/dɪˈskʌvəri/",
+            "meaningVi": "khám phá"
+          }
+        ]
+      },
+      {
+        "id": 2586,
+        "orderIndex": 21,
+        "englishText": "Renewable energy engineers study helpful plant genetics to protect future food crops.",
+        "vietnameseMeaning": "Kỹ sư năng lượng tái tạo nghiên cứu di truyền thực vật hữu ích để bảo vệ mùa màng tương lai.",
+        "ipaTranscription": "ˈsəʊlər · dʒəˈnetɪks · ˈmedɪsn",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 3,
+        "focusWords": [
+          {
+            "word": "solar",
+            "ipa": "/ˈsəʊlər/",
+            "meaningVi": "mặt trời"
+          },
+          {
+            "word": "genetics",
+            "ipa": "/dʒəˈnetɪks/",
+            "meaningVi": "di truyền học"
+          },
+          {
+            "word": "medicine",
+            "ipa": "/ˈmedɪsn/",
+            "meaningVi": "y học"
+          }
+        ]
+      },
+      {
+        "id": 2587,
+        "orderIndex": 22,
+        "englishText": "Young astronomy club members test each clear hypothesis through careful indoor experiments.",
+        "vietnameseMeaning": "Thành viên trẻ câu lạc bộ thiên văn kiểm chứng từng giả thuyết rõ ràng qua thí nghiệm cẩn trọng.",
+        "ipaTranscription": "ˈtelɪskəʊp · haɪˈpɒθəsɪs · ɪkˈsperɪmənt",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 3,
+        "focusWords": [
+          {
+            "word": "telescope",
+            "ipa": "/ˈtelɪskəʊp/",
+            "meaningVi": "kính thiên văn"
+          },
+          {
+            "word": "hypothesis",
+            "ipa": "/haɪˈpɒθəsɪs/",
+            "meaningVi": "giả thuyết"
+          },
+          {
+            "word": "experiment",
+            "ipa": "/ɪkˈsperɪmənt/",
+            "meaningVi": "thí nghiệm"
+          }
+        ]
+      },
+      {
+        "id": 2588,
+        "orderIndex": 23,
+        "englishText": "Young astronomy club members inspect tiny cell structures beneath a digital microscope.",
+        "vietnameseMeaning": "Thành viên trẻ câu lạc bộ thiên văn quan sát cấu trúc tế bào siêu nhỏ dưới kính hiển vi số.",
+        "ipaTranscription": "ˈtelɪskəʊp · ˈmaɪkrəskəʊp · dɪˈskʌvəri",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 3,
+        "focusWords": [
+          {
+            "word": "telescope",
+            "ipa": "/ˈtelɪskəʊp/",
+            "meaningVi": "kính thiên văn"
+          },
+          {
+            "word": "microscope",
+            "ipa": "/ˈmaɪkrəskəʊp/",
+            "meaningVi": "kính hiển vi"
+          },
+          {
+            "word": "discovery",
+            "ipa": "/dɪˈskʌvəri/",
+            "meaningVi": "khám phá"
+          }
+        ]
+      },
+      {
+        "id": 2589,
+        "orderIndex": 24,
+        "englishText": "Young astronomy club members improve clean battery storage alongside efficient wind turbines.",
+        "vietnameseMeaning": "Thành viên trẻ câu lạc bộ thiên văn cải thiện pin lưu trữ sạch cùng tuabin gió hiệu suất cao.",
+        "ipaTranscription": "ˈtelɪskəʊp · ˈbætəri · ˈtɜːrbaɪn",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 3,
+        "focusWords": [
+          {
+            "word": "telescope",
+            "ipa": "/ˈtelɪskəʊp/",
+            "meaningVi": "kính thiên văn"
+          },
+          {
+            "word": "battery",
+            "ipa": "/ˈbætəri/",
+            "meaningVi": "pin lưu trữ"
+          },
+          {
+            "word": "turbine",
+            "ipa": "/ˈtɜːrbaɪn/",
+            "meaningVi": "tuabin"
+          }
+        ]
+      },
+      {
+        "id": 2590,
+        "orderIndex": 25,
+        "englishText": "Young astronomy club members track bright distant planets using a calibrated telescope.",
+        "vietnameseMeaning": "Thành viên trẻ câu lạc bộ thiên văn theo dõi các hành tinh xa xôi qua kính thiên văn hiệu chỉnh chuẩn.",
+        "ipaTranscription": "ˈtelɪskəʊp · ˈtelɪskəʊp · ˈsætəlaɪt",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 3,
+        "focusWords": [
+          {
+            "word": "telescope",
+            "ipa": "/ˈtelɪskəʊp/",
+            "meaningVi": "kính thiên văn"
+          },
+          {
+            "word": "telescope",
+            "ipa": "/ˈtelɪskəʊp/",
+            "meaningVi": "kính thiên văn"
+          },
+          {
+            "word": "satellite",
+            "ipa": "/ˈsætəlaɪt/",
+            "meaningVi": "vệ tinh"
+          }
+        ]
+      },
+      {
+        "id": 2591,
+        "orderIndex": 26,
+        "englishText": "Young astronomy club members apply practical robotics innovation inside school science fairs.",
+        "vietnameseMeaning": "Thành viên trẻ câu lạc bộ thiên văn ứng dụng sáng tạo robotics thực tế trong hội chợ khoa học trường.",
+        "ipaTranscription": "ˈtelɪskəʊp · rəʊˈbɒtɪks · ˌɪnəˈveɪʃn",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "telescope",
+            "ipa": "/ˈtelɪskəʊp/",
+            "meaningVi": "kính thiên văn"
+          },
+          {
+            "word": "robotics",
+            "ipa": "/rəʊˈbɒtɪks/",
+            "meaningVi": "kỹ thuật người máy"
+          },
+          {
+            "word": "innovation",
+            "ipa": "/ˌɪnəˈveɪʃn/",
+            "meaningVi": "đổi mới sáng tạo"
+          }
+        ]
+      },
+      {
+        "id": 2592,
+        "orderIndex": 27,
+        "englishText": "Young astronomy club members record accurate numeric evidence before publishing discoveries.",
+        "vietnameseMeaning": "Thành viên trẻ câu lạc bộ thiên văn ghi chép bằng chứng số liệu chính xác trước khi công bố phát hiện.",
+        "ipaTranscription": "ˈtelɪskəʊp · ˈevɪdəns · dɪˈskʌvəri",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 3,
+        "focusWords": [
+          {
+            "word": "telescope",
+            "ipa": "/ˈtelɪskəʊp/",
+            "meaningVi": "kính thiên văn"
+          },
+          {
+            "word": "evidence",
+            "ipa": "/ˈevɪdəns/",
+            "meaningVi": "bằng chứng"
+          },
+          {
+            "word": "discovery",
+            "ipa": "/dɪˈskʌvəri/",
+            "meaningVi": "khám phá"
+          }
+        ]
+      },
+      {
+        "id": 2593,
+        "orderIndex": 28,
+        "englishText": "Young astronomy club members study helpful plant genetics to protect future food crops.",
+        "vietnameseMeaning": "Thành viên trẻ câu lạc bộ thiên văn nghiên cứu di truyền thực vật hữu ích để bảo vệ mùa màng tương lai.",
+        "ipaTranscription": "ˈtelɪskəʊp · dʒəˈnetɪks · ˈmedɪsn",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 3,
+        "focusWords": [
+          {
+            "word": "telescope",
+            "ipa": "/ˈtelɪskəʊp/",
+            "meaningVi": "kính thiên văn"
+          },
+          {
+            "word": "genetics",
+            "ipa": "/dʒəˈnetɪks/",
+            "meaningVi": "di truyền học"
+          },
+          {
+            "word": "medicine",
+            "ipa": "/ˈmedɪsn/",
+            "meaningVi": "y học"
+          }
+        ]
+      },
+      {
+        "id": 2594,
+        "orderIndex": 29,
+        "englishText": "Modern laboratory biologists test each clear hypothesis through careful indoor experiments.",
+        "vietnameseMeaning": "Nhà sinh học phòng thí nghiệm hiện đại kiểm chứng từng giả thuyết rõ ràng qua thí nghiệm cẩn trọng.",
+        "ipaTranscription": "ˈlæbrətɔːri · haɪˈpɒθəsɪs · ɪkˈsperɪmənt",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 3,
+        "focusWords": [
+          {
+            "word": "laboratory",
+            "ipa": "/ˈlæbrətɔːri/",
+            "meaningVi": "phòng thí nghiệm"
+          },
+          {
+            "word": "hypothesis",
+            "ipa": "/haɪˈpɒθəsɪs/",
+            "meaningVi": "giả thuyết"
+          },
+          {
+            "word": "experiment",
+            "ipa": "/ɪkˈsperɪmənt/",
+            "meaningVi": "thí nghiệm"
+          }
+        ]
+      },
+      {
+        "id": 2595,
+        "orderIndex": 30,
+        "englishText": "Modern laboratory biologists inspect tiny cell structures beneath a digital microscope.",
+        "vietnameseMeaning": "Nhà sinh học phòng thí nghiệm hiện đại quan sát cấu trúc tế bào siêu nhỏ dưới kính hiển vi số.",
+        "ipaTranscription": "ˈlæbrətɔːri · ˈmaɪkrəskəʊp · dɪˈskʌvəri",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 3,
+        "focusWords": [
+          {
+            "word": "laboratory",
+            "ipa": "/ˈlæbrətɔːri/",
+            "meaningVi": "phòng thí nghiệm"
+          },
+          {
+            "word": "microscope",
+            "ipa": "/ˈmaɪkrəskəʊp/",
+            "meaningVi": "kính hiển vi"
+          },
+          {
+            "word": "discovery",
+            "ipa": "/dɪˈskʌvəri/",
+            "meaningVi": "khám phá"
+          }
+        ]
+      },
+      {
+        "id": 2596,
+        "orderIndex": 31,
+        "englishText": "Modern laboratory biologists improve clean battery storage alongside efficient wind turbines.",
+        "vietnameseMeaning": "Nhà sinh học phòng thí nghiệm hiện đại cải thiện pin lưu trữ sạch cùng tuabin gió hiệu suất cao.",
+        "ipaTranscription": "ˈlæbrətɔːri · ˈbætəri · ˈtɜːrbaɪn",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 3,
+        "focusWords": [
+          {
+            "word": "laboratory",
+            "ipa": "/ˈlæbrətɔːri/",
+            "meaningVi": "phòng thí nghiệm"
+          },
+          {
+            "word": "battery",
+            "ipa": "/ˈbætəri/",
+            "meaningVi": "pin lưu trữ"
+          },
+          {
+            "word": "turbine",
+            "ipa": "/ˈtɜːrbaɪn/",
+            "meaningVi": "tuabin"
+          }
+        ]
+      },
+      {
+        "id": 2597,
+        "orderIndex": 32,
+        "englishText": "Modern laboratory biologists track bright distant planets using a calibrated telescope.",
+        "vietnameseMeaning": "Nhà sinh học phòng thí nghiệm hiện đại theo dõi các hành tinh xa xôi qua kính thiên văn hiệu chỉnh chuẩn.",
+        "ipaTranscription": "ˈlæbrətɔːri · ˈtelɪskəʊp · ˈsætəlaɪt",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 3,
+        "focusWords": [
+          {
+            "word": "laboratory",
+            "ipa": "/ˈlæbrətɔːri/",
+            "meaningVi": "phòng thí nghiệm"
+          },
+          {
+            "word": "telescope",
+            "ipa": "/ˈtelɪskəʊp/",
+            "meaningVi": "kính thiên văn"
+          },
+          {
+            "word": "satellite",
+            "ipa": "/ˈsætəlaɪt/",
+            "meaningVi": "vệ tinh"
+          }
+        ]
+      },
+      {
+        "id": 2598,
+        "orderIndex": 33,
+        "englishText": "Modern laboratory biologists apply practical robotics innovation inside school science fairs.",
+        "vietnameseMeaning": "Nhà sinh học phòng thí nghiệm hiện đại ứng dụng sáng tạo robotics thực tế trong hội chợ khoa học trường.",
+        "ipaTranscription": "ˈlæbrətɔːri · rəʊˈbɒtɪks · ˌɪnəˈveɪʃn",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "laboratory",
+            "ipa": "/ˈlæbrətɔːri/",
+            "meaningVi": "phòng thí nghiệm"
+          },
+          {
+            "word": "robotics",
+            "ipa": "/rəʊˈbɒtɪks/",
+            "meaningVi": "kỹ thuật người máy"
+          },
+          {
+            "word": "innovation",
+            "ipa": "/ˌɪnəˈveɪʃn/",
+            "meaningVi": "đổi mới sáng tạo"
+          }
+        ]
+      },
+      {
+        "id": 2599,
+        "orderIndex": 34,
+        "englishText": "Modern laboratory biologists record accurate numeric evidence before publishing discoveries.",
+        "vietnameseMeaning": "Nhà sinh học phòng thí nghiệm hiện đại ghi chép bằng chứng số liệu chính xác trước khi công bố phát hiện.",
+        "ipaTranscription": "ˈlæbrətɔːri · ˈevɪdəns · dɪˈskʌvəri",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 3,
+        "focusWords": [
+          {
+            "word": "laboratory",
+            "ipa": "/ˈlæbrətɔːri/",
+            "meaningVi": "phòng thí nghiệm"
+          },
+          {
+            "word": "evidence",
+            "ipa": "/ˈevɪdəns/",
+            "meaningVi": "bằng chứng"
+          },
+          {
+            "word": "discovery",
+            "ipa": "/dɪˈskʌvəri/",
+            "meaningVi": "khám phá"
+          }
+        ]
+      },
+      {
+        "id": 2600,
+        "orderIndex": 35,
+        "englishText": "Modern laboratory biologists study helpful plant genetics to protect future food crops.",
+        "vietnameseMeaning": "Nhà sinh học phòng thí nghiệm hiện đại nghiên cứu di truyền thực vật hữu ích để bảo vệ mùa màng tương lai.",
+        "ipaTranscription": "ˈlæbrətɔːri · dʒəˈnetɪks · ˈmedɪsn",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 3,
+        "focusWords": [
+          {
+            "word": "laboratory",
+            "ipa": "/ˈlæbrətɔːri/",
+            "meaningVi": "phòng thí nghiệm"
+          },
+          {
+            "word": "genetics",
+            "ipa": "/dʒəˈnetɪks/",
+            "meaningVi": "di truyền học"
+          },
+          {
+            "word": "medicine",
+            "ipa": "/ˈmedɪsn/",
+            "meaningVi": "y học"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": 21,
+    "slug": "highschool-ielts-essay-skills",
+    "title": "IELTS Essay Arguments & Discourse",
+    "description": "B2 academic writing structures, contrasting connectors, statistics, and balanced conclusions for Grade 10-12.",
+    "category": "Academic",
+    "cefrLevel": "B2",
+    "topicTag": "Cap 3 - IELTS Essay Skills",
+    "estimatedMinutes": 16,
+    "items": [
+      {
+        "id": 2601,
+        "orderIndex": 1,
+        "englishText": "Strong essays support every central argument with concrete statistics.",
+        "vietnameseMeaning": "Bài luận tốt luôn củng cố từng lập luận chính bằng số liệu cụ thể.",
+        "ipaTranscription": "ˈɑːrɡjumənt · stəˈtɪstɪks · ˈeseɪ",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "argument",
+            "ipa": "/ˈɑːrɡjumənt/",
+            "meaningVi": "lập luận"
+          },
+          {
+            "word": "statistics",
+            "ipa": "/stəˈtɪstɪks/",
+            "meaningVi": "số liệu thống kê"
+          },
+          {
+            "word": "essay",
+            "ipa": "/ˈeseɪ/",
+            "meaningVi": "bài luận"
+          }
+        ]
+      },
+      {
+        "id": 2602,
+        "orderIndex": 2,
+        "englishText": "Students contrast opposing perspectives clearly before writing a conclusion.",
+        "vietnameseMeaning": "Học sinh đối chiếu rõ các góc nhìn trái chiều trước khi viết kết luận.",
+        "ipaTranscription": "ˈkɒntrɑːst · kənˈkluːʒn · ˈeseɪ",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "contrast",
+            "ipa": "/ˈkɒntrɑːst/",
+            "meaningVi": "tương phản"
+          },
+          {
+            "word": "conclusion",
+            "ipa": "/kənˈkluːʒn/",
+            "meaningVi": "kết luận"
+          },
+          {
+            "word": "essay",
+            "ipa": "/ˈeseɪ/",
+            "meaningVi": "bài luận"
+          }
+        ]
+      },
+      {
+        "id": 2603,
+        "orderIndex": 3,
+        "englishText": "Furthermore, specific local examples strengthen abstract policy claims.",
+        "vietnameseMeaning": "Hơn nữa, ví dụ thực tế tại địa phương giúp lập luận chính sách thêm thuyết phục.",
+        "ipaTranscription": "ˌfɜːrðərˈmɔːr · ˈpɒləsi · ˈeseɪ",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "furthermore",
+            "ipa": "/ˌfɜːrðərˈmɔːr/",
+            "meaningVi": "hơn nữa"
+          },
+          {
+            "word": "policy",
+            "ipa": "/ˈpɒləsi/",
+            "meaningVi": "chính sách"
+          },
+          {
+            "word": "essay",
+            "ipa": "/ˈeseɪ/",
+            "meaningVi": "bài luận"
+          }
+        ]
+      },
+      {
+        "id": 2604,
+        "orderIndex": 4,
+        "englishText": "However, short-term convenience sometimes creates long-term social challenges.",
+        "vietnameseMeaning": "Tuy nhiên, sự tiện lợi ngắn hạn đôi khi tạo ra thách thức xã hội dài hạn.",
+        "ipaTranscription": "haʊˈevər · ˈtʃælɪndʒ · ˈeseɪ",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "however",
+            "ipa": "/haʊˈevər/",
+            "meaningVi": "tuy nhiên"
+          },
+          {
+            "word": "challenge",
+            "ipa": "/ˈtʃælɪndʒ/",
+            "meaningVi": "thách thức"
+          },
+          {
+            "word": "essay",
+            "ipa": "/ˈeseɪ/",
+            "meaningVi": "bài luận"
+          }
+        ]
+      },
+      {
+        "id": 2605,
+        "orderIndex": 5,
+        "englishText": "Balanced writing weighs both practical advantages and hidden costs.",
+        "vietnameseMeaning": "Bài viết cân bằng đánh giá cả lợi thế thực tế lẫn chi phí tiềm ẩn.",
+        "ipaTranscription": "ədˈvæntɪdʒ · pərˈspektɪv · ˈeseɪ",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "advantage",
+            "ipa": "/ədˈvæntɪdʒ/",
+            "meaningVi": "lợi thế"
+          },
+          {
+            "word": "perspective",
+            "ipa": "/pərˈspektɪv/",
+            "meaningVi": "góc nhìn"
+          },
+          {
+            "word": "essay",
+            "ipa": "/ˈeseɪ/",
+            "meaningVi": "bài luận"
+          }
+        ]
+      },
+      {
+        "id": 2606,
+        "orderIndex": 6,
+        "englishText": "Clear topic sentences guide busy examiners smoothly through each paragraph.",
+        "vietnameseMeaning": "Câu chủ đề rõ ràng dẫn dắt giám khảo mạch lạc qua từng đoạn văn.",
+        "ipaTranscription": "ˈtɒpɪk · ˈeseɪ · ˈeseɪ",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "topic",
+            "ipa": "/ˈtɒpɪk/",
+            "meaningVi": "chủ đề"
+          },
+          {
+            "word": "essay",
+            "ipa": "/ˈeseɪ/",
+            "meaningVi": "bài luận"
+          },
+          {
+            "word": "essay",
+            "ipa": "/ˈeseɪ/",
+            "meaningVi": "bài luận"
+          }
+        ]
+      },
+      {
+        "id": 2607,
+        "orderIndex": 7,
+        "englishText": "Thoughtful writers avoid broad generalizations without reliable evidence.",
+        "vietnameseMeaning": "Người viết sâu sắc tránh khái quát vội vàng khi thiếu bằng chứng tin cậy.",
+        "ipaTranscription": "ˈevɪdəns · ˈeseɪ · ˈeseɪ",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "evidence",
+            "ipa": "/ˈevɪdəns/",
+            "meaningVi": "bằng chứng"
+          },
+          {
+            "word": "essay",
+            "ipa": "/ˈeseɪ/",
+            "meaningVi": "bài luận"
+          },
+          {
+            "word": "essay",
+            "ipa": "/ˈeseɪ/",
+            "meaningVi": "bài luận"
+          }
+        ]
+      },
+      {
+        "id": 2608,
+        "orderIndex": 8,
+        "englishText": "When evaluating modern public education policy, writers rely on verified statistics and clear logic.",
+        "vietnameseMeaning": "Khi đánh giá về chính sách giáo dục công hiện đại, người viết cần dựa vào số liệu xác thực và lập luận mạch lạc.",
+        "ipaTranscription": "pərˈspektɪv · ˌedʒuˈkeɪʃn · ˈpɒləsi",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 3,
+        "focusWords": [
+          {
+            "word": "perspective",
+            "ipa": "/pərˈspektɪv/",
+            "meaningVi": "góc nhìn"
+          },
+          {
+            "word": "education",
+            "ipa": "/ˌedʒuˈkeɪʃn/",
+            "meaningVi": "giáo dục"
+          },
+          {
+            "word": "policy",
+            "ipa": "/ˈpɒləsi/",
+            "meaningVi": "chính sách"
+          }
+        ]
+      },
+      {
+        "id": 2609,
+        "orderIndex": 9,
+        "englishText": "Furthermore, analyzing modern public education policy, writers rely on verified statistics and clear logic.",
+        "vietnameseMeaning": "Hơn nữa, việc phân tích chính sách giáo dục công hiện đại, người viết cần dựa vào số liệu xác thực và lập luận mạch lạc.",
+        "ipaTranscription": "ˌfɜːrðərˈmɔːr · ˌedʒuˈkeɪʃn · ˈpɒləsi",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 3,
+        "focusWords": [
+          {
+            "word": "furthermore",
+            "ipa": "/ˌfɜːrðərˈmɔːr/",
+            "meaningVi": "hơn nữa"
+          },
+          {
+            "word": "education",
+            "ipa": "/ˌedʒuˈkeɪʃn/",
+            "meaningVi": "giáo dục"
+          },
+          {
+            "word": "policy",
+            "ipa": "/ˈpɒləsi/",
+            "meaningVi": "chính sách"
+          }
+        ]
+      },
+      {
+        "id": 2610,
+        "orderIndex": 10,
+        "englishText": "However, debating modern public education policy, writers rely on verified statistics and clear logic.",
+        "vietnameseMeaning": "Tuy nhiên, tranh luận về chính sách giáo dục công hiện đại, người viết cần dựa vào số liệu xác thực và lập luận mạch lạc.",
+        "ipaTranscription": "haʊˈevər · ˌedʒuˈkeɪʃn · ˈpɒləsi",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 3,
+        "focusWords": [
+          {
+            "word": "however",
+            "ipa": "/haʊˈevər/",
+            "meaningVi": "tuy nhiên"
+          },
+          {
+            "word": "education",
+            "ipa": "/ˌedʒuˈkeɪʃn/",
+            "meaningVi": "giáo dục"
+          },
+          {
+            "word": "policy",
+            "ipa": "/ˈpɒləsi/",
+            "meaningVi": "chính sách"
+          }
+        ]
+      },
+      {
+        "id": 2611,
+        "orderIndex": 11,
+        "englishText": "Every strong essay on modern public education policy, writers rely on verified statistics and clear logic.",
+        "vietnameseMeaning": "Mọi bài luận thuyết phục về chính sách giáo dục công hiện đại, người viết cần dựa vào số liệu xác thực và lập luận mạch lạc.",
+        "ipaTranscription": "ˈɑːrɡjumənt · ˌedʒuˈkeɪʃn · ˈpɒləsi",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 3,
+        "focusWords": [
+          {
+            "word": "argument",
+            "ipa": "/ˈɑːrɡjumənt/",
+            "meaningVi": "lập luận"
+          },
+          {
+            "word": "education",
+            "ipa": "/ˌedʒuˈkeɪʃn/",
+            "meaningVi": "giáo dục"
+          },
+          {
+            "word": "policy",
+            "ipa": "/ˈpɒləsi/",
+            "meaningVi": "chính sách"
+          }
+        ]
+      },
+      {
+        "id": 2612,
+        "orderIndex": 12,
+        "englishText": "In summary, sustainable progress in modern public education policy, writers rely on verified statistics and clear logic.",
+        "vietnameseMeaning": "Tóm lại, tiến bộ bền vững trong chính sách giáo dục công hiện đại, người viết cần dựa vào số liệu xác thực và lập luận mạch lạc.",
+        "ipaTranscription": "kənˈkluːʒn · ˌedʒuˈkeɪʃn · ˈpɒləsi",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 3,
+        "focusWords": [
+          {
+            "word": "conclusion",
+            "ipa": "/kənˈkluːʒn/",
+            "meaningVi": "kết luận"
+          },
+          {
+            "word": "education",
+            "ipa": "/ˌedʒuˈkeɪʃn/",
+            "meaningVi": "giáo dục"
+          },
+          {
+            "word": "policy",
+            "ipa": "/ˈpɒləsi/",
+            "meaningVi": "chính sách"
+          }
+        ]
+      },
+      {
+        "id": 2613,
+        "orderIndex": 13,
+        "englishText": "Educated citizens propose balanced solutions for modern public education policy, writers rely on verified statistics and clear logic.",
+        "vietnameseMeaning": "Công dân hiểu biết đề xuất giải pháp cân bằng cho chính sách giáo dục công hiện đại, người viết cần dựa vào số liệu xác thực và lập luận mạch lạc.",
+        "ipaTranscription": "səˈluːʃn · ˌedʒuˈkeɪʃn · ˈpɒləsi",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 3,
+        "focusWords": [
+          {
+            "word": "solution",
+            "ipa": "/səˈluːʃn/",
+            "meaningVi": "giải pháp"
+          },
+          {
+            "word": "education",
+            "ipa": "/ˌedʒuˈkeɪʃn/",
+            "meaningVi": "giáo dục"
+          },
+          {
+            "word": "policy",
+            "ipa": "/ˈpɒləsi/",
+            "meaningVi": "chính sách"
+          }
+        ]
+      },
+      {
+        "id": 2614,
+        "orderIndex": 14,
+        "englishText": "When evaluating sustainable urban transport growth, writers rely on verified statistics and clear logic.",
+        "vietnameseMeaning": "Khi đánh giá về phát triển giao thông đô thị bền vững, người viết cần dựa vào số liệu xác thực và lập luận mạch lạc.",
+        "ipaTranscription": "pərˈspektɪv · səˈsteɪnəbl · səˈluːʃn",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 3,
+        "focusWords": [
+          {
+            "word": "perspective",
+            "ipa": "/pərˈspektɪv/",
+            "meaningVi": "góc nhìn"
+          },
+          {
+            "word": "sustainable",
+            "ipa": "/səˈsteɪnəbl/",
+            "meaningVi": "bền vững"
+          },
+          {
+            "word": "solution",
+            "ipa": "/səˈluːʃn/",
+            "meaningVi": "giải pháp"
+          }
+        ]
+      },
+      {
+        "id": 2615,
+        "orderIndex": 15,
+        "englishText": "Furthermore, analyzing sustainable urban transport growth, writers rely on verified statistics and clear logic.",
+        "vietnameseMeaning": "Hơn nữa, việc phân tích phát triển giao thông đô thị bền vững, người viết cần dựa vào số liệu xác thực và lập luận mạch lạc.",
+        "ipaTranscription": "ˌfɜːrðərˈmɔːr · səˈsteɪnəbl · səˈluːʃn",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 3,
+        "focusWords": [
+          {
+            "word": "furthermore",
+            "ipa": "/ˌfɜːrðərˈmɔːr/",
+            "meaningVi": "hơn nữa"
+          },
+          {
+            "word": "sustainable",
+            "ipa": "/səˈsteɪnəbl/",
+            "meaningVi": "bền vững"
+          },
+          {
+            "word": "solution",
+            "ipa": "/səˈluːʃn/",
+            "meaningVi": "giải pháp"
+          }
+        ]
+      },
+      {
+        "id": 2616,
+        "orderIndex": 16,
+        "englishText": "However, debating sustainable urban transport growth, writers rely on verified statistics and clear logic.",
+        "vietnameseMeaning": "Tuy nhiên, tranh luận về phát triển giao thông đô thị bền vững, người viết cần dựa vào số liệu xác thực và lập luận mạch lạc.",
+        "ipaTranscription": "haʊˈevər · səˈsteɪnəbl · səˈluːʃn",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 3,
+        "focusWords": [
+          {
+            "word": "however",
+            "ipa": "/haʊˈevər/",
+            "meaningVi": "tuy nhiên"
+          },
+          {
+            "word": "sustainable",
+            "ipa": "/səˈsteɪnəbl/",
+            "meaningVi": "bền vững"
+          },
+          {
+            "word": "solution",
+            "ipa": "/səˈluːʃn/",
+            "meaningVi": "giải pháp"
+          }
+        ]
+      },
+      {
+        "id": 2617,
+        "orderIndex": 17,
+        "englishText": "Every strong essay on sustainable urban transport growth, writers rely on verified statistics and clear logic.",
+        "vietnameseMeaning": "Mọi bài luận thuyết phục về phát triển giao thông đô thị bền vững, người viết cần dựa vào số liệu xác thực và lập luận mạch lạc.",
+        "ipaTranscription": "ˈɑːrɡjumənt · səˈsteɪnəbl · səˈluːʃn",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 3,
+        "focusWords": [
+          {
+            "word": "argument",
+            "ipa": "/ˈɑːrɡjumənt/",
+            "meaningVi": "lập luận"
+          },
+          {
+            "word": "sustainable",
+            "ipa": "/səˈsteɪnəbl/",
+            "meaningVi": "bền vững"
+          },
+          {
+            "word": "solution",
+            "ipa": "/səˈluːʃn/",
+            "meaningVi": "giải pháp"
+          }
+        ]
+      },
+      {
+        "id": 2618,
+        "orderIndex": 18,
+        "englishText": "In summary, sustainable progress in sustainable urban transport growth, writers rely on verified statistics and clear logic.",
+        "vietnameseMeaning": "Tóm lại, tiến bộ bền vững trong phát triển giao thông đô thị bền vững, người viết cần dựa vào số liệu xác thực và lập luận mạch lạc.",
+        "ipaTranscription": "kənˈkluːʒn · səˈsteɪnəbl · səˈluːʃn",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 3,
+        "focusWords": [
+          {
+            "word": "conclusion",
+            "ipa": "/kənˈkluːʒn/",
+            "meaningVi": "kết luận"
+          },
+          {
+            "word": "sustainable",
+            "ipa": "/səˈsteɪnəbl/",
+            "meaningVi": "bền vững"
+          },
+          {
+            "word": "solution",
+            "ipa": "/səˈluːʃn/",
+            "meaningVi": "giải pháp"
+          }
+        ]
+      },
+      {
+        "id": 2619,
+        "orderIndex": 19,
+        "englishText": "Educated citizens propose balanced solutions for sustainable urban transport growth, writers rely on verified statistics and clear logic.",
+        "vietnameseMeaning": "Công dân hiểu biết đề xuất giải pháp cân bằng cho phát triển giao thông đô thị bền vững, người viết cần dựa vào số liệu xác thực và lập luận mạch lạc.",
+        "ipaTranscription": "səˈluːʃn · səˈsteɪnəbl · səˈluːʃn",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 3,
+        "focusWords": [
+          {
+            "word": "solution",
+            "ipa": "/səˈluːʃn/",
+            "meaningVi": "giải pháp"
+          },
+          {
+            "word": "sustainable",
+            "ipa": "/səˈsteɪnəbl/",
+            "meaningVi": "bền vững"
+          },
+          {
+            "word": "solution",
+            "ipa": "/səˈluːʃn/",
+            "meaningVi": "giải pháp"
+          }
+        ]
+      },
+      {
+        "id": 2620,
+        "orderIndex": 20,
+        "englishText": "When evaluating global technological change, writers rely on verified statistics and clear logic.",
+        "vietnameseMeaning": "Khi đánh giá về sự chuyển dịch công nghệ toàn cầu, người viết cần dựa vào số liệu xác thực và lập luận mạch lạc.",
+        "ipaTranscription": "pərˈspektɪv · səˈsaɪəti · trend",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 3,
+        "focusWords": [
+          {
+            "word": "perspective",
+            "ipa": "/pərˈspektɪv/",
+            "meaningVi": "góc nhìn"
+          },
+          {
+            "word": "society",
+            "ipa": "/səˈsaɪəti/",
+            "meaningVi": "xã hội"
+          },
+          {
+            "word": "trend",
+            "ipa": "/trend/",
+            "meaningVi": "xu hướng"
+          }
+        ]
+      },
+      {
+        "id": 2621,
+        "orderIndex": 21,
+        "englishText": "Furthermore, analyzing global technological change, writers rely on verified statistics and clear logic.",
+        "vietnameseMeaning": "Hơn nữa, việc phân tích sự chuyển dịch công nghệ toàn cầu, người viết cần dựa vào số liệu xác thực và lập luận mạch lạc.",
+        "ipaTranscription": "ˌfɜːrðərˈmɔːr · səˈsaɪəti · trend",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 3,
+        "focusWords": [
+          {
+            "word": "furthermore",
+            "ipa": "/ˌfɜːrðərˈmɔːr/",
+            "meaningVi": "hơn nữa"
+          },
+          {
+            "word": "society",
+            "ipa": "/səˈsaɪəti/",
+            "meaningVi": "xã hội"
+          },
+          {
+            "word": "trend",
+            "ipa": "/trend/",
+            "meaningVi": "xu hướng"
+          }
+        ]
+      },
+      {
+        "id": 2622,
+        "orderIndex": 22,
+        "englishText": "However, debating global technological change, writers rely on verified statistics and clear logic.",
+        "vietnameseMeaning": "Tuy nhiên, tranh luận về sự chuyển dịch công nghệ toàn cầu, người viết cần dựa vào số liệu xác thực và lập luận mạch lạc.",
+        "ipaTranscription": "haʊˈevər · səˈsaɪəti · trend",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 3,
+        "focusWords": [
+          {
+            "word": "however",
+            "ipa": "/haʊˈevər/",
+            "meaningVi": "tuy nhiên"
+          },
+          {
+            "word": "society",
+            "ipa": "/səˈsaɪəti/",
+            "meaningVi": "xã hội"
+          },
+          {
+            "word": "trend",
+            "ipa": "/trend/",
+            "meaningVi": "xu hướng"
+          }
+        ]
+      },
+      {
+        "id": 2623,
+        "orderIndex": 23,
+        "englishText": "Every strong essay on global technological change, writers rely on verified statistics and clear logic.",
+        "vietnameseMeaning": "Mọi bài luận thuyết phục về sự chuyển dịch công nghệ toàn cầu, người viết cần dựa vào số liệu xác thực và lập luận mạch lạc.",
+        "ipaTranscription": "ˈɑːrɡjumənt · səˈsaɪəti · trend",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 3,
+        "focusWords": [
+          {
+            "word": "argument",
+            "ipa": "/ˈɑːrɡjumənt/",
+            "meaningVi": "lập luận"
+          },
+          {
+            "word": "society",
+            "ipa": "/səˈsaɪəti/",
+            "meaningVi": "xã hội"
+          },
+          {
+            "word": "trend",
+            "ipa": "/trend/",
+            "meaningVi": "xu hướng"
+          }
+        ]
+      },
+      {
+        "id": 2624,
+        "orderIndex": 24,
+        "englishText": "In summary, sustainable progress in global technological change, writers rely on verified statistics and clear logic.",
+        "vietnameseMeaning": "Tóm lại, tiến bộ bền vững trong sự chuyển dịch công nghệ toàn cầu, người viết cần dựa vào số liệu xác thực và lập luận mạch lạc.",
+        "ipaTranscription": "kənˈkluːʒn · səˈsaɪəti · trend",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 3,
+        "focusWords": [
+          {
+            "word": "conclusion",
+            "ipa": "/kənˈkluːʒn/",
+            "meaningVi": "kết luận"
+          },
+          {
+            "word": "society",
+            "ipa": "/səˈsaɪəti/",
+            "meaningVi": "xã hội"
+          },
+          {
+            "word": "trend",
+            "ipa": "/trend/",
+            "meaningVi": "xu hướng"
+          }
+        ]
+      },
+      {
+        "id": 2625,
+        "orderIndex": 25,
+        "englishText": "Educated citizens propose balanced solutions for global technological change, writers rely on verified statistics and clear logic.",
+        "vietnameseMeaning": "Công dân hiểu biết đề xuất giải pháp cân bằng cho sự chuyển dịch công nghệ toàn cầu, người viết cần dựa vào số liệu xác thực và lập luận mạch lạc.",
+        "ipaTranscription": "səˈluːʃn · səˈsaɪəti · trend",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 3,
+        "focusWords": [
+          {
+            "word": "solution",
+            "ipa": "/səˈluːʃn/",
+            "meaningVi": "giải pháp"
+          },
+          {
+            "word": "society",
+            "ipa": "/səˈsaɪəti/",
+            "meaningVi": "xã hội"
+          },
+          {
+            "word": "trend",
+            "ipa": "/trend/",
+            "meaningVi": "xu hướng"
+          }
+        ]
+      },
+      {
+        "id": 2626,
+        "orderIndex": 26,
+        "englishText": "When evaluating responsible young citizenship, writers rely on verified statistics and clear logic.",
+        "vietnameseMeaning": "Khi đánh giá về trách nhiệm công dân trẻ ngày nay, người viết cần dựa vào số liệu xác thực và lập luận mạch lạc.",
+        "ipaTranscription": "pərˈspektɪv · ˈsɪtɪzn · pərˈspektɪv",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 3,
+        "focusWords": [
+          {
+            "word": "perspective",
+            "ipa": "/pərˈspektɪv/",
+            "meaningVi": "góc nhìn"
+          },
+          {
+            "word": "citizen",
+            "ipa": "/ˈsɪtɪzn/",
+            "meaningVi": "công dân"
+          },
+          {
+            "word": "perspective",
+            "ipa": "/pərˈspektɪv/",
+            "meaningVi": "góc nhìn"
+          }
+        ]
+      },
+      {
+        "id": 2627,
+        "orderIndex": 27,
+        "englishText": "Furthermore, analyzing responsible young citizenship, writers rely on verified statistics and clear logic.",
+        "vietnameseMeaning": "Hơn nữa, việc phân tích trách nhiệm công dân trẻ ngày nay, người viết cần dựa vào số liệu xác thực và lập luận mạch lạc.",
+        "ipaTranscription": "ˌfɜːrðərˈmɔːr · ˈsɪtɪzn · pərˈspektɪv",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 3,
+        "focusWords": [
+          {
+            "word": "furthermore",
+            "ipa": "/ˌfɜːrðərˈmɔːr/",
+            "meaningVi": "hơn nữa"
+          },
+          {
+            "word": "citizen",
+            "ipa": "/ˈsɪtɪzn/",
+            "meaningVi": "công dân"
+          },
+          {
+            "word": "perspective",
+            "ipa": "/pərˈspektɪv/",
+            "meaningVi": "góc nhìn"
+          }
+        ]
+      },
+      {
+        "id": 2628,
+        "orderIndex": 28,
+        "englishText": "However, debating responsible young citizenship, writers rely on verified statistics and clear logic.",
+        "vietnameseMeaning": "Tuy nhiên, tranh luận về trách nhiệm công dân trẻ ngày nay, người viết cần dựa vào số liệu xác thực và lập luận mạch lạc.",
+        "ipaTranscription": "haʊˈevər · ˈsɪtɪzn · pərˈspektɪv",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 3,
+        "focusWords": [
+          {
+            "word": "however",
+            "ipa": "/haʊˈevər/",
+            "meaningVi": "tuy nhiên"
+          },
+          {
+            "word": "citizen",
+            "ipa": "/ˈsɪtɪzn/",
+            "meaningVi": "công dân"
+          },
+          {
+            "word": "perspective",
+            "ipa": "/pərˈspektɪv/",
+            "meaningVi": "góc nhìn"
+          }
+        ]
+      },
+      {
+        "id": 2629,
+        "orderIndex": 29,
+        "englishText": "Every strong essay on responsible young citizenship, writers rely on verified statistics and clear logic.",
+        "vietnameseMeaning": "Mọi bài luận thuyết phục về trách nhiệm công dân trẻ ngày nay, người viết cần dựa vào số liệu xác thực và lập luận mạch lạc.",
+        "ipaTranscription": "ˈɑːrɡjumənt · ˈsɪtɪzn · pərˈspektɪv",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 3,
+        "focusWords": [
+          {
+            "word": "argument",
+            "ipa": "/ˈɑːrɡjumənt/",
+            "meaningVi": "lập luận"
+          },
+          {
+            "word": "citizen",
+            "ipa": "/ˈsɪtɪzn/",
+            "meaningVi": "công dân"
+          },
+          {
+            "word": "perspective",
+            "ipa": "/pərˈspektɪv/",
+            "meaningVi": "góc nhìn"
+          }
+        ]
+      },
+      {
+        "id": 2630,
+        "orderIndex": 30,
+        "englishText": "In summary, sustainable progress in responsible young citizenship, writers rely on verified statistics and clear logic.",
+        "vietnameseMeaning": "Tóm lại, tiến bộ bền vững trong trách nhiệm công dân trẻ ngày nay, người viết cần dựa vào số liệu xác thực và lập luận mạch lạc.",
+        "ipaTranscription": "kənˈkluːʒn · ˈsɪtɪzn · pərˈspektɪv",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 3,
+        "focusWords": [
+          {
+            "word": "conclusion",
+            "ipa": "/kənˈkluːʒn/",
+            "meaningVi": "kết luận"
+          },
+          {
+            "word": "citizen",
+            "ipa": "/ˈsɪtɪzn/",
+            "meaningVi": "công dân"
+          },
+          {
+            "word": "perspective",
+            "ipa": "/pərˈspektɪv/",
+            "meaningVi": "góc nhìn"
+          }
+        ]
+      },
+      {
+        "id": 2631,
+        "orderIndex": 31,
+        "englishText": "Educated citizens propose balanced solutions for responsible young citizenship, writers rely on verified statistics and clear logic.",
+        "vietnameseMeaning": "Công dân hiểu biết đề xuất giải pháp cân bằng cho trách nhiệm công dân trẻ ngày nay, người viết cần dựa vào số liệu xác thực và lập luận mạch lạc.",
+        "ipaTranscription": "səˈluːʃn · ˈsɪtɪzn · pərˈspektɪv",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 3,
+        "focusWords": [
+          {
+            "word": "solution",
+            "ipa": "/səˈluːʃn/",
+            "meaningVi": "giải pháp"
+          },
+          {
+            "word": "citizen",
+            "ipa": "/ˈsɪtɪzn/",
+            "meaningVi": "công dân"
+          },
+          {
+            "word": "perspective",
+            "ipa": "/pərˈspektɪv/",
+            "meaningVi": "góc nhìn"
+          }
+        ]
+      },
+      {
+        "id": 2632,
+        "orderIndex": 32,
+        "englishText": "When evaluating community digital literacy, writers rely on verified statistics and clear logic.",
+        "vietnameseMeaning": "Khi đánh giá về năng lực số hóa của cộng đồng, người viết cần dựa vào số liệu xác thực và lập luận mạch lạc.",
+        "ipaTranscription": "pərˈspektɪv · ˈtʃælɪndʒ · ədˈvæntɪdʒ",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 3,
+        "focusWords": [
+          {
+            "word": "perspective",
+            "ipa": "/pərˈspektɪv/",
+            "meaningVi": "góc nhìn"
+          },
+          {
+            "word": "challenge",
+            "ipa": "/ˈtʃælɪndʒ/",
+            "meaningVi": "thách thức"
+          },
+          {
+            "word": "advantage",
+            "ipa": "/ədˈvæntɪdʒ/",
+            "meaningVi": "lợi thế"
+          }
+        ]
+      },
+      {
+        "id": 2633,
+        "orderIndex": 33,
+        "englishText": "Furthermore, analyzing community digital literacy, writers rely on verified statistics and clear logic.",
+        "vietnameseMeaning": "Hơn nữa, việc phân tích năng lực số hóa của cộng đồng, người viết cần dựa vào số liệu xác thực và lập luận mạch lạc.",
+        "ipaTranscription": "ˌfɜːrðərˈmɔːr · ˈtʃælɪndʒ · ədˈvæntɪdʒ",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 3,
+        "focusWords": [
+          {
+            "word": "furthermore",
+            "ipa": "/ˌfɜːrðərˈmɔːr/",
+            "meaningVi": "hơn nữa"
+          },
+          {
+            "word": "challenge",
+            "ipa": "/ˈtʃælɪndʒ/",
+            "meaningVi": "thách thức"
+          },
+          {
+            "word": "advantage",
+            "ipa": "/ədˈvæntɪdʒ/",
+            "meaningVi": "lợi thế"
+          }
+        ]
+      },
+      {
+        "id": 2634,
+        "orderIndex": 34,
+        "englishText": "However, debating community digital literacy, writers rely on verified statistics and clear logic.",
+        "vietnameseMeaning": "Tuy nhiên, tranh luận về năng lực số hóa của cộng đồng, người viết cần dựa vào số liệu xác thực và lập luận mạch lạc.",
+        "ipaTranscription": "haʊˈevər · ˈtʃælɪndʒ · ədˈvæntɪdʒ",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 3,
+        "focusWords": [
+          {
+            "word": "however",
+            "ipa": "/haʊˈevər/",
+            "meaningVi": "tuy nhiên"
+          },
+          {
+            "word": "challenge",
+            "ipa": "/ˈtʃælɪndʒ/",
+            "meaningVi": "thách thức"
+          },
+          {
+            "word": "advantage",
+            "ipa": "/ədˈvæntɪdʒ/",
+            "meaningVi": "lợi thế"
+          }
+        ]
+      },
+      {
+        "id": 2635,
+        "orderIndex": 35,
+        "englishText": "Every strong essay on community digital literacy, writers rely on verified statistics and clear logic.",
+        "vietnameseMeaning": "Mọi bài luận thuyết phục về năng lực số hóa của cộng đồng, người viết cần dựa vào số liệu xác thực và lập luận mạch lạc.",
+        "ipaTranscription": "ˈɑːrɡjumənt · ˈtʃælɪndʒ · ədˈvæntɪdʒ",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 3,
+        "focusWords": [
+          {
+            "word": "argument",
+            "ipa": "/ˈɑːrɡjumənt/",
+            "meaningVi": "lập luận"
+          },
+          {
+            "word": "challenge",
+            "ipa": "/ˈtʃælɪndʒ/",
+            "meaningVi": "thách thức"
+          },
+          {
+            "word": "advantage",
+            "ipa": "/ədˈvæntɪdʒ/",
+            "meaningVi": "lợi thế"
+          }
+        ]
+      }
+    ]
   }
 ]

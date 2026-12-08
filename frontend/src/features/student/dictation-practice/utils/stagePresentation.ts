@@ -29,6 +29,17 @@ const SLUG_ICON_MAP: Record<string, string> = {
   "personal-starter-2-school-backpack": "🎒",
   "personal-starter-3-past-tense-stories": "📘",
   "personal-starter-4-exam-writing-core": "📝",
+  "personal-starter-5-family-kitchen": "🍚",
+  "personal-starter-6-debate-connectors": "🗣️",
+  "primary-animals-pets": "🐶",
+  "primary-family-home": "🏡",
+  "primary-colors-weather-play": "🌈",
+  "secondary-school-clubs-hobbies": "🤖",
+  "secondary-healthy-teen-routines": "🥗",
+  "secondary-green-community-earth": "♻️",
+  "highschool-future-careers": "💼",
+  "highschool-science-discovery": "🔬",
+  "highschool-ielts-essay-skills": "✍️",
 };
 
 const CATEGORY_ICON_MAP: Record<string, string> = {

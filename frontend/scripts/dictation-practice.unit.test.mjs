@@ -300,6 +300,14 @@ test("stagePresentation maps real backend slugs and categories without mock deck
     }),
     "🎒",
   );
+  assert.equal(
+    presentation.getStageIcon({
+      slug: "highschool-science-discovery",
+      category: "Technology",
+      source: "System",
+    }),
+    "🔬",
+  );
 });
 
 test("roundLifecycle resolves terminal won/lost states once and blocks finished input", async () => {

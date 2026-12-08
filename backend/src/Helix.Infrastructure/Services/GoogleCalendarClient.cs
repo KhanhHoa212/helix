@@ -15,6 +15,7 @@ public sealed class CalendarRemoteException(string reason) : Exception(reason)
 public sealed record CalendarTokens(string AccessToken, string RefreshToken, string Subject, string Email);
 public sealed record CalendarRemoteEvent(string Id, string ETag);
 public sealed record CalendarMeet(string? Url, bool Pending, string? Error = null);
+public sealed record CalendarUpsertMeetResult(string ETag, CalendarMeet Meet);
 
 /// <summary>Fixed Google endpoints only; never logs authorization codes, bearer tokens or upstream bodies.</summary>
 public sealed class GoogleCalendarClient(HttpClient http, GoogleCalendarOptions options)
@@ -128,6 +129,52 @@ public sealed class GoogleCalendarClient(HttpClient http, GoogleCalendarOptions 
         }, token);
         using var created = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(token), cancellationToken: token);
         return ReadMeet(created.RootElement);
+    }
+
+    public async Task<CalendarMeet> GetMeetAsync(string calendarId, string eventId, string access, CancellationToken token)
+    {
+        var path = $"calendars/{Uri.EscapeDataString(calendarId)}/events/{eventId}";
+        using var current = await SendAsync(HttpMethod.Get, path + "?fields=hangoutLink,conferenceData", access, null, token);
+        using var data = await JsonDocument.ParseAsync(await current.Content.ReadAsStreamAsync(token), cancellationToken: token);
+        return ReadMeet(data.RootElement);
+    }
+
+    /// <summary>Creates the event and Google Meet conference in one roundtrip when new, or patches cleanly when existing.</summary>
+    public async Task<CalendarUpsertMeetResult> UpsertWithMeetAsync(string calendarId, string eventId, object createBodyWithMeet, object patchBody, bool exists, string access, CancellationToken token)
+    {
+        var basePath = $"calendars/{Uri.EscapeDataString(calendarId)}/events";
+        if (!exists)
+        {
+            using var createRes = await SendAsync(HttpMethod.Post, basePath + "?conferenceDataVersion=1", access, createBodyWithMeet, token, allowConflict: true, missingReason: "GoogleUnavailable");
+            if (createRes.StatusCode != HttpStatusCode.Conflict)
+            {
+                using var createdJson = await JsonDocument.ParseAsync(await createRes.Content.ReadAsStreamAsync(token), cancellationToken: token);
+                var etag = createdJson.RootElement.GetProperty("etag").GetString()!;
+                return new(etag, ReadMeet(createdJson.RootElement));
+            }
+        }
+        var eventPath = $"{basePath}/{eventId}";
+        using var patchRes = await SendAsync(HttpMethod.Patch, eventPath + "?conferenceDataVersion=1", access, patchBody, token, missingReason: "GoogleUnavailable");
+        using var patchJson = await JsonDocument.ParseAsync(await patchRes.Content.ReadAsStreamAsync(token), cancellationToken: token);
+        var updatedEtag = patchJson.RootElement.GetProperty("etag").GetString()!;
+        var meet = ReadMeet(patchJson.RootElement);
+        if (meet.Url is not null || meet.Pending || meet.Error is not null)
+            return new(updatedEtag, meet);
+        // Existing event had no conference yet: attach Meet directly without an extra GET roundtrip.
+        using var confRes = await SendAsync(HttpMethod.Patch, eventPath + "?conferenceDataVersion=1", access, new
+        {
+            conferenceData = new
+            {
+                createRequest = new
+                {
+                    requestId = "helix-meet-" + eventId,
+                    conferenceSolutionKey = new { type = "hangoutsMeet" }
+                }
+            }
+        }, token);
+        using var confJson = await JsonDocument.ParseAsync(await confRes.Content.ReadAsStreamAsync(token), cancellationToken: token);
+        var finalEtag = confJson.RootElement.TryGetProperty("etag", out var tagProp) ? tagProp.GetString() ?? updatedEtag : updatedEtag;
+        return new(finalEtag, ReadMeet(confJson.RootElement));
     }
     private static CalendarMeet ReadMeet(JsonElement value)
     {

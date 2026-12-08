@@ -286,6 +286,20 @@ test("stagePresentation maps real backend slugs and categories without mock deck
     }),
     false,
   );
+  assert.equal(
+    presentation.isPersonalStarterStage({
+      slug: "personal-starter-1-animals-family",
+    }),
+    true,
+  );
+  assert.equal(
+    presentation.getStageIcon({
+      slug: "personal-starter-2-school-backpack",
+      category: "Education",
+      source: "System",
+    }),
+    "🎒",
+  );
 });
 
 test("roundLifecycle resolves terminal won/lost states once and blocks finished input", async () => {

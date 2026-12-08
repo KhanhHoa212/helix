@@ -1,4 +1,4 @@
-import { useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { useTranslation } from "@/shared/i18n";
 import { Button } from "@/components/ui";
@@ -64,6 +64,33 @@ export function CustomGrammarDeckModal({
   const [cefrLevel, setCefrLevel] = useState<string>("B1");
   const [rawText, setRawText] = useState("");
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [open, onClose]);
+
+  const fillQuickSample = () => {
+    if (!title.trim()) {
+      setTitle("Daily Communication & Grammar Essentials");
+    }
+    setCefrLevel("A2");
+    setRawText(
+      [
+        "I usually walk to school with my friends. | Tôi thường đi bộ đến trường cùng bạn bè.",
+        "She reads two English books every month. | Cô ấy đọc hai quyển sách tiếng Anh mỗi tháng.",
+        "If it rains tomorrow, we will study inside. | Nếu ngày mai trời mưa, chúng tôi sẽ học trong nhà.",
+        "They visited the museum last Sunday morning. | Họ đã tham quan bảo tàng vào sáng Chủ nhật tuần trước.",
+      ].join("\n"),
+    );
+    setErrorMsg(null);
+  };
 
   // Live parser for lines entered by the user
   const parsedData = useMemo(() => {
@@ -243,16 +270,25 @@ export function CustomGrammarDeckModal({
 
           {/* Textarea for Grammar Sentences / Vocab */}
           <div className="space-y-1.5">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <label className="text-xs font-bold text-slate-700">
                 {t("dictation.customModal.contentLabel")}
               </label>
-              <span className="text-[11px] font-bold text-brand-700">
-                {t("dictation.customModal.parsedCount", {
-                  sentences: parsedData.items.length,
-                  words: parsedData.uniqueWords.length,
-                })}
-              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={fillQuickSample}
+                  className="cursor-pointer rounded-lg border border-brand-200 bg-brand-50 px-2 py-0.5 text-[11px] font-bold text-brand-700 hover:bg-brand-100 transition-colors"
+                >
+                  {t("dictation.customModal.quickSampleBtn")}
+                </button>
+                <span className="text-[11px] font-bold text-brand-700">
+                  {t("dictation.customModal.parsedCount", {
+                    sentences: parsedData.items.length,
+                    words: parsedData.uniqueWords.length,
+                  })}
+                </span>
+              </div>
             </div>
 
             <textarea

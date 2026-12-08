@@ -78,17 +78,10 @@ export function CustomGrammarDeckModal({
 
   const fillQuickSample = () => {
     if (!title.trim()) {
-      setTitle("Daily Communication & Grammar Essentials");
+      setTitle(t("dictation.customModal.quickSampleTitle"));
     }
     setCefrLevel("A2");
-    setRawText(
-      [
-        "I usually walk to school with my friends. | Tôi thường đi bộ đến trường cùng bạn bè.",
-        "She reads two English books every month. | Cô ấy đọc hai quyển sách tiếng Anh mỗi tháng.",
-        "If it rains tomorrow, we will study inside. | Nếu ngày mai trời mưa, chúng tôi sẽ học trong nhà.",
-        "They visited the museum last Sunday morning. | Họ đã tham quan bảo tàng vào sáng Chủ nhật tuần trước.",
-      ].join("\n"),
-    );
+    setRawText(t("dictation.customModal.quickSampleContent"));
     setErrorMsg(null);
   };
 

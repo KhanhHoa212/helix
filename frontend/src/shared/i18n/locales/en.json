@@ -508,6 +508,8 @@
         "emptyAlert": "Please enter at least 1 English sentence or word.",
         "previewLabel": "Preview falling target words:",
         "quickSampleBtn": "Fill sample sentences",
+        "quickSampleTitle": "Daily Communication & Grammar Essentials",
+        "quickSampleContent": "I usually walk to school with my friends. | Tôi thường đi bộ đến trường cùng bạn bè.\nShe reads two English books every month. | Cô ấy đọc hai quyển sách tiếng Anh mỗi tháng.\nIf it rains tomorrow, we will study inside. | Nếu ngày mai trời mưa, chúng tôi sẽ học trong nhà.\nThey visited the museum last Sunday morning. | Họ đã tham quan bảo tàng vào sáng Chủ nhật tuần trước.",
         "cancelBtn": "Cancel",
         "createAndPlayBtn": "Create Deck & Play Now",
         "successToast": "Custom deck \"{{title}}\" created successfully!"
@@ -9848,6 +9850,7 @@
       "levelProgress": "Speaking {{level}}: {{count}}/3 valid calls, average {{average}} (need 75, none under 60).",
       "callReport": "Call report",
       "clearSounds": "Clear sounds",
+      "sounds": "Sounds:",
       "fluency": "Fluency",
       "grammar": "Grammar",
       "goals": "Goals",

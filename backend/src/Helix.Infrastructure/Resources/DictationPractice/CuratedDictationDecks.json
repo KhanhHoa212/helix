@@ -37142,5 +37142,2746 @@
         ]
       }
     ]
+  },
+  {
+    "id": 16,
+    "slug": "secondary-school-clubs-hobbies",
+    "title": "School Clubs, Robotics & Teamwork",
+    "description": "A2 sentences for Grade 6-9 learners exploring coding, robotics, drama, and creative school clubs.",
+    "category": "Education",
+    "cefrLevel": "A2",
+    "topicTag": "Cap 2 - Clubs & Creativity",
+    "estimatedMinutes": 14,
+    "items": [
+      {
+        "id": 2426,
+        "orderIndex": 1,
+        "englishText": "Every new member learns useful teamwork skills at the robotics club.",
+        "vietnameseMeaning": "Mỗi thành viên mới đều học kỹ năng làm việc nhóm hữu ích tại câu lạc bộ người máy.",
+        "ipaTranscription": "ˈmembər · ˈtiːmwɜːrk · rəʊˈbɒtɪks",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "member",
+            "ipa": "/ˈmembər/",
+            "meaningVi": "thành viên"
+          },
+          {
+            "word": "teamwork",
+            "ipa": "/ˈtiːmwɜːrk/",
+            "meaningVi": "làm việc nhóm"
+          },
+          {
+            "word": "robotics",
+            "ipa": "/rəʊˈbɒtɪks/",
+            "meaningVi": "người máy"
+          }
+        ]
+      },
+      {
+        "id": 2427,
+        "orderIndex": 2,
+        "englishText": "Every new member learns useful teamwork skills at the coding workshop.",
+        "vietnameseMeaning": "Mỗi thành viên mới đều học kỹ năng làm việc nhóm hữu ích tại nhóm thực hành lập trình.",
+        "ipaTranscription": "ˈmembər · ˈtiːmwɜːrk · ˈkəʊdɪŋ",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "member",
+            "ipa": "/ˈmembər/",
+            "meaningVi": "thành viên"
+          },
+          {
+            "word": "teamwork",
+            "ipa": "/ˈtiːmwɜːrk/",
+            "meaningVi": "làm việc nhóm"
+          },
+          {
+            "word": "coding",
+            "ipa": "/ˈkəʊdɪŋ/",
+            "meaningVi": "lập trình"
+          }
+        ]
+      },
+      {
+        "id": 2428,
+        "orderIndex": 3,
+        "englishText": "Every new member learns useful teamwork skills at the school drama club.",
+        "vietnameseMeaning": "Mỗi thành viên mới đều học kỹ năng làm việc nhóm hữu ích tại câu lạc bộ kịch nói ở trường.",
+        "ipaTranscription": "ˈmembər · ˈtiːmwɜːrk · ˈdrɑːmə",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 1,
+        "focusWords": [
+          {
+            "word": "member",
+            "ipa": "/ˈmembər/",
+            "meaningVi": "thành viên"
+          },
+          {
+            "word": "teamwork",
+            "ipa": "/ˈtiːmwɜːrk/",
+            "meaningVi": "làm việc nhóm"
+          },
+          {
+            "word": "drama",
+            "ipa": "/ˈdrɑːmə/",
+            "meaningVi": "kịch nghệ"
+          }
+        ]
+      },
+      {
+        "id": 2429,
+        "orderIndex": 4,
+        "englishText": "Every new member learns useful teamwork skills at the English debate society.",
+        "vietnameseMeaning": "Mỗi thành viên mới đều học kỹ năng làm việc nhóm hữu ích tại câu lạc bộ tranh biện tiếng Anh.",
+        "ipaTranscription": "ˈmembər · ˈtiːmwɜːrk · dɪˈbeɪt",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 1,
+        "focusWords": [
+          {
+            "word": "member",
+            "ipa": "/ˈmembər/",
+            "meaningVi": "thành viên"
+          },
+          {
+            "word": "teamwork",
+            "ipa": "/ˈtiːmwɜːrk/",
+            "meaningVi": "làm việc nhóm"
+          },
+          {
+            "word": "debate",
+            "ipa": "/dɪˈbeɪt/",
+            "meaningVi": "tranh biện"
+          }
+        ]
+      },
+      {
+        "id": 2430,
+        "orderIndex": 5,
+        "englishText": "Every new member learns useful teamwork skills at the student photography club.",
+        "vietnameseMeaning": "Mỗi thành viên mới đều học kỹ năng làm việc nhóm hữu ích tại câu lạc bộ nhiếp ảnh học sinh.",
+        "ipaTranscription": "ˈmembər · ˈtiːmwɜːrk · fəˈtɒɡrəfi",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 1,
+        "focusWords": [
+          {
+            "word": "member",
+            "ipa": "/ˈmembər/",
+            "meaningVi": "thành viên"
+          },
+          {
+            "word": "teamwork",
+            "ipa": "/ˈtiːmwɜːrk/",
+            "meaningVi": "làm việc nhóm"
+          },
+          {
+            "word": "photography",
+            "ipa": "/fəˈtɒɡrəfi/",
+            "meaningVi": "nhiếp ảnh"
+          }
+        ]
+      },
+      {
+        "id": 2431,
+        "orderIndex": 6,
+        "englishText": "Every new member learns useful teamwork skills at the young science club.",
+        "vietnameseMeaning": "Mỗi thành viên mới đều học kỹ năng làm việc nhóm hữu ích tại câu lạc bộ khoa học trẻ.",
+        "ipaTranscription": "ˈmembər · ˈtiːmwɜːrk · ˈsaɪəns",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 1,
+        "focusWords": [
+          {
+            "word": "member",
+            "ipa": "/ˈmembər/",
+            "meaningVi": "thành viên"
+          },
+          {
+            "word": "teamwork",
+            "ipa": "/ˈtiːmwɜːrk/",
+            "meaningVi": "làm việc nhóm"
+          },
+          {
+            "word": "science",
+            "ipa": "/ˈsaɪəns/",
+            "meaningVi": "khoa học"
+          }
+        ]
+      },
+      {
+        "id": 2432,
+        "orderIndex": 7,
+        "englishText": "Students prepare creative display posters for the robotics club.",
+        "vietnameseMeaning": "Các bạn học sinh chuẩn bị áp phích trưng bày sáng tạo cho câu lạc bộ người máy.",
+        "ipaTranscription": "ˈpəʊstər · kriˈeɪtɪv · rəʊˈbɒtɪks",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "poster",
+            "ipa": "/ˈpəʊstər/",
+            "meaningVi": "áp phích"
+          },
+          {
+            "word": "creative",
+            "ipa": "/kriˈeɪtɪv/",
+            "meaningVi": "sáng tạo"
+          },
+          {
+            "word": "robotics",
+            "ipa": "/rəʊˈbɒtɪks/",
+            "meaningVi": "người máy"
+          }
+        ]
+      },
+      {
+        "id": 2433,
+        "orderIndex": 8,
+        "englishText": "Students prepare creative display posters for the coding workshop.",
+        "vietnameseMeaning": "Các bạn học sinh chuẩn bị áp phích trưng bày sáng tạo cho nhóm thực hành lập trình.",
+        "ipaTranscription": "ˈpəʊstər · kriˈeɪtɪv · ˈkəʊdɪŋ",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "poster",
+            "ipa": "/ˈpəʊstər/",
+            "meaningVi": "áp phích"
+          },
+          {
+            "word": "creative",
+            "ipa": "/kriˈeɪtɪv/",
+            "meaningVi": "sáng tạo"
+          },
+          {
+            "word": "coding",
+            "ipa": "/ˈkəʊdɪŋ/",
+            "meaningVi": "lập trình"
+          }
+        ]
+      },
+      {
+        "id": 2434,
+        "orderIndex": 9,
+        "englishText": "Students prepare creative display posters for the school drama club.",
+        "vietnameseMeaning": "Các bạn học sinh chuẩn bị áp phích trưng bày sáng tạo cho câu lạc bộ kịch nói ở trường.",
+        "ipaTranscription": "ˈpəʊstər · kriˈeɪtɪv · ˈdrɑːmə",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 1,
+        "focusWords": [
+          {
+            "word": "poster",
+            "ipa": "/ˈpəʊstər/",
+            "meaningVi": "áp phích"
+          },
+          {
+            "word": "creative",
+            "ipa": "/kriˈeɪtɪv/",
+            "meaningVi": "sáng tạo"
+          },
+          {
+            "word": "drama",
+            "ipa": "/ˈdrɑːmə/",
+            "meaningVi": "kịch nghệ"
+          }
+        ]
+      },
+      {
+        "id": 2435,
+        "orderIndex": 10,
+        "englishText": "Students prepare creative display posters for the English debate society.",
+        "vietnameseMeaning": "Các bạn học sinh chuẩn bị áp phích trưng bày sáng tạo cho câu lạc bộ tranh biện tiếng Anh.",
+        "ipaTranscription": "ˈpəʊstər · kriˈeɪtɪv · dɪˈbeɪt",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 1,
+        "focusWords": [
+          {
+            "word": "poster",
+            "ipa": "/ˈpəʊstər/",
+            "meaningVi": "áp phích"
+          },
+          {
+            "word": "creative",
+            "ipa": "/kriˈeɪtɪv/",
+            "meaningVi": "sáng tạo"
+          },
+          {
+            "word": "debate",
+            "ipa": "/dɪˈbeɪt/",
+            "meaningVi": "tranh biện"
+          }
+        ]
+      },
+      {
+        "id": 2436,
+        "orderIndex": 11,
+        "englishText": "Students prepare creative display posters for the student photography club.",
+        "vietnameseMeaning": "Các bạn học sinh chuẩn bị áp phích trưng bày sáng tạo cho câu lạc bộ nhiếp ảnh học sinh.",
+        "ipaTranscription": "ˈpəʊstər · kriˈeɪtɪv · fəˈtɒɡrəfi",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 1,
+        "focusWords": [
+          {
+            "word": "poster",
+            "ipa": "/ˈpəʊstər/",
+            "meaningVi": "áp phích"
+          },
+          {
+            "word": "creative",
+            "ipa": "/kriˈeɪtɪv/",
+            "meaningVi": "sáng tạo"
+          },
+          {
+            "word": "photography",
+            "ipa": "/fəˈtɒɡrəfi/",
+            "meaningVi": "nhiếp ảnh"
+          }
+        ]
+      },
+      {
+        "id": 2437,
+        "orderIndex": 12,
+        "englishText": "Students prepare creative display posters for the young science club.",
+        "vietnameseMeaning": "Các bạn học sinh chuẩn bị áp phích trưng bày sáng tạo cho câu lạc bộ khoa học trẻ.",
+        "ipaTranscription": "ˈpəʊstər · kriˈeɪtɪv · ˈsaɪəns",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 1,
+        "focusWords": [
+          {
+            "word": "poster",
+            "ipa": "/ˈpəʊstər/",
+            "meaningVi": "áp phích"
+          },
+          {
+            "word": "creative",
+            "ipa": "/kriˈeɪtɪv/",
+            "meaningVi": "sáng tạo"
+          },
+          {
+            "word": "science",
+            "ipa": "/ˈsaɪəns/",
+            "meaningVi": "khoa học"
+          }
+        ]
+      },
+      {
+        "id": 2438,
+        "orderIndex": 13,
+        "englishText": "Our weekly newsletter shares fun stories from the robotics club.",
+        "vietnameseMeaning": "Bản tin tuần của trường chia sẻ những câu chuyện vui từ câu lạc bộ người máy.",
+        "ipaTranscription": "ˈnjuːzletər · ˈlaɪbrəri · rəʊˈbɒtɪks",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "newsletter",
+            "ipa": "/ˈnjuːzletər/",
+            "meaningVi": "bản tin"
+          },
+          {
+            "word": "library",
+            "ipa": "/ˈlaɪbrəri/",
+            "meaningVi": "thư viện"
+          },
+          {
+            "word": "robotics",
+            "ipa": "/rəʊˈbɒtɪks/",
+            "meaningVi": "người máy"
+          }
+        ]
+      },
+      {
+        "id": 2439,
+        "orderIndex": 14,
+        "englishText": "Our weekly newsletter shares fun stories from the coding workshop.",
+        "vietnameseMeaning": "Bản tin tuần của trường chia sẻ những câu chuyện vui từ nhóm thực hành lập trình.",
+        "ipaTranscription": "ˈnjuːzletər · ˈlaɪbrəri · ˈkəʊdɪŋ",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "newsletter",
+            "ipa": "/ˈnjuːzletər/",
+            "meaningVi": "bản tin"
+          },
+          {
+            "word": "library",
+            "ipa": "/ˈlaɪbrəri/",
+            "meaningVi": "thư viện"
+          },
+          {
+            "word": "coding",
+            "ipa": "/ˈkəʊdɪŋ/",
+            "meaningVi": "lập trình"
+          }
+        ]
+      },
+      {
+        "id": 2440,
+        "orderIndex": 15,
+        "englishText": "Our weekly newsletter shares fun stories from the school drama club.",
+        "vietnameseMeaning": "Bản tin tuần của trường chia sẻ những câu chuyện vui từ câu lạc bộ kịch nói ở trường.",
+        "ipaTranscription": "ˈnjuːzletər · ˈlaɪbrəri · ˈdrɑːmə",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 1,
+        "focusWords": [
+          {
+            "word": "newsletter",
+            "ipa": "/ˈnjuːzletər/",
+            "meaningVi": "bản tin"
+          },
+          {
+            "word": "library",
+            "ipa": "/ˈlaɪbrəri/",
+            "meaningVi": "thư viện"
+          },
+          {
+            "word": "drama",
+            "ipa": "/ˈdrɑːmə/",
+            "meaningVi": "kịch nghệ"
+          }
+        ]
+      },
+      {
+        "id": 2441,
+        "orderIndex": 16,
+        "englishText": "Our weekly newsletter shares fun stories from the English debate society.",
+        "vietnameseMeaning": "Bản tin tuần của trường chia sẻ những câu chuyện vui từ câu lạc bộ tranh biện tiếng Anh.",
+        "ipaTranscription": "ˈnjuːzletər · ˈlaɪbrəri · dɪˈbeɪt",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 1,
+        "focusWords": [
+          {
+            "word": "newsletter",
+            "ipa": "/ˈnjuːzletər/",
+            "meaningVi": "bản tin"
+          },
+          {
+            "word": "library",
+            "ipa": "/ˈlaɪbrəri/",
+            "meaningVi": "thư viện"
+          },
+          {
+            "word": "debate",
+            "ipa": "/dɪˈbeɪt/",
+            "meaningVi": "tranh biện"
+          }
+        ]
+      },
+      {
+        "id": 2442,
+        "orderIndex": 17,
+        "englishText": "Our weekly newsletter shares fun stories from the student photography club.",
+        "vietnameseMeaning": "Bản tin tuần của trường chia sẻ những câu chuyện vui từ câu lạc bộ nhiếp ảnh học sinh.",
+        "ipaTranscription": "ˈnjuːzletər · ˈlaɪbrəri · fəˈtɒɡrəfi",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 1,
+        "focusWords": [
+          {
+            "word": "newsletter",
+            "ipa": "/ˈnjuːzletər/",
+            "meaningVi": "bản tin"
+          },
+          {
+            "word": "library",
+            "ipa": "/ˈlaɪbrəri/",
+            "meaningVi": "thư viện"
+          },
+          {
+            "word": "photography",
+            "ipa": "/fəˈtɒɡrəfi/",
+            "meaningVi": "nhiếp ảnh"
+          }
+        ]
+      },
+      {
+        "id": 2443,
+        "orderIndex": 18,
+        "englishText": "Our weekly newsletter shares fun stories from the young science club.",
+        "vietnameseMeaning": "Bản tin tuần của trường chia sẻ những câu chuyện vui từ câu lạc bộ khoa học trẻ.",
+        "ipaTranscription": "ˈnjuːzletər · ˈlaɪbrəri · ˈsaɪəns",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 1,
+        "focusWords": [
+          {
+            "word": "newsletter",
+            "ipa": "/ˈnjuːzletər/",
+            "meaningVi": "bản tin"
+          },
+          {
+            "word": "library",
+            "ipa": "/ˈlaɪbrəri/",
+            "meaningVi": "thư viện"
+          },
+          {
+            "word": "science",
+            "ipa": "/ˈsaɪəns/",
+            "meaningVi": "khoa học"
+          }
+        ]
+      },
+      {
+        "id": 2444,
+        "orderIndex": 19,
+        "englishText": "The student club leader checks Friday schedules for the robotics club.",
+        "vietnameseMeaning": "Trưởng câu lạc bộ kiểm tra lịch chiều thứ Sáu cho câu lạc bộ người máy.",
+        "ipaTranscription": "ˈliːdər · ˈskedʒuːl · rəʊˈbɒtɪks",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "leader",
+            "ipa": "/ˈliːdər/",
+            "meaningVi": "trưởng nhóm"
+          },
+          {
+            "word": "schedule",
+            "ipa": "/ˈskedʒuːl/",
+            "meaningVi": "lịch sinh hoạt"
+          },
+          {
+            "word": "robotics",
+            "ipa": "/rəʊˈbɒtɪks/",
+            "meaningVi": "người máy"
+          }
+        ]
+      },
+      {
+        "id": 2445,
+        "orderIndex": 20,
+        "englishText": "The student club leader checks Friday schedules for the coding workshop.",
+        "vietnameseMeaning": "Trưởng câu lạc bộ kiểm tra lịch chiều thứ Sáu cho nhóm thực hành lập trình.",
+        "ipaTranscription": "ˈliːdər · ˈskedʒuːl · ˈkəʊdɪŋ",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "leader",
+            "ipa": "/ˈliːdər/",
+            "meaningVi": "trưởng nhóm"
+          },
+          {
+            "word": "schedule",
+            "ipa": "/ˈskedʒuːl/",
+            "meaningVi": "lịch sinh hoạt"
+          },
+          {
+            "word": "coding",
+            "ipa": "/ˈkəʊdɪŋ/",
+            "meaningVi": "lập trình"
+          }
+        ]
+      },
+      {
+        "id": 2446,
+        "orderIndex": 21,
+        "englishText": "The student club leader checks Friday schedules for the school drama club.",
+        "vietnameseMeaning": "Trưởng câu lạc bộ kiểm tra lịch chiều thứ Sáu cho câu lạc bộ kịch nói ở trường.",
+        "ipaTranscription": "ˈliːdər · ˈskedʒuːl · ˈdrɑːmə",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 1,
+        "focusWords": [
+          {
+            "word": "leader",
+            "ipa": "/ˈliːdər/",
+            "meaningVi": "trưởng nhóm"
+          },
+          {
+            "word": "schedule",
+            "ipa": "/ˈskedʒuːl/",
+            "meaningVi": "lịch sinh hoạt"
+          },
+          {
+            "word": "drama",
+            "ipa": "/ˈdrɑːmə/",
+            "meaningVi": "kịch nghệ"
+          }
+        ]
+      },
+      {
+        "id": 2447,
+        "orderIndex": 22,
+        "englishText": "The student club leader checks Friday schedules for the English debate society.",
+        "vietnameseMeaning": "Trưởng câu lạc bộ kiểm tra lịch chiều thứ Sáu cho câu lạc bộ tranh biện tiếng Anh.",
+        "ipaTranscription": "ˈliːdər · ˈskedʒuːl · dɪˈbeɪt",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 1,
+        "focusWords": [
+          {
+            "word": "leader",
+            "ipa": "/ˈliːdər/",
+            "meaningVi": "trưởng nhóm"
+          },
+          {
+            "word": "schedule",
+            "ipa": "/ˈskedʒuːl/",
+            "meaningVi": "lịch sinh hoạt"
+          },
+          {
+            "word": "debate",
+            "ipa": "/dɪˈbeɪt/",
+            "meaningVi": "tranh biện"
+          }
+        ]
+      },
+      {
+        "id": 2448,
+        "orderIndex": 23,
+        "englishText": "The student club leader checks Friday schedules for the student photography club.",
+        "vietnameseMeaning": "Trưởng câu lạc bộ kiểm tra lịch chiều thứ Sáu cho câu lạc bộ nhiếp ảnh học sinh.",
+        "ipaTranscription": "ˈliːdər · ˈskedʒuːl · fəˈtɒɡrəfi",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 1,
+        "focusWords": [
+          {
+            "word": "leader",
+            "ipa": "/ˈliːdər/",
+            "meaningVi": "trưởng nhóm"
+          },
+          {
+            "word": "schedule",
+            "ipa": "/ˈskedʒuːl/",
+            "meaningVi": "lịch sinh hoạt"
+          },
+          {
+            "word": "photography",
+            "ipa": "/fəˈtɒɡrəfi/",
+            "meaningVi": "nhiếp ảnh"
+          }
+        ]
+      },
+      {
+        "id": 2449,
+        "orderIndex": 24,
+        "englishText": "The student club leader checks Friday schedules for the young science club.",
+        "vietnameseMeaning": "Trưởng câu lạc bộ kiểm tra lịch chiều thứ Sáu cho câu lạc bộ khoa học trẻ.",
+        "ipaTranscription": "ˈliːdər · ˈskedʒuːl · ˈsaɪəns",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 1,
+        "focusWords": [
+          {
+            "word": "leader",
+            "ipa": "/ˈliːdər/",
+            "meaningVi": "trưởng nhóm"
+          },
+          {
+            "word": "schedule",
+            "ipa": "/ˈskedʒuːl/",
+            "meaningVi": "lịch sinh hoạt"
+          },
+          {
+            "word": "science",
+            "ipa": "/ˈsaɪəns/",
+            "meaningVi": "khoa học"
+          }
+        ]
+      },
+      {
+        "id": 2450,
+        "orderIndex": 25,
+        "englishText": "Young learners rehearse calmly before contests inside the robotics club.",
+        "vietnameseMeaning": "Học sinh nhỏ luyện tập bình tĩnh trước cuộc thi cùng câu lạc bộ người máy.",
+        "ipaTranscription": "rɪˈhɜːrs · ˈkɒntest · rəʊˈbɒtɪks",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "rehearse",
+            "ipa": "/rɪˈhɜːrs/",
+            "meaningVi": "diễn tập"
+          },
+          {
+            "word": "contest",
+            "ipa": "/ˈkɒntest/",
+            "meaningVi": "cuộc thi"
+          },
+          {
+            "word": "robotics",
+            "ipa": "/rəʊˈbɒtɪks/",
+            "meaningVi": "người máy"
+          }
+        ]
+      },
+      {
+        "id": 2451,
+        "orderIndex": 26,
+        "englishText": "Young learners rehearse calmly before contests inside the coding workshop.",
+        "vietnameseMeaning": "Học sinh nhỏ luyện tập bình tĩnh trước cuộc thi cùng nhóm thực hành lập trình.",
+        "ipaTranscription": "rɪˈhɜːrs · ˈkɒntest · ˈkəʊdɪŋ",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "rehearse",
+            "ipa": "/rɪˈhɜːrs/",
+            "meaningVi": "diễn tập"
+          },
+          {
+            "word": "contest",
+            "ipa": "/ˈkɒntest/",
+            "meaningVi": "cuộc thi"
+          },
+          {
+            "word": "coding",
+            "ipa": "/ˈkəʊdɪŋ/",
+            "meaningVi": "lập trình"
+          }
+        ]
+      },
+      {
+        "id": 2452,
+        "orderIndex": 27,
+        "englishText": "Young learners rehearse calmly before contests inside the school drama club.",
+        "vietnameseMeaning": "Học sinh nhỏ luyện tập bình tĩnh trước cuộc thi cùng câu lạc bộ kịch nói ở trường.",
+        "ipaTranscription": "rɪˈhɜːrs · ˈkɒntest · ˈdrɑːmə",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 1,
+        "focusWords": [
+          {
+            "word": "rehearse",
+            "ipa": "/rɪˈhɜːrs/",
+            "meaningVi": "diễn tập"
+          },
+          {
+            "word": "contest",
+            "ipa": "/ˈkɒntest/",
+            "meaningVi": "cuộc thi"
+          },
+          {
+            "word": "drama",
+            "ipa": "/ˈdrɑːmə/",
+            "meaningVi": "kịch nghệ"
+          }
+        ]
+      },
+      {
+        "id": 2453,
+        "orderIndex": 28,
+        "englishText": "Young learners rehearse calmly before contests inside the English debate society.",
+        "vietnameseMeaning": "Học sinh nhỏ luyện tập bình tĩnh trước cuộc thi cùng câu lạc bộ tranh biện tiếng Anh.",
+        "ipaTranscription": "rɪˈhɜːrs · ˈkɒntest · dɪˈbeɪt",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 1,
+        "focusWords": [
+          {
+            "word": "rehearse",
+            "ipa": "/rɪˈhɜːrs/",
+            "meaningVi": "diễn tập"
+          },
+          {
+            "word": "contest",
+            "ipa": "/ˈkɒntest/",
+            "meaningVi": "cuộc thi"
+          },
+          {
+            "word": "debate",
+            "ipa": "/dɪˈbeɪt/",
+            "meaningVi": "tranh biện"
+          }
+        ]
+      },
+      {
+        "id": 2454,
+        "orderIndex": 29,
+        "englishText": "Young learners rehearse calmly before contests inside the student photography club.",
+        "vietnameseMeaning": "Học sinh nhỏ luyện tập bình tĩnh trước cuộc thi cùng câu lạc bộ nhiếp ảnh học sinh.",
+        "ipaTranscription": "rɪˈhɜːrs · ˈkɒntest · fəˈtɒɡrəfi",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 1,
+        "focusWords": [
+          {
+            "word": "rehearse",
+            "ipa": "/rɪˈhɜːrs/",
+            "meaningVi": "diễn tập"
+          },
+          {
+            "word": "contest",
+            "ipa": "/ˈkɒntest/",
+            "meaningVi": "cuộc thi"
+          },
+          {
+            "word": "photography",
+            "ipa": "/fəˈtɒɡrəfi/",
+            "meaningVi": "nhiếp ảnh"
+          }
+        ]
+      },
+      {
+        "id": 2455,
+        "orderIndex": 30,
+        "englishText": "Young learners rehearse calmly before contests inside the young science club.",
+        "vietnameseMeaning": "Học sinh nhỏ luyện tập bình tĩnh trước cuộc thi cùng câu lạc bộ khoa học trẻ.",
+        "ipaTranscription": "rɪˈhɜːrs · ˈkɒntest · ˈsaɪəns",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 1,
+        "focusWords": [
+          {
+            "word": "rehearse",
+            "ipa": "/rɪˈhɜːrs/",
+            "meaningVi": "diễn tập"
+          },
+          {
+            "word": "contest",
+            "ipa": "/ˈkɒntest/",
+            "meaningVi": "cuộc thi"
+          },
+          {
+            "word": "science",
+            "ipa": "/ˈsaɪəns/",
+            "meaningVi": "khoa học"
+          }
+        ]
+      },
+      {
+        "id": 2456,
+        "orderIndex": 31,
+        "englishText": "Joining an after-school club helps seventh graders discover hidden talents.",
+        "vietnameseMeaning": "Tham gia câu lạc bộ sau giờ học giúp học sinh lớp bảy khám phá tài năng ẩn giấu.",
+        "ipaTranscription": "ˈtælənt · ˈtiːmwɜːrk",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "talent",
+            "ipa": "/ˈtælənt/",
+            "meaningVi": "tài năng"
+          },
+          {
+            "word": "teamwork",
+            "ipa": "/ˈtiːmwɜːrk/",
+            "meaningVi": "làm việc nhóm"
+          }
+        ]
+      },
+      {
+        "id": 2457,
+        "orderIndex": 32,
+        "englishText": "Two student reporters interviewed teachers for the spring school newsletter.",
+        "vietnameseMeaning": "Hai phóng viên nhí đã phỏng vấn thầy cô cho bản tin mùa xuân của trường.",
+        "ipaTranscription": "ˈnjuːzletər · kriˈeɪtɪv",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "newsletter",
+            "ipa": "/ˈnjuːzletər/",
+            "meaningVi": "bản tin"
+          },
+          {
+            "word": "creative",
+            "ipa": "/kriˈeɪtɪv/",
+            "meaningVi": "sáng tạo"
+          }
+        ]
+      },
+      {
+        "id": 2458,
+        "orderIndex": 33,
+        "englishText": "Volunteers organized used storybooks in the bright reading room.",
+        "vietnameseMeaning": "Các tình nguyện viên đã sắp xếp truyện cũ gọn gàng trong phòng đọc sáng sủa.",
+        "ipaTranscription": "ˌvɒlənˈtɪr · ˈlaɪbrəri",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "volunteer",
+            "ipa": "/ˌvɒlənˈtɪr/",
+            "meaningVi": "tình nguyện"
+          },
+          {
+            "word": "library",
+            "ipa": "/ˈlaɪbrəri/",
+            "meaningVi": "thư viện"
+          }
+        ]
+      },
+      {
+        "id": 2459,
+        "orderIndex": 34,
+        "englishText": "Everyone applauded loudly when the drama group stepped onto the stage.",
+        "vietnameseMeaning": "Mọi người vỗ tay vang dội khi nhóm kịch bước lên sân khấu.",
+        "ipaTranscription": "ˈdrɑːmə · steɪdʒ",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 3,
+        "focusWords": [
+          {
+            "word": "drama",
+            "ipa": "/ˈdrɑːmə/",
+            "meaningVi": "kịch nghệ"
+          },
+          {
+            "word": "stage",
+            "ipa": "/steɪdʒ/",
+            "meaningVi": "sân khấu"
+          }
+        ]
+      },
+      {
+        "id": 2460,
+        "orderIndex": 35,
+        "englishText": "Good team leaders listen politely to every member before making a choice.",
+        "vietnameseMeaning": "Trưởng nhóm giỏi luôn lắng nghe lịch sự ý kiến từng thành viên trước khi quyết định.",
+        "ipaTranscription": "ˈliːdər · ˈmembər",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 3,
+        "focusWords": [
+          {
+            "word": "leader",
+            "ipa": "/ˈliːdər/",
+            "meaningVi": "trưởng nhóm"
+          },
+          {
+            "word": "member",
+            "ipa": "/ˈmembər/",
+            "meaningVi": "thành viên"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": 17,
+    "slug": "secondary-healthy-teen-routines",
+    "title": "Healthy Teen Habits & Balance",
+    "description": "Practical A2 dictation sentences covering sleep hygiene, active sports, posture, and study focus.",
+    "category": "SportsFitness",
+    "cefrLevel": "A2",
+    "topicTag": "Cap 2 - Healthy Teen Habits",
+    "estimatedMinutes": 14,
+    "items": [
+      {
+        "id": 2461,
+        "orderIndex": 1,
+        "englishText": "Choosing to eat a warm nutritious breakfast helps eighth graders stay focused during afternoon lessons.",
+        "vietnameseMeaning": "Việc chủ động ăn bữa sáng ấm áp đủ dinh dưỡng giúp học sinh lớp tám giữ sự tập trung suốt các tiết chiều.",
+        "ipaTranscription": "ˈbrekfəst · ˈenərdʒi · ˈfəʊkəs",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "breakfast",
+            "ipa": "/ˈbrekfəst/",
+            "meaningVi": "bữa sáng"
+          },
+          {
+            "word": "energy",
+            "ipa": "/ˈenərdʒi/",
+            "meaningVi": "năng lượng"
+          },
+          {
+            "word": "focus",
+            "ipa": "/ˈfəʊkəs/",
+            "meaningVi": "tập trung"
+          }
+        ]
+      },
+      {
+        "id": 2462,
+        "orderIndex": 2,
+        "englishText": "Choosing to eat a warm nutritious breakfast supports healthy body growth and steady school energy.",
+        "vietnameseMeaning": "Việc chủ động ăn bữa sáng ấm áp đủ dinh dưỡng hỗ trợ cơ thể phát triển khỏe mạnh và duy trì năng lượng ở trường.",
+        "ipaTranscription": "ˈbrekfəst · ˈenərdʒi · ˈhelθi",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "breakfast",
+            "ipa": "/ˈbrekfəst/",
+            "meaningVi": "bữa sáng"
+          },
+          {
+            "word": "energy",
+            "ipa": "/ˈenərdʒi/",
+            "meaningVi": "năng lượng"
+          },
+          {
+            "word": "healthy",
+            "ipa": "/ˈhelθi/",
+            "meaningVi": "lành mạnh"
+          }
+        ]
+      },
+      {
+        "id": 2463,
+        "orderIndex": 3,
+        "englishText": "Choosing to eat a warm nutritious breakfast keeps eyes comfortable after reading from a bright screen.",
+        "vietnameseMeaning": "Việc chủ động ăn bữa sáng ấm áp đủ dinh dưỡng giúp đôi mắt dễ chịu hơn sau khi đọc trên màn hình sáng.",
+        "ipaTranscription": "ˈbrekfəst · ˈenərdʒi · skriːn",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 3,
+        "focusWords": [
+          {
+            "word": "breakfast",
+            "ipa": "/ˈbrekfəst/",
+            "meaningVi": "bữa sáng"
+          },
+          {
+            "word": "energy",
+            "ipa": "/ˈenərdʒi/",
+            "meaningVi": "năng lượng"
+          },
+          {
+            "word": "screen",
+            "ipa": "/skriːn/",
+            "meaningVi": "màn hình"
+          }
+        ]
+      },
+      {
+        "id": 2464,
+        "orderIndex": 4,
+        "englishText": "Choosing to eat a warm nutritious breakfast builds calm positive confidence throughout a busy school week.",
+        "vietnameseMeaning": "Việc chủ động ăn bữa sáng ấm áp đủ dinh dưỡng xây dựng sự tự tin bình tĩnh tích cực suốt tuần học bận rộn.",
+        "ipaTranscription": "ˈbrekfəst · ˈenərdʒi · kɑːm",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 3,
+        "focusWords": [
+          {
+            "word": "breakfast",
+            "ipa": "/ˈbrekfəst/",
+            "meaningVi": "bữa sáng"
+          },
+          {
+            "word": "energy",
+            "ipa": "/ˈenərdʒi/",
+            "meaningVi": "năng lượng"
+          },
+          {
+            "word": "calm",
+            "ipa": "/kɑːm/",
+            "meaningVi": "bình tĩnh"
+          }
+        ]
+      },
+      {
+        "id": 2465,
+        "orderIndex": 5,
+        "englishText": "Choosing to eat a warm nutritious breakfast creates balanced study and rest habits for every teenager.",
+        "vietnameseMeaning": "Việc chủ động ăn bữa sáng ấm áp đủ dinh dưỡng tạo thói quen cân bằng giữa học và nghỉ cho mọi thiếu niên.",
+        "ipaTranscription": "ˈbrekfəst · ˈenərdʒi · ˈbæləns",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 3,
+        "focusWords": [
+          {
+            "word": "breakfast",
+            "ipa": "/ˈbrekfəst/",
+            "meaningVi": "bữa sáng"
+          },
+          {
+            "word": "energy",
+            "ipa": "/ˈenərdʒi/",
+            "meaningVi": "năng lượng"
+          },
+          {
+            "word": "balance",
+            "ipa": "/ˈbæləns/",
+            "meaningVi": "cân bằng"
+          }
+        ]
+      },
+      {
+        "id": 2466,
+        "orderIndex": 6,
+        "englishText": "Choosing to stretch arms and back between study sessions helps eighth graders stay focused during afternoon lessons.",
+        "vietnameseMeaning": "Việc chủ động vươn vai giãn cơ tay và lưng giữa các tiết học giúp học sinh lớp tám giữ sự tập trung suốt các tiết chiều.",
+        "ipaTranscription": "stretʃ · ˈpɒstʃər · ˈfəʊkəs",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "stretch",
+            "ipa": "/stretʃ/",
+            "meaningVi": "vươn vai giãn cơ"
+          },
+          {
+            "word": "posture",
+            "ipa": "/ˈpɒstʃər/",
+            "meaningVi": "tư thế ngồi"
+          },
+          {
+            "word": "focus",
+            "ipa": "/ˈfəʊkəs/",
+            "meaningVi": "tập trung"
+          }
+        ]
+      },
+      {
+        "id": 2467,
+        "orderIndex": 7,
+        "englishText": "Choosing to stretch arms and back between study sessions supports healthy body growth and steady school energy.",
+        "vietnameseMeaning": "Việc chủ động vươn vai giãn cơ tay và lưng giữa các tiết học hỗ trợ cơ thể phát triển khỏe mạnh và duy trì năng lượng ở trường.",
+        "ipaTranscription": "stretʃ · ˈpɒstʃər · ˈhelθi",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "stretch",
+            "ipa": "/stretʃ/",
+            "meaningVi": "vươn vai giãn cơ"
+          },
+          {
+            "word": "posture",
+            "ipa": "/ˈpɒstʃər/",
+            "meaningVi": "tư thế ngồi"
+          },
+          {
+            "word": "healthy",
+            "ipa": "/ˈhelθi/",
+            "meaningVi": "lành mạnh"
+          }
+        ]
+      },
+      {
+        "id": 2468,
+        "orderIndex": 8,
+        "englishText": "Choosing to stretch arms and back between study sessions keeps eyes comfortable after reading from a bright screen.",
+        "vietnameseMeaning": "Việc chủ động vươn vai giãn cơ tay và lưng giữa các tiết học giúp đôi mắt dễ chịu hơn sau khi đọc trên màn hình sáng.",
+        "ipaTranscription": "stretʃ · ˈpɒstʃər · skriːn",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 3,
+        "focusWords": [
+          {
+            "word": "stretch",
+            "ipa": "/stretʃ/",
+            "meaningVi": "vươn vai giãn cơ"
+          },
+          {
+            "word": "posture",
+            "ipa": "/ˈpɒstʃər/",
+            "meaningVi": "tư thế ngồi"
+          },
+          {
+            "word": "screen",
+            "ipa": "/skriːn/",
+            "meaningVi": "màn hình"
+          }
+        ]
+      },
+      {
+        "id": 2469,
+        "orderIndex": 9,
+        "englishText": "Choosing to stretch arms and back between study sessions builds calm positive confidence throughout a busy school week.",
+        "vietnameseMeaning": "Việc chủ động vươn vai giãn cơ tay và lưng giữa các tiết học xây dựng sự tự tin bình tĩnh tích cực suốt tuần học bận rộn.",
+        "ipaTranscription": "stretʃ · ˈpɒstʃər · kɑːm",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 3,
+        "focusWords": [
+          {
+            "word": "stretch",
+            "ipa": "/stretʃ/",
+            "meaningVi": "vươn vai giãn cơ"
+          },
+          {
+            "word": "posture",
+            "ipa": "/ˈpɒstʃər/",
+            "meaningVi": "tư thế ngồi"
+          },
+          {
+            "word": "calm",
+            "ipa": "/kɑːm/",
+            "meaningVi": "bình tĩnh"
+          }
+        ]
+      },
+      {
+        "id": 2470,
+        "orderIndex": 10,
+        "englishText": "Choosing to stretch arms and back between study sessions creates balanced study and rest habits for every teenager.",
+        "vietnameseMeaning": "Việc chủ động vươn vai giãn cơ tay và lưng giữa các tiết học tạo thói quen cân bằng giữa học và nghỉ cho mọi thiếu niên.",
+        "ipaTranscription": "stretʃ · ˈpɒstʃər · ˈbæləns",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 3,
+        "focusWords": [
+          {
+            "word": "stretch",
+            "ipa": "/stretʃ/",
+            "meaningVi": "vươn vai giãn cơ"
+          },
+          {
+            "word": "posture",
+            "ipa": "/ˈpɒstʃər/",
+            "meaningVi": "tư thế ngồi"
+          },
+          {
+            "word": "balance",
+            "ipa": "/ˈbæləns/",
+            "meaningVi": "cân bằng"
+          }
+        ]
+      },
+      {
+        "id": 2471,
+        "orderIndex": 11,
+        "englishText": "Choosing to put phones away thirty minutes before sleep helps eighth graders stay focused during afternoon lessons.",
+        "vietnameseMeaning": "Việc chủ động cất điện thoại ba mươi phút trước giờ ngủ giúp học sinh lớp tám giữ sự tập trung suốt các tiết chiều.",
+        "ipaTranscription": "skriːn · sliːp · ˈfəʊkəs",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "screen",
+            "ipa": "/skriːn/",
+            "meaningVi": "màn hình"
+          },
+          {
+            "word": "sleep",
+            "ipa": "/sliːp/",
+            "meaningVi": "giấc ngủ"
+          },
+          {
+            "word": "focus",
+            "ipa": "/ˈfəʊkəs/",
+            "meaningVi": "tập trung"
+          }
+        ]
+      },
+      {
+        "id": 2472,
+        "orderIndex": 12,
+        "englishText": "Choosing to put phones away thirty minutes before sleep supports healthy body growth and steady school energy.",
+        "vietnameseMeaning": "Việc chủ động cất điện thoại ba mươi phút trước giờ ngủ hỗ trợ cơ thể phát triển khỏe mạnh và duy trì năng lượng ở trường.",
+        "ipaTranscription": "skriːn · sliːp · ˈhelθi",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "screen",
+            "ipa": "/skriːn/",
+            "meaningVi": "màn hình"
+          },
+          {
+            "word": "sleep",
+            "ipa": "/sliːp/",
+            "meaningVi": "giấc ngủ"
+          },
+          {
+            "word": "healthy",
+            "ipa": "/ˈhelθi/",
+            "meaningVi": "lành mạnh"
+          }
+        ]
+      },
+      {
+        "id": 2473,
+        "orderIndex": 13,
+        "englishText": "Choosing to put phones away thirty minutes before sleep keeps eyes comfortable after reading from a bright screen.",
+        "vietnameseMeaning": "Việc chủ động cất điện thoại ba mươi phút trước giờ ngủ giúp đôi mắt dễ chịu hơn sau khi đọc trên màn hình sáng.",
+        "ipaTranscription": "skriːn · sliːp · skriːn",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 3,
+        "focusWords": [
+          {
+            "word": "screen",
+            "ipa": "/skriːn/",
+            "meaningVi": "màn hình"
+          },
+          {
+            "word": "sleep",
+            "ipa": "/sliːp/",
+            "meaningVi": "giấc ngủ"
+          },
+          {
+            "word": "screen",
+            "ipa": "/skriːn/",
+            "meaningVi": "màn hình"
+          }
+        ]
+      },
+      {
+        "id": 2474,
+        "orderIndex": 14,
+        "englishText": "Choosing to put phones away thirty minutes before sleep builds calm positive confidence throughout a busy school week.",
+        "vietnameseMeaning": "Việc chủ động cất điện thoại ba mươi phút trước giờ ngủ xây dựng sự tự tin bình tĩnh tích cực suốt tuần học bận rộn.",
+        "ipaTranscription": "skriːn · sliːp · kɑːm",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 3,
+        "focusWords": [
+          {
+            "word": "screen",
+            "ipa": "/skriːn/",
+            "meaningVi": "màn hình"
+          },
+          {
+            "word": "sleep",
+            "ipa": "/sliːp/",
+            "meaningVi": "giấc ngủ"
+          },
+          {
+            "word": "calm",
+            "ipa": "/kɑːm/",
+            "meaningVi": "bình tĩnh"
+          }
+        ]
+      },
+      {
+        "id": 2475,
+        "orderIndex": 15,
+        "englishText": "Choosing to put phones away thirty minutes before sleep creates balanced study and rest habits for every teenager.",
+        "vietnameseMeaning": "Việc chủ động cất điện thoại ba mươi phút trước giờ ngủ tạo thói quen cân bằng giữa học và nghỉ cho mọi thiếu niên.",
+        "ipaTranscription": "skriːn · sliːp · ˈbæləns",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 3,
+        "focusWords": [
+          {
+            "word": "screen",
+            "ipa": "/skriːn/",
+            "meaningVi": "màn hình"
+          },
+          {
+            "word": "sleep",
+            "ipa": "/sliːp/",
+            "meaningVi": "giấc ngủ"
+          },
+          {
+            "word": "balance",
+            "ipa": "/ˈbæləns/",
+            "meaningVi": "cân bằng"
+          }
+        ]
+      },
+      {
+        "id": 2476,
+        "orderIndex": 16,
+        "englishText": "Choosing to enjoy twenty minutes of outdoor jogging helps eighth graders stay focused during afternoon lessons.",
+        "vietnameseMeaning": "Việc chủ động tận hưởng hai mươi phút chạy bộ ngoài trời giúp học sinh lớp tám giữ sự tập trung suốt các tiết chiều.",
+        "ipaTranscription": "ˈdʒɒɡɪŋ · ˈaʊtdɔːr · ˈfəʊkəs",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "jogging",
+            "ipa": "/ˈdʒɒɡɪŋ/",
+            "meaningVi": "chạy bộ nhẹ"
+          },
+          {
+            "word": "outdoor",
+            "ipa": "/ˈaʊtdɔːr/",
+            "meaningVi": "ngoài trời"
+          },
+          {
+            "word": "focus",
+            "ipa": "/ˈfəʊkəs/",
+            "meaningVi": "tập trung"
+          }
+        ]
+      },
+      {
+        "id": 2477,
+        "orderIndex": 17,
+        "englishText": "Choosing to enjoy twenty minutes of outdoor jogging supports healthy body growth and steady school energy.",
+        "vietnameseMeaning": "Việc chủ động tận hưởng hai mươi phút chạy bộ ngoài trời hỗ trợ cơ thể phát triển khỏe mạnh và duy trì năng lượng ở trường.",
+        "ipaTranscription": "ˈdʒɒɡɪŋ · ˈaʊtdɔːr · ˈhelθi",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "jogging",
+            "ipa": "/ˈdʒɒɡɪŋ/",
+            "meaningVi": "chạy bộ nhẹ"
+          },
+          {
+            "word": "outdoor",
+            "ipa": "/ˈaʊtdɔːr/",
+            "meaningVi": "ngoài trời"
+          },
+          {
+            "word": "healthy",
+            "ipa": "/ˈhelθi/",
+            "meaningVi": "lành mạnh"
+          }
+        ]
+      },
+      {
+        "id": 2478,
+        "orderIndex": 18,
+        "englishText": "Choosing to enjoy twenty minutes of outdoor jogging keeps eyes comfortable after reading from a bright screen.",
+        "vietnameseMeaning": "Việc chủ động tận hưởng hai mươi phút chạy bộ ngoài trời giúp đôi mắt dễ chịu hơn sau khi đọc trên màn hình sáng.",
+        "ipaTranscription": "ˈdʒɒɡɪŋ · ˈaʊtdɔːr · skriːn",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 3,
+        "focusWords": [
+          {
+            "word": "jogging",
+            "ipa": "/ˈdʒɒɡɪŋ/",
+            "meaningVi": "chạy bộ nhẹ"
+          },
+          {
+            "word": "outdoor",
+            "ipa": "/ˈaʊtdɔːr/",
+            "meaningVi": "ngoài trời"
+          },
+          {
+            "word": "screen",
+            "ipa": "/skriːn/",
+            "meaningVi": "màn hình"
+          }
+        ]
+      },
+      {
+        "id": 2479,
+        "orderIndex": 19,
+        "englishText": "Choosing to enjoy twenty minutes of outdoor jogging builds calm positive confidence throughout a busy school week.",
+        "vietnameseMeaning": "Việc chủ động tận hưởng hai mươi phút chạy bộ ngoài trời xây dựng sự tự tin bình tĩnh tích cực suốt tuần học bận rộn.",
+        "ipaTranscription": "ˈdʒɒɡɪŋ · ˈaʊtdɔːr · kɑːm",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 3,
+        "focusWords": [
+          {
+            "word": "jogging",
+            "ipa": "/ˈdʒɒɡɪŋ/",
+            "meaningVi": "chạy bộ nhẹ"
+          },
+          {
+            "word": "outdoor",
+            "ipa": "/ˈaʊtdɔːr/",
+            "meaningVi": "ngoài trời"
+          },
+          {
+            "word": "calm",
+            "ipa": "/kɑːm/",
+            "meaningVi": "bình tĩnh"
+          }
+        ]
+      },
+      {
+        "id": 2480,
+        "orderIndex": 20,
+        "englishText": "Choosing to enjoy twenty minutes of outdoor jogging creates balanced study and rest habits for every teenager.",
+        "vietnameseMeaning": "Việc chủ động tận hưởng hai mươi phút chạy bộ ngoài trời tạo thói quen cân bằng giữa học và nghỉ cho mọi thiếu niên.",
+        "ipaTranscription": "ˈdʒɒɡɪŋ · ˈaʊtdɔːr · ˈbæləns",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 3,
+        "focusWords": [
+          {
+            "word": "jogging",
+            "ipa": "/ˈdʒɒɡɪŋ/",
+            "meaningVi": "chạy bộ nhẹ"
+          },
+          {
+            "word": "outdoor",
+            "ipa": "/ˈaʊtdɔːr/",
+            "meaningVi": "ngoài trời"
+          },
+          {
+            "word": "balance",
+            "ipa": "/ˈbæləns/",
+            "meaningVi": "cân bằng"
+          }
+        ]
+      },
+      {
+        "id": 2481,
+        "orderIndex": 21,
+        "englishText": "Choosing to add fresh green vegetables to lunch helps eighth graders stay focused during afternoon lessons.",
+        "vietnameseMeaning": "Việc chủ động thêm rau xanh tươi mát vào bữa trưa giúp học sinh lớp tám giữ sự tập trung suốt các tiết chiều.",
+        "ipaTranscription": "ˈvedʒtəbl · freʃ · ˈfəʊkəs",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "vegetable",
+            "ipa": "/ˈvedʒtəbl/",
+            "meaningVi": "rau xanh"
+          },
+          {
+            "word": "fresh",
+            "ipa": "/freʃ/",
+            "meaningVi": "tươi mát"
+          },
+          {
+            "word": "focus",
+            "ipa": "/ˈfəʊkəs/",
+            "meaningVi": "tập trung"
+          }
+        ]
+      },
+      {
+        "id": 2482,
+        "orderIndex": 22,
+        "englishText": "Choosing to add fresh green vegetables to lunch supports healthy body growth and steady school energy.",
+        "vietnameseMeaning": "Việc chủ động thêm rau xanh tươi mát vào bữa trưa hỗ trợ cơ thể phát triển khỏe mạnh và duy trì năng lượng ở trường.",
+        "ipaTranscription": "ˈvedʒtəbl · freʃ · ˈhelθi",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "vegetable",
+            "ipa": "/ˈvedʒtəbl/",
+            "meaningVi": "rau xanh"
+          },
+          {
+            "word": "fresh",
+            "ipa": "/freʃ/",
+            "meaningVi": "tươi mát"
+          },
+          {
+            "word": "healthy",
+            "ipa": "/ˈhelθi/",
+            "meaningVi": "lành mạnh"
+          }
+        ]
+      },
+      {
+        "id": 2483,
+        "orderIndex": 23,
+        "englishText": "Choosing to add fresh green vegetables to lunch keeps eyes comfortable after reading from a bright screen.",
+        "vietnameseMeaning": "Việc chủ động thêm rau xanh tươi mát vào bữa trưa giúp đôi mắt dễ chịu hơn sau khi đọc trên màn hình sáng.",
+        "ipaTranscription": "ˈvedʒtəbl · freʃ · skriːn",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 3,
+        "focusWords": [
+          {
+            "word": "vegetable",
+            "ipa": "/ˈvedʒtəbl/",
+            "meaningVi": "rau xanh"
+          },
+          {
+            "word": "fresh",
+            "ipa": "/freʃ/",
+            "meaningVi": "tươi mát"
+          },
+          {
+            "word": "screen",
+            "ipa": "/skriːn/",
+            "meaningVi": "màn hình"
+          }
+        ]
+      },
+      {
+        "id": 2484,
+        "orderIndex": 24,
+        "englishText": "Choosing to add fresh green vegetables to lunch builds calm positive confidence throughout a busy school week.",
+        "vietnameseMeaning": "Việc chủ động thêm rau xanh tươi mát vào bữa trưa xây dựng sự tự tin bình tĩnh tích cực suốt tuần học bận rộn.",
+        "ipaTranscription": "ˈvedʒtəbl · freʃ · kɑːm",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 3,
+        "focusWords": [
+          {
+            "word": "vegetable",
+            "ipa": "/ˈvedʒtəbl/",
+            "meaningVi": "rau xanh"
+          },
+          {
+            "word": "fresh",
+            "ipa": "/freʃ/",
+            "meaningVi": "tươi mát"
+          },
+          {
+            "word": "calm",
+            "ipa": "/kɑːm/",
+            "meaningVi": "bình tĩnh"
+          }
+        ]
+      },
+      {
+        "id": 2485,
+        "orderIndex": 25,
+        "englishText": "Choosing to add fresh green vegetables to lunch creates balanced study and rest habits for every teenager.",
+        "vietnameseMeaning": "Việc chủ động thêm rau xanh tươi mát vào bữa trưa tạo thói quen cân bằng giữa học và nghỉ cho mọi thiếu niên.",
+        "ipaTranscription": "ˈvedʒtəbl · freʃ · ˈbæləns",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 3,
+        "focusWords": [
+          {
+            "word": "vegetable",
+            "ipa": "/ˈvedʒtəbl/",
+            "meaningVi": "rau xanh"
+          },
+          {
+            "word": "fresh",
+            "ipa": "/freʃ/",
+            "meaningVi": "tươi mát"
+          },
+          {
+            "word": "balance",
+            "ipa": "/ˈbæləns/",
+            "meaningVi": "cân bằng"
+          }
+        ]
+      },
+      {
+        "id": 2486,
+        "orderIndex": 26,
+        "englishText": "Choosing to write short daily goals inside a journal helps eighth graders stay focused during afternoon lessons.",
+        "vietnameseMeaning": "Việc chủ động viết các mục tiêu ngắn mỗi ngày vào nhật ký giúp học sinh lớp tám giữ sự tập trung suốt các tiết chiều.",
+        "ipaTranscription": "ˈdʒɜːrnl · ˈfəʊkəs · ˈfəʊkəs",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "journal",
+            "ipa": "/ˈdʒɜːrnl/",
+            "meaningVi": "nhật ký"
+          },
+          {
+            "word": "focus",
+            "ipa": "/ˈfəʊkəs/",
+            "meaningVi": "tập trung"
+          },
+          {
+            "word": "focus",
+            "ipa": "/ˈfəʊkəs/",
+            "meaningVi": "tập trung"
+          }
+        ]
+      },
+      {
+        "id": 2487,
+        "orderIndex": 27,
+        "englishText": "Choosing to write short daily goals inside a journal supports healthy body growth and steady school energy.",
+        "vietnameseMeaning": "Việc chủ động viết các mục tiêu ngắn mỗi ngày vào nhật ký hỗ trợ cơ thể phát triển khỏe mạnh và duy trì năng lượng ở trường.",
+        "ipaTranscription": "ˈdʒɜːrnl · ˈfəʊkəs · ˈhelθi",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "journal",
+            "ipa": "/ˈdʒɜːrnl/",
+            "meaningVi": "nhật ký"
+          },
+          {
+            "word": "focus",
+            "ipa": "/ˈfəʊkəs/",
+            "meaningVi": "tập trung"
+          },
+          {
+            "word": "healthy",
+            "ipa": "/ˈhelθi/",
+            "meaningVi": "lành mạnh"
+          }
+        ]
+      },
+      {
+        "id": 2488,
+        "orderIndex": 28,
+        "englishText": "Choosing to write short daily goals inside a journal keeps eyes comfortable after reading from a bright screen.",
+        "vietnameseMeaning": "Việc chủ động viết các mục tiêu ngắn mỗi ngày vào nhật ký giúp đôi mắt dễ chịu hơn sau khi đọc trên màn hình sáng.",
+        "ipaTranscription": "ˈdʒɜːrnl · ˈfəʊkəs · skriːn",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 3,
+        "focusWords": [
+          {
+            "word": "journal",
+            "ipa": "/ˈdʒɜːrnl/",
+            "meaningVi": "nhật ký"
+          },
+          {
+            "word": "focus",
+            "ipa": "/ˈfəʊkəs/",
+            "meaningVi": "tập trung"
+          },
+          {
+            "word": "screen",
+            "ipa": "/skriːn/",
+            "meaningVi": "màn hình"
+          }
+        ]
+      },
+      {
+        "id": 2489,
+        "orderIndex": 29,
+        "englishText": "Choosing to write short daily goals inside a journal builds calm positive confidence throughout a busy school week.",
+        "vietnameseMeaning": "Việc chủ động viết các mục tiêu ngắn mỗi ngày vào nhật ký xây dựng sự tự tin bình tĩnh tích cực suốt tuần học bận rộn.",
+        "ipaTranscription": "ˈdʒɜːrnl · ˈfəʊkəs · kɑːm",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 3,
+        "focusWords": [
+          {
+            "word": "journal",
+            "ipa": "/ˈdʒɜːrnl/",
+            "meaningVi": "nhật ký"
+          },
+          {
+            "word": "focus",
+            "ipa": "/ˈfəʊkəs/",
+            "meaningVi": "tập trung"
+          },
+          {
+            "word": "calm",
+            "ipa": "/kɑːm/",
+            "meaningVi": "bình tĩnh"
+          }
+        ]
+      },
+      {
+        "id": 2490,
+        "orderIndex": 30,
+        "englishText": "Choosing to write short daily goals inside a journal creates balanced study and rest habits for every teenager.",
+        "vietnameseMeaning": "Việc chủ động viết các mục tiêu ngắn mỗi ngày vào nhật ký tạo thói quen cân bằng giữa học và nghỉ cho mọi thiếu niên.",
+        "ipaTranscription": "ˈdʒɜːrnl · ˈfəʊkəs · ˈbæləns",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 3,
+        "focusWords": [
+          {
+            "word": "journal",
+            "ipa": "/ˈdʒɜːrnl/",
+            "meaningVi": "nhật ký"
+          },
+          {
+            "word": "focus",
+            "ipa": "/ˈfəʊkəs/",
+            "meaningVi": "tập trung"
+          },
+          {
+            "word": "balance",
+            "ipa": "/ˈbæləns/",
+            "meaningVi": "cân bằng"
+          }
+        ]
+      },
+      {
+        "id": 2491,
+        "orderIndex": 31,
+        "englishText": "Choosing to drink clean water regularly while studying helps eighth graders stay focused during afternoon lessons.",
+        "vietnameseMeaning": "Việc chủ động uống nước lọc đều đặn trong lúc học bài giúp học sinh lớp tám giữ sự tập trung suốt các tiết chiều.",
+        "ipaTranscription": "ˈhaɪdreɪt · ˈhæbɪt · ˈfəʊkəs",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "hydrate",
+            "ipa": "/ˈhaɪdreɪt/",
+            "meaningVi": "uống đủ nước"
+          },
+          {
+            "word": "habit",
+            "ipa": "/ˈhæbɪt/",
+            "meaningVi": "thói quen"
+          },
+          {
+            "word": "focus",
+            "ipa": "/ˈfəʊkəs/",
+            "meaningVi": "tập trung"
+          }
+        ]
+      },
+      {
+        "id": 2492,
+        "orderIndex": 32,
+        "englishText": "Choosing to drink clean water regularly while studying supports healthy body growth and steady school energy.",
+        "vietnameseMeaning": "Việc chủ động uống nước lọc đều đặn trong lúc học bài hỗ trợ cơ thể phát triển khỏe mạnh và duy trì năng lượng ở trường.",
+        "ipaTranscription": "ˈhaɪdreɪt · ˈhæbɪt · ˈhelθi",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "hydrate",
+            "ipa": "/ˈhaɪdreɪt/",
+            "meaningVi": "uống đủ nước"
+          },
+          {
+            "word": "habit",
+            "ipa": "/ˈhæbɪt/",
+            "meaningVi": "thói quen"
+          },
+          {
+            "word": "healthy",
+            "ipa": "/ˈhelθi/",
+            "meaningVi": "lành mạnh"
+          }
+        ]
+      },
+      {
+        "id": 2493,
+        "orderIndex": 33,
+        "englishText": "Choosing to drink clean water regularly while studying keeps eyes comfortable after reading from a bright screen.",
+        "vietnameseMeaning": "Việc chủ động uống nước lọc đều đặn trong lúc học bài giúp đôi mắt dễ chịu hơn sau khi đọc trên màn hình sáng.",
+        "ipaTranscription": "ˈhaɪdreɪt · ˈhæbɪt · skriːn",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 3,
+        "focusWords": [
+          {
+            "word": "hydrate",
+            "ipa": "/ˈhaɪdreɪt/",
+            "meaningVi": "uống đủ nước"
+          },
+          {
+            "word": "habit",
+            "ipa": "/ˈhæbɪt/",
+            "meaningVi": "thói quen"
+          },
+          {
+            "word": "screen",
+            "ipa": "/skriːn/",
+            "meaningVi": "màn hình"
+          }
+        ]
+      },
+      {
+        "id": 2494,
+        "orderIndex": 34,
+        "englishText": "Choosing to drink clean water regularly while studying builds calm positive confidence throughout a busy school week.",
+        "vietnameseMeaning": "Việc chủ động uống nước lọc đều đặn trong lúc học bài xây dựng sự tự tin bình tĩnh tích cực suốt tuần học bận rộn.",
+        "ipaTranscription": "ˈhaɪdreɪt · ˈhæbɪt · kɑːm",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 3,
+        "focusWords": [
+          {
+            "word": "hydrate",
+            "ipa": "/ˈhaɪdreɪt/",
+            "meaningVi": "uống đủ nước"
+          },
+          {
+            "word": "habit",
+            "ipa": "/ˈhæbɪt/",
+            "meaningVi": "thói quen"
+          },
+          {
+            "word": "calm",
+            "ipa": "/kɑːm/",
+            "meaningVi": "bình tĩnh"
+          }
+        ]
+      },
+      {
+        "id": 2495,
+        "orderIndex": 35,
+        "englishText": "Choosing to drink clean water regularly while studying creates balanced study and rest habits for every teenager.",
+        "vietnameseMeaning": "Việc chủ động uống nước lọc đều đặn trong lúc học bài tạo thói quen cân bằng giữa học và nghỉ cho mọi thiếu niên.",
+        "ipaTranscription": "ˈhaɪdreɪt · ˈhæbɪt · ˈbæləns",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 3,
+        "focusWords": [
+          {
+            "word": "hydrate",
+            "ipa": "/ˈhaɪdreɪt/",
+            "meaningVi": "uống đủ nước"
+          },
+          {
+            "word": "habit",
+            "ipa": "/ˈhæbɪt/",
+            "meaningVi": "thói quen"
+          },
+          {
+            "word": "balance",
+            "ipa": "/ˈbæləns/",
+            "meaningVi": "cân bằng"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": 18,
+    "slug": "secondary-green-community-earth",
+    "title": "Green Community & Recycling Action",
+    "description": "Real-world A2 environmental English focused on recycling, tree planting, and neighborhood cleanups.",
+    "category": "Environment",
+    "cefrLevel": "A2",
+    "topicTag": "Cap 2 - Green Community",
+    "estimatedMinutes": 14,
+    "items": [
+      {
+        "id": 2496,
+        "orderIndex": 1,
+        "englishText": "Students sort plastic bottles from paper with friendly neighbors to protect our earth.",
+        "vietnameseMeaning": "Các bạn học sinh phân loại chai nhựa riêng khỏi giấy vụn cùng hàng xóm thân thiện để bảo vệ Trái Đất.",
+        "ipaTranscription": "ˈplæstɪk · ˈbɒtl · ˈneɪbər",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 1,
+        "focusWords": [
+          {
+            "word": "plastic",
+            "ipa": "/ˈplæstɪk/",
+            "meaningVi": "nhựa"
+          },
+          {
+            "word": "bottle",
+            "ipa": "/ˈbɒtl/",
+            "meaningVi": "chai nhựa"
+          },
+          {
+            "word": "neighbor",
+            "ipa": "/ˈneɪbər/",
+            "meaningVi": "hàng xóm"
+          }
+        ]
+      },
+      {
+        "id": 2497,
+        "orderIndex": 2,
+        "englishText": "Students sort plastic bottles from paper so local parks stay cleaner for every child.",
+        "vietnameseMeaning": "Các bạn học sinh phân loại chai nhựa riêng khỏi giấy vụn để công viên địa phương luôn sạch đẹp hơn cho mọi em nhỏ.",
+        "ipaTranscription": "ˈplæstɪk · ˈbɒtl · ˈkliːnər",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 1,
+        "focusWords": [
+          {
+            "word": "plastic",
+            "ipa": "/ˈplæstɪk/",
+            "meaningVi": "nhựa"
+          },
+          {
+            "word": "bottle",
+            "ipa": "/ˈbɒtl/",
+            "meaningVi": "chai nhựa"
+          },
+          {
+            "word": "cleaner",
+            "ipa": "/ˈkliːnər/",
+            "meaningVi": "sạch hơn"
+          }
+        ]
+      },
+      {
+        "id": 2498,
+        "orderIndex": 3,
+        "englishText": "Students sort plastic bottles from paper as part of our green school recycling week.",
+        "vietnameseMeaning": "Các bạn học sinh phân loại chai nhựa riêng khỏi giấy vụn như một phần của tuần lễ tái chế xanh tại trường.",
+        "ipaTranscription": "ˈplæstɪk · ˈbɒtl · ˌriːˈsaɪkl",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 1,
+        "focusWords": [
+          {
+            "word": "plastic",
+            "ipa": "/ˈplæstɪk/",
+            "meaningVi": "nhựa"
+          },
+          {
+            "word": "bottle",
+            "ipa": "/ˈbɒtl/",
+            "meaningVi": "chai nhựa"
+          },
+          {
+            "word": "recycle",
+            "ipa": "/ˌriːˈsaɪkl/",
+            "meaningVi": "tái chế"
+          }
+        ]
+      },
+      {
+        "id": 2499,
+        "orderIndex": 4,
+        "englishText": "Students sort plastic bottles from paper to help save electricity and protect clean nature.",
+        "vietnameseMeaning": "Các bạn học sinh phân loại chai nhựa riêng khỏi giấy vụn nhằm tiết kiệm điện năng và gìn giữ thiên nhiên trong lành.",
+        "ipaTranscription": "ˈplæstɪk · ˈbɒtl · ɜːrθ",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 1,
+        "focusWords": [
+          {
+            "word": "plastic",
+            "ipa": "/ˈplæstɪk/",
+            "meaningVi": "nhựa"
+          },
+          {
+            "word": "bottle",
+            "ipa": "/ˈbɒtl/",
+            "meaningVi": "chai nhựa"
+          },
+          {
+            "word": "earth",
+            "ipa": "/ɜːrθ/",
+            "meaningVi": "Trái Đất"
+          }
+        ]
+      },
+      {
+        "id": 2500,
+        "orderIndex": 5,
+        "englishText": "Students sort plastic bottles from paper alongside coastal beach volunteer teams.",
+        "vietnameseMeaning": "Các bạn học sinh phân loại chai nhựa riêng khỏi giấy vụn cùng các đội tình nguyện làm sạch bãi biển.",
+        "ipaTranscription": "ˈplæstɪk · ˈbɒtl · biːtʃ",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 1,
+        "focusWords": [
+          {
+            "word": "plastic",
+            "ipa": "/ˈplæstɪk/",
+            "meaningVi": "nhựa"
+          },
+          {
+            "word": "bottle",
+            "ipa": "/ˈbɒtl/",
+            "meaningVi": "chai nhựa"
+          },
+          {
+            "word": "beach",
+            "ipa": "/biːtʃ/",
+            "meaningVi": "bãi biển"
+          }
+        ]
+      },
+      {
+        "id": 2501,
+        "orderIndex": 6,
+        "englishText": "Students turn off classroom lights during sunny breaks with friendly neighbors to protect our earth.",
+        "vietnameseMeaning": "Các bạn học sinh tắt đèn lớp học trong giờ giải lao nắng đẹp cùng hàng xóm thân thiện để bảo vệ Trái Đất.",
+        "ipaTranscription": "laɪt · ˈenərdʒi · ˈneɪbər",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "light",
+            "ipa": "/laɪt/",
+            "meaningVi": "bóng đèn"
+          },
+          {
+            "word": "energy",
+            "ipa": "/ˈenərdʒi/",
+            "meaningVi": "năng lượng"
+          },
+          {
+            "word": "neighbor",
+            "ipa": "/ˈneɪbər/",
+            "meaningVi": "hàng xóm"
+          }
+        ]
+      },
+      {
+        "id": 2502,
+        "orderIndex": 7,
+        "englishText": "Students turn off classroom lights during sunny breaks so local parks stay cleaner for every child.",
+        "vietnameseMeaning": "Các bạn học sinh tắt đèn lớp học trong giờ giải lao nắng đẹp để công viên địa phương luôn sạch đẹp hơn cho mọi em nhỏ.",
+        "ipaTranscription": "laɪt · ˈenərdʒi · ˈkliːnər",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "light",
+            "ipa": "/laɪt/",
+            "meaningVi": "bóng đèn"
+          },
+          {
+            "word": "energy",
+            "ipa": "/ˈenərdʒi/",
+            "meaningVi": "năng lượng"
+          },
+          {
+            "word": "cleaner",
+            "ipa": "/ˈkliːnər/",
+            "meaningVi": "sạch hơn"
+          }
+        ]
+      },
+      {
+        "id": 2503,
+        "orderIndex": 8,
+        "englishText": "Students turn off classroom lights during sunny breaks as part of our green school recycling week.",
+        "vietnameseMeaning": "Các bạn học sinh tắt đèn lớp học trong giờ giải lao nắng đẹp như một phần của tuần lễ tái chế xanh tại trường.",
+        "ipaTranscription": "laɪt · ˈenərdʒi · ˌriːˈsaɪkl",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "light",
+            "ipa": "/laɪt/",
+            "meaningVi": "bóng đèn"
+          },
+          {
+            "word": "energy",
+            "ipa": "/ˈenərdʒi/",
+            "meaningVi": "năng lượng"
+          },
+          {
+            "word": "recycle",
+            "ipa": "/ˌriːˈsaɪkl/",
+            "meaningVi": "tái chế"
+          }
+        ]
+      },
+      {
+        "id": 2504,
+        "orderIndex": 9,
+        "englishText": "Students turn off classroom lights during sunny breaks to help save electricity and protect clean nature.",
+        "vietnameseMeaning": "Các bạn học sinh tắt đèn lớp học trong giờ giải lao nắng đẹp nhằm tiết kiệm điện năng và gìn giữ thiên nhiên trong lành.",
+        "ipaTranscription": "laɪt · ˈenərdʒi · ɜːrθ",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "light",
+            "ipa": "/laɪt/",
+            "meaningVi": "bóng đèn"
+          },
+          {
+            "word": "energy",
+            "ipa": "/ˈenərdʒi/",
+            "meaningVi": "năng lượng"
+          },
+          {
+            "word": "earth",
+            "ipa": "/ɜːrθ/",
+            "meaningVi": "Trái Đất"
+          }
+        ]
+      },
+      {
+        "id": 2505,
+        "orderIndex": 10,
+        "englishText": "Students turn off classroom lights during sunny breaks alongside coastal beach volunteer teams.",
+        "vietnameseMeaning": "Các bạn học sinh tắt đèn lớp học trong giờ giải lao nắng đẹp cùng các đội tình nguyện làm sạch bãi biển.",
+        "ipaTranscription": "laɪt · ˈenərdʒi · biːtʃ",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "light",
+            "ipa": "/laɪt/",
+            "meaningVi": "bóng đèn"
+          },
+          {
+            "word": "energy",
+            "ipa": "/ˈenərdʒi/",
+            "meaningVi": "năng lượng"
+          },
+          {
+            "word": "beach",
+            "ipa": "/biːtʃ/",
+            "meaningVi": "bãi biển"
+          }
+        ]
+      },
+      {
+        "id": 2506,
+        "orderIndex": 11,
+        "englishText": "Students ride bicycles or take public school buses with friendly neighbors to protect our earth.",
+        "vietnameseMeaning": "Các bạn học sinh đi xe đạp hoặc đón xe buýt công cộng đến trường cùng hàng xóm thân thiện để bảo vệ Trái Đất.",
+        "ipaTranscription": "ˈbaɪsɪkl · bʌs · ˈneɪbər",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "bicycle",
+            "ipa": "/ˈbaɪsɪkl/",
+            "meaningVi": "xe đạp"
+          },
+          {
+            "word": "bus",
+            "ipa": "/bʌs/",
+            "meaningVi": "xe buýt"
+          },
+          {
+            "word": "neighbor",
+            "ipa": "/ˈneɪbər/",
+            "meaningVi": "hàng xóm"
+          }
+        ]
+      },
+      {
+        "id": 2507,
+        "orderIndex": 12,
+        "englishText": "Students ride bicycles or take public school buses so local parks stay cleaner for every child.",
+        "vietnameseMeaning": "Các bạn học sinh đi xe đạp hoặc đón xe buýt công cộng đến trường để công viên địa phương luôn sạch đẹp hơn cho mọi em nhỏ.",
+        "ipaTranscription": "ˈbaɪsɪkl · bʌs · ˈkliːnər",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "bicycle",
+            "ipa": "/ˈbaɪsɪkl/",
+            "meaningVi": "xe đạp"
+          },
+          {
+            "word": "bus",
+            "ipa": "/bʌs/",
+            "meaningVi": "xe buýt"
+          },
+          {
+            "word": "cleaner",
+            "ipa": "/ˈkliːnər/",
+            "meaningVi": "sạch hơn"
+          }
+        ]
+      },
+      {
+        "id": 2508,
+        "orderIndex": 13,
+        "englishText": "Students ride bicycles or take public school buses as part of our green school recycling week.",
+        "vietnameseMeaning": "Các bạn học sinh đi xe đạp hoặc đón xe buýt công cộng đến trường như một phần của tuần lễ tái chế xanh tại trường.",
+        "ipaTranscription": "ˈbaɪsɪkl · bʌs · ˌriːˈsaɪkl",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "bicycle",
+            "ipa": "/ˈbaɪsɪkl/",
+            "meaningVi": "xe đạp"
+          },
+          {
+            "word": "bus",
+            "ipa": "/bʌs/",
+            "meaningVi": "xe buýt"
+          },
+          {
+            "word": "recycle",
+            "ipa": "/ˌriːˈsaɪkl/",
+            "meaningVi": "tái chế"
+          }
+        ]
+      },
+      {
+        "id": 2509,
+        "orderIndex": 14,
+        "englishText": "Students ride bicycles or take public school buses to help save electricity and protect clean nature.",
+        "vietnameseMeaning": "Các bạn học sinh đi xe đạp hoặc đón xe buýt công cộng đến trường nhằm tiết kiệm điện năng và gìn giữ thiên nhiên trong lành.",
+        "ipaTranscription": "ˈbaɪsɪkl · bʌs · ɜːrθ",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "bicycle",
+            "ipa": "/ˈbaɪsɪkl/",
+            "meaningVi": "xe đạp"
+          },
+          {
+            "word": "bus",
+            "ipa": "/bʌs/",
+            "meaningVi": "xe buýt"
+          },
+          {
+            "word": "earth",
+            "ipa": "/ɜːrθ/",
+            "meaningVi": "Trái Đất"
+          }
+        ]
+      },
+      {
+        "id": 2510,
+        "orderIndex": 15,
+        "englishText": "Students ride bicycles or take public school buses alongside coastal beach volunteer teams.",
+        "vietnameseMeaning": "Các bạn học sinh đi xe đạp hoặc đón xe buýt công cộng đến trường cùng các đội tình nguyện làm sạch bãi biển.",
+        "ipaTranscription": "ˈbaɪsɪkl · bʌs · biːtʃ",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "bicycle",
+            "ipa": "/ˈbaɪsɪkl/",
+            "meaningVi": "xe đạp"
+          },
+          {
+            "word": "bus",
+            "ipa": "/bʌs/",
+            "meaningVi": "xe buýt"
+          },
+          {
+            "word": "beach",
+            "ipa": "/biːtʃ/",
+            "meaningVi": "bãi biển"
+          }
+        ]
+      },
+      {
+        "id": 2511,
+        "orderIndex": 16,
+        "englishText": "Students make garden compost from kitchen fruit peels with friendly neighbors to protect our earth.",
+        "vietnameseMeaning": "Các bạn học sinh ủ phân hữu cơ vườn từ vỏ trái cây nhà bếp cùng hàng xóm thân thiện để bảo vệ Trái Đất.",
+        "ipaTranscription": "ˈkɒmpɒst · ˈɡɑːrdn · ˈneɪbər",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "compost",
+            "ipa": "/ˈkɒmpɒst/",
+            "meaningVi": "phân hữu cơ"
+          },
+          {
+            "word": "garden",
+            "ipa": "/ˈɡɑːrdn/",
+            "meaningVi": "vườn trường"
+          },
+          {
+            "word": "neighbor",
+            "ipa": "/ˈneɪbər/",
+            "meaningVi": "hàng xóm"
+          }
+        ]
+      },
+      {
+        "id": 2512,
+        "orderIndex": 17,
+        "englishText": "Students make garden compost from kitchen fruit peels so local parks stay cleaner for every child.",
+        "vietnameseMeaning": "Các bạn học sinh ủ phân hữu cơ vườn từ vỏ trái cây nhà bếp để công viên địa phương luôn sạch đẹp hơn cho mọi em nhỏ.",
+        "ipaTranscription": "ˈkɒmpɒst · ˈɡɑːrdn · ˈkliːnər",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "compost",
+            "ipa": "/ˈkɒmpɒst/",
+            "meaningVi": "phân hữu cơ"
+          },
+          {
+            "word": "garden",
+            "ipa": "/ˈɡɑːrdn/",
+            "meaningVi": "vườn trường"
+          },
+          {
+            "word": "cleaner",
+            "ipa": "/ˈkliːnər/",
+            "meaningVi": "sạch hơn"
+          }
+        ]
+      },
+      {
+        "id": 2513,
+        "orderIndex": 18,
+        "englishText": "Students make garden compost from kitchen fruit peels as part of our green school recycling week.",
+        "vietnameseMeaning": "Các bạn học sinh ủ phân hữu cơ vườn từ vỏ trái cây nhà bếp như một phần của tuần lễ tái chế xanh tại trường.",
+        "ipaTranscription": "ˈkɒmpɒst · ˈɡɑːrdn · ˌriːˈsaɪkl",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "compost",
+            "ipa": "/ˈkɒmpɒst/",
+            "meaningVi": "phân hữu cơ"
+          },
+          {
+            "word": "garden",
+            "ipa": "/ˈɡɑːrdn/",
+            "meaningVi": "vườn trường"
+          },
+          {
+            "word": "recycle",
+            "ipa": "/ˌriːˈsaɪkl/",
+            "meaningVi": "tái chế"
+          }
+        ]
+      },
+      {
+        "id": 2514,
+        "orderIndex": 19,
+        "englishText": "Students make garden compost from kitchen fruit peels to help save electricity and protect clean nature.",
+        "vietnameseMeaning": "Các bạn học sinh ủ phân hữu cơ vườn từ vỏ trái cây nhà bếp nhằm tiết kiệm điện năng và gìn giữ thiên nhiên trong lành.",
+        "ipaTranscription": "ˈkɒmpɒst · ˈɡɑːrdn · ɜːrθ",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "compost",
+            "ipa": "/ˈkɒmpɒst/",
+            "meaningVi": "phân hữu cơ"
+          },
+          {
+            "word": "garden",
+            "ipa": "/ˈɡɑːrdn/",
+            "meaningVi": "vườn trường"
+          },
+          {
+            "word": "earth",
+            "ipa": "/ɜːrθ/",
+            "meaningVi": "Trái Đất"
+          }
+        ]
+      },
+      {
+        "id": 2515,
+        "orderIndex": 20,
+        "englishText": "Students make garden compost from kitchen fruit peels alongside coastal beach volunteer teams.",
+        "vietnameseMeaning": "Các bạn học sinh ủ phân hữu cơ vườn từ vỏ trái cây nhà bếp cùng các đội tình nguyện làm sạch bãi biển.",
+        "ipaTranscription": "ˈkɒmpɒst · ˈɡɑːrdn · biːtʃ",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "compost",
+            "ipa": "/ˈkɒmpɒst/",
+            "meaningVi": "phân hữu cơ"
+          },
+          {
+            "word": "garden",
+            "ipa": "/ˈɡɑːrdn/",
+            "meaningVi": "vườn trường"
+          },
+          {
+            "word": "beach",
+            "ipa": "/biːtʃ/",
+            "meaningVi": "bãi biển"
+          }
+        ]
+      },
+      {
+        "id": 2516,
+        "orderIndex": 21,
+        "englishText": "Students plant young green shade trees along the street with friendly neighbors to protect our earth.",
+        "vietnameseMeaning": "Các bạn học sinh trồng thêm cây xanh lấy bóng mát dọc con đường cùng hàng xóm thân thiện để bảo vệ Trái Đất.",
+        "ipaTranscription": "plænt · triː · ˈneɪbər",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 1,
+        "focusWords": [
+          {
+            "word": "plant",
+            "ipa": "/plænt/",
+            "meaningVi": "trồng cây"
+          },
+          {
+            "word": "tree",
+            "ipa": "/triː/",
+            "meaningVi": "cây xanh"
+          },
+          {
+            "word": "neighbor",
+            "ipa": "/ˈneɪbər/",
+            "meaningVi": "hàng xóm"
+          }
+        ]
+      },
+      {
+        "id": 2517,
+        "orderIndex": 22,
+        "englishText": "Students plant young green shade trees along the street so local parks stay cleaner for every child.",
+        "vietnameseMeaning": "Các bạn học sinh trồng thêm cây xanh lấy bóng mát dọc con đường để công viên địa phương luôn sạch đẹp hơn cho mọi em nhỏ.",
+        "ipaTranscription": "plænt · triː · ˈkliːnər",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 1,
+        "focusWords": [
+          {
+            "word": "plant",
+            "ipa": "/plænt/",
+            "meaningVi": "trồng cây"
+          },
+          {
+            "word": "tree",
+            "ipa": "/triː/",
+            "meaningVi": "cây xanh"
+          },
+          {
+            "word": "cleaner",
+            "ipa": "/ˈkliːnər/",
+            "meaningVi": "sạch hơn"
+          }
+        ]
+      },
+      {
+        "id": 2518,
+        "orderIndex": 23,
+        "englishText": "Students plant young green shade trees along the street as part of our green school recycling week.",
+        "vietnameseMeaning": "Các bạn học sinh trồng thêm cây xanh lấy bóng mát dọc con đường như một phần của tuần lễ tái chế xanh tại trường.",
+        "ipaTranscription": "plænt · triː · ˌriːˈsaɪkl",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 1,
+        "focusWords": [
+          {
+            "word": "plant",
+            "ipa": "/plænt/",
+            "meaningVi": "trồng cây"
+          },
+          {
+            "word": "tree",
+            "ipa": "/triː/",
+            "meaningVi": "cây xanh"
+          },
+          {
+            "word": "recycle",
+            "ipa": "/ˌriːˈsaɪkl/",
+            "meaningVi": "tái chế"
+          }
+        ]
+      },
+      {
+        "id": 2519,
+        "orderIndex": 24,
+        "englishText": "Students plant young green shade trees along the street to help save electricity and protect clean nature.",
+        "vietnameseMeaning": "Các bạn học sinh trồng thêm cây xanh lấy bóng mát dọc con đường nhằm tiết kiệm điện năng và gìn giữ thiên nhiên trong lành.",
+        "ipaTranscription": "plænt · triː · ɜːrθ",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 1,
+        "focusWords": [
+          {
+            "word": "plant",
+            "ipa": "/plænt/",
+            "meaningVi": "trồng cây"
+          },
+          {
+            "word": "tree",
+            "ipa": "/triː/",
+            "meaningVi": "cây xanh"
+          },
+          {
+            "word": "earth",
+            "ipa": "/ɜːrθ/",
+            "meaningVi": "Trái Đất"
+          }
+        ]
+      },
+      {
+        "id": 2520,
+        "orderIndex": 25,
+        "englishText": "Students plant young green shade trees along the street alongside coastal beach volunteer teams.",
+        "vietnameseMeaning": "Các bạn học sinh trồng thêm cây xanh lấy bóng mát dọc con đường cùng các đội tình nguyện làm sạch bãi biển.",
+        "ipaTranscription": "plænt · triː · biːtʃ",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 1,
+        "focusWords": [
+          {
+            "word": "plant",
+            "ipa": "/plænt/",
+            "meaningVi": "trồng cây"
+          },
+          {
+            "word": "tree",
+            "ipa": "/triː/",
+            "meaningVi": "cây xanh"
+          },
+          {
+            "word": "beach",
+            "ipa": "/biːtʃ/",
+            "meaningVi": "bãi biển"
+          }
+        ]
+      },
+      {
+        "id": 2521,
+        "orderIndex": 26,
+        "englishText": "Students join monthly weekend river and park cleanups with friendly neighbors to protect our earth.",
+        "vietnameseMeaning": "Các bạn học sinh tham gia dọn sạch sông và công viên cuối tuần hằng tháng cùng hàng xóm thân thiện để bảo vệ Trái Đất.",
+        "ipaTranscription": "ˈkliːnʌp · ˈrɪvər · ˈneɪbər",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "cleanup",
+            "ipa": "/ˈkliːnʌp/",
+            "meaningVi": "dọn dẹp vệ sinh"
+          },
+          {
+            "word": "river",
+            "ipa": "/ˈrɪvər/",
+            "meaningVi": "dòng sông"
+          },
+          {
+            "word": "neighbor",
+            "ipa": "/ˈneɪbər/",
+            "meaningVi": "hàng xóm"
+          }
+        ]
+      },
+      {
+        "id": 2522,
+        "orderIndex": 27,
+        "englishText": "Students join monthly weekend river and park cleanups so local parks stay cleaner for every child.",
+        "vietnameseMeaning": "Các bạn học sinh tham gia dọn sạch sông và công viên cuối tuần hằng tháng để công viên địa phương luôn sạch đẹp hơn cho mọi em nhỏ.",
+        "ipaTranscription": "ˈkliːnʌp · ˈrɪvər · ˈkliːnər",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "cleanup",
+            "ipa": "/ˈkliːnʌp/",
+            "meaningVi": "dọn dẹp vệ sinh"
+          },
+          {
+            "word": "river",
+            "ipa": "/ˈrɪvər/",
+            "meaningVi": "dòng sông"
+          },
+          {
+            "word": "cleaner",
+            "ipa": "/ˈkliːnər/",
+            "meaningVi": "sạch hơn"
+          }
+        ]
+      },
+      {
+        "id": 2523,
+        "orderIndex": 28,
+        "englishText": "Students join monthly weekend river and park cleanups as part of our green school recycling week.",
+        "vietnameseMeaning": "Các bạn học sinh tham gia dọn sạch sông và công viên cuối tuần hằng tháng như một phần của tuần lễ tái chế xanh tại trường.",
+        "ipaTranscription": "ˈkliːnʌp · ˈrɪvər · ˌriːˈsaɪkl",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "cleanup",
+            "ipa": "/ˈkliːnʌp/",
+            "meaningVi": "dọn dẹp vệ sinh"
+          },
+          {
+            "word": "river",
+            "ipa": "/ˈrɪvər/",
+            "meaningVi": "dòng sông"
+          },
+          {
+            "word": "recycle",
+            "ipa": "/ˌriːˈsaɪkl/",
+            "meaningVi": "tái chế"
+          }
+        ]
+      },
+      {
+        "id": 2524,
+        "orderIndex": 29,
+        "englishText": "Students join monthly weekend river and park cleanups to help save electricity and protect clean nature.",
+        "vietnameseMeaning": "Các bạn học sinh tham gia dọn sạch sông và công viên cuối tuần hằng tháng nhằm tiết kiệm điện năng và gìn giữ thiên nhiên trong lành.",
+        "ipaTranscription": "ˈkliːnʌp · ˈrɪvər · ɜːrθ",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "cleanup",
+            "ipa": "/ˈkliːnʌp/",
+            "meaningVi": "dọn dẹp vệ sinh"
+          },
+          {
+            "word": "river",
+            "ipa": "/ˈrɪvər/",
+            "meaningVi": "dòng sông"
+          },
+          {
+            "word": "earth",
+            "ipa": "/ɜːrθ/",
+            "meaningVi": "Trái Đất"
+          }
+        ]
+      },
+      {
+        "id": 2525,
+        "orderIndex": 30,
+        "englishText": "Students join monthly weekend river and park cleanups alongside coastal beach volunteer teams.",
+        "vietnameseMeaning": "Các bạn học sinh tham gia dọn sạch sông và công viên cuối tuần hằng tháng cùng các đội tình nguyện làm sạch bãi biển.",
+        "ipaTranscription": "ˈkliːnʌp · ˈrɪvər · biːtʃ",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "cleanup",
+            "ipa": "/ˈkliːnʌp/",
+            "meaningVi": "dọn dẹp vệ sinh"
+          },
+          {
+            "word": "river",
+            "ipa": "/ˈrɪvər/",
+            "meaningVi": "dòng sông"
+          },
+          {
+            "word": "beach",
+            "ipa": "/biːtʃ/",
+            "meaningVi": "bãi biển"
+          }
+        ]
+      },
+      {
+        "id": 2526,
+        "orderIndex": 31,
+        "englishText": "Students bring reusable water bottles and cloth bags with friendly neighbors to protect our earth.",
+        "vietnameseMeaning": "Các bạn học sinh mang theo bình nước cá nhân và túi vải dùng nhiều lần cùng hàng xóm thân thiện để bảo vệ Trái Đất.",
+        "ipaTranscription": "ˌriːˈjuːz · rɪˈduːs · ˈneɪbər",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "reuse",
+            "ipa": "/ˌriːˈjuːz/",
+            "meaningVi": "tái sử dụng"
+          },
+          {
+            "word": "reduce",
+            "ipa": "/rɪˈduːs/",
+            "meaningVi": "giảm thiểu"
+          },
+          {
+            "word": "neighbor",
+            "ipa": "/ˈneɪbər/",
+            "meaningVi": "hàng xóm"
+          }
+        ]
+      },
+      {
+        "id": 2527,
+        "orderIndex": 32,
+        "englishText": "Students bring reusable water bottles and cloth bags so local parks stay cleaner for every child.",
+        "vietnameseMeaning": "Các bạn học sinh mang theo bình nước cá nhân và túi vải dùng nhiều lần để công viên địa phương luôn sạch đẹp hơn cho mọi em nhỏ.",
+        "ipaTranscription": "ˌriːˈjuːz · rɪˈduːs · ˈkliːnər",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "reuse",
+            "ipa": "/ˌriːˈjuːz/",
+            "meaningVi": "tái sử dụng"
+          },
+          {
+            "word": "reduce",
+            "ipa": "/rɪˈduːs/",
+            "meaningVi": "giảm thiểu"
+          },
+          {
+            "word": "cleaner",
+            "ipa": "/ˈkliːnər/",
+            "meaningVi": "sạch hơn"
+          }
+        ]
+      },
+      {
+        "id": 2528,
+        "orderIndex": 33,
+        "englishText": "Students bring reusable water bottles and cloth bags as part of our green school recycling week.",
+        "vietnameseMeaning": "Các bạn học sinh mang theo bình nước cá nhân và túi vải dùng nhiều lần như một phần của tuần lễ tái chế xanh tại trường.",
+        "ipaTranscription": "ˌriːˈjuːz · rɪˈduːs · ˌriːˈsaɪkl",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "reuse",
+            "ipa": "/ˌriːˈjuːz/",
+            "meaningVi": "tái sử dụng"
+          },
+          {
+            "word": "reduce",
+            "ipa": "/rɪˈduːs/",
+            "meaningVi": "giảm thiểu"
+          },
+          {
+            "word": "recycle",
+            "ipa": "/ˌriːˈsaɪkl/",
+            "meaningVi": "tái chế"
+          }
+        ]
+      },
+      {
+        "id": 2529,
+        "orderIndex": 34,
+        "englishText": "Students bring reusable water bottles and cloth bags to help save electricity and protect clean nature.",
+        "vietnameseMeaning": "Các bạn học sinh mang theo bình nước cá nhân và túi vải dùng nhiều lần nhằm tiết kiệm điện năng và gìn giữ thiên nhiên trong lành.",
+        "ipaTranscription": "ˌriːˈjuːz · rɪˈduːs · ɜːrθ",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "reuse",
+            "ipa": "/ˌriːˈjuːz/",
+            "meaningVi": "tái sử dụng"
+          },
+          {
+            "word": "reduce",
+            "ipa": "/rɪˈduːs/",
+            "meaningVi": "giảm thiểu"
+          },
+          {
+            "word": "earth",
+            "ipa": "/ɜːrθ/",
+            "meaningVi": "Trái Đất"
+          }
+        ]
+      },
+      {
+        "id": 2530,
+        "orderIndex": 35,
+        "englishText": "Students bring reusable water bottles and cloth bags alongside coastal beach volunteer teams.",
+        "vietnameseMeaning": "Các bạn học sinh mang theo bình nước cá nhân và túi vải dùng nhiều lần cùng các đội tình nguyện làm sạch bãi biển.",
+        "ipaTranscription": "ˌriːˈjuːz · rɪˈduːs · biːtʃ",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "reuse",
+            "ipa": "/ˌriːˈjuːz/",
+            "meaningVi": "tái sử dụng"
+          },
+          {
+            "word": "reduce",
+            "ipa": "/rɪˈduːs/",
+            "meaningVi": "giảm thiểu"
+          },
+          {
+            "word": "beach",
+            "ipa": "/biːtʃ/",
+            "meaningVi": "bãi biển"
+          }
+        ]
+      }
+    ]
   }
 ]

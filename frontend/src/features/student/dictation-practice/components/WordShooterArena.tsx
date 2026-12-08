@@ -36,11 +36,17 @@ import {
   resolveRoundOutcome,
 } from "../utils/roundLifecycle";
 import {
+  getRainLanesForMode,
   getRainPaceProfile,
   pickLowestActiveCard,
   pickPopupSafeSpot,
   pickRainSpawnSlot,
 } from "../utils/rainLaneScheduler";
+import {
+  ArenaBackdrop,
+  DolphinLauncherSvg,
+  MeteorRockSvg,
+} from "./ArenaArt";
 
 interface FallingWordEntity {
   uid: string;
@@ -1063,14 +1069,10 @@ export function WordShooterArena({
       }`}
       style={{ minHeight: "560px" }}
     >
-      {/* Decorative Starfield */}
-      <div
-        className="pointer-events-none absolute inset-0 opacity-60"
-        style={{
-          backgroundImage:
-            "radial-gradient(1.5px 1.5px at 14% 22%, #fff 100%, transparent), radial-gradient(1.5px 1.5px at 38% 12%, #fef08a 100%, transparent), radial-gradient(1px 1px at 66% 28%, #fff 100%, transparent), radial-gradient(2px 2px at 84% 44%, #93c5fd 100%, transparent), radial-gradient(1.5px 1.5px at 24% 64%, #fff 100%, transparent), radial-gradient(1px 1px at 74% 72%, #fde68a 100%, transparent)",
-        }}
-        aria-hidden="true"
+      {/* Hand-crafted Clean UI Scenic Backdrop */}
+      <ArenaBackdrop
+        subMode={subMode}
+        lanePositions={getRainLanesForMode(subMode)}
       />
 
       {/* Top HUD Ribbon (Score, Milestone Flag, Hearts) */}
@@ -1272,10 +1274,10 @@ export function WordShooterArena({
 
           const pillTheme =
             entity.variant === "amber"
-              ? "bg-amber-950/90 border-amber-400 shadow-[0_0_22px_rgba(251,191,36,0.35)]"
+              ? "bg-amber-950/92 border-amber-300/90 shadow-lg shadow-slate-950/40"
               : entity.variant === "violet"
-                ? "bg-fuchsia-950/90 border-fuchsia-400 shadow-[0_0_20px_rgba(217,70,239,0.35)]"
-                : "bg-emerald-950/90 border-emerald-400 shadow-[0_0_20px_rgba(52,211,153,0.35)]";
+                ? "bg-indigo-950/92 border-violet-300/90 shadow-lg shadow-slate-950/40"
+                : "bg-slate-900/92 border-emerald-400/90 shadow-lg shadow-slate-950/40";
 
           return (
             <div
@@ -1290,41 +1292,45 @@ export function WordShooterArena({
             >
               {/* Mode 3: Meaning ABOVE + _____ Blanks BELOW inside falling card */}
               {subMode === "meaning" ? (
-                <div
-                  className={`flex flex-col items-center gap-1.5 rounded-2xl border-2 px-4 py-2.5 backdrop-blur-sm ${pillTheme} ${
+                <button
+                  type="button"
+                  onClick={() => {
+                    simRef.current.lockedUid = entity.uid;
+                  }}
+                  className={`flex flex-col items-center gap-1.5 rounded-2xl border-2 px-4 py-2.5 backdrop-blur-sm text-center cursor-pointer transition-transform ${pillTheme} ${
                     isLocked ? "ring-4 ring-amber-300/80 scale-105" : ""
                   }`}
                 >
                   <span className="text-sm sm:text-base font-black text-white text-center max-w-[200px]">
                     {entity.target.meaningVi}
                   </span>
-                  <div className="flex items-center gap-1 font-mono text-base sm:text-lg font-black tracking-wider">
+                  <div className="flex flex-wrap items-center justify-center gap-1 font-mono text-base sm:text-lg font-black">
                     {letters.map((ch, idx) => (
                       <span
                         key={idx}
-                        className={
+                        className={`inline-flex h-7 min-w-[20px] items-center justify-center rounded-md px-1 ${
                           idx < entity.typedCount
-                            ? "text-amber-300"
-                            : "text-slate-300/80"
-                        }
+                            ? "bg-amber-400/20 text-amber-300 border border-amber-300/40"
+                            : "bg-white/10 text-slate-300/85 border border-white/15"
+                        }`}
                       >
                         {idx < entity.typedCount ? ch : "_"}
                       </span>
                     ))}
-                    <span className="ml-1.5 rounded-full bg-white/15 px-1.5 py-0.5 text-[10px] font-bold text-emerald-200">
+                    <span className="ml-1 rounded-full bg-white/15 px-1.5 py-0.5 text-[10px] font-bold text-emerald-200">
                       {letters.length}
                     </span>
                   </div>
-                </div>
+                </button>
               ) : subMode === "sound" ? (
                 /* Mode 1: Audio Icon + Visual Hint Clue + Hidden _ _ _ _ _ tiles */
                 <div
-                  className={`flex flex-col items-center gap-1 rounded-2xl border-2 px-4 py-2.5 backdrop-blur-sm transition-transform ${pillTheme} ${
+                  className={`flex flex-col items-center gap-1.5 rounded-2xl border-2 px-4 py-2.5 backdrop-blur-sm transition-transform ${pillTheme} ${
                     isLocked
                       ? "ring-4 ring-amber-300/80 scale-105"
                       : prioritySoundCard?.uid === entity.uid
-                        ? "ring-2 ring-amber-300/60"
-                        : "opacity-90"
+                        ? "ring-2 ring-amber-300/70"
+                        : "opacity-95"
                   }`}
                 >
                   <button
@@ -1343,7 +1349,7 @@ export function WordShooterArena({
                       className={
                         prioritySoundCard?.uid === entity.uid
                           ? "animate-pulse text-amber-300"
-                          : "text-amber-300/75"
+                          : "text-amber-300/80"
                       }
                     />
                     <span>
@@ -1352,15 +1358,15 @@ export function WordShooterArena({
                       })}
                     </span>
                   </button>
-                  <div className="flex items-center gap-1.5 font-mono text-lg font-black tracking-widest">
+                  <div className="flex flex-wrap items-center justify-center gap-1 font-mono text-base sm:text-lg font-black">
                     {letters.map((ch, idx) => (
                       <span
                         key={idx}
-                        className={
+                        className={`inline-flex h-7 min-w-[20px] items-center justify-center rounded-md px-1 ${
                           idx < entity.typedCount
-                            ? "text-amber-300"
-                            : "text-amber-100/45"
-                        }
+                            ? "bg-amber-400/20 text-amber-300 border border-amber-300/40"
+                            : "bg-white/10 text-amber-100/65 border border-white/15"
+                        }`}
                       >
                         {idx < entity.typedCount ? ch : "_"}
                       </span>
@@ -1368,85 +1374,35 @@ export function WordShooterArena({
                   </div>
                 </div>
               ) : subMode === "meteor" ? (
-                /* Mode 4: Flaming Cyber Plasma Meteor with Cratered Asteroid & Visual Recognition Card */
+                /* Mode 4: Crisp Illustrated Asteroid & Visual Recognition Card */
                 <div className="relative flex flex-col items-center">
-                  <div className="absolute -top-12 h-20 w-16 -translate-y-1 bg-gradient-to-t from-orange-500 via-amber-400 to-transparent blur-md opacity-90 animate-pulse pointer-events-none" />
-
-                  {/* 3D Cratered Asteroid SVG */}
-                  <div className="relative z-10 -mb-3 flex items-center justify-center filter drop-shadow-[0_0_18px_rgba(245,158,11,0.7)] animate-bounce">
-                    <svg
-                      className="h-16 w-16"
-                      viewBox="0 0 100 100"
-                      fill="none"
-                      aria-hidden="true"
-                    >
-                      <path
-                        d="M 50 10 C 75 10 90 28 88 52 C 86 74 72 90 48 88 C 24 86 10 72 12 48 C 14 26 28 10 50 10 Z"
-                        fill="#78716c"
-                        stroke="#ea580c"
-                        strokeWidth="3.5"
-                      />
-                      <path
-                        d="M 48 88 C 72 90 86 74 88 52 C 78 58 60 70 48 88 Z"
-                        fill="#57534e"
-                        opacity="0.8"
-                      />
-                      <circle
-                        cx="36"
-                        cy="38"
-                        r="9"
-                        fill="#44403c"
-                        stroke="#292524"
-                        strokeWidth="1.5"
-                      />
-                      <circle
-                        cx="64"
-                        cy="42"
-                        r="11"
-                        fill="#44403c"
-                        stroke="#292524"
-                        strokeWidth="1.5"
-                      />
-                      <circle
-                        cx="48"
-                        cy="66"
-                        r="7"
-                        fill="#44403c"
-                        stroke="#292524"
-                        strokeWidth="1.5"
-                      />
-                      <path
-                        d="M 32 30 Q 42 42 54 36"
-                        stroke="#f59e0b"
-                        strokeWidth="2.5"
-                        strokeLinecap="round"
-                      />
-                      <path
-                        d="M 52 52 Q 62 60 70 50"
-                        stroke="#f97316"
-                        strokeWidth="2.5"
-                        strokeLinecap="round"
-                      />
-                    </svg>
+                  <div className="relative z-10 -mb-2.5 flex items-center justify-center">
+                    <MeteorRockSvg
+                      highlighted={priorityMeteor?.uid === entity.uid}
+                    />
                   </div>
 
                   {/* Prompt Card */}
                   <div
-                    className={`relative z-20 flex flex-col items-center rounded-2xl border-2 bg-slate-950/95 px-5 py-2.5 backdrop-blur-md transition-transform ${
+                    className={`relative z-20 flex flex-col items-center rounded-2xl border-2 bg-slate-950/95 px-5 py-2.5 backdrop-blur-md transition-transform shadow-xl ${
                       priorityMeteor?.uid === entity.uid
-                        ? "border-amber-300 shadow-[0_0_24px_rgba(245,158,11,0.65)] ring-2 ring-amber-300/75 scale-105"
-                        : "border-amber-500/60 opacity-90"
+                        ? "border-amber-300 ring-2 ring-amber-300/75 scale-105"
+                        : "border-amber-500/60 opacity-95"
                     }`}
                   >
-                    <span className="text-base sm:text-lg font-black text-white text-center max-w-[260px] drop-shadow-md leading-tight">
+                    <span className="text-base sm:text-lg font-black text-white text-center max-w-[260px] leading-tight">
                       {entity.target.meaningVi}
                     </span>
                   </div>
                 </div>
               ) : (
                 /* Mode 2 (Word Shooter): Clean Bright Word Capsule */
-                <div
-                  className={`inline-flex items-center rounded-full border-2 px-4 py-1.5 text-base sm:text-lg font-black tracking-wide backdrop-blur-sm ${pillTheme} ${
+                <button
+                  type="button"
+                  onClick={() => {
+                    simRef.current.lockedUid = entity.uid;
+                  }}
+                  className={`inline-flex items-center rounded-full border-2 px-4 py-1.5 text-base sm:text-lg font-black tracking-wide backdrop-blur-sm cursor-pointer transition-transform ${pillTheme} ${
                     isLocked ? "ring-4 ring-sky-300/80 scale-110" : ""
                   }`}
                 >
@@ -1458,7 +1414,7 @@ export function WordShooterArena({
                       {entity.target.cleanKey.slice(entity.typedCount)}
                     </span>
                   </div>
-                </div>
+                </button>
               )}
             </div>
           );
@@ -1524,7 +1480,7 @@ export function WordShooterArena({
           className="pointer-events-none absolute bottom-16 right-4 sm:right-8 z-30 flex items-end gap-3 animate-bounce"
           style={{ animationDuration: "1.2s" }}
         >
-          <div className="relative rounded-2xl border-2 border-sky-300 bg-gradient-to-r from-sky-950/95 via-brand-950/95 to-slate-900/95 px-4 py-2.5 text-white shadow-[0_0_25px_rgba(56,189,248,0.5)] backdrop-blur-md">
+          <div className="relative rounded-2xl border-2 border-sky-300 bg-gradient-to-r from-sky-950/95 via-brand-950/95 to-slate-900/95 px-4 py-2.5 text-white shadow-xl backdrop-blur-md">
             <div className="flex items-center gap-1.5 pb-0.5">
               <span className="text-[10px] font-black uppercase tracking-wider text-sky-400">
                 {t("dictation.arena.phinCheerLabel")}
@@ -1539,7 +1495,7 @@ export function WordShooterArena({
             <div className="absolute -bottom-2 right-6 h-3 w-3 rotate-45 border-b-2 border-r-2 border-sky-300 bg-slate-900" />
           </div>
 
-          <div className="relative flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl border-2 border-sky-300/80 bg-gradient-to-b from-sky-400 to-brand-700 p-0.5 shadow-[0_0_20px_rgba(56,189,248,0.7)] ring-2 ring-white/40">
+          <div className="relative flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl border-2 border-sky-300/80 bg-gradient-to-b from-sky-400 to-brand-700 p-0.5 shadow-lg ring-2 ring-white/40">
             <img
               src="/assets/games/spelling-bee.webp"
               alt="Phin the Dolphin"
@@ -1566,7 +1522,7 @@ export function WordShooterArena({
                   onClick={() => handleSelectMeteorChoice(choice.key)}
                   className={`group flex items-center gap-2 rounded-2xl border-2 p-2.5 text-left transition-all active:scale-95 cursor-pointer shadow-md ${
                     isPressed
-                      ? "border-amber-300 bg-amber-500/30 scale-105 shadow-[0_0_20px_rgba(245,158,11,0.6)] ring-2 ring-amber-400"
+                      ? "border-amber-300 bg-amber-500/30 scale-105 shadow-lg ring-2 ring-amber-400"
                       : "border-slate-700/80 bg-slate-900/90 hover:border-amber-400 hover:bg-slate-800"
                   }`}
                 >
@@ -1606,67 +1562,7 @@ export function WordShooterArena({
             className="flex h-14 w-14 items-center justify-center transition-transform duration-100 origin-center"
             style={{ transform: `rotate(${frame.turretAngleDeg}deg)` }}
           >
-            {subMode === "sound" ? (
-              <div className="flex h-12 w-12 items-center justify-center rounded-full bg-gradient-to-br from-amber-300 via-amber-400 to-orange-500 border-2 border-amber-100 shadow-[0_0_28px_rgba(251,191,36,0.9)] ring-2 ring-amber-300/50">
-                <Volume2 size={22} className="text-amber-950" />
-              </div>
-            ) : (
-              <svg
-                viewBox="0 0 54 54"
-                className="h-14 w-14 drop-shadow-[0_0_20px_rgba(56,189,248,0.95)]"
-                fill="none"
-              >
-                {/* Side fin stabilizers */}
-                <path
-                  d="M12 42 C8 32 10 26 18 24 L20 36 Z"
-                  fill="#0284C7"
-                  stroke="#7DD3FC"
-                  strokeWidth="1.5"
-                />
-                <path
-                  d="M42 42 C46 32 44 26 36 24 L34 36 Z"
-                  fill="#0284C7"
-                  stroke="#7DD3FC"
-                  strokeWidth="1.5"
-                />
-                {/* Main Hull (Hydrodynamic Dolphin Shape) */}
-                <path
-                  d="M27 3 C20 14 17 28 17 45 C23 41 31 41 37 45 C37 28 34 14 27 3 Z"
-                  fill="url(#cannonHullGrad)"
-                  stroke="#BAE6FD"
-                  strokeWidth="1.8"
-                />
-                {/* Plasma Barrel Muzzle */}
-                <rect
-                  x="24"
-                  y="2"
-                  width="6"
-                  height="10"
-                  rx="2"
-                  fill="#38BDF8"
-                  stroke="#E0F2FE"
-                  strokeWidth="1"
-                />
-                {/* Glowing Energy Core Orb */}
-                <circle cx="27" cy="27" r="6.5" fill="#38BDF8" />
-                <circle cx="27" cy="27" r="4" fill="#FDE047" />
-                <circle cx="25.5" cy="25.5" r="1.5" fill="#FFFFFF" />
-                <defs>
-                  <linearGradient
-                    id="cannonHullGrad"
-                    x1="27"
-                    y1="3"
-                    x2="27"
-                    y2="45"
-                    gradientUnits="userSpaceOnUse"
-                  >
-                    <stop stopColor="#38BDF8" />
-                    <stop offset="0.6" stopColor="#0284C7" />
-                    <stop offset="1" stopColor="#0369A1" />
-                  </linearGradient>
-                </defs>
-              </svg>
-            )}
+            <DolphinLauncherSvg subMode={subMode} />
           </div>
         </div>
 

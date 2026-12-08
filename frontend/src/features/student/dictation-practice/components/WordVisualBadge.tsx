@@ -16,45 +16,45 @@ const THEME_STYLES: Record<
   {
     container: string;
     border: string;
-    glow: string;
+    elevation: string;
     badge: string;
   }
 > = {
   amber: {
-    container: "bg-gradient-to-br from-amber-500/20 via-amber-950/40 to-slate-950/80",
-    border: "border-amber-400/60",
-    glow: "shadow-[0_0_20px_rgba(251,191,36,0.35)]",
-    badge: "bg-amber-400/20 border-amber-300/40 text-amber-200",
+    container: "bg-amber-950/75",
+    border: "border-amber-400/70",
+    elevation: "shadow-md ring-1 ring-amber-300/20",
+    badge: "bg-amber-400/20 border-amber-300/40 text-amber-100",
   },
   orange: {
-    container: "bg-gradient-to-br from-orange-500/20 via-orange-950/40 to-slate-950/80",
-    border: "border-orange-400/60",
-    glow: "shadow-[0_0_20px_rgba(249,115,22,0.35)]",
-    badge: "bg-orange-400/20 border-orange-300/40 text-orange-200",
+    container: "bg-orange-950/75",
+    border: "border-orange-400/70",
+    elevation: "shadow-md ring-1 ring-orange-300/20",
+    badge: "bg-orange-400/20 border-orange-300/40 text-orange-100",
   },
   emerald: {
-    container: "bg-gradient-to-br from-emerald-500/20 via-emerald-950/40 to-slate-950/80",
-    border: "border-emerald-400/60",
-    glow: "shadow-[0_0_20px_rgba(52,211,153,0.35)]",
-    badge: "bg-emerald-400/20 border-emerald-300/40 text-emerald-200",
+    container: "bg-emerald-950/75",
+    border: "border-emerald-400/70",
+    elevation: "shadow-md ring-1 ring-emerald-300/20",
+    badge: "bg-emerald-400/20 border-emerald-300/40 text-emerald-100",
   },
   sky: {
-    container: "bg-gradient-to-br from-sky-500/20 via-sky-950/40 to-slate-950/80",
-    border: "border-sky-400/60",
-    glow: "shadow-[0_0_20px_rgba(56,189,248,0.35)]",
-    badge: "bg-sky-400/20 border-sky-300/40 text-sky-200",
+    container: "bg-sky-950/75",
+    border: "border-sky-400/70",
+    elevation: "shadow-md ring-1 ring-sky-300/20",
+    badge: "bg-sky-400/20 border-sky-300/40 text-sky-100",
   },
   violet: {
-    container: "bg-gradient-to-br from-violet-500/20 via-violet-950/40 to-slate-950/80",
-    border: "border-violet-400/60",
-    glow: "shadow-[0_0_20px_rgba(167,139,250,0.35)]",
-    badge: "bg-violet-400/20 border-violet-300/40 text-violet-200",
+    container: "bg-violet-950/75",
+    border: "border-violet-400/70",
+    elevation: "shadow-md ring-1 ring-violet-300/20",
+    badge: "bg-violet-400/20 border-violet-300/40 text-violet-100",
   },
   rose: {
-    container: "bg-gradient-to-br from-rose-500/20 via-rose-950/40 to-slate-950/80",
-    border: "border-rose-400/60",
-    glow: "shadow-[0_0_20px_rgba(244,63,94,0.35)]",
-    badge: "bg-rose-400/20 border-rose-300/40 text-rose-200",
+    container: "bg-rose-950/75",
+    border: "border-rose-400/70",
+    elevation: "shadow-md ring-1 ring-rose-300/20",
+    badge: "bg-rose-400/20 border-rose-300/40 text-rose-100",
   },
 };
 
@@ -90,9 +90,9 @@ export function WordVisualBadge({
   return (
     <div className={`relative inline-flex flex-col items-center gap-1.5 ${className}`}>
       <div
-        className={`relative flex items-center justify-center border-2 backdrop-blur-md transition-transform ${
+        className={`relative flex items-center justify-center border-2 transition-transform ${
           tSize.box
-        } ${tSize.round} ${tTheme.container} ${tTheme.border} ${tTheme.glow} ${
+        } ${tSize.round} ${tTheme.container} ${tTheme.border} ${tTheme.elevation} ${
           pulse ? "animate-pulse" : ""
         }`}
       >

@@ -32,17 +32,21 @@ public static class ClassMessagePolicy
             throw new ForbiddenAccessException("Only the class mentor can access all student Q&A threads.");
         }
 
+        // Collapse class lookup and session mentor check into a single SQL roundtrip.
         var cls = await context.Classes.AsNoTracking()
             .Where(c => c.Id == classId)
-            .Select(c => new { c.Id, c.Name, c.MentorId })
+            .Select(c => new
+            {
+                c.Id,
+                c.Name,
+                c.MentorId,
+                TeachesSession = c.MentorId != actor.Id && context.Sessions
+                    .Any(s => s.ClassId == c.Id && s.MentorId == actor.Id)
+            })
             .SingleOrDefaultAsync(cancellationToken)
             ?? throw new NotFoundException(nameof(Class), classId);
 
-        var teachesClass = cls.MentorId == actor.Id
-            || await context.Sessions.AsNoTracking()
-                .AnyAsync(s => s.ClassId == classId && s.MentorId == actor.Id, cancellationToken);
-
-        if (!teachesClass)
+        if (cls.MentorId != actor.Id && !cls.TeachesSession)
         {
             throw new ForbiddenAccessException("You are not assigned as a mentor for this class.");
         }
@@ -59,54 +63,70 @@ public static class ClassMessagePolicy
     {
         var actor = await CurrentActorResolver.GetRequiredAsync(context, currentUser, cancellationToken);
 
-        var cls = await context.Classes.AsNoTracking()
-            .Where(c => c.Id == classId)
-            .Select(c => new { c.Id, c.Name, c.MentorId })
-            .SingleOrDefaultAsync(cancellationToken)
-            ?? throw new NotFoundException(nameof(Class), classId);
-
         if (actor.Role == UserRole.Student)
         {
-            var enrolled = await context.Enrollments.AsNoTracking()
-                .AnyAsync(e => e.ClassId == classId
-                    && e.StudentId == actor.Id
-                    && e.Status == EnrollmentStatus.Active, cancellationToken);
+            // Single SQL roundtrip: verify class existence and active student enrollment together.
+            var row = await context.Classes.AsNoTracking()
+                .Where(c => c.Id == classId)
+                .Select(c => new
+                {
+                    c.Id,
+                    c.Name,
+                    c.MentorId,
+                    Enrolled = context.Enrollments.Any(e =>
+                        e.ClassId == c.Id
+                        && e.StudentId == actor.Id
+                        && e.Status == EnrollmentStatus.Active)
+                })
+                .SingleOrDefaultAsync(cancellationToken)
+                ?? throw new NotFoundException(nameof(Class), classId);
 
-            if (!enrolled)
+            if (!row.Enrolled)
             {
                 throw new ForbiddenAccessException("You are not actively enrolled in this class.");
             }
 
-            return new ResolvedClassAccess(actor, cls.Id, cls.Name, cls.MentorId, actor.Id);
+            return new ResolvedClassAccess(actor, row.Id, row.Name, row.MentorId, actor.Id);
         }
 
         if (actor.Role == UserRole.Mentor)
         {
-            var teachesClass = cls.MentorId == actor.Id
-                || await context.Sessions.AsNoTracking()
-                    .AnyAsync(s => s.ClassId == classId && s.MentorId == actor.Id, cancellationToken);
-
-            if (!teachesClass)
-            {
-                throw new ForbiddenAccessException("You are not assigned as a mentor for this class.");
-            }
-
             if (!requestedStudentId.HasValue || requestedStudentId.Value <= 0)
             {
                 throw new ValidationException("studentId", "A studentId is required to open a student conversation.");
             }
 
-            var studentBelongs = await context.Enrollments.AsNoTracking()
-                    .AnyAsync(e => e.ClassId == classId && e.StudentId == requestedStudentId.Value, cancellationToken)
-                || await context.ClassMessages.AsNoTracking()
-                    .AnyAsync(m => m.ClassId == classId && m.StudentId == requestedStudentId.Value, cancellationToken);
+            var targetId = requestedStudentId.Value;
 
-            if (!studentBelongs)
+            // Single SQL roundtrip: verify class, mentor assignment, and target student membership together.
+            var row = await context.Classes.AsNoTracking()
+                .Where(c => c.Id == classId)
+                .Select(c => new
+                {
+                    c.Id,
+                    c.Name,
+                    c.MentorId,
+                    TeachesSession = c.MentorId != actor.Id && context.Sessions
+                        .Any(s => s.ClassId == c.Id && s.MentorId == actor.Id),
+                    StudentBelongs = context.Enrollments
+                        .Any(e => e.ClassId == c.Id && e.StudentId == targetId)
+                        || context.ClassMessages
+                        .Any(m => m.ClassId == c.Id && m.StudentId == targetId)
+                })
+                .SingleOrDefaultAsync(cancellationToken)
+                ?? throw new NotFoundException(nameof(Class), classId);
+
+            if (row.MentorId != actor.Id && !row.TeachesSession)
             {
-                throw new NotFoundException("Student enrollment in class", requestedStudentId.Value);
+                throw new ForbiddenAccessException("You are not assigned as a mentor for this class.");
             }
 
-            return new ResolvedClassAccess(actor, cls.Id, cls.Name, cls.MentorId ?? actor.Id, requestedStudentId.Value);
+            if (!row.StudentBelongs)
+            {
+                throw new NotFoundException("Student enrollment in class", targetId);
+            }
+
+            return new ResolvedClassAccess(actor, row.Id, row.Name, row.MentorId ?? actor.Id, targetId);
         }
 
         throw new ForbiddenAccessException("Only enrolled students and the class mentor can access class Q&A.");

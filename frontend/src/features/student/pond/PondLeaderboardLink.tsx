@@ -12,10 +12,10 @@ export function PondLeaderboardLink() {
       className={buttonClassName({
         variant: "outline",
         size: "sm",
-        className: "bg-white hover:bg-slate-100",
+        className: "bg-surface hover:bg-surface-hover",
       })}
     >
-      <Trophy className="size-4 shrink-0" aria-hidden />
+      <Trophy className="size-4 shrink-0 text-amber-500" aria-hidden />
       {t("ranking.open")}
     </Link>
   );

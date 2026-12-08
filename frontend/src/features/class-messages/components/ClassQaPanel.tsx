@@ -9,12 +9,12 @@ import {
 import { createPortal } from "react-dom";
 import {
   useInfiniteQuery,
-  useMutation,
   useQuery,
   useQueryClient,
   type InfiniteData,
 } from "@tanstack/react-query";
 import {
+  AlertCircle,
   ArrowDown,
   Check,
   CheckCheck,
@@ -29,6 +29,7 @@ import {
   Image as ImageIcon,
   Loader2,
   Paperclip,
+  RotateCcw,
   Search,
   Send,
   Smile,
@@ -113,6 +114,22 @@ interface PendingAttachment {
   previewUrl: string | null;
 }
 
+interface OptimisticMessage extends ClassMessage {
+  clientId: string;
+  deliveryStatus: "sending" | "failed";
+  errorMessage?: string;
+  retryFiles: File[];
+  localPreviewUrls: string[];
+}
+
+type DisplayClassMessage = ClassMessage & {
+  clientId?: string;
+  deliveryStatus?: "sending" | "failed";
+  errorMessage?: string;
+  retryFiles?: File[];
+  localPreviewUrls?: string[];
+};
+
 export function ClassQaPanel({
   classId,
   studentId,
@@ -156,6 +173,9 @@ export function ClassQaPanel({
   const [busyAttachmentId, setBusyAttachmentId] = useState<number | null>(null);
   const [isNearBottom, setIsNearBottom] = useState(true);
   const [seenNewestId, setSeenNewestId] = useState<number | null>(null);
+  const [optimisticMessages, setOptimisticMessages] = useState<
+    OptimisticMessage[]
+  >([]);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -163,17 +183,36 @@ export function ClassQaPanel({
   const dragDepthRef = useRef(0);
   const prependAnchorRef = useRef<{ height: number; top: number } | null>(null);
   const initializedThreadRef = useRef<string | null>(null);
-  const prevNewestIdRef = useRef<number | null>(null);
+  const prevNewestKeyRef = useRef<string | null>(null);
+  const tempIdRef = useRef(0);
+  const invalidateTimerRef = useRef<number | null>(null);
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      if (invalidateTimerRef.current) {
+        window.clearTimeout(invalidateTimerRef.current);
+      }
+    };
+  }, []);
 
-  // Clean up object URLs on unmount.
+  // Clean up object URLs on unmount (composer pending files + optimistic message previews).
   const pendingFilesRef = useRef(pendingFiles);
   useEffect(() => {
     pendingFilesRef.current = pendingFiles;
   }, [pendingFiles]);
+  const optimisticRef = useRef(optimisticMessages);
+  useEffect(() => {
+    optimisticRef.current = optimisticMessages;
+  }, [optimisticMessages]);
   useEffect(() => {
     return () => {
       for (const item of pendingFilesRef.current) {
         if (item.previewUrl) URL.revokeObjectURL(item.previewUrl);
+      }
+      for (const msg of optimisticRef.current) {
+        for (const url of msg.localPreviewUrls) URL.revokeObjectURL(url);
       }
     };
   }, []);
@@ -304,12 +343,11 @@ export function ClassQaPanel({
     staleTime: 20_000,
   });
 
-  // Flatten pages oldest -> newest (page 0 is newest; page 1 is older; etc.), deduplicated by id.
-  const messages = useMemo(() => {
+  // Flatten server pages oldest -> newest, then append any in-flight/failed optimistic messages for this thread.
+  const messages = useMemo<DisplayClassMessage[]>(() => {
     const pages = feedQuery.data?.pages ?? [];
-    if (!pages.length) return [];
     const seen = new Set<number>();
-    const ordered: ClassMessage[] = [];
+    const ordered: DisplayClassMessage[] = [];
     for (let i = pages.length - 1; i >= 0; i -= 1) {
       for (const item of pages[i].items) {
         if (!seen.has(item.id)) {
@@ -318,21 +356,45 @@ export function ClassQaPanel({
         }
       }
     }
+    const targetStudentId = studentId ?? 0;
+    for (const opt of optimisticMessages) {
+      if (
+        opt.classId === classId &&
+        (role === "student" || opt.studentId === targetStudentId)
+      ) {
+        ordered.push(opt);
+      }
+    }
     return ordered;
-  }, [feedQuery.data]);
+  }, [feedQuery.data, optimisticMessages, classId, role, studentId]);
 
-  const totalCount = feedQuery.data?.pages?.[0]?.totalCount ?? messages.length;
-  const newestMessageId = messages.length
-    ? messages[messages.length - 1].id
+  const totalCount =
+    (feedQuery.data?.pages?.[0]?.totalCount ?? 0) +
+    optimisticMessages.filter(
+      (opt) =>
+        opt.classId === classId &&
+        (role === "student" || opt.studentId === (studentId ?? 0)),
+    ).length;
+  const newestMessageId = useMemo(() => {
+    for (let i = messages.length - 1; i >= 0; i -= 1) {
+      if (messages[i].id > 0) return messages[i].id;
+    }
+    return null;
+  }, [messages]);
+  const newestMessageKey = messages.length
+    ? (messages[messages.length - 1].clientId ??
+      String(messages[messages.length - 1].id))
     : null;
   const hasUnreadBelow =
     !isNearBottom &&
     newestMessageId !== null &&
     seenNewestId !== null &&
     newestMessageId > seenNewestId;
-  const lastMineId = useMemo(() => {
+  const lastMineKey = useMemo(() => {
     for (let i = messages.length - 1; i >= 0; i -= 1) {
-      if (messages[i].isMine) return messages[i].id;
+      if (messages[i].isMine) {
+        return messages[i].clientId ?? String(messages[i].id);
+      }
     }
     return null;
   }, [messages]);
@@ -383,23 +445,23 @@ export function ClassQaPanel({
     if (initializedThreadRef.current !== threadSignature && messages.length) {
       el.scrollTop = el.scrollHeight;
       initializedThreadRef.current = threadSignature;
-      prevNewestIdRef.current = newestMessageId;
+      prevNewestKeyRef.current = newestMessageKey;
       return;
     }
 
     // 3. When a new message arrives at the bottom, follow automatically if mine or near bottom.
     if (
-      newestMessageId !== null &&
-      prevNewestIdRef.current !== null &&
-      newestMessageId > prevNewestIdRef.current
+      newestMessageKey !== null &&
+      prevNewestKeyRef.current !== null &&
+      newestMessageKey !== prevNewestKeyRef.current
     ) {
       const lastMsg = messages[messages.length - 1];
       if (lastMsg?.isMine || isNearBottom) {
         el.scrollTop = el.scrollHeight;
       }
     }
-    prevNewestIdRef.current = newestMessageId;
-  }, [messages, newestMessageId, threadSignature, isNearBottom]);
+    prevNewestKeyRef.current = newestMessageKey;
+  }, [messages, newestMessageKey, threadSignature, isNearBottom]);
 
   // Auto-grow composer textarea smoothly between 1 and 5 lines.
   useEffect(() => {
@@ -435,71 +497,132 @@ export function ClassQaPanel({
     }
   };
 
-  const sendMutation = useMutation({
-    mutationFn: () =>
-      classMessagesApi.sendMessage(classId, {
-        studentId: role === "mentor" ? studentId : undefined,
-        sessionId: null,
-        content: text,
-        files: pendingFiles.map((item) => item.file),
-      }),
-    onSuccess: (created) => {
-      setText("");
-      for (const item of pendingFiles) {
-        if (item.previewUrl) URL.revokeObjectURL(item.previewUrl);
-      }
-      setPendingFiles([]);
-      setFileError("");
-      setEmojiOpen(false);
-      queryClient.setQueryData<InfiniteData<ClassMessagesPage>>(
-        feedQueryKey,
-        (prev) => {
-          if (!prev || prev.pages.length === 0) {
-            return {
-              pages: [
-                {
-                  items: [created],
-                  hasMore: false,
-                  nextBeforeId: null,
-                  totalCount: 1,
-                },
-              ],
-              pageParams: [undefined],
-            };
-          }
-          const [first, ...rest] = prev.pages;
-          if (first.items.some((m) => m.id === created.id)) return prev;
-          return {
-            ...prev,
-            pages: [
-              {
-                ...first,
-                items: [...first.items, created],
-                totalCount: first.totalCount + 1,
-              },
-              ...rest,
-            ],
-          };
-        },
+  const dispatchOptimisticMessage = useCallback(
+    (entry: OptimisticMessage) => {
+      const targetKey = classMessageKeys.messages(
+        entry.classId,
+        role === "mentor" ? entry.studentId : undefined,
       );
-      void queryClient.invalidateQueries({
-        queryKey: classMessageKeys.threads(classId),
-      });
-      void queryClient.invalidateQueries({
-        queryKey: classMessageKeys.inbox(),
-      });
-      if (created.attachments.length > 0) {
-        void queryClient.invalidateQueries({
-          queryKey: classMessageKeys.media(classId, studentId),
-        });
+      // Fire immediately without serializing behind earlier slow requests so rapid bursts confirm in parallel.
+      void (async () => {
+        try {
+          const created = await classMessagesApi.sendMessage(entry.classId, {
+            studentId: role === "mentor" ? entry.studentId : undefined,
+            sessionId: null,
+            content: entry.content,
+            files: entry.retryFiles,
+          });
+          // Swap optimistic bubble with confirmed server record cleanly, preserving id order.
+          queryClient.setQueryData<InfiniteData<ClassMessagesPage>>(
+            targetKey,
+            (prev) => {
+              if (!prev || prev.pages.length === 0) {
+                return {
+                  pages: [
+                    {
+                      items: [created],
+                      hasMore: false,
+                      nextBeforeId: null,
+                      totalCount: 1,
+                    },
+                  ],
+                  pageParams: [undefined],
+                };
+              }
+              const [first, ...rest] = prev.pages;
+              if (first.items.some((m) => m.id === created.id)) return prev;
+              const nextItems = [...first.items, created].sort(
+                (a, b) => a.id - b.id,
+              );
+              return {
+                ...prev,
+                pages: [
+                  {
+                    ...first,
+                    items: nextItems,
+                    totalCount: first.totalCount + 1,
+                  },
+                  ...rest,
+                ],
+              };
+            },
+          );
+          for (const url of entry.localPreviewUrls) URL.revokeObjectURL(url);
+          if (mountedRef.current) {
+            setOptimisticMessages((prev) =>
+              prev.filter((item) => item.clientId !== entry.clientId),
+            );
+          }
+          // Debounce sidebar/inbox cache invalidations during rapid message bursts to avoid extra DB load.
+          if (invalidateTimerRef.current) {
+            window.clearTimeout(invalidateTimerRef.current);
+          }
+          invalidateTimerRef.current = window.setTimeout(() => {
+            void queryClient.invalidateQueries({
+              queryKey: classMessageKeys.threads(entry.classId),
+            });
+            void queryClient.invalidateQueries({
+              queryKey: classMessageKeys.inbox(),
+            });
+          }, 800);
+          if (created.attachments.length > 0) {
+            void queryClient.invalidateQueries({
+              queryKey: classMessageKeys.media(
+                entry.classId,
+                role === "mentor" ? entry.studentId : undefined,
+              ),
+            });
+          }
+          onMessageSent?.();
+        } catch (err) {
+          const message = getErrorMessage(normalizeApiError(err));
+          if (mountedRef.current) {
+            setOptimisticMessages((prev) =>
+              prev.map((item) =>
+                item.clientId === entry.clientId
+                  ? {
+                      ...item,
+                      deliveryStatus: "failed",
+                      errorMessage: message,
+                    }
+                  : item,
+              ),
+            );
+          }
+        }
+      })();
+    },
+    [onMessageSent, queryClient, role],
+  );
+
+  const retryOptimisticMessage = useCallback(
+    (clientId: string) => {
+      const target = optimisticRef.current.find(
+        (item) => item.clientId === clientId,
+      );
+      if (!target) return;
+      const retried: OptimisticMessage = {
+        ...target,
+        deliveryStatus: "sending",
+        errorMessage: undefined,
+      };
+      setOptimisticMessages((prev) =>
+        prev.map((item) => (item.clientId === clientId ? retried : item)),
+      );
+      dispatchOptimisticMessage(retried);
+    },
+    [dispatchOptimisticMessage],
+  );
+
+  const dismissFailedMessage = useCallback((clientId: string) => {
+    setOptimisticMessages((prev) => {
+      const target = prev.find((item) => item.clientId === clientId);
+      if (target) {
+        for (const url of target.localPreviewUrls) URL.revokeObjectURL(url);
       }
-      window.requestAnimationFrame(() => scrollToBottom(true));
-      onMessageSent?.();
-    },
-    onError: (err) => {
-      setFileError(getErrorMessage(normalizeApiError(err)));
-    },
-  });
+      return prev.filter((item) => item.clientId !== clientId);
+    });
+  }, []);
 
   const addIncomingFiles = useCallback(
     (incoming: FileList | File[] | null) => {
@@ -568,13 +691,58 @@ export function ClassQaPanel({
 
   const handleSubmit = (event?: React.FormEvent) => {
     event?.preventDefault();
-    if (sendMutation.isPending) return;
-    if (!text.trim() && pendingFiles.length === 0) {
+    const content = text.trim();
+    if (!content && pendingFiles.length === 0) {
       setFileError(t("errEmptyMessage"));
       return;
     }
+
+    // Messenger-style optimistic-first send: render bubble immediately at t=0ms and unlock composer.
+    const snapshotFiles = pendingFiles;
+    const tempId = -++tempIdRef.current;
+    const clientId = `opt-${Date.now()}-${Math.abs(tempId)}`;
+    const localPreviewUrls = snapshotFiles
+      .map((item) => item.previewUrl)
+      .filter((url): url is string => Boolean(url));
+    const optimisticAttachments: ClassMessageAttachment[] = snapshotFiles.map(
+      (item, idx) => ({
+        id: tempId * 100 - idx,
+        fileName: item.file.name,
+        contentType: item.file.type || "application/octet-stream",
+        fileSize: item.file.size,
+        previewUrl: item.previewUrl,
+      }),
+    );
+
+    const entry: OptimisticMessage = {
+      id: tempId,
+      clientId,
+      classId,
+      studentId: studentId ?? 0,
+      senderId: -1,
+      senderName: "",
+      senderRole: role,
+      isMine: true,
+      content,
+      createdAt: new Date().toISOString(),
+      readAt: null,
+      attachments: optimisticAttachments,
+      deliveryStatus: "sending",
+      retryFiles: snapshotFiles.map((item) => item.file),
+      localPreviewUrls,
+    };
+
+    setText("");
+    setPendingFiles([]);
     setFileError("");
-    sendMutation.mutate();
+    setEmojiOpen(false);
+    setOptimisticMessages((prev) => [...prev, entry]);
+    window.requestAnimationFrame(() => {
+      scrollToBottom(true);
+      textareaRef.current?.focus();
+    });
+
+    dispatchOptimisticMessage(entry);
   };
 
   const openAttachment = async (
@@ -587,6 +755,7 @@ export function ClassQaPanel({
       setLightbox({ messageId, attachment, url: attachment.previewUrl });
       return;
     }
+    if (messageId < 0) return;
     setBusyAttachmentId(attachment.id);
     try {
       const { url } = await classMessagesApi.getAttachmentAccessUrl(
@@ -994,14 +1163,16 @@ export function ClassQaPanel({
                     const sameAsPrev =
                       Boolean(prev) &&
                       !showDateDivider &&
-                      prev!.senderId === msg.senderId &&
+                      prev!.isMine === msg.isMine &&
+                      (msg.isMine || prev!.senderId === msg.senderId) &&
                       Math.abs(
                         Date.parse(msg.createdAt) - Date.parse(prev!.createdAt),
                       ) <= GROUP_WINDOW_MS;
                     const sameAsNext =
                       Boolean(next) &&
                       curDay === nextDay &&
-                      next!.senderId === msg.senderId &&
+                      next!.isMine === msg.isMine &&
+                      (msg.isMine || next!.senderId === msg.senderId) &&
                       Math.abs(
                         Date.parse(next!.createdAt) - Date.parse(msg.createdAt),
                       ) <= GROUP_WINDOW_MS;
@@ -1031,9 +1202,13 @@ export function ClassQaPanel({
                       (att) => !isClassQaImage(att.fileName, att.contentType),
                     );
                     const clockTime = formatClockTime(msg.createdAt);
+                    const msgKey = msg.clientId ?? String(msg.id);
+                    const isSending = msg.deliveryStatus === "sending";
+                    const isFailed = msg.deliveryStatus === "failed";
+                    const showStatusRow = isGroupEnd || isSending || isFailed;
 
                     return (
-                      <div key={msg.id}>
+                      <div key={msgKey}>
                         {/* Centered Messenger Date Divider */}
                         {showDateDivider && (
                           <div className="my-4 flex items-center justify-center">
@@ -1165,10 +1340,14 @@ export function ClassQaPanel({
                             {(msg.content || fileAttachments.length > 0) && (
                               <div
                                 className={cn(
-                                  "space-y-1.5 px-3.5 py-2 text-sm shadow-2xs",
+                                  "space-y-1.5 px-3.5 py-2 text-sm shadow-2xs transition-opacity duration-150",
                                   bubbleRadius,
                                   msg.isMine
-                                    ? "bg-brand-600 text-white"
+                                    ? isFailed
+                                      ? "bg-brand-600 text-white opacity-85 ring-2 ring-red-400"
+                                      : isSending
+                                        ? "bg-brand-600 text-white opacity-80"
+                                        : "bg-brand-600 text-white"
                                     : "border border-line bg-surface-muted text-ink",
                                 )}
                               >
@@ -1269,42 +1448,99 @@ export function ClassQaPanel({
                               </div>
                             )}
 
-                            {/* Group end subtle timestamp + Read Receipt (Messenger style) */}
-                            {isGroupEnd && (
-                              <div className="flex items-center gap-1.5 px-1 text-[11px] tabular-nums text-ink-subtle">
-                                <span>{clockTime}</span>
-                                {msg.isMine && msg.id === lastMineId && (
+                            {/* Group end subtle timestamp and Messenger delivery state (sending, sent, seen) */}
+                            {showStatusRow && (
+                              <div className="flex flex-wrap items-center justify-end gap-1.5 px-1 text-[11px] tabular-nums text-ink-subtle">
+                                {!isSending && !isFailed && (
+                                  <span>{clockTime}</span>
+                                )}
+                                {msg.isMine && isSending && (
                                   <span
-                                    className={cn(
-                                      "inline-flex items-center gap-0.5 font-medium",
-                                      msg.readAt
-                                        ? "text-emerald-600"
-                                        : "text-ink-subtle",
-                                    )}
+                                    data-qa-delivery="sending"
+                                    className="inline-flex items-center gap-1 font-medium text-ink-muted"
                                   >
-                                    {msg.readAt ? (
-                                      <>
-                                        <CheckCheck
-                                          className="h-3.5 w-3.5"
-                                          aria-hidden
-                                        />
-                                        <span>
-                                          {t("seenAt", {
-                                            time: formatClockTime(msg.readAt),
-                                          })}
-                                        </span>
-                                      </>
-                                    ) : (
-                                      <>
-                                        <Check
-                                          className="h-3 w-3"
-                                          aria-hidden
-                                        />
-                                        <span>{t("sent")}</span>
-                                      </>
-                                    )}
+                                    <Loader2
+                                      className="h-3 w-3 animate-spin"
+                                      aria-hidden
+                                    />
+                                    <span>{t("sending")}</span>
                                   </span>
                                 )}
+                                {msg.isMine && isFailed && msg.clientId && (
+                                  <span
+                                    data-qa-delivery="failed"
+                                    className="inline-flex items-center gap-1.5 font-medium text-red-600"
+                                  >
+                                    <AlertCircle
+                                      className="h-3.5 w-3.5"
+                                      aria-hidden
+                                    />
+                                    <span>
+                                      {msg.errorMessage || t("sendFailed")}
+                                    </span>
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        retryOptimisticMessage(msg.clientId!)
+                                      }
+                                      className="inline-flex cursor-pointer items-center gap-0.5 rounded-md bg-red-500/12 px-1.5 py-0.5 font-semibold text-red-600 hover:bg-red-500/20"
+                                    >
+                                      <RotateCcw
+                                        className="h-3 w-3"
+                                        aria-hidden
+                                      />
+                                      {t("retrySend")}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        dismissFailedMessage(msg.clientId!)
+                                      }
+                                      aria-label={t("closePreview")}
+                                      className="cursor-pointer rounded p-0.5 text-ink-subtle hover:text-ink"
+                                    >
+                                      <X className="h-3 w-3" aria-hidden />
+                                    </button>
+                                  </span>
+                                )}
+                                {msg.isMine &&
+                                  !isSending &&
+                                  !isFailed &&
+                                  msgKey === lastMineKey && (
+                                    <span
+                                      data-qa-delivery={
+                                        msg.readAt ? "seen" : "sent"
+                                      }
+                                      className={cn(
+                                        "inline-flex items-center gap-0.5 font-medium",
+                                        msg.readAt
+                                          ? "text-emerald-600"
+                                          : "text-ink-subtle",
+                                      )}
+                                    >
+                                      {msg.readAt ? (
+                                        <>
+                                          <CheckCheck
+                                            className="h-3.5 w-3.5"
+                                            aria-hidden
+                                          />
+                                          <span>
+                                            {t("seenAt", {
+                                              time: formatClockTime(msg.readAt),
+                                            })}
+                                          </span>
+                                        </>
+                                      ) : (
+                                        <>
+                                          <Check
+                                            className="h-3 w-3"
+                                            aria-hidden
+                                          />
+                                          <span>{t("sent")}</span>
+                                        </>
+                                      )}
+                                    </span>
+                                  )}
                               </div>
                             )}
                           </div>
@@ -1583,10 +1819,7 @@ export function ClassQaPanel({
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
-            disabled={
-              pendingFiles.length >= CLASS_QA_MAX_FILES ||
-              sendMutation.isPending
-            }
+            disabled={pendingFiles.length >= CLASS_QA_MAX_FILES}
             aria-label={t("attachFiles")}
             title={t("attachFiles")}
             className="inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full border border-line bg-surface-muted/50 text-ink-muted transition-colors hover:border-brand-300 hover:bg-brand-50 hover:text-brand-700 disabled:opacity-45"
@@ -1632,19 +1865,12 @@ export function ClassQaPanel({
 
           <button
             type="submit"
-            disabled={
-              sendMutation.isPending ||
-              (!text.trim() && pendingFiles.length === 0)
-            }
-            aria-label={sendMutation.isPending ? t("sending") : t("send")}
-            title={sendMutation.isPending ? t("sending") : t("send")}
-            className="inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full bg-brand-600 text-white shadow-xs transition-colors hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-45"
+            disabled={!text.trim() && pendingFiles.length === 0}
+            aria-label={t("send")}
+            title={t("send")}
+            className="inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full bg-brand-600 text-white shadow-xs transition-transform active:scale-95 hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-45"
           >
-            {sendMutation.isPending ? (
-              <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-            ) : (
-              <Send className="h-4 w-4" aria-hidden="true" />
-            )}
+            <Send className="h-4 w-4" aria-hidden="true" />
           </button>
         </div>
 

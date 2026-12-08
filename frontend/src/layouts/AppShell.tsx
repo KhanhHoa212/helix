@@ -176,7 +176,7 @@ function buildNavigation(
             label: t("programs"),
             icon: Layers3,
             description: t("programsDescription"),
-            accent: "indigo",
+            accent: "blue",
           },
           {
             to: "/coordinator/courses",
@@ -218,7 +218,7 @@ function buildNavigation(
             label: t("importReviews"),
             icon: FileCheck2,
             description: t("reviewPendingDescription"),
-            accent: "purple",
+            accent: "teal",
           },
         ],
       },

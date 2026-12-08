@@ -138,7 +138,7 @@ export default function CourseInspector({
     return (
       <aside
         className={cn(
-          "rounded-2xl border border-slate-200/90 bg-white shadow-[0_4px_20px_rgb(6,43,74,0.03)] overflow-hidden",
+          "overflow-hidden rounded-2xl border border-line bg-surface",
           className,
         )}
       >
@@ -151,7 +151,7 @@ export default function CourseInspector({
     return (
       <aside
         className={cn(
-          "rounded-2xl border border-slate-200/90 bg-white p-6 shadow-[0_4px_20px_rgb(6,43,74,0.03)]",
+          "rounded-2xl border border-line bg-surface p-6",
           className,
         )}
       >
@@ -247,7 +247,7 @@ export default function CourseInspector({
   return (
     <aside
       className={cn(
-        "rounded-2xl border border-slate-200/90 bg-white p-5 lg:p-6 shadow-[0_4px_20px_rgb(6,43,74,0.03)] flex flex-col gap-5",
+        "flex flex-col gap-5 rounded-2xl border border-line bg-surface p-5 lg:p-6",
         className,
       )}
       data-testid="course-inspector"
@@ -272,7 +272,7 @@ export default function CourseInspector({
           </button>
         </div>
 
-        <h2 className="text-[18px] font-extrabold text-brand-950 leading-snug tracking-tight">
+        <h2 className="text-lg font-bold leading-snug tracking-tight text-ink">
           {course.name}
         </h2>
 
@@ -323,7 +323,7 @@ export default function CourseInspector({
           <button
             type="button"
             onClick={() => onEdit(course)}
-            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-bold text-brand-950 shadow-sm transition-all hover:bg-slate-50 hover:border-slate-300"
+            className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-line-dark bg-surface px-3 text-xs font-semibold text-ink transition-colors hover:bg-surface-hover"
           >
             <Pencil size={12} className="text-slate-500" />
             <span>{t("academic:courses.edit")}</span>
@@ -357,14 +357,14 @@ export default function CourseInspector({
       </div>
 
       {/* ── 2. Delivery & Readiness Hub ──────────────────────────────────── */}
-      <div className="rounded-xl border border-slate-200/90 bg-slate-50/70 p-3.5 flex flex-col gap-3">
-        <div className="grid grid-cols-2 divide-x divide-slate-200/80">
+      <div className="flex flex-col gap-3 rounded-xl border border-line bg-surface-muted/50 p-3.5">
+        <div className="grid grid-cols-2 divide-x divide-line">
           {/* Col 1: Classes Count */}
           <div className="pr-3">
-            <div className="text-[16px] font-black text-brand-950 tabular-nums">
+            <div className="text-base font-bold tabular-nums text-ink">
               {formatNumber(course.classesCount)}
             </div>
-            <div className="text-[11px] font-medium text-slate-500 mt-0.5">
+            <div className="mt-0.5 text-xs font-medium text-ink-muted">
               {t("academic:courses.classesIn")}
             </div>
           </div>
@@ -372,19 +372,19 @@ export default function CourseInspector({
           {/* Col 2: Enrollment / Capacity */}
           <div className="pl-3">
             <div className="flex items-baseline justify-between">
-              <span className="text-[16px] font-black text-brand-950 tabular-nums">
+              <span className="text-base font-bold tabular-nums text-ink">
                 {formatNumber(course.activeEnrollmentsCount)}{" "}
-                <span className="text-[11px] font-normal text-slate-400">
+                <span className="text-xs font-normal text-ink-subtle">
                   / {course.totalCapacity || "—"}
                 </span>
               </span>
-              <span className="text-[11px] font-bold text-slate-500 tabular-nums">
+              <span className="text-xs font-semibold tabular-nums text-ink-muted">
                 {course.totalCapacity > 0
                   ? formatPercent(progressPct / 100)
                   : "—"}
               </span>
             </div>
-            <div className="text-[11px] font-medium text-slate-500 mt-0.5">
+            <div className="mt-0.5 text-xs font-medium text-ink-muted">
               {course.totalCapacity > 0
                 ? t("academic:fields.enrolledShort")
                 : t("academic:fields.noClassCapacity")}
@@ -524,16 +524,16 @@ export default function CourseInspector({
             )}
           </div>
         ) : (
-          <div className="divide-y divide-slate-100 rounded-xl border border-slate-200/80 bg-white overflow-hidden max-h-[300px] overflow-y-auto">
+          <div className="max-h-[300px] divide-y divide-line overflow-hidden overflow-y-auto rounded-xl border border-line bg-surface">
             {course.classes.map((cls) => (
               <div
                 key={cls.id}
-                className="group flex items-start justify-between gap-2 p-3 transition-colors hover:bg-slate-50/80"
+                className="group flex items-start justify-between gap-2 p-3 transition-colors hover:bg-surface-hover/50"
               >
                 <div className="min-w-0 flex-1">
                   <AcademicEntityLink
                     to={`${routes.class(cls.id)}?courseId=${course.id}`}
-                    className="block break-words text-[13px] font-bold text-brand-950 hover:text-brand-700 hover:underline"
+                    className="block break-words text-sm font-semibold text-ink hover:text-brand-700 hover:underline"
                   >
                     {cls.name}
                   </AcademicEntityLink>
@@ -573,7 +573,7 @@ export default function CourseInspector({
                         : cls.status === "Upcoming"
                           ? "bg-sky-50 text-sky-700"
                           : cls.status === "Completed"
-                            ? "bg-purple-50 text-purple-700"
+                            ? "bg-brand-50 text-brand-700"
                             : "bg-slate-100 text-slate-600",
                     )}
                   >

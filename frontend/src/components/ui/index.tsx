@@ -34,12 +34,14 @@ const buttonBaseClasses =
   "inline-flex min-h-11 max-w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-solid border-transparent px-4 py-2 text-center text-sm font-semibold leading-5 no-underline transition-colors duration-150 md:min-h-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50";
 const buttonVariantClasses: Record<string, string> = {
   primary:
-    "border-brand-600 bg-brand-600 text-white hover:enabled:border-brand-700 hover:enabled:bg-brand-700",
-  secondary: "border-line-dark bg-white text-ink hover:bg-slate-100",
-  outline: "border-line-dark bg-white text-brand-800 hover:bg-brand-50",
+    "border-brand-600 bg-brand-600 text-white shadow-2xs hover:enabled:border-brand-700 hover:enabled:bg-brand-700",
+  secondary:
+    "border-line-dark bg-surface text-ink hover:enabled:border-ink-subtle/60 hover:enabled:bg-surface-hover",
+  outline:
+    "border-line-dark bg-surface text-brand-700 hover:enabled:border-brand-300 hover:enabled:bg-brand-50",
   ghost:
-    "border-transparent bg-transparent px-2 text-brand-800 hover:bg-brand-50",
-  light: "border-line bg-white text-brand-700 hover:bg-brand-50",
+    "border-transparent bg-transparent px-2 text-brand-700 hover:enabled:bg-brand-50",
+  light: "border-line bg-surface text-brand-700 hover:enabled:bg-brand-50",
   danger:
     "border-[var(--red-700)] bg-[var(--red-700)] text-white hover:enabled:brightness-90",
 };
@@ -179,7 +181,7 @@ export function Badge({
   return (
     <span
       className={cn(
-        "inline-flex min-h-6 shrink-0 items-center justify-center whitespace-nowrap rounded-full border border-solid border-transparent px-[9px] py-[3px] text-[10px] font-extrabold",
+        "inline-flex min-h-6 shrink-0 items-center justify-center whitespace-nowrap rounded-full border border-solid border-transparent px-2.5 py-0.5 text-xs font-semibold",
         badgeToneClasses[tone] || badgeToneClasses.neutral,
         className,
       )}
@@ -377,7 +379,7 @@ export function Section({
   return (
     <section
       className={cn(
-        "mb-6 overflow-visible rounded-md border border-line bg-white shadow-sm",
+        "mb-6 overflow-visible rounded-2xl border border-line bg-surface",
         className,
       )}
     >
@@ -413,7 +415,7 @@ interface MetricItem {
 export function MetricStrip({ items }: { items: MetricItem[] }) {
   return (
     <div
-      className="mb-6 grid grid-cols-1 rounded-md border border-line bg-white shadow-sm sm:grid-cols-2 lg:grid-cols-4"
+      className="mb-6 grid grid-cols-1 rounded-2xl border border-line bg-surface sm:grid-cols-2 lg:grid-cols-4"
       role="list"
     >
       {items.map((item) => (
@@ -466,8 +468,8 @@ export function Progress({
       ) : null}
       <div
         className={cn(
-          "h-[7px] overflow-hidden rounded-[1px] bg-[#e5eaed]",
-          compact && "h-[5px]",
+          "h-2 overflow-hidden rounded-full bg-slate-100",
+          compact && "h-1.5",
         )}
         role="progressbar"
         aria-label={label || t("states.progress")}
@@ -755,7 +757,7 @@ interface ModalProps {
   children: ReactNode;
   footer?: ReactNode;
   size?: "sm" | "md" | "lg";
-  presentation?: "dialog" | "sheet";
+  presentation?: "dialog" | "sheet" | "drawer";
   hideHeader?: boolean;
   contentClassName?: string;
   closeOnBackdrop?: boolean;
@@ -768,9 +770,9 @@ interface ModalProps {
 const mountedDialogs = new Set<HTMLElement>();
 let modalScrollStyles: {
   bodyOverflow: string;
+  bodyPaddingRight: string;
   rootOverflow: string;
   rootOverscroll: string;
-  rootGutter: string;
 } | null = null;
 
 function topModal() {
@@ -813,14 +815,18 @@ export function Modal({
     returnFocusRef.current = document.activeElement as HTMLElement | null;
     const root = document.documentElement;
     if (mountedDialogs.size === 0) {
+      const scrollbarWidth = Math.max(0, window.innerWidth - root.clientWidth);
+      const currentBodyPadRight =
+        parseFloat(getComputedStyle(document.body).paddingRight) || 0;
       modalScrollStyles = {
         bodyOverflow: document.body.style.overflow,
+        bodyPaddingRight: document.body.style.paddingRight,
         rootOverflow: root.style.overflow,
         rootOverscroll: root.style.overscrollBehavior,
-        rootGutter: root.style.scrollbarGutter,
       };
-      if (root.scrollHeight > root.clientHeight)
-        root.style.scrollbarGutter = "stable";
+      if (scrollbarWidth > 0) {
+        document.body.style.paddingRight = `${currentBodyPadRight + scrollbarWidth}px`;
+      }
       document.body.style.overflow = "hidden";
       root.style.overflow = "hidden";
       root.style.overscrollBehavior = "none";
@@ -885,9 +891,9 @@ export function Modal({
       mountedDialogs.delete(dialog);
       if (mountedDialogs.size === 0 && modalScrollStyles) {
         document.body.style.overflow = modalScrollStyles.bodyOverflow;
+        document.body.style.paddingRight = modalScrollStyles.bodyPaddingRight;
         root.style.overflow = modalScrollStyles.rootOverflow;
         root.style.overscrollBehavior = modalScrollStyles.rootOverscroll;
-        root.style.scrollbarGutter = modalScrollStyles.rootGutter;
         modalScrollStyles = null;
       }
       const trigger = returnFocusRef.current;
@@ -911,10 +917,12 @@ export function Modal({
   const content = (
     <div
       className={cn(
-        "fixed inset-0 z-[9999] flex overflow-hidden overscroll-none bg-slate-950/60 backdrop-blur-sm",
-        presentation === "sheet"
-          ? "flex items-end justify-center p-0 sm:p-4"
-          : "items-center justify-center p-4 md:p-6",
+        "fixed inset-0 z-[9999] flex overflow-hidden overscroll-none",
+        presentation === "drawer"
+          ? "justify-end bg-slate-950/25 p-0 backdrop-blur-[2px]"
+          : presentation === "sheet"
+            ? "flex items-end justify-center bg-slate-950/50 p-0 backdrop-blur-[3px] sm:p-4"
+            : "items-center justify-center bg-slate-950/50 p-4 backdrop-blur-[3px] md:p-6",
         overlayClassName,
       )}
       role="presentation"
@@ -926,10 +934,12 @@ export function Modal({
         ref={dialogRef}
         data-modal-dialog
         className={cn(
-          "relative flex min-h-0 min-w-0 max-w-full flex-col overflow-hidden bg-white shadow-2xl border border-line",
-          presentation === "sheet"
-            ? "max-h-[90dvh] w-full max-w-[580px] rounded-t-2xl sm:max-h-[min(90dvh,calc(100dvh-32px))] sm:rounded-2xl"
-            : `max-h-[min(840px,calc(100dvh-32px))] rounded-xl md:max-h-[min(840px,calc(100dvh-48px))] ${size === "lg" ? "w-[min(860px,100%)]" : size === "sm" ? "w-[min(440px,100%)]" : "w-[min(580px,100%)]"}`,
+          "relative flex min-h-0 min-w-0 max-w-full flex-col overflow-hidden bg-surface shadow-[0_24px_64px_-16px_rgba(15,23,42,0.28)]",
+          presentation === "drawer"
+            ? "helix-drawer-panel h-full w-full max-w-[480px] border-l border-line sm:rounded-l-2xl"
+            : presentation === "sheet"
+              ? "max-h-[90dvh] w-full max-w-[580px] rounded-t-2xl border border-line sm:max-h-[min(90dvh,calc(100dvh-32px))] sm:rounded-2xl"
+              : `max-h-[min(840px,calc(100dvh-32px))] rounded-2xl border border-line md:max-h-[min(840px,calc(100dvh-48px))] ${size === "lg" ? "w-[min(860px,100%)]" : size === "sm" ? "w-[min(440px,100%)]" : "w-[min(600px,100%)]"}`,
           dialogClassName,
         )}
         role="dialog"
@@ -944,13 +954,13 @@ export function Modal({
         ) : (
           <div
             className={cn(
-              "z-[2] flex shrink-0 items-start justify-between gap-4 rounded-t-xl border-b border-solid border-line bg-white/95 px-[22px] py-5 backdrop-blur-sm",
-              compact && "items-center px-4 py-3 sm:px-5",
+              "z-[2] flex shrink-0 items-start justify-between gap-4 border-b border-line/80 bg-surface px-6 pb-4 pt-5",
+              compact && "items-center px-5 py-3.5",
             )}
           >
             <div className="min-w-0 flex-1">
               <h2
-                className="m-0 text-[20px] font-bold text-ink break-words [overflow-wrap:anywhere]"
+                className="m-0 break-words text-lg font-bold leading-snug tracking-tight text-ink [overflow-wrap:anywhere]"
                 id={headingId}
                 tabIndex={-1}
                 ref={headingRef}
@@ -959,7 +969,7 @@ export function Modal({
               </h2>
               {description ? (
                 <p
-                  className="mb-0 mt-1.5 text-[13px] text-ink-muted break-words [overflow-wrap:anywhere]"
+                  className="mb-0 mt-1 break-words text-sm leading-relaxed text-ink-muted [overflow-wrap:anywhere]"
                   id={descriptionId}
                 >
                   {description}
@@ -968,19 +978,19 @@ export function Modal({
             </div>
             <button
               type="button"
-              className="inline-grid h-[38px] w-[38px] place-items-center rounded-sm border border-transparent bg-transparent p-0 text-ink-muted hover:bg-brand-50 hover:text-brand-800"
+              className="inline-grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-transparent bg-surface-muted/70 p-0 text-ink-muted transition-colors hover:bg-surface-hover hover:text-ink disabled:opacity-40"
               onClick={onClose}
               disabled={!onClose}
               aria-label={t("actions.closeDialog")}
             >
-              <X size={20} aria-hidden="true" />
+              <X size={18} aria-hidden="true" />
             </button>
           </div>
         )}
         <div
           data-modal-body
           className={cn(
-            "min-h-0 min-w-0 flex-auto overflow-y-auto overscroll-contain p-[22px]",
+            "min-h-0 min-w-0 flex-auto overflow-y-auto overscroll-contain px-6 py-5",
             contentClassName,
           )}
         >
@@ -989,8 +999,8 @@ export function Modal({
         {footer ? (
           <div
             className={cn(
-              "flex shrink-0 flex-wrap justify-end gap-[9px] rounded-b-xl border-t border-solid border-line bg-white px-[22px] py-[15px]",
-              compact && "px-4 py-3 sm:px-5",
+              "flex shrink-0 flex-wrap items-center justify-end gap-2.5 border-t border-line/80 bg-surface-muted/45 px-6 py-4",
+              compact && "px-5 py-3",
             )}
           >
             {footer}
@@ -1054,10 +1064,10 @@ type FieldElementProps = {
 };
 
 export const fieldControlClassName =
-  "min-h-11 w-full rounded-sm border border-line-dark bg-white px-3 py-2.5 text-ink transition-[border-color,box-shadow] placeholder:text-ink-subtle focus:border-brand-600 focus:outline-none focus:ring-[3px] focus:ring-brand-600/10 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-ink-subtle";
+  "min-h-11 w-full rounded-xl border border-line-dark bg-surface px-3.5 py-2.5 text-sm text-ink transition-[border-color,box-shadow,background-color] placeholder:text-ink-subtle hover:border-ink-subtle/70 focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/20 disabled:cursor-not-allowed disabled:bg-surface-muted disabled:text-ink-subtle";
 
 export const filterControlClassName =
-  "min-h-11 min-w-40 rounded-sm border border-line-dark bg-white px-3 py-2.5 text-ink transition-[border-color,box-shadow] focus:border-brand-600 focus:outline-none focus:ring-[3px] focus:ring-brand-600/10 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-ink-subtle";
+  "min-h-11 min-w-40 rounded-xl border border-line-dark bg-surface px-3.5 py-2.5 text-sm text-ink transition-[border-color,box-shadow,background-color] hover:border-ink-subtle/70 focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/20 disabled:cursor-not-allowed disabled:bg-surface-muted disabled:text-ink-subtle";
 
 function labelFieldControls(
   node: ReactNode,
@@ -1078,6 +1088,7 @@ function labelFieldControls(
     return React.cloneElement(element, {
       className: cn(
         fieldControlClassName,
+        element.type === "select" && "helix-field-select pr-10",
         element.type === "textarea" && "resize-y",
         element.props.className,
       ),
@@ -1125,9 +1136,9 @@ export function Field({
       .filter(Boolean)
       .join(" ") || undefined;
   return (
-    <div className={cn("grid min-w-0 content-start gap-[7px]", className)}>
+    <div className={cn("grid min-w-0 content-start gap-1.5", className)}>
       <div className="flex items-baseline justify-between gap-2">
-        <span id={labelId} className="text-[13px] font-[720] text-ink">
+        <span id={labelId} className="text-sm font-semibold text-ink">
           {label}
           {required ? (
             <b className="text-[var(--red-700)]" aria-hidden="true">
@@ -1137,7 +1148,7 @@ export function Field({
           ) : null}
         </span>
         {labelSuffix ? (
-          <span id={suffixId} className="text-[11px] text-ink-subtle">
+          <span id={suffixId} className="text-xs text-ink-subtle">
             {labelSuffix}
           </span>
         ) : null}
@@ -1329,14 +1340,14 @@ export function InlineNotice({
         : Info;
   return (
     <div
-      className={`mb-[18px] grid grid-cols-[auto_1fr] items-start gap-[11px] rounded-sm border border-solid border-l-[3px] px-[14px] py-[13px] ${noticeToneClasses[tone] || noticeToneClasses.info}`}
+      className={`mb-[18px] grid grid-cols-[auto_1fr] items-start gap-3 rounded-xl border border-solid border-l-[3px] px-4 py-3.5 ${noticeToneClasses[tone] || noticeToneClasses.info}`}
       role={tone === "danger" ? "alert" : "status"}
     >
       <Icon size={19} aria-hidden="true" />
       <div>
-        <strong className="text-[13px]">{title}</strong>
+        <strong className="text-sm font-semibold">{title}</strong>
         {children ? (
-          <p className="mb-0 mt-1 text-[12px] leading-[1.5] text-inherit">
+          <p className="mb-0 mt-1 text-xs leading-relaxed text-inherit">
             {children}
           </p>
         ) : null}
@@ -1386,10 +1397,7 @@ export function Card({
 }: React.HTMLAttributes<HTMLDivElement>) {
   return (
     <div
-      className={cn(
-        "rounded-xl border border-line bg-white p-6 shadow-sm",
-        className,
-      )}
+      className={cn("rounded-2xl border border-line bg-surface p-6", className)}
       {...props}
     >
       {children}

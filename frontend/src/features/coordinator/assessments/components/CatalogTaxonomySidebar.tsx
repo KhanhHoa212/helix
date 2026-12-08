@@ -96,37 +96,43 @@ export function CatalogTaxonomySidebar({
       aria-label={t("assessments:catalog.sidebarTitle")}
       className={cn(
         "space-y-2.5",
-        !embedded && "rounded-2xl border border-line/70 bg-white p-2",
+        !embedded && "rounded-2xl border border-line bg-surface p-2",
       )}
     >
-      <div className="space-y-0.5">
+      <div className="space-y-1">
         <button
           type="button"
           onClick={() => onSelect({ mode: "all", skillCode: null }, "All")}
           aria-pressed={selection.mode === "all" && activeCefr === "All"}
           className={cn(
-            "flex min-h-9 w-full items-center gap-2 rounded-xl border border-transparent px-2.5 py-1.5 text-left transition-colors",
+            "relative flex min-h-10 w-full items-center gap-2.5 rounded-xl border px-3 py-2 text-left transition-colors",
             selection.mode === "all"
-              ? "border-brand-100 bg-brand-50 text-ink"
-              : "text-ink-muted hover:bg-slate-50 hover:text-ink",
+              ? "border-line-dark bg-surface-muted text-ink shadow-xs"
+              : "border-transparent text-ink-muted hover:bg-surface-hover hover:text-ink",
           )}
         >
+          {selection.mode === "all" && (
+            <span
+              className="absolute inset-y-2 left-0.5 w-1 rounded-full bg-brand-600"
+              aria-hidden="true"
+            />
+          )}
           <Layers
             aria-hidden="true"
             className={cn(
-              "size-3.5 shrink-0",
-              selection.mode === "all" ? "text-brand-600" : "text-slate-400",
+              "size-4 shrink-0",
+              selection.mode === "all" ? "text-brand-600" : "text-ink-subtle",
             )}
           />
           <span
             className={cn(
-              "min-w-0 flex-1 truncate text-xs",
-              selection.mode === "all" && "font-semibold",
+              "min-w-0 flex-1 truncate text-sm",
+              selection.mode === "all" ? "font-semibold" : "font-medium",
             )}
           >
             {t("assessments:catalog.viewAllContent")}
           </span>
-          <span className="shrink-0 text-[11px] font-medium tabular-nums text-ink-muted">
+          <span className="shrink-0 text-xs font-semibold tabular-nums text-ink-muted">
             {taxonomy.totalItems}
           </span>
         </button>
@@ -138,34 +144,42 @@ export function CatalogTaxonomySidebar({
           }
           aria-pressed={selection.mode === "needsReview"}
           className={cn(
-            "flex min-h-9 w-full items-center gap-2 rounded-xl border border-transparent px-2.5 py-1.5 text-left transition-colors",
+            "relative flex min-h-10 w-full items-center gap-2.5 rounded-xl border px-3 py-2 text-left transition-colors",
             selection.mode === "needsReview"
-              ? "border-brand-100 bg-brand-50 text-ink"
-              : "text-ink-muted hover:bg-slate-50 hover:text-ink",
+              ? "border-line-dark bg-surface-muted text-ink shadow-xs"
+              : "border-transparent text-ink-muted hover:bg-surface-hover hover:text-ink",
           )}
         >
+          {selection.mode === "needsReview" && (
+            <span
+              className="absolute inset-y-2 left-0.5 w-1 rounded-full bg-brand-600"
+              aria-hidden="true"
+            />
+          )}
           <Clock
             aria-hidden="true"
             className={cn(
-              "size-3.5 shrink-0",
+              "size-4 shrink-0",
               selection.mode === "needsReview"
                 ? "text-brand-600"
                 : pendingCount > 0
                   ? "text-amber-500"
-                  : "text-slate-400",
+                  : "text-ink-subtle",
             )}
           />
           <span
             className={cn(
-              "min-w-0 flex-1 truncate text-xs",
-              selection.mode === "needsReview" && "font-semibold",
+              "min-w-0 flex-1 truncate text-sm",
+              selection.mode === "needsReview"
+                ? "font-semibold"
+                : "font-medium",
             )}
           >
             {t("assessments:catalog.viewNeedsReview")}
           </span>
           <span
             className={cn(
-              "shrink-0 text-[11px] font-medium tabular-nums",
+              "shrink-0 text-xs font-semibold tabular-nums",
               pendingCount > 0 ? "text-amber-700" : "text-ink-muted",
             )}
           >

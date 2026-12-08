@@ -113,7 +113,7 @@ export default function ProgramInspector({
     return (
       <aside
         className={cn(
-          "rounded-2xl border border-slate-200/90 bg-white shadow-[0_4px_20px_rgb(6,43,74,0.03)] overflow-hidden",
+          "overflow-hidden rounded-2xl border border-line bg-surface",
           className,
         )}
       >
@@ -126,7 +126,7 @@ export default function ProgramInspector({
     return (
       <aside
         className={cn(
-          "rounded-2xl border border-slate-200/90 bg-white p-6 shadow-[0_4px_20px_rgb(6,43,74,0.03)]",
+          "rounded-2xl border border-line bg-surface p-6",
           className,
         )}
       >
@@ -218,7 +218,7 @@ export default function ProgramInspector({
   return (
     <aside
       className={cn(
-        "rounded-2xl border border-slate-200/90 bg-white p-5 lg:p-6 shadow-[0_4px_20px_rgb(6,43,74,0.03)] flex flex-col gap-5",
+        "flex flex-col gap-5 rounded-2xl border border-line bg-surface p-5 lg:p-6",
         className,
       )}
       data-testid="program-inspector"
@@ -248,7 +248,7 @@ export default function ProgramInspector({
           </button>
         </div>
 
-        <h2 className="text-[18px] font-extrabold text-brand-950 leading-snug tracking-tight">
+        <h2 className="text-lg font-bold leading-snug tracking-tight text-ink">
           {program.name}
         </h2>
 
@@ -264,7 +264,7 @@ export default function ProgramInspector({
             <button
               type="button"
               onClick={() => onEdit(program)}
-              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-bold text-brand-950 shadow-sm transition-all hover:bg-slate-50 hover:border-slate-300"
+              className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-line-dark bg-surface px-3 text-xs font-semibold text-ink transition-colors hover:bg-surface-hover"
             >
               <Pencil size={12} className="text-slate-500" />
               <span>{t("academic:programs.edit")}</span>
@@ -280,32 +280,32 @@ export default function ProgramInspector({
       </div>
 
       {/* ── 2. Structure & Capacity Strip (Clean Flat Section) ─────────── */}
-      <div className="flex flex-col gap-3 py-3 border-y border-slate-100">
-        <div className="grid grid-cols-3 divide-x divide-slate-100">
+      <div className="flex flex-col gap-3 border-y border-line py-3">
+        <div className="grid grid-cols-3 divide-x divide-line">
           <div className="pr-3">
-            <div className="text-[15px] font-black text-brand-950 tabular-nums">
+            <div className="text-base font-bold tabular-nums text-ink">
               {program.coursesCount ?? program.courses.length}
             </div>
-            <div className="text-[11px] font-medium text-slate-500 mt-0.5">
+            <div className="mt-0.5 text-xs font-medium text-ink-muted">
               {t("academic:courses.title")}
             </div>
           </div>
           <div className="px-3">
-            <div className="text-[15px] font-black text-brand-950 tabular-nums">
+            <div className="text-base font-bold tabular-nums text-ink">
               {formatNumber(program.classesCount)}
             </div>
-            <div className="text-[11px] font-medium text-slate-500 mt-0.5">
+            <div className="mt-0.5 text-xs font-medium text-ink-muted">
               {t("academic:fields.classes")}
             </div>
           </div>
           <div className="pl-3">
-            <div className="text-[15px] font-black text-brand-950 tabular-nums">
+            <div className="text-base font-bold tabular-nums text-ink">
               {formatNumber(program.activeEnrollmentsCount)}{" "}
-              <span className="text-[11px] font-normal text-slate-400">
+              <span className="text-xs font-normal text-ink-subtle">
                 / {formatNumber(program.totalCapacity)}
               </span>
             </div>
-            <div className="text-[11px] font-medium text-slate-500 mt-0.5">
+            <div className="mt-0.5 text-xs font-medium text-ink-muted">
               {t("academic:fields.enrolledCapacity")}
             </div>
           </div>
@@ -406,7 +406,7 @@ export default function ProgramInspector({
           <div className="flex flex-col gap-2 pt-1">
             <AcademicEntityLink
               to={`${routes.classes}?programId=${program.id}`}
-              className="group flex h-9 w-full items-center justify-between rounded-lg border border-slate-200 bg-white px-3.5 text-xs font-bold text-brand-950 shadow-2xs transition-all hover:bg-slate-50 hover:border-slate-300"
+              className="group flex h-9 w-full items-center justify-between rounded-xl border border-line-dark bg-surface px-3.5 text-xs font-semibold text-ink no-underline transition-colors hover:border-brand-300 hover:bg-surface-hover"
             >
               <span>
                 {t("academic:fields.viewClasses", {
@@ -423,7 +423,7 @@ export default function ProgramInspector({
             {routes.base === "/coordinator" && (
               <AcademicEntityLink
                 to={`${coordinatorRoutes.sessions}?programId=${program.id}&programName=${encodeURIComponent(program.name)}&returnTo=${encodeURIComponent(location.pathname + location.search + location.hash)}`}
-                className="group flex h-9 w-full items-center justify-between rounded-lg border border-slate-200 bg-white px-3.5 text-xs font-bold text-brand-950 shadow-2xs transition-all hover:bg-slate-50 hover:border-slate-300"
+                className="group flex h-9 w-full items-center justify-between rounded-xl border border-line-dark bg-surface px-3.5 text-xs font-semibold text-ink no-underline transition-colors hover:border-brand-300 hover:bg-surface-hover"
               >
                 <span>{t("academic:programs.timetable")}</span>
                 <ArrowRight

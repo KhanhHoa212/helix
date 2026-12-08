@@ -418,9 +418,7 @@ export default function DictationGameArenaPage() {
               onClick={handleReplay}
               className={buttonClassName({ variant: "outline", size: "sm" })}
             >
-              {t("dictation.victory.replayBtn", {
-                defaultValue: "Chơi lại",
-              })}
+              {t("dictation.lobby.historyReplay")}
             </button>
           </div>
         </div>

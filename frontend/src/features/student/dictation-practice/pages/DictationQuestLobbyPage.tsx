@@ -100,6 +100,14 @@ function parseShooterMode(raw: string | null): ShooterSubMode {
   return "sound";
 }
 
+function parseGradeBandFilter(raw: string | null): string {
+  const normalized = String(raw ?? "").trim();
+  if (normalized === "Cap1" || normalized === "Cap2" || normalized === "Cap3") {
+    return normalized;
+  }
+  return "ALL";
+}
+
 interface DictationQuestLobbyPageProps {
   onBackToHub?: () => void;
   embedded?: boolean;
@@ -123,7 +131,9 @@ export default function DictationQuestLobbyPage({
   const activeTab: "stages" | "history" =
     searchParams.get("tab") === "history" ? "history" : "stages";
   const [cefrFilter, setCefrFilter] = useState<string>("ALL");
-  const [gradeBandFilter, setGradeBandFilter] = useState<string>("ALL");
+  const [gradeBandFilter, setGradeBandFilter] = useState<string>(() =>
+    parseGradeBandFilter(searchParams.get("grade")),
+  );
   const [sourceFilter, setSourceFilter] = useState<string>("ALL");
   const [searchInput, setSearchInput] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");

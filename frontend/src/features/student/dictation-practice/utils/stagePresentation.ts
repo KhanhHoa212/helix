@@ -25,6 +25,10 @@ const SLUG_ICON_MAP: Record<string, string> = {
   "b2-negotiation-persuasion": "🤝",
   "academic-ielts": "🎓",
   "b2-academic-critical-thinking": "🎓",
+  "personal-starter-1-animals-family": "🐾",
+  "personal-starter-2-school-backpack": "🎒",
+  "personal-starter-3-past-tense-stories": "📘",
+  "personal-starter-4-exam-writing-core": "📝",
 };
 
 const CATEGORY_ICON_MAP: Record<string, string> = {
@@ -52,6 +56,12 @@ export function getStageIcon(
     return CATEGORY_ICON_MAP[stage.category];
   if (stage.source === "AiGenerated") return "🤖";
   return "🎯";
+}
+
+export function isPersonalStarterStage(
+  stage: Pick<PracticeStageSummary, "slug">,
+): boolean {
+  return stage.slug.startsWith("personal-starter-");
 }
 
 export function isCustomStage(

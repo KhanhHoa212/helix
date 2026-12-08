@@ -37,7 +37,11 @@ import { dictationPracticeApi } from "../api/dictationPracticeApi";
 import { CustomGrammarDeckModal } from "../components/CustomGrammarDeckModal";
 import { DictationHistorySection } from "../components/DictationHistorySection";
 import { GameModeCardCover } from "../components/GameModeCardCover";
-import { getStageIcon, isCustomStage } from "../utils/stagePresentation";
+import {
+  getStageIcon,
+  isCustomStage,
+  isPersonalStarterStage,
+} from "../utils/stagePresentation";
 import { gameSfx } from "../utils/gameSfx";
 import type { ShooterPace, ShooterSubMode } from "../utils/wordShooterTargets";
 import type { PracticeStageDetail, PracticeStageSummary } from "../types";
@@ -542,7 +546,8 @@ export default function DictationQuestLobbyPage({
             <div className="space-y-4">
               <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
                 {availableDecks.map((deck) => {
-                  const isCustom = isCustomStage(deck);
+                  const isStarter = isPersonalStarterStage(deck);
+                  const isCustom = !isStarter && isCustomStage(deck);
                   const icon = getStageIcon(deck);
                   const cefrClass =
                     CEFR_BADGE_COLORS[deck.cefrLevel] ?? CEFR_BADGE_COLORS.A2;
@@ -560,16 +565,23 @@ export default function DictationQuestLobbyPage({
                       onMouseEnter={() => prefetchStage(deck.id)}
                       onFocus={() => prefetchStage(deck.id)}
                       onClick={() => launchDeck(deck.id)}
-                      className={`group flex cursor-pointer flex-col justify-between rounded-[22px] border p-4 text-left shadow-[0_1px_2px_rgb(8,46,79,0.04),0_10px_30px_rgb(8,46,79,0.05)] transition-all duration-150 ${
-                        isCustom
-                          ? "border-brand-300 bg-brand-50/40 hover:-translate-y-0.5 hover:border-brand-500"
-                          : "border-[var(--blue-100)] bg-white hover:-translate-y-0.5 hover:border-brand-400"
+                      className={`group flex cursor-pointer flex-col justify-between rounded-[22px] border p-4 text-left shadow-[0_1px_2px_rgb(8,46,79,0.04),0_10px_30px_rgb(8,46,79,0.05)] transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2 ${
+                        isStarter
+                          ? "border-emerald-200 bg-emerald-50/35 hover:-translate-y-0.5 hover:border-emerald-400"
+                          : isCustom
+                            ? "border-brand-300 bg-brand-50/40 hover:-translate-y-0.5 hover:border-brand-500"
+                            : "border-[var(--blue-100)] bg-white hover:-translate-y-0.5 hover:border-brand-400"
                       }`}
                     >
                       <div>
                         <div className="flex items-center justify-between gap-2">
                           <span className="text-2xl">{icon}</span>
-                          <div className="flex items-center gap-1.5">
+                          <div className="flex flex-wrap items-center justify-end gap-1.5">
+                            {isStarter && (
+                              <span className="rounded-lg bg-emerald-600 px-2 py-0.5 text-[10px] font-bold text-white">
+                                {t("dictation.shooter.personalStarterTag")}
+                              </span>
+                            )}
                             {isCustom && (
                               <span className="rounded-lg bg-brand-600 px-2 py-0.5 text-[10px] font-bold text-white">
                                 {t("dictation.shooter.customDeckTag")}

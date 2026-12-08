@@ -1,4 +1,4 @@
-import type { PracticeStageSummary } from "../types";
+import type { DictationGradeBand, PracticeStageSummary } from "../types";
 
 const SLUG_ICON_MAP: Record<string, string> = {
   "daily-life-coffee": "☕",
@@ -79,4 +79,22 @@ export function isCustomStage(
   stage: Pick<PracticeStageSummary, "category" | "slug">,
 ): boolean {
   return stage.category === "CustomGrammar" || stage.slug.startsWith("custom-");
+}
+
+export function resolveStageGradeBand(
+  stage: Pick<PracticeStageSummary, "gradeBand" | "cefrLevel">,
+): DictationGradeBand {
+  const explicit = String(stage.gradeBand ?? "")
+    .trim()
+    .toUpperCase();
+  if (explicit === "CAP1") return "Cap1";
+  if (explicit === "CAP2") return "Cap2";
+  if (explicit === "CAP3") return "Cap3";
+
+  const cefr = String(stage.cefrLevel ?? "")
+    .trim()
+    .toUpperCase();
+  if (cefr === "A1") return "Cap1";
+  if (cefr === "A2") return "Cap2";
+  return "Cap3";
 }

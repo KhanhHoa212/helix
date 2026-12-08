@@ -308,6 +308,25 @@ test("stagePresentation maps real backend slugs and categories without mock deck
     }),
     "🔬",
   );
+  assert.equal(
+    presentation.resolveStageGradeBand({
+      cefrLevel: "A1",
+    }),
+    "Cap1",
+  );
+  assert.equal(
+    presentation.resolveStageGradeBand({
+      cefrLevel: "B2",
+      gradeBand: "Cap2",
+    }),
+    "Cap2",
+  );
+  assert.equal(
+    presentation.resolveStageGradeBand({
+      cefrLevel: "B1",
+    }),
+    "Cap3",
+  );
 });
 
 test("roundLifecycle resolves terminal won/lost states once and blocks finished input", async () => {

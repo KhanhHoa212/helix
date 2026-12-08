@@ -2,7 +2,8 @@ import { useTranslation } from "@/shared/i18n";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowRight, UserPlus, Users } from "lucide-react";
-import { Button, Field, PageHeader } from "@/components/ui";
+import { Button, Field, SearchField } from "@/components/ui";
+import { WorkspacePageHeader } from "@/components/common/WorkspacePageHeader";
 import { ErrorState, LoadingState } from "@/components/common/AsyncStates";
 import ClassStudentsTab from "@/features/coordinator/components/ClassStudentsTab";
 import Pagination from "@/components/common/Pagination";
@@ -60,10 +61,8 @@ export default function EnrollmentPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        eyebrow={t("imports:eyebrow")}
+      <WorkspacePageHeader
         title={t("imports:enrollmentTitle")}
-        description={t("imports:enrollmentDescription")}
         actions={
           <Link to={routes.importReviews}>
             <Button icon={UserPlus}>{t("imports:reviewBatches")}</Button>
@@ -71,16 +70,17 @@ export default function EnrollmentPage() {
         }
       />
 
-      <Field label={t("imports:searchClass")}>
-        <input
+      <div className="max-w-md">
+        <SearchField
           value={search}
-          onChange={(event) => {
-            setSearch(event.target.value);
+          onChange={(value) => {
+            setSearch(value);
             setPage(1);
           }}
           placeholder={t("imports:searchClassesHint")}
+          aria-label={t("imports:searchClass")}
         />
-      </Field>
+      </div>
       {classesResource.data && (
         <Pagination
           page={page}
@@ -101,7 +101,7 @@ export default function EnrollmentPage() {
           onRetry={classesResource.reload}
         />
       ) : activeClassList.length === 0 ? (
-        <div className="rounded-xl border border-line bg-white p-8 text-center shadow-xs">
+        <div className="rounded-2xl border border-line bg-surface p-8 text-center">
           <Users className="mx-auto h-12 w-12 text-ink-muted" />
           <h3 className="mt-4 text-base font-bold text-ink">
             {t("imports:noEligibleClasses")}
@@ -118,13 +118,12 @@ export default function EnrollmentPage() {
       ) : (
         <div className="space-y-6">
           {/* ─── Class Selector Bar ─── */}
-          <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-line bg-white p-4 shadow-xs">
+          <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-line bg-surface p-4">
             <div className="w-full sm:w-80">
               <Field label={t("imports:inspectClass")}>
                 <select
                   value={currentClassId ?? ""}
                   onChange={(e) => setSelectedClassId(Number(e.target.value))}
-                  className="w-full rounded-md border border-line bg-white p-2.5 text-sm text-ink focus:border-brand-primary focus:outline-none"
                 >
                   {currentClassId &&
                     !activeClassList.some((c) => c.id === currentClassId) && (

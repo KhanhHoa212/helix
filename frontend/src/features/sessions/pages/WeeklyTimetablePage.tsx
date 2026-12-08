@@ -29,6 +29,7 @@ import {
   Toast,
 } from "@/components/ui";
 import { ErrorState, SkeletonState } from "@/components/common/AsyncStates";
+import { WorkspacePageHeader } from "@/components/common/WorkspacePageHeader";
 import CancelSessionDialog from "@/features/sessions/components/CancelSessionDialog";
 import TimetableConfigurationDialog from "@/features/sessions/components/TimetableConfigurationDialog";
 import TimetableSlotSelect from "@/features/sessions/components/TimetableSlotSelect";
@@ -461,50 +462,49 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
 
   return (
     <div className="w-full min-w-0 space-y-5 text-ink">
-      <header className="flex flex-wrap items-start justify-between gap-4">
-        <div className="min-w-0">
-          {coordinator && classId ? (
+      <WorkspacePageHeader
+        backLink={
+          coordinator && classId ? (
             <Link
               to={"/coordinator/classes/" + classId + "/sessions"}
-              className="mb-3 inline-flex items-center gap-1 text-sm text-brand-700"
+              className="inline-flex items-center gap-1 text-xs font-medium text-ink-muted transition-colors hover:text-brand-700"
             >
-              <ChevronLeft size={16} /> {t("timetable:backClass")}
+              <ChevronLeft size={15} /> {t("timetable:backClass")}
             </Link>
-          ) : null}
-          <h1 className="m-0 text-xl font-bold">
-            {t(`timetable:${titles[role]}`)}
-          </h1>
-          <p className="mb-0 mt-2 text-sm text-ink-muted">
-            {coordinator
-              ? t("timetable:manageDescription")
-              : t("timetable:ownDescription")}
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <GoogleCalendarConnection />
-          {coordinator ? (
-            <div className="flex flex-wrap gap-2">
-              <Button
-                variant="outline"
-                icon={Settings2}
-                disabled={configuration.loading || Boolean(configuration.error)}
-                onClick={() => setSettingsOpen(true)}
-              >
-                {t("timetable:configure")}
-              </Button>
-              <Button
-                icon={Plus}
-                disabled={
-                  !canSchedule || options.loading || Boolean(options.error)
-                }
-                onClick={() => openCreate()}
-              >
-                {t("timetable:create")}
-              </Button>
-            </div>
-          ) : null}
-        </div>
-      </header>
+          ) : undefined
+        }
+        title={t(`timetable:${titles[role]}`)}
+        actions={
+          <>
+            <GoogleCalendarConnection />
+            {coordinator ? (
+              <>
+                <Button
+                  variant="secondary"
+                  icon={Settings2}
+                  disabled={
+                    configuration.loading || Boolean(configuration.error)
+                  }
+                  onClick={() => setSettingsOpen(true)}
+                  className="h-10 rounded-xl px-3.5"
+                >
+                  {t("timetable:configure")}
+                </Button>
+                <Button
+                  icon={Plus}
+                  disabled={
+                    !canSchedule || options.loading || Boolean(options.error)
+                  }
+                  onClick={() => openCreate()}
+                  className="h-10 rounded-xl px-4"
+                >
+                  {t("timetable:create")}
+                </Button>
+              </>
+            ) : null}
+          </>
+        }
+      />
 
       {configuration.error ? (
         <InlineNotice tone="warning" title={t("timetable:slotsFailed")}>
@@ -521,7 +521,7 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
 
       {coordinator ? (
         <section
-          className="grid gap-3 rounded-2xl border border-line bg-white p-4 sm:grid-cols-2 xl:grid-cols-4"
+          className="grid gap-3 rounded-2xl border border-line bg-surface p-4 sm:grid-cols-2 xl:grid-cols-4"
           aria-label={t("timetable:filters")}
         >
           <Field label={t("timetable:program")}>

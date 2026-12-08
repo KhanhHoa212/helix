@@ -30,6 +30,7 @@ import {
 import { Button, DataTable, Field, InlineNotice, Modal } from "@/components/ui";
 import Pagination from "@/components/common/Pagination";
 import { ErrorState, LoadingState } from "@/components/common/AsyncStates";
+import { WorkspacePageHeader } from "@/components/common/WorkspacePageHeader";
 import {
   useCancelImportBatch,
   useImportBatch,
@@ -74,15 +75,21 @@ export default function ImportBatchDetailView({
   const [copiedEmail, setCopiedEmail] = useState<string | null>(null);
 
   // Per-row decision states for Coordinator review (Q1, Q3)
-  const [deselectedRowIds, setDeselectedRowIds] = useState<Set<number>>(new Set());
-  const [phoneUpdateRowIds, setPhoneUpdateRowIds] = useState<Set<number>>(new Set());
+  const [deselectedRowIds, setDeselectedRowIds] = useState<Set<number>>(
+    new Set(),
+  );
+  const [phoneUpdateRowIds, setPhoneUpdateRowIds] = useState<Set<number>>(
+    new Set(),
+  );
   // "Reject all" opens the confirmation without touching the per-row selection,
   // so cancelling the dialog leaves the coordinator's checkboxes as they were.
   const [rejectAllMode, setRejectAllMode] = useState(false);
 
   // Table filters & pagination
   const [rowSearch, setRowSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState<"all" | "Accepted" | "Rejected" | "Skipped" | "Pending">("all");
+  const [statusFilter, setStatusFilter] = useState<
+    "all" | "Accepted" | "Rejected" | "Skipped" | "Pending"
+  >("all");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
 
@@ -91,7 +98,9 @@ export default function ImportBatchDetailView({
     setPage(1);
   };
 
-  const handleStatusFilter = (val: "all" | "Accepted" | "Rejected" | "Skipped" | "Pending") => {
+  const handleStatusFilter = (
+    val: "all" | "Accepted" | "Rejected" | "Skipped" | "Pending",
+  ) => {
     setStatusFilter(val);
     setPage(1);
   };
@@ -123,10 +132,14 @@ export default function ImportBatchDetailView({
   );
 
   // Rows that the pending decision will accept (none while "Reject all" is being confirmed).
-  const isAccepting = (rowId: number) => !rejectAllMode && !deselectedRowIds.has(rowId);
+  const isAccepting = (rowId: number) =>
+    !rejectAllMode && !deselectedRowIds.has(rowId);
 
   const selectedCount = useMemo(
-    () => (rejectAllMode ? 0 : pendingRows.filter((r) => !deselectedRowIds.has(r.id)).length),
+    () =>
+      rejectAllMode
+        ? 0
+        : pendingRows.filter((r) => !deselectedRowIds.has(r.id)).length,
     [pendingRows, deselectedRowIds, rejectAllMode],
   );
 
@@ -135,7 +148,9 @@ export default function ImportBatchDetailView({
     () =>
       rejectAllMode
         ? 0
-        : pendingRows.filter((r) => phoneUpdateRowIds.has(r.id) && !deselectedRowIds.has(r.id)).length,
+        : pendingRows.filter(
+            (r) => phoneUpdateRowIds.has(r.id) && !deselectedRowIds.has(r.id),
+          ).length,
     [pendingRows, phoneUpdateRowIds, deselectedRowIds, rejectAllMode],
   );
 
@@ -145,17 +160,20 @@ export default function ImportBatchDetailView({
   }
 
   const acceptedCount = useMemo(
-    () => batch?.rows.filter((row) => row.reviewStatus === "Accepted").length ?? 0,
+    () =>
+      batch?.rows.filter((row) => row.reviewStatus === "Accepted").length ?? 0,
     [batch?.rows],
   );
 
   const rejectedCount = useMemo(
-    () => batch?.rows.filter((row) => row.reviewStatus === "Rejected").length ?? 0,
+    () =>
+      batch?.rows.filter((row) => row.reviewStatus === "Rejected").length ?? 0,
     [batch?.rows],
   );
 
   const skippedCount = useMemo(
-    () => batch?.rows.filter((row) => row.reviewStatus === "Skipped").length ?? 0,
+    () =>
+      batch?.rows.filter((row) => row.reviewStatus === "Skipped").length ?? 0,
     [batch?.rows],
   );
 
@@ -239,7 +257,13 @@ export default function ImportBatchDetailView({
   }
 
   async function submitReviewDecisions() {
-    if (!batch || batch.status !== "Pending" || actionInFlight.current || conflict) return;
+    if (
+      !batch ||
+      batch.status !== "Pending" ||
+      actionInFlight.current ||
+      conflict
+    )
+      return;
 
     actionInFlight.current = true;
     setError(null);
@@ -254,7 +278,9 @@ export default function ImportBatchDetailView({
             accept,
             updateName: false, // Name is automatically updated by the backend
             updatePhone: accept && phoneUpdateRowIds.has(r.id),
-            rejectionReason: accept ? undefined : defaultRejectionReason.trim() || undefined,
+            rejectionReason: accept
+              ? undefined
+              : defaultRejectionReason.trim() || undefined,
           };
         });
 
@@ -281,7 +307,13 @@ export default function ImportBatchDetailView({
   }
 
   async function handleCancel() {
-    if (!batch || batch.status !== "Pending" || actionInFlight.current || conflict) return;
+    if (
+      !batch ||
+      batch.status !== "Pending" ||
+      actionInFlight.current ||
+      conflict
+    )
+      return;
 
     actionInFlight.current = true;
     setError(null);
@@ -290,7 +322,9 @@ export default function ImportBatchDetailView({
         expectedUpdatedAt: batch.updatedAt,
       });
       setCancelDialogOpen(false);
-      toast.success(<UiNotice message={{ key: "imports:cancelledFeedback" }} />);
+      toast.success(
+        <UiNotice message={{ key: "imports:cancelledFeedback" }} />,
+      );
     } catch (cause) {
       setError(cause);
       if (isConcurrentChange(cause)) {
@@ -317,7 +351,8 @@ export default function ImportBatchDetailView({
   const filteredRows = useMemo(() => {
     if (!batch) return [];
     return batch.rows.filter((row) => {
-      if (statusFilter !== "all" && row.reviewStatus !== statusFilter) return false;
+      if (statusFilter !== "all" && row.reviewStatus !== statusFilter)
+        return false;
       if (!rowSearch.trim()) return true;
 
       const term = rowSearch.toLowerCase().trim();
@@ -347,7 +382,8 @@ export default function ImportBatchDetailView({
     );
   }
 
-  if (query.isPending) return <LoadingState label={t("imports:loadingDetail")} />;
+  if (query.isPending)
+    return <LoadingState label={t("imports:loadingDetail")} />;
 
   if (query.isError) {
     return (
@@ -364,98 +400,101 @@ export default function ImportBatchDetailView({
   if (!batch) return null;
 
   return (
-    <div className="mx-auto max-w-5xl space-y-6 pb-12">
-      {/* Back button */}
-      <div>{backLink}</div>
+    <div className="w-full min-w-0 space-y-5 pb-12">
+      <WorkspacePageHeader
+        backLink={backLink}
+        busy={query.isFetching}
+        title={batch.fileName || t("imports:batchName", { id: batch.id })}
+        badge={<ImportBatchStatusBadge status={batch.status} />}
+        subtitle={t("imports:submittedSummary", {
+          name: batch.submittedByName,
+          relative: fromNow(batch.createdAt),
+          time: formatDateTime(batch.createdAt),
+          count: batch.totalRecords,
+        })}
+        actions={
+          <>
+            <Button
+              variant="secondary"
+              icon={RefreshCw}
+              disabled={query.isFetching || busy}
+              onClick={() => void reload()}
+              className="h-10 rounded-xl px-3.5"
+            >
+              {query.isFetching ? t("imports:reloading") : t("imports:reload")}
+            </Button>
 
-      {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-4 px-1">
-        <div>
-          <div className="flex flex-wrap items-center gap-3">
-            <h1 className="text-[24px] font-extrabold text-brand-950">
-              {batch.fileName || t("imports:batchName", { id: batch.id })}
-            </h1>
-            <ImportBatchStatusBadge status={batch.status} />
-          </div>
-          <p className="mt-1 text-[14px] text-ink-muted">
-            {t("imports:submittedSummary", {
-              name: batch.submittedByName,
-              relative: fromNow(batch.createdAt),
-              time: formatDateTime(batch.createdAt),
-              count: batch.totalRecords,
-            })}
-          </p>
-        </div>
+            <Button
+              variant="secondary"
+              icon={Download}
+              onClick={exportCsvReport}
+              className="h-10 rounded-xl px-3.5"
+            >
+              {t("imports:export")}
+            </Button>
 
-        <div className="flex flex-wrap items-center gap-2.5">
-          <Button
-            variant="secondary"
-            icon={RefreshCw}
-            disabled={query.isFetching || busy}
-            onClick={() => void reload()}
-          >
-            {query.isFetching ? t("imports:reloading") : t("imports:reload")}
-          </Button>
+            {review && batch.status === "Pending" && (
+              <>
+                <Button
+                  variant="primary"
+                  icon={CheckCircle2}
+                  disabled={
+                    busy || conflict || query.isFetching || selectedCount === 0
+                  }
+                  onClick={() => {
+                    setError(null);
+                    setReviewModalOpen(true);
+                  }}
+                  className="h-10 rounded-xl px-4"
+                >
+                  {t("imports:approve")}
+                </Button>
+                <Button
+                  variant="danger"
+                  icon={XCircle}
+                  disabled={busy || conflict || query.isFetching}
+                  onClick={() => {
+                    setError(null);
+                    setRejectAllMode(true);
+                    setReviewModalOpen(true);
+                  }}
+                  className="h-10 rounded-xl px-3.5"
+                >
+                  {t("imports:rejectAll")}
+                </Button>
+              </>
+            )}
 
-          <Button variant="secondary" icon={Download} onClick={exportCsvReport}>
-            {t("imports:export")}
-          </Button>
-
-          {review && batch.status === "Pending" && (
-            <>
+            {!review && rejectedCount > 0 && (
               <Button
-                variant="primary"
-                icon={CheckCircle2}
-                disabled={busy || conflict || query.isFetching || selectedCount === 0}
-                onClick={() => {
-                  setError(null);
-                  setReviewModalOpen(true);
-                }}
+                variant="secondary"
+                icon={FileSpreadsheet}
+                disabled={downloadingRejected}
+                title={t("imports:resubmitRejectedHelp")}
+                onClick={() => void downloadRejectedRows()}
+                className="h-10 rounded-xl px-3.5"
               >
-                {t("imports:approve")}
+                {t("imports:resubmitRejected", { count: rejectedCount })}
               </Button>
+            )}
+
+            {!review && batch.status === "Pending" && (
               <Button
                 variant="danger"
-                icon={XCircle}
+                icon={Ban}
                 disabled={busy || conflict || query.isFetching}
                 onClick={() => {
                   setError(null);
-                  setRejectAllMode(true);
-                  setReviewModalOpen(true);
+                  setCancelDialogOpen(true);
                 }}
+                className="h-10 rounded-xl px-3.5"
               >
-                {t("imports:rejectAll")}
+                {t("imports:cancelSubmission")}
               </Button>
-            </>
-          )}
-
-          {!review && rejectedCount > 0 && (
-            <Button
-              variant="secondary"
-              icon={FileSpreadsheet}
-              disabled={downloadingRejected}
-              title={t("imports:resubmitRejectedHelp")}
-              onClick={() => void downloadRejectedRows()}
-            >
-              {t("imports:resubmitRejected", { count: rejectedCount })}
-            </Button>
-          )}
-
-          {!review && batch.status === "Pending" && (
-            <Button
-              variant="danger"
-              icon={Ban}
-              disabled={busy || conflict || query.isFetching}
-              onClick={() => {
-                setError(null);
-                setCancelDialogOpen(true);
-              }}
-            >
-              {t("imports:cancelSubmission")}
-            </Button>
-          )}
-        </div>
-      </div>
+            )}
+          </>
+        }
+      />
 
       {/* Rejection Notice Banner */}
       {batch.status === "Rejected" && batch.rejectionReason && (
@@ -476,89 +515,98 @@ export default function ImportBatchDetailView({
         </InlineNotice>
       )}
 
-      {/* Top Metric Cards */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="rounded-2xl border border-line bg-white p-5 shadow-xs">
-          <div className="flex items-center justify-between text-ink-muted">
-            <span className="text-xs font-semibold">{t("imports:totalStudents")}</span>
-            <Users className="h-4 w-4 text-brand-600" />
+      {/* Top Metric Cards — unified vibrant squircle KPI contract */}
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+        <div className="rounded-2xl border border-line bg-surface p-5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-sm font-semibold text-ink-muted">
+              {t("imports:totalStudents")}
+            </span>
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand-600 text-white shadow-xs">
+              <Users className="h-5 w-5" aria-hidden="true" />
+            </span>
           </div>
-          <div className="mt-2 text-3xl font-extrabold text-ink">
+          <div className="mt-3 text-3xl font-bold leading-none tabular-nums text-ink">
             {formatNumber(batch.totalRecords)}
           </div>
-          <span className="mt-1 block text-[11px] text-ink-subtle">
-            {t("imports:excelRows")}
-          </span>
         </div>
 
-        <div className="rounded-2xl border border-emerald-200/80 bg-emerald-50/30 p-5 shadow-xs">
-          <div className="flex items-center justify-between text-emerald-800">
-            <span className="text-xs font-semibold">{t("imports:cardAccepted")}</span>
-            <UserCheck className="h-4 w-4 text-emerald-600" />
+        <div className="rounded-2xl border border-line bg-surface p-5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-sm font-semibold text-ink-muted">
+              {t("imports:cardAccepted")}
+            </span>
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-emerald-600 text-white shadow-xs">
+              <UserCheck className="h-5 w-5" aria-hidden="true" />
+            </span>
           </div>
-          {/* While pending, show what this review will do, not the (still zero) result. */}
-          <div className="mt-2 text-3xl font-extrabold text-emerald-700">
-            {formatNumber(batch.status === "Pending" ? selectedCount : acceptedCount)}
+          <div className="mt-3 text-3xl font-bold leading-none tabular-nums text-emerald-700">
+            {formatNumber(
+              batch.status === "Pending" ? selectedCount : acceptedCount,
+            )}
           </div>
-          <span className="mt-1 block text-[11px] text-emerald-600">
-            {batch.status === "Approved"
-              ? t("imports:statusActivatedAndEnrolled")
-              : batch.status === "Pending"
-                ? t("imports:statusSelectedToReview", { count: selectedCount })
-                : t("imports:closedNoAccounts")}
-          </span>
+          {batch.status !== "Approved" && batch.status !== "Pending" && (
+            <span className="mt-2 block text-xs text-ink-subtle">
+              {t("imports:closedNoAccounts")}
+            </span>
+          )}
         </div>
 
-        <div className="rounded-2xl border border-rose-200/80 bg-rose-50/30 p-5 shadow-xs">
-          <div className="flex items-center justify-between text-rose-800">
-            <span className="text-xs font-semibold">{t("imports:cardRejected")}</span>
-            <UserX className="h-4 w-4 text-rose-600" />
+        <div className="rounded-2xl border border-line bg-surface p-5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-sm font-semibold text-ink-muted">
+              {t("imports:cardRejected")}
+            </span>
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-rose-600 text-white shadow-xs">
+              <UserX className="h-5 w-5" aria-hidden="true" />
+            </span>
           </div>
-          <div className="mt-2 text-3xl font-extrabold text-rose-700">
-            {formatNumber(batch.status === "Pending" ? pendingRows.length - selectedCount : rejectedCount)}
+          <div className="mt-3 text-3xl font-bold leading-none tabular-nums text-rose-700">
+            {formatNumber(
+              batch.status === "Pending"
+                ? pendingRows.length - selectedCount
+                : rejectedCount,
+            )}
           </div>
-          <span className="mt-1 block text-[11px] text-rose-600">
-            {batch.status === "Pending"
-              ? t("imports:statusWillBeRejected", { count: pendingRows.length - selectedCount })
-              : t("imports:statusNotAdmitted")}
-          </span>
         </div>
 
-        <div className="rounded-2xl border border-line bg-white p-5 shadow-xs">
-          <div className="flex items-center justify-between text-ink-muted">
-            <span className="text-xs font-semibold">{t("imports:cardSkipped")}</span>
-            <Ban className="h-4 w-4 text-ink-subtle" />
+        <div className="rounded-2xl border border-line bg-surface p-5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-sm font-semibold text-ink-muted">
+              {t("imports:cardSkipped")}
+            </span>
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-slate-600 text-white shadow-xs">
+              <Ban className="h-5 w-5" aria-hidden="true" />
+            </span>
           </div>
-          <div className="mt-2 text-3xl font-extrabold text-ink-muted">
+          <div className="mt-3 text-3xl font-bold leading-none tabular-nums text-ink-muted">
             {formatNumber(skippedCount)}
           </div>
-          <span className="mt-1 block text-[11px] text-ink-subtle">
-            {batch.status === "Cancelled"
-              ? t("imports:cancelledAt", {
-                  date: formatDateTime(batch.updatedAt),
-                })
-              : skippedCount > 0
-                ? t("imports:statusAlreadyEnrolled")
-                : t("imports:statusNoSkipped")}
-          </span>
+          {batch.status === "Cancelled" && (
+            <span className="mt-2 block text-xs text-ink-subtle">
+              {t("imports:cancelledAt", {
+                date: formatDateTime(batch.updatedAt),
+              })}
+            </span>
+          )}
         </div>
       </div>
 
       {/* Review Guidelines for Coordinator */}
       {review && batch.status === "Pending" && (
-        <div className="rounded-2xl border border-amber-200 bg-amber-50/60 p-5 shadow-xs">
+        <div className="rounded-2xl border border-amber-200 bg-amber-50/60 p-5">
           <div className="flex items-start gap-3">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-amber-800">
-              <Clock className="h-5 w-5 animate-pulse" />
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-amber-800">
+              <Clock className="h-4 w-4" />
             </div>
             <div>
               <h3 className="text-sm font-bold text-amber-950">
                 {t("imports:guidelinesTitle")}
               </h3>
-              <p className="mt-1 text-xs text-amber-900 leading-relaxed">
-                • {t("imports:guidelinesBullet1")}<br />
-                • {t("imports:guidelinesBullet2")}<br />
-                • {t("imports:guidelinesBullet3")}
+              <p className="mt-1 text-xs leading-relaxed text-amber-900">
+                • {t("imports:guidelinesBullet1")}
+                <br />• {t("imports:guidelinesBullet2")}
+                <br />• {t("imports:guidelinesBullet3")}
               </p>
             </div>
           </div>
@@ -566,7 +614,7 @@ export default function ImportBatchDetailView({
       )}
 
       {/* Student List Section */}
-      <section className="space-y-4 rounded-2xl border border-line bg-white p-6 shadow-xs">
+      <section className="space-y-4 rounded-2xl border border-line bg-surface p-5 sm:p-6">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h2 className="text-base font-bold text-ink">
@@ -599,7 +647,9 @@ export default function ImportBatchDetailView({
                   type="button"
                   onClick={() => handleStatusFilter("all")}
                   className={`rounded-lg px-2.5 py-1 font-semibold transition-colors ${
-                    statusFilter === "all" ? "bg-white text-ink shadow-xs" : "text-ink-muted hover:text-ink"
+                    statusFilter === "all"
+                      ? "bg-white text-ink shadow-xs"
+                      : "text-ink-muted hover:text-ink"
                   }`}
                 >
                   {t("imports:rowsAll", { count: batch.rows.length })}
@@ -609,7 +659,9 @@ export default function ImportBatchDetailView({
                     type="button"
                     onClick={() => handleStatusFilter("Accepted")}
                     className={`rounded-lg px-2.5 py-1 font-semibold transition-colors ${
-                      statusFilter === "Accepted" ? "bg-emerald-600 text-white shadow-xs" : "text-emerald-700 hover:bg-emerald-50"
+                      statusFilter === "Accepted"
+                        ? "bg-emerald-600 text-white shadow-xs"
+                        : "text-emerald-700 hover:bg-emerald-50"
                     }`}
                   >
                     {t("imports:filterAccepted", { count: acceptedCount })}
@@ -620,7 +672,9 @@ export default function ImportBatchDetailView({
                     type="button"
                     onClick={() => handleStatusFilter("Rejected")}
                     className={`rounded-lg px-2.5 py-1 font-semibold transition-colors ${
-                      statusFilter === "Rejected" ? "bg-rose-600 text-white shadow-xs" : "text-rose-700 hover:bg-rose-50"
+                      statusFilter === "Rejected"
+                        ? "bg-rose-600 text-white shadow-xs"
+                        : "text-rose-700 hover:bg-rose-50"
                     }`}
                   >
                     {t("imports:filterRejected", { count: rejectedCount })}
@@ -631,7 +685,9 @@ export default function ImportBatchDetailView({
                     type="button"
                     onClick={() => handleStatusFilter("Skipped")}
                     className={`rounded-lg px-2.5 py-1 font-semibold transition-colors ${
-                      statusFilter === "Skipped" ? "bg-slate-600 text-white shadow-xs" : "text-slate-700 hover:bg-slate-100"
+                      statusFilter === "Skipped"
+                        ? "bg-slate-600 text-white shadow-xs"
+                        : "text-slate-700 hover:bg-slate-100"
                     }`}
                   >
                     {t("imports:skippedBadge")} ({skippedCount})
@@ -676,7 +732,9 @@ export default function ImportBatchDetailView({
                             checked={isSelected}
                             onChange={() => toggleRowSelection(row.id)}
                             className="h-4 w-4 rounded border-line text-brand-600 focus:ring-brand-500 cursor-pointer"
-                            aria-label={t("imports:selectStudentAria", { name: row.fullName })}
+                            aria-label={t("imports:selectStudentAria", {
+                              name: row.fullName,
+                            })}
                           />
                         );
                       },
@@ -699,15 +757,23 @@ export default function ImportBatchDetailView({
                   <div className="flex flex-col gap-1">
                     <div className="flex items-center gap-2">
                       <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-brand-50 text-xs font-bold text-brand-800">
-                        {row.fullName ? row.fullName.trim()[0].toUpperCase() : "?"}
+                        {row.fullName
+                          ? row.fullName.trim()[0].toUpperCase()
+                          : "?"}
                       </div>
-                      <span className="font-semibold text-ink">{row.fullName}</span>
+                      <span className="font-semibold text-ink">
+                        {row.fullName}
+                      </span>
                     </div>
 
                     {row.hasNameMismatch && row.existingFullName && (
                       <div className="flex items-center gap-2 text-[11px] text-amber-700 bg-amber-50 rounded-md px-2 py-0.5">
                         <AlertTriangle className="h-3 w-3 shrink-0" />
-                        <span>{t("imports:systemNameNotice", { name: row.existingFullName })}</span>
+                        <span>
+                          {t("imports:systemNameNotice", {
+                            name: row.existingFullName,
+                          })}
+                        </span>
                       </div>
                     )}
                   </div>
@@ -736,11 +802,15 @@ export default function ImportBatchDetailView({
 
                     {row.matchedUserId ? (
                       <span className="inline-flex w-fit items-center gap-1 rounded bg-slate-100 px-1.5 py-0.2 text-[10px] font-semibold text-slate-700">
-                        {t("imports:existingAccountBadge", { id: row.matchedUserId })}
+                        {t("imports:existingAccountBadge", {
+                          id: row.matchedUserId,
+                        })}
                       </span>
                     ) : row.createdUserId ? (
                       <span className="inline-flex w-fit items-center gap-1 rounded bg-emerald-50 px-1.5 py-0.2 text-[10px] font-semibold text-emerald-800">
-                        {t("imports:newAccountBadge", { id: row.createdUserId })}
+                        {t("imports:newAccountBadge", {
+                          id: row.createdUserId,
+                        })}
                       </span>
                     ) : null}
                   </div>
@@ -751,23 +821,31 @@ export default function ImportBatchDetailView({
                 label: t("imports:phone"),
                 render: (row) => (
                   <div className="flex flex-col gap-1">
-                    <span className="text-xs text-ink-muted">{row.phone || "—"}</span>
+                    <span className="text-xs text-ink-muted">
+                      {row.phone || "—"}
+                    </span>
 
                     {row.hasPhoneMismatch && row.existingPhone && (
                       <div className="flex items-center gap-2 text-[11px] text-amber-700 bg-amber-50 rounded-md px-2 py-0.5">
                         <AlertTriangle className="h-3 w-3 shrink-0" />
-                        <span>{t("imports:oldPhoneNotice", { phone: row.existingPhone })}</span>
-                        {review && batch.status === "Pending" && isRowSelected(row.id) && (
-                          <label className="ml-auto inline-flex items-center gap-1 cursor-pointer font-medium text-brand-700">
-                            <input
-                              type="checkbox"
-                              checked={phoneUpdateRowIds.has(row.id)}
-                              onChange={() => togglePhoneUpdate(row.id)}
-                              className="h-3 w-3 rounded text-brand-600"
-                            />
-                            {t("imports:updatePhoneLabel")}
-                          </label>
-                        )}
+                        <span>
+                          {t("imports:oldPhoneNotice", {
+                            phone: row.existingPhone,
+                          })}
+                        </span>
+                        {review &&
+                          batch.status === "Pending" &&
+                          isRowSelected(row.id) && (
+                            <label className="ml-auto inline-flex items-center gap-1 cursor-pointer font-medium text-brand-700">
+                              <input
+                                type="checkbox"
+                                checked={phoneUpdateRowIds.has(row.id)}
+                                onChange={() => togglePhoneUpdate(row.id)}
+                                className="h-3 w-3 rounded text-brand-600"
+                              />
+                              {t("imports:updatePhoneLabel")}
+                            </label>
+                          )}
                       </div>
                     )}
                   </div>
@@ -795,7 +873,9 @@ export default function ImportBatchDetailView({
                           </span>
                           {row.enrollmentId && (
                             <span className="text-[10px] text-emerald-700 font-mono">
-                              {t("imports:enrollmentRef", { id: row.enrollmentId })}
+                              {t("imports:enrollmentRef", {
+                                id: row.enrollmentId,
+                              })}
                             </span>
                           )}
                         </div>
@@ -808,14 +888,15 @@ export default function ImportBatchDetailView({
                             {t("imports:rejectedBadge")}
                           </span>
                           {/* Show row-level reason if different from batch-level reason */}
-                          {row.rejectionReason && row.rejectionReason !== batch.rejectionReason && (
-                            <span
-                              className="max-w-xs truncate text-[10px] italic text-rose-700"
-                              title={row.rejectionReason}
-                            >
-                              {row.rejectionReason}
-                            </span>
-                          )}
+                          {row.rejectionReason &&
+                            row.rejectionReason !== batch.rejectionReason && (
+                              <span
+                                className="max-w-xs truncate text-[10px] italic text-rose-700"
+                                title={row.rejectionReason}
+                              >
+                                {row.rejectionReason}
+                              </span>
+                            )}
                         </div>
                       );
                     case "Skipped":
@@ -864,11 +945,7 @@ export default function ImportBatchDetailView({
         onClose={busy ? undefined : closeReviewModal}
         footer={
           <>
-            <Button
-              variant="ghost"
-              disabled={busy}
-              onClick={closeReviewModal}
-            >
+            <Button variant="ghost" disabled={busy} onClick={closeReviewModal}>
               {t("imports:cancel")}
             </Button>
             <Button
@@ -893,50 +970,46 @@ export default function ImportBatchDetailView({
           </div>
         ) : null}
         <div className="space-y-4">
-            <div className="rounded-xl border border-line bg-surface-2 p-4 text-xs leading-relaxed text-ink-muted">
-              <div className="font-semibold text-ink text-sm mb-2">
-                {t("imports:summaryDecisions")}
-              </div>
-              <ul className="list-disc pl-4 space-y-1">
-                <li>
-                  {t("imports:summaryAccepted", {
-                    count: selectedCount,
-                    name: batch.className || "",
-                  })}
-                </li>
-                <li>
-                  {t("imports:summaryRejected", {
-                    count: pendingRows.length - selectedCount,
-                  })}
-                </li>
-                {phoneUpdateCount > 0 && (
-                  <li>
-                    {t("imports:summaryPhoneUpdates", {
-                      count: phoneUpdateCount,
-                    })}
-                  </li>
-                )}
-                <li>
-                  {t("imports:summaryNameSync")}
-                </li>
-                <li>
-                  {t("imports:summaryNewAccountsActive")}
-                </li>
-              </ul>
+          <div className="rounded-xl border border-line bg-surface-2 p-4 text-xs leading-relaxed text-ink-muted">
+            <div className="font-semibold text-ink text-sm mb-2">
+              {t("imports:summaryDecisions")}
             </div>
-
-            {pendingRows.length - selectedCount > 0 && (
-              <Field label={t("imports:defaultRejectionLabel")}>
-                <input
-                  type="text"
-                  value={defaultRejectionReason}
-                  onChange={(e) => setDefaultRejectionReason(e.target.value)}
-                  placeholder={t("imports:defaultRejectionPlaceholder")}
-                  className="h-9 w-full rounded-xl border border-line bg-white px-3 text-xs text-ink placeholder:text-ink-subtle focus:border-brand-600 focus:outline-none"
-                />
-              </Field>
-            )}
+            <ul className="list-disc pl-4 space-y-1">
+              <li>
+                {t("imports:summaryAccepted", {
+                  count: selectedCount,
+                  name: batch.className || "",
+                })}
+              </li>
+              <li>
+                {t("imports:summaryRejected", {
+                  count: pendingRows.length - selectedCount,
+                })}
+              </li>
+              {phoneUpdateCount > 0 && (
+                <li>
+                  {t("imports:summaryPhoneUpdates", {
+                    count: phoneUpdateCount,
+                  })}
+                </li>
+              )}
+              <li>{t("imports:summaryNameSync")}</li>
+              <li>{t("imports:summaryNewAccountsActive")}</li>
+            </ul>
           </div>
+
+          {pendingRows.length - selectedCount > 0 && (
+            <Field label={t("imports:defaultRejectionLabel")}>
+              <input
+                type="text"
+                value={defaultRejectionReason}
+                onChange={(e) => setDefaultRejectionReason(e.target.value)}
+                placeholder={t("imports:defaultRejectionPlaceholder")}
+                className="h-9 w-full rounded-xl border border-line bg-white px-3 text-xs text-ink placeholder:text-ink-subtle focus:border-brand-600 focus:outline-none"
+              />
+            </Field>
+          )}
+        </div>
       </Modal>
 
       {/* Cancel Modal for HSR */}

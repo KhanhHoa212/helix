@@ -4,7 +4,7 @@ import type { ApiError } from "@/shared/api/apiError";
 import { useTranslation } from "@/shared/i18n";
 import { useId, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { ChevronDown, GraduationCap } from "lucide-react";
+import { GraduationCap } from "lucide-react";
 import { Button, Field, Modal } from "@/components/ui";
 import { programsApi } from "@/features/coordinator/api/programsApi";
 import { invalidateAcademicOperations } from "@/features/coordinator/queryKeys";
@@ -171,27 +171,18 @@ function ProgramEditorDialogContent({
           : t("academic:programs.createIntro")
       }
       footer={
-        <div className="flex w-full items-center justify-end gap-2.5 pt-1">
-          <Button
-            variant="outline"
-            disabled={busy}
-            onClick={onClose}
-            className="h-[38px] rounded-lg border-slate-300 bg-white px-4 text-xs font-semibold text-slate-700 shadow-sm hover:bg-slate-50 hover:text-slate-900"
-          >
+        <>
+          <Button variant="secondary" disabled={busy} onClick={onClose}>
             {t("academic:actions.cancel")}
           </Button>
-          <Button
-            disabled={busy || !isFormValid}
-            onClick={submit}
-            className="h-[38px] rounded-lg border border-transparent bg-brand-900 px-5 text-xs font-bold text-white shadow-sm transition-all hover:bg-brand-950 disabled:cursor-not-allowed disabled:border-slate-200 disabled:bg-slate-100 disabled:text-slate-400 disabled:shadow-none"
-          >
+          <Button disabled={busy || !isFormValid} onClick={submit}>
             {busy
               ? t("academic:actions.saving")
               : program
                 ? t("academic:actions.saveChanges")
                 : t("academic:programs.create")}
           </Button>
-        </div>
+        </>
       }
     >
       {error && (
@@ -220,7 +211,7 @@ function ProgramEditorDialogContent({
                 name: event.target.value,
               }))
             }
-            className="h-[42px] min-h-[42px] w-full rounded-lg border border-slate-300 bg-white px-3.5 text-sm font-semibold text-slate-900 placeholder:text-slate-400 placeholder:font-normal transition-colors hover:border-slate-400 focus:border-brand-600 focus:outline-none focus:ring-4 focus:ring-brand-100 shadow-sm"
+            className="font-semibold"
           />
         </Field>
 
@@ -241,7 +232,7 @@ function ProgramEditorDialogContent({
                     startDate: event.target.value,
                   }))
                 }
-                className="h-[42px] min-h-[42px] w-full rounded-lg border border-slate-300 bg-white px-3.5 text-sm font-medium text-slate-900 transition-colors hover:border-slate-400 focus:border-brand-600 focus:outline-none focus:ring-4 focus:ring-brand-100 shadow-sm disabled:bg-slate-100 disabled:text-slate-400 [&::-webkit-calendar-picker-indicator]:cursor-pointer [&::-webkit-calendar-picker-indicator]:opacity-60 hover:[&::-webkit-calendar-picker-indicator]:opacity-100"
+                className="font-medium [&::-webkit-calendar-picker-indicator]:cursor-pointer [&::-webkit-calendar-picker-indicator]:opacity-60 hover:[&::-webkit-calendar-picker-indicator]:opacity-100"
               />
             </Field>
 
@@ -260,7 +251,7 @@ function ProgramEditorDialogContent({
                     endDate: event.target.value,
                   }))
                 }
-                className="h-[42px] min-h-[42px] w-full rounded-lg border border-slate-300 bg-white px-3.5 text-sm font-medium text-slate-900 transition-colors hover:border-slate-400 focus:border-brand-600 focus:outline-none focus:ring-4 focus:ring-brand-100 shadow-sm disabled:bg-slate-100 disabled:text-slate-400 [&::-webkit-calendar-picker-indicator]:cursor-pointer [&::-webkit-calendar-picker-indicator]:opacity-60 hover:[&::-webkit-calendar-picker-indicator]:opacity-100"
+                className="font-medium [&::-webkit-calendar-picker-indicator]:cursor-pointer [&::-webkit-calendar-picker-indicator]:opacity-60 hover:[&::-webkit-calendar-picker-indicator]:opacity-100"
               />
             </Field>
           </div>
@@ -287,7 +278,7 @@ function ProgramEditorDialogContent({
                     form.status === "Active"
                       ? "bg-emerald-500"
                       : form.status === "Completed"
-                        ? "bg-purple-500"
+                        ? "bg-brand-600"
                         : "bg-slate-400",
                   )}
                 />
@@ -300,7 +291,7 @@ function ProgramEditorDialogContent({
                       status: event.target.value as ProgramStatus,
                     }))
                   }
-                  className="h-[42px] min-h-[42px] w-full appearance-none rounded-lg border border-slate-300 bg-white !pl-9 pr-9 text-sm font-semibold text-slate-900 transition-colors hover:border-slate-400 focus:border-brand-600 focus:outline-none focus:ring-4 focus:ring-brand-100 shadow-sm cursor-pointer disabled:bg-slate-100 disabled:text-slate-400"
+                  className="cursor-pointer !pl-9 font-semibold"
                 >
                   {(["Draft", "Active", "Completed"] as ProgramStatus[]).map(
                     (status) => (
@@ -310,20 +301,16 @@ function ProgramEditorDialogContent({
                     ),
                   )}
                 </select>
-                <ChevronDown
-                  size={16}
-                  className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-400"
-                />
               </div>
             ) : (
-              <div className="flex h-[42px] min-h-[42px] w-full items-center justify-between rounded-lg border border-slate-200 bg-slate-50/70 px-3.5 text-sm">
+              <div className="flex min-h-11 w-full items-center justify-between rounded-xl border border-line bg-surface-muted/50 px-3.5 text-sm">
                 <div className="flex items-center gap-2">
                   <span className="h-2 w-2 rounded-full bg-slate-400" />
-                  <span className="font-semibold text-slate-700">
+                  <span className="font-semibold text-ink">
                     {t("academic:status.Draft")}
                   </span>
                 </div>
-                <span className="text-xs font-medium text-slate-400">
+                <span className="text-xs font-medium text-ink-subtle">
                   {t("academic:actions.initial")}
                 </span>
               </div>
@@ -344,7 +331,6 @@ function ProgramEditorDialogContent({
                   hopeSchoolLink: event.target.value,
                 }))
               }
-              className="h-[42px] min-h-[42px] w-full rounded-lg border border-slate-300 bg-white px-3.5 text-sm text-slate-900 placeholder:text-slate-400 placeholder:font-normal transition-colors hover:border-slate-400 focus:border-brand-600 focus:outline-none focus:ring-4 focus:ring-brand-100 shadow-sm"
             />
           </Field>
         </div>
@@ -359,7 +345,7 @@ function ProgramEditorDialogContent({
             maxLength={2000}
             placeholder={t("academic:programs.descriptionPlaceholder")}
             value={form.description}
-            className="w-full rounded-lg border border-slate-300 bg-white p-3 text-sm text-slate-900 placeholder:text-slate-400 placeholder:font-normal resize-none leading-relaxed transition-colors hover:border-slate-400 focus:border-brand-600 focus:outline-none focus:ring-4 focus:ring-brand-100 shadow-sm"
+            className="resize-none leading-relaxed"
             onChange={(event) =>
               setForm((current) => ({
                 ...current,

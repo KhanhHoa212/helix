@@ -458,3 +458,16 @@ test("rainLaneScheduler spreads drops across lanes without overlapping upper car
   assert.ok(safeSpot.xPct >= 14 && safeSpot.xPct <= 82);
   assert.ok(safeSpot.yPct >= 16 && safeSpot.yPct <= 76);
 });
+
+test("gameSfx exposes combat feedback cues and degrades safely without Web Audio", async () => {
+  const { gameSfx } = await vite.ssrLoadModule(
+    "/src/features/student/dictation-practice/utils/gameSfx.ts",
+  );
+  assert.doesNotThrow(() => {
+    gameSfx.playWrongKeyTap();
+    gameSfx.playHintReveal();
+    gameSfx.playTargetLock();
+    gameSfx.playLaserShot(2);
+    gameSfx.playWordExplosion(4);
+  });
+});

@@ -198,6 +198,7 @@ export function VocabWalletProvider({ children }: { children: ReactNode }) {
             <Link
               ref={walletRef}
               to="/student/pond"
+              data-vocab-wallet
               aria-live="polite"
               aria-label={
                 hasDolphin
@@ -205,34 +206,37 @@ export function VocabWalletProvider({ children }: { children: ReactNode }) {
                   : t("wallet.pendingAria", { coins: pending })
               }
               className={cn(
-                "fixed bottom-20 left-auto right-4 z-[60] flex w-auto items-center gap-2.5 rounded-2xl py-2 pl-2 pr-4 shadow-[0_12px_30px_rgba(180,83,9,.28)] ring-2 transition hover:-translate-y-0.5 lg:bottom-6 lg:right-6",
+                "fixed bottom-[76px] left-4 z-[60] flex w-auto items-center gap-2 rounded-xl border py-1.5 pl-1.5 pr-3 shadow-sm transition-transform hover:-translate-y-0.5 md:bottom-5 md:left-6",
                 hasDolphin
-                  ? "bg-gradient-to-br from-amber-300 to-amber-400 text-amber-950 ring-white"
-                  : "bg-white text-slate-700 ring-amber-200",
+                  ? "border-amber-400 bg-amber-300 text-amber-950"
+                  : "border-line bg-surface text-ink",
               )}
             >
               <span
                 key={bump}
                 className={cn(
-                  "grid h-10 w-10 place-items-center rounded-xl bg-white/70 shadow-inner",
+                  "grid size-8 place-items-center rounded-lg",
+                  hasDolphin ? "bg-white/75" : "bg-surface-muted",
                   bump > 0 && "vocab-wallet-bump",
                 )}
               >
-                <Wallet className="h-5 w-5 text-amber-700" />
+                <Wallet className="size-4 text-amber-700" aria-hidden />
               </span>
               <span className="leading-tight">
-                <span className="block text-[10px] font-black uppercase tracking-widest opacity-75">
+                <span className="block text-[10px] font-bold uppercase tracking-wider opacity-75">
                   {hasDolphin ? t("wallet.label") : t("wallet.pendingLabel")}
                 </span>
-                <span className="block text-xl font-black tabular-nums">
+                <span className="block text-sm font-extrabold tabular-nums sm:text-base">
                   {display.toLocaleString()}{" "}
-                  <span className="text-xs font-bold">{t("wallet.coins")}</span>
+                  <span className="text-[11px] font-bold">
+                    {t("wallet.coins")}
+                  </span>
                 </span>
               </span>
               {gain && (
                 <span
                   key={gain.id}
-                  className="vocab-gain absolute -top-7 right-3 rounded-full bg-emerald-500 px-2.5 py-0.5 text-sm font-black text-white shadow"
+                  className="vocab-gain absolute -top-7 right-2 rounded-full bg-emerald-600 px-2 py-0.5 text-xs font-extrabold text-white shadow-sm"
                 >
                   +{gain.amount}
                 </span>

@@ -133,9 +133,19 @@ public sealed class SendClassMessageCommandHandler
             };
 
             _context.ClassMessages.Add(message);
+            // Enqueue recipient notification BEFORE SaveChanges so both message and notification persist in 1 DB roundtrip.
+            EnqueueRecipientNotification(access, message);
             await _context.SaveChangesAsync(cancellationToken);
 
-            await NotifyRecipientAsync(access, message, cancellationToken);
+            // Push realtime SignalR notification after persistence without failing message delivery.
+            try
+            {
+                await _notifications.DispatchQueuedRealtimeAsync(cancellationToken);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Failed to push realtime notification for class message {MessageId}", message.Id);
+            }
 
             var attachmentDtos = new List<ClassMessageAttachmentDto>(message.Attachments.Count);
             foreach (var attachment in message.Attachments)
@@ -200,10 +210,9 @@ public sealed class SendClassMessageCommandHandler
         }
     }
 
-    private async Task NotifyRecipientAsync(
+    private void EnqueueRecipientNotification(
         ClassMessagePolicy.ResolvedClassAccess access,
-        ClassMessage message,
-        CancellationToken cancellationToken)
+        ClassMessage message)
     {
         try
         {
@@ -215,13 +224,12 @@ public sealed class SendClassMessageCommandHandler
 
             if (access.Actor.Role == UserRole.Student && access.ClassMentorId.HasValue)
             {
-                await _notifications.PublishAndSaveAsync(
+                _notifications.Enqueue(
                     access.ClassMentorId.Value,
                     NotificationType.System,
                     $"Question from {access.Actor.FullName} ({access.ClassName})",
                     preview,
-                    $"/mentor/classes/{access.ClassId}?view=messages&studentId={access.TargetStudentId}",
-                    cancellationToken);
+                    $"/mentor/classes/{access.ClassId}?view=messages&studentId={access.TargetStudentId}");
             }
             else if (access.Actor.Role == UserRole.Mentor)
             {
@@ -229,18 +237,17 @@ public sealed class SendClassMessageCommandHandler
                     ? $"/student/classes/{access.ClassId}/sessions/{message.SessionId.Value}?view=messages"
                     : $"/student/classes/{access.ClassId}?view=messages";
 
-                await _notifications.PublishAndSaveAsync(
+                _notifications.Enqueue(
                     access.TargetStudentId,
                     NotificationType.System,
                     $"Reply from {access.Actor.FullName} ({access.ClassName})",
                     preview,
-                    studentLink,
-                    cancellationToken);
+                    studentLink);
             }
         }
         catch (Exception ex)
         {
-            _logger.LogWarning(ex, "Failed to dispatch notification for class message {MessageId}", message.Id);
+            _logger.LogWarning(ex, "Failed to enqueue notification for class message");
         }
     }
 }

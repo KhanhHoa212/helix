@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import {
   ChevronLeft,
   ChevronRight,
@@ -14,9 +14,6 @@ import { CoinLedger } from "./PondPanels";
 import { STAGES, formatKg, stageProgress } from "./pondCatalog";
 import type { PondDolphin, PondItem } from "./pondTypes";
 import { usePondLedger, type PondController } from "./usePond";
-
-/** Text that stays readable over bright water. */
-const ON_WATER = "[text-shadow:0_1px_2px_rgba(15,23,42,.75)]";
 
 /* ------------------------------------------------------------ stats */
 
@@ -34,7 +31,9 @@ function HudBar({
   const percent = Math.round(Math.min(1, Math.max(0, ratio)) * 100);
   return (
     <>
-      <span className="text-[11px] font-semibold text-white/90">{label}</span>
+      <span className="text-[10px] font-semibold text-white/85 sm:text-[11px]">
+        {label}
+      </span>
       <div
         role="progressbar"
         aria-label={label}
@@ -42,22 +41,25 @@ function HudBar({
         aria-valuemax={100}
         aria-valuenow={percent}
         aria-valuetext={value}
-        className="h-2 overflow-hidden rounded-full bg-slate-900/35 ring-1 ring-white/30"
+        className="h-1.5 overflow-hidden rounded-full bg-white/15 ring-1 ring-white/25 sm:h-2"
       >
         <div
-          className={cn("h-full rounded-full", fill)}
+          className={cn(
+            "h-full rounded-full transition-all duration-300",
+            fill,
+          )}
           style={{ width: `${percent}%` }}
         />
       </div>
-      <strong className="text-right text-[11px] font-bold tabular-nums text-white">
+      <strong className="text-right text-[10px] font-bold tabular-nums text-white sm:text-[11px]">
         {value}
       </strong>
     </>
   );
 }
 
-/** Name, level and the growth bars, drawn straight on the water. */
-export function PondStatsHud({
+/** High-contrast dark-tinted stats HUD over the pond water (zero expensive backdrop-blur over 60fps SVG). */
+export const PondStatsHud = memo(function PondStatsHud({
   dolphin,
   onLevel,
 }: {
@@ -72,28 +74,30 @@ export function PondStatsHud({
   return (
     <div
       data-pond-summary
-      className={cn(
-        "absolute left-3 top-3 w-[min(15rem,46%)] sm:left-4 sm:top-4",
-        ON_WATER,
-      )}
+      className="absolute left-2.5 top-2.5 w-[min(15.5rem,52%)] rounded-2xl border border-white/15 bg-slate-950/65 px-2.5 py-1.5 sm:left-4 sm:top-4 sm:px-3 sm:py-2"
     >
-      <div className="mb-1.5 flex min-w-0 items-center gap-2">
-        <p
-          title={dolphin.name}
-          className="min-w-0 truncate text-sm font-bold text-white"
-        >
-          {dolphin.name}
-        </p>
-        <button
-          type="button"
-          onClick={onLevel}
-          aria-label={t("upgrade.title")}
-          className="shrink-0 rounded-md bg-slate-900/70 px-1.5 py-0.5 text-[11px] font-black text-amber-200 [text-shadow:none] hover:bg-slate-900/85"
-        >
-          +{level}
-        </button>
+      <div className="mb-1 flex min-w-0 items-center justify-between gap-2 sm:mb-1.5">
+        <div className="flex min-w-0 items-center gap-1.5">
+          <p
+            title={dolphin.name}
+            className="m-0 min-w-0 truncate text-xs font-bold text-white sm:text-sm"
+          >
+            {dolphin.name}
+          </p>
+          <button
+            type="button"
+            onClick={onLevel}
+            aria-label={t("upgrade.title")}
+            className="shrink-0 cursor-pointer rounded-md bg-amber-400/20 px-1.5 py-0.5 text-[10px] font-black text-amber-200 ring-1 ring-amber-300/35 transition-colors hover:bg-amber-400/30 sm:text-[11px]"
+          >
+            +{level}
+          </button>
+        </div>
+        <span className="hidden shrink-0 rounded-md bg-white/10 px-1.5 py-0.5 text-[10px] font-semibold text-white/90 sm:inline-flex">
+          {t(`stages.${dolphin.stage}`)}
+        </span>
       </div>
-      <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1">
+      <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-1.5 gap-y-1 sm:gap-x-2">
         <HudBar
           label={t("upgrade.weightLabel")}
           ratio={progress.ratio}
@@ -109,7 +113,7 @@ export function PondStatsHud({
       </div>
     </div>
   );
-}
+});
 
 /* ----------------------------------------------------------- wallet */
 
@@ -137,8 +141,8 @@ function useAnimatedCoins(target: number, duration = 700) {
   return value;
 }
 
-/** Coins, streak and rank in the pond's top-right corner. */
-export function PondWalletHud({
+/** High-contrast wallet, streak, and rank pills in the pond's top-right corner. */
+export const PondWalletHud = memo(function PondWalletHud({
   dolphin,
   rank,
   total,
@@ -157,72 +161,71 @@ export function PondWalletHud({
   const streakPill = (
     <span
       className={cn(
-        "inline-flex items-center gap-1.5 rounded-full border py-0.5 pl-1 pr-2.5 text-xs font-bold text-white backdrop-blur-sm transition",
+        "inline-flex h-7 items-center gap-1 rounded-full border pl-1 pr-2 text-[11px] font-bold text-white transition sm:h-8 sm:gap-1.5 sm:pr-2.5 sm:text-xs",
         hot
-          ? "border-amber-200/60 bg-[var(--blue-950)]/70 shadow-[0_4px_12px_rgba(8,46,79,0.28)] hover:bg-[var(--blue-950)]/85"
-          : "border-white/25 bg-[var(--blue-950)]/50 hover:bg-[var(--blue-950)]/70",
+          ? "border-amber-200/45 bg-slate-950/65 hover:bg-slate-950/80"
+          : "border-white/20 bg-slate-950/60 hover:bg-slate-950/75",
       )}
     >
       <span
         className={cn(
-          "grid h-7 w-7 place-items-center overflow-visible rounded-full",
-          hot
-            ? "bg-[var(--blue-900)]/90 ring-1 ring-amber-300/55"
-            : "bg-white/10",
+          "grid size-5 place-items-center overflow-visible rounded-full sm:size-6",
+          hot ? "bg-amber-500/25 ring-1 ring-amber-300/50" : "bg-white/10",
         )}
       >
-        <StreakFlame size={22} active={hot} />
+        <StreakFlame size={16} active={hot} />
       </span>
-      <span>{t("streak", { count: dolphin.checkInStreak })}</span>
+      <span className="tabular-nums">
+        {t("streak", { count: dolphin.checkInStreak })}
+      </span>
     </span>
   );
   return (
     <div
-      className={cn(
-        "absolute right-3 top-3 flex flex-col items-end gap-1.5 text-xs font-semibold text-white sm:right-4 sm:top-4 sm:flex-row sm:items-center sm:gap-2.5",
-        ON_WATER,
-      )}
+      data-pond-wallet
+      className="absolute right-2.5 top-2.5 flex flex-col items-end gap-1 text-xs font-semibold text-white sm:right-4 sm:top-4 sm:gap-1.5"
     >
-      <span
-        className="flex items-center gap-1.5 text-lg font-black tabular-nums text-amber-200"
-        aria-label={t("coinsLabel", { coins: dolphin.coinBalance })}
-      >
-        <Coins className="h-5 w-5 drop-shadow" aria-hidden />
-        {coins.toLocaleString()}
-      </span>
+      <div className="flex flex-col items-end gap-1 sm:flex-row sm:flex-wrap sm:items-center sm:justify-end sm:gap-1.5">
+        <span
+          className="inline-flex h-7 items-center gap-1 rounded-full border border-amber-300/35 bg-slate-950/65 px-2.5 text-xs font-black tabular-nums text-amber-200 sm:h-8 sm:gap-1.5 sm:px-3 sm:text-sm"
+          aria-label={t("coinsLabel", { coins: dolphin.coinBalance })}
+        >
+          <Coins className="size-3.5 text-amber-300 sm:size-4" aria-hidden />
+          {coins.toLocaleString()}
+        </span>
+        {rank ? (
+          <button
+            type="button"
+            onClick={onRank}
+            className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-full border border-white/20 bg-slate-950/65 px-2 text-[11px] font-bold text-white transition-colors hover:bg-slate-950/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white sm:h-8 sm:px-2.5 sm:text-xs"
+          >
+            <Trophy className="size-3 text-amber-300 sm:size-3.5" aria-hidden />
+            <span className="tabular-nums">{t("rankOf", { rank, total })}</span>
+          </button>
+        ) : null}
+      </div>
       {onStreak ? (
         <button
           type="button"
           onClick={onStreak}
           title={t("earn.streakTitle")}
-          className="cursor-pointer rounded-full transition-transform hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+          className="cursor-pointer rounded-full transition-transform hover:scale-[1.03] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
         >
           {streakPill}
         </button>
       ) : (
         streakPill
       )}
-      {rank && (
-        <button
-          type="button"
-          onClick={onRank}
-          className="flex h-8 items-center gap-1 rounded-lg px-1.5 hover:bg-white/15"
-        >
-          <Trophy className="h-4 w-4 text-amber-200 drop-shadow" aria-hidden />
-          {t("rankOf", { rank, total })}
-        </button>
-      )}
     </div>
   );
-}
+});
 
 /* ----------------------------------------------------------- locker */
 
 /**
- * Food the student bought waits here. Each slot feeds one portion, so buying
- * and feeding stay two separate choices.
+ * Quick-feed tray pinned at the bottom-left of the tank: tap any food to drop it in the water.
  */
-export function PondFoodLocker({
+export const PondFoodLocker = memo(function PondFoodLocker({
   dolphin,
   items,
   busyKey,
@@ -244,80 +247,78 @@ export function PondFoodLocker({
     <div
       role="group"
       aria-label={t("locker.title")}
-      className="absolute bottom-3 left-3 flex max-w-[calc(100%-12rem)] items-end gap-1.5 sm:bottom-4 sm:left-4"
+      className="absolute bottom-3 left-3 flex max-w-[calc(100%-6.5rem)] items-center gap-2 sm:bottom-4 sm:left-4"
     >
-      <span
-        className={cn(
-          "mb-1 hidden shrink-0 items-center gap-1 text-[11px] font-bold text-white sm:flex",
-          ON_WATER,
-        )}
-      >
-        <UtensilsCrossed className="h-3.5 w-3.5" aria-hidden />
-        {t("locker.title")}
-      </span>
       {stock.length === 0 ? (
         <button
           type="button"
           onClick={onShop}
-          className="flex h-10 items-center gap-2 rounded-xl border border-dashed border-white/70 bg-slate-900/30 px-3 text-xs font-semibold text-white hover:bg-slate-900/45"
+          className="inline-flex h-11 cursor-pointer items-center gap-2 rounded-2xl border border-dashed border-white/60 bg-slate-950/65 px-3.5 text-xs font-bold text-white transition-colors hover:bg-slate-950/80"
         >
-          <UtensilsCrossed className="h-4 w-4 sm:hidden" aria-hidden />
-          {t("locker.empty")}
+          <UtensilsCrossed className="size-4 text-amber-300" aria-hidden />
+          {t("locker.emptyShort")}
         </button>
       ) : (
-        <ul className="-mt-2 flex min-w-0 gap-2 overflow-x-auto pr-2 pt-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-          {stock.map((item) => {
-            const full = item.growthGrams === 0;
-            const label = full
-              ? t("locker.full")
-              : t("locker.feedOne", {
-                  item: itemName(item.key),
-                  count: item.quantity ?? 0,
-                });
-            return (
-              <li key={item.key} className="shrink-0">
-                <button
-                  type="button"
-                  onClick={() => onFeed(item)}
-                  disabled={busyKey !== null || full}
-                  title={label}
-                  aria-label={label}
-                  className="relative grid size-12 place-items-center rounded-xl bg-slate-900/40 ring-1 ring-white/40 transition-transform hover:-translate-y-0.5 hover:bg-slate-900/55 disabled:translate-y-0 disabled:opacity-50"
-                >
-                  <ItemPreview
-                    item={item}
-                    species={dolphin.species}
-                    equipment={dolphin.equipment}
-                    width={42}
-                  />
-                  <span className="absolute -right-1 -top-1 min-w-5 rounded-full bg-orange-500 px-1 text-center text-[11px] font-black leading-5 text-white shadow">
-                    {item.quantity}
-                  </span>
-                </button>
-              </li>
-            );
-          })}
-        </ul>
+        <div className="flex items-center gap-2 rounded-2xl border border-white/20 bg-slate-950/60 px-2.5 py-2">
+          <span className="hidden items-center gap-1 text-[11px] font-bold text-white/90 sm:inline-flex">
+            <UtensilsCrossed className="size-3.5 text-amber-300" aria-hidden />
+            {t("locker.title")}
+          </span>
+          <ul className="-my-1 flex min-w-0 gap-2 overflow-x-auto py-1 pr-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            {stock.map((item) => {
+              const full = item.growthGrams === 0;
+              const label = full
+                ? t("locker.full")
+                : t("locker.feedOne", {
+                    item: itemName(item.key),
+                    count: item.quantity ?? 0,
+                  });
+              return (
+                <li key={item.key} className="shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => onFeed(item)}
+                    disabled={busyKey !== null || full}
+                    title={label}
+                    aria-label={label}
+                    className="relative grid size-12 cursor-pointer place-items-center rounded-xl bg-white/15 ring-1 ring-white/35 transition-transform hover:-translate-y-0.5 hover:bg-white/25 active:scale-95 disabled:translate-y-0 disabled:cursor-not-allowed disabled:opacity-45"
+                  >
+                    <ItemPreview
+                      item={item}
+                      species={dolphin.species}
+                      equipment={dolphin.equipment}
+                      width={40}
+                    />
+                    <span className="absolute -right-1 -top-1 min-w-5 rounded-full bg-orange-500 px-1 text-center text-[11px] font-black leading-5 text-white shadow">
+                      {item.quantity}
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
       )}
     </div>
   );
-}
+});
 
 /* ----------------------------------------------------------- ledger */
 
 const PAGE_SIZE = 8;
 
-/** Coin history, one page at a time so a long history never stretches the page. */
+/** Coin history rendered cleanly inside a modal or standalone card, one page at a time. */
 export function PondLedgerCard({
   pond,
   earned,
+  embedded = false,
 }: {
   pond: PondController;
   earned: number;
+  embedded?: boolean;
 }) {
   const { t } = useTranslation("pond");
   const [requested, setPage] = useState(1);
-  // Ask for the clamped page, so a shrinking history never shows an empty one.
   const [total, setTotal] = useState(0);
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const page = Math.min(requested, pages);
@@ -327,20 +328,19 @@ export function PondLedgerCard({
   const from = ledger.total === 0 ? 0 : (page - 1) * PAGE_SIZE + 1;
   const to = Math.min(page * PAGE_SIZE, ledger.total);
   return (
-    <section className="rounded-2xl bg-white p-4 ring-1 ring-slate-100">
-      <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
-        <div>
-          <h2 className="text-sm font-semibold text-slate-900">
-            {t("ledgerTitle")}
-          </h2>
-          <p className="text-xs text-slate-500">
-            {t("earnedSoFar", { coins: earned })}
-          </p>
-        </div>
+    <section
+      className={cn(
+        embedded ? "min-w-0" : "rounded-2xl border border-line bg-surface p-4",
+      )}
+    >
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <p className="m-0 text-xs font-medium text-ink-muted">
+          {t("earnedSoFar", { coins: earned })}
+        </p>
         {pages > 1 && (
           <nav
             aria-label={t("ledgerTitle")}
-            className="flex items-center gap-1 text-xs text-slate-600"
+            className="flex items-center gap-1 text-xs text-ink-muted"
           >
             <span aria-live="polite" className="mr-1 tabular-nums">
               {t("ledger.range", { from, to, total: ledger.total })}
@@ -350,11 +350,11 @@ export function PondLedgerCard({
               onClick={() => setPage((p) => Math.max(1, p - 1))}
               disabled={page <= 1}
               aria-label={t("ledger.prev")}
-              className="grid size-8 place-items-center rounded-lg ring-1 ring-slate-200 hover:bg-slate-50 disabled:opacity-40"
+              className="grid size-8 cursor-pointer place-items-center rounded-lg border border-line bg-surface text-ink hover:bg-surface-hover disabled:cursor-not-allowed disabled:opacity-40"
             >
-              <ChevronLeft className="h-4 w-4" aria-hidden />
+              <ChevronLeft className="size-4" aria-hidden />
             </button>
-            <span className="min-w-14 text-center font-semibold tabular-nums">
+            <span className="min-w-14 text-center font-semibold tabular-nums text-ink">
               {t("ledger.page", { page, pages })}
             </span>
             <button
@@ -362,21 +362,21 @@ export function PondLedgerCard({
               onClick={() => setPage((p) => Math.min(pages, p + 1))}
               disabled={page >= pages}
               aria-label={t("ledger.next")}
-              className="grid size-8 place-items-center rounded-lg ring-1 ring-slate-200 hover:bg-slate-50 disabled:opacity-40"
+              className="grid size-8 cursor-pointer place-items-center rounded-lg border border-line bg-surface text-ink hover:bg-surface-hover disabled:cursor-not-allowed disabled:opacity-40"
             >
-              <ChevronRight className="h-4 w-4" aria-hidden />
+              <ChevronRight className="size-4" aria-hidden />
             </button>
           </nav>
         )}
       </div>
       {ledger.failed ? (
-        <p className="text-sm text-red-700">{t("ledger.failed")}</p>
+        <p className="text-sm text-rose-600">{t("ledger.failed")}</p>
       ) : ledger.loading ? (
-        <div className="grid gap-1 md:grid-cols-2" aria-hidden>
+        <div className="grid gap-1.5 sm:grid-cols-2" aria-hidden>
           {Array.from({ length: 4 }, (_, i) => (
             <div
               key={i}
-              className="h-11 animate-pulse rounded-xl bg-slate-100"
+              className="h-11 animate-pulse rounded-xl bg-surface-muted"
             />
           ))}
         </div>

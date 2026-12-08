@@ -16,7 +16,7 @@ import {
   ChevronRight,
   ClipboardList,
   Clock,
-  Copy,
+  ExternalLink,
   FolderOpen,
   MessageSquare,
   PenLine,
@@ -66,7 +66,6 @@ import { collectPagedItems } from "@/shared/api/collectPagedItems";
 import { useApiResource } from "@/shared/hooks/useApiResource";
 import { useTranslation } from "@/shared/i18n";
 import { cn } from "@/shared/utils/cn";
-import { toast } from "@/shared/utils/toast";
 
 type RailFilter = "all" | "past" | "upcoming";
 type WorkspaceView =
@@ -330,15 +329,6 @@ function ClassSessionSpace({
   const join = () =>
     window.open(current.meetingLink ?? "", "_blank", "noopener,noreferrer");
   const openSlot = (s: Session) => navigate(studentSlotPath(s.classId, s.id));
-  const copyMeet = async () => {
-    if (!current.meetingLink) return;
-    try {
-      await navigator.clipboard.writeText(current.meetingLink);
-      toast.success(t("meetLinkCopied"));
-    } catch {
-      // Clipboard blocked in non-secure context; ignore gracefully.
-    }
-  };
 
   const phin = live
     ? {
@@ -660,19 +650,32 @@ function ClassSessionSpace({
                       )}
                     </div>
                     <p className="mt-0.5 truncate text-xs text-ink-muted">
-                      {hasMeetingLink
-                        ? `${displayHostPath(current.meetingLink!)} · ${
-                            ended
+                      {hasMeetingLink ? (
+                        <>
+                          <a
+                            href={current.meetingLink!}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="font-medium text-brand-700 underline-offset-2 hover:underline"
+                          >
+                            {displayHostPath(current.meetingLink!)}
+                          </a>
+                          <span>
+                            {" · "}
+                            {ended
                               ? t("status.ended")
                               : live
                                 ? t("status.live")
-                                : t("status.upcoming")
-                          }`
-                        : hasOnlineRoom
-                          ? `${t("online")} · ${
-                              ended ? t("status.ended") : t("status.upcoming")
-                            }`
-                          : t("googleMeetWaiting")}
+                                : t("status.upcoming")}
+                          </span>
+                        </>
+                      ) : hasOnlineRoom ? (
+                        `${t("online")} · ${
+                          ended ? t("status.ended") : t("status.upcoming")
+                        }`
+                      ) : (
+                        t("googleMeetWaiting")
+                      )}
                     </p>
                   </div>
                 </div>
@@ -692,18 +695,7 @@ function ClassSessionSpace({
                       {t("watchRecording")}
                     </a>
                   )}
-                  {hasMeetingLink && (
-                    <button
-                      type="button"
-                      onClick={() => void copyMeet()}
-                      aria-label={t("copyMeetLink")}
-                      title={t("copyMeetLink")}
-                      className={iconButton}
-                    >
-                      <Copy className="h-4 w-4" aria-hidden="true" />
-                    </button>
-                  )}
-                  {hasOnlineRoom && !ended && (
+                  {hasOnlineRoom && !ended ? (
                     <button
                       type="button"
                       disabled={!joinable}
@@ -713,7 +705,20 @@ function ClassSessionSpace({
                       <Video className="h-4 w-4" aria-hidden="true" />
                       {t("joinGoogleMeet")}
                     </button>
-                  )}
+                  ) : hasMeetingLink ? (
+                    <a
+                      href={current.meetingLink!}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl border border-line-dark bg-surface px-3.5 text-xs font-semibold text-ink transition-colors hover:border-brand-300 hover:bg-surface-hover"
+                    >
+                      <ExternalLink
+                        className="h-4 w-4 text-brand-600"
+                        aria-hidden="true"
+                      />
+                      {t("openMeetLink")}
+                    </a>
+                  ) : null}
                 </div>
               </div>
 

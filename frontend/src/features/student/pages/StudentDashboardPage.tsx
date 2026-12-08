@@ -1,6 +1,6 @@
 import { useNavigate } from "react-router-dom";
 import { BookOpen, MessageCircle, Video } from "lucide-react";
-import { useState, type CSSProperties, type ReactNode } from "react";
+import { useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { ErrorState } from "@/components/common/AsyncStates";
 import type { PhinMood } from "@/components/common/DolphinMascot";
 import { useAuth } from "@/features/auth/AuthContext";
@@ -9,46 +9,39 @@ import type { ClassRecord } from "@/features/coordinator/types";
 import { sessionsApi } from "@/features/sessions/api/sessionsApi";
 import { assignmentsApi } from "@/features/assignments/api/assignmentsApi";
 import { aiPracticeApi } from "@/features/student/ai-practice/api/aiPracticeApi";
+import { selfStudyApi } from "@/features/student/self-study/api/selfStudyApi";
+import { VOCAB_KEY, vocabApi } from "@/features/student/vocab/vocabApi";
 import type { Session } from "@/features/sessions/types";
 import type { Assignment } from "@/features/assignments/types";
 import {
   studentAssignmentEntry,
   studentSlotPath,
 } from "@/features/student/assignmentNavigation";
-import { VoyageMap, type ClassTrack } from "@/features/student/home/VoyageMap";
+import type { ClassTrack } from "@/features/student/home/VoyageMap";
+import {
+  DAILY_QUEST_CSS,
+  DailyOceanQuestMap,
+  type DailyQuestStop,
+} from "@/features/student/home/DailyOceanQuestMap";
+import {
+  CLASSES_SHOWCASE_CSS,
+  EnrolledClassesShowcase,
+} from "@/features/student/home/EnrolledClassesShowcase";
 import {
   CountdownTile,
+  HOME_TILES_CSS,
   HeroTile,
   LevelTile,
   StreakTile,
 } from "@/features/student/home/HomeTiles";
-import {
-  TaskList,
-  WeekTide,
-  WelcomeSteps,
-} from "@/features/student/home/HomeCards";
-import {
-  AiPracticeCard,
-  CoralSkills,
-  ProgressCard,
-  RecentResults,
-  summariseSkills,
-} from "@/features/student/home/HomeRail";
+import { WelcomeSteps } from "@/features/student/home/HomeCards";
 import type { AgendaItem } from "@/features/student/home/WelcomePhin";
 import { PhinPageContextBridge } from "@/features/phin-dock/PhinDockProvider";
-import {
-  MentorNoteTile,
-  QuestsTile,
-  QuoteOfDayTile,
-  type Quest,
-} from "@/features/student/home/HomeExtras";
+import { POND_ART_CSS } from "@/features/student/pond/PondArt";
+import { usePond } from "@/features/student/pond/usePond";
 import {
   JOIN_LEAD_MS,
-  addDays,
-  daysBetween,
   isOpenTask,
-  isSubmitted,
-  returnedPercent,
   sessionInstant,
   shortDayMonth,
   useNow,
@@ -138,8 +131,6 @@ export default function StudentDashboardPage() {
   const now = useNow();
 
   const queryClient = useQueryClient();
-  // A copy of the last overview for this account in this browser tab, so a reload shows it at once while the
-  // fresh data loads behind it.
   const storageKey = user?.id ? `helix:student-overview:${user.id}` : null;
   const [saved] = useState(() => readSavedOverview(storageKey));
   const resource = useApiResource(
@@ -154,7 +145,6 @@ export default function StudentDashboardPage() {
         ),
       ]);
       const loadedAt = Date.now();
-      // Opening a class from here reuses these lists instead of loading them again.
       seedClassCaches(queryClient, sessions, assignmentsPage, loadedAt);
       const data = { classes, sessions, assignments: assignmentsPage };
       saveOverview(storageKey, data, loadedAt);
@@ -167,11 +157,29 @@ export default function StudentDashboardPage() {
       initialDataUpdatedAt: saved?.savedAt,
     },
   );
-  // The AI coach summary only adds detail and is the slowest call, so the page does not wait for it. The same key as
-  // self-study, the profile and AI practice, so moving between them reuses one request; a failure just leaves it out.
+
+  // Real student dolphin + real dolphin streak + feeding status (non-blocking)
+  const pond = usePond({ loadLeaderboard: false });
+  const dolphin = pond.state?.dolphin ?? null;
+  const dolphinStreak = dolphin?.checkInStreak ?? 0;
+  const fedToday = dolphin ? dolphin.dailyBurnGrams <= 0 : false;
+
+  // Lightweight cached queries for real CEFR level + live daily quest completion
   const aiResource = useQuery({
     queryKey: ["ai-practice", "context"],
     queryFn: () => aiPracticeApi.getContextSummary(),
+  });
+  const vocabResource = useQuery({
+    queryKey: VOCAB_KEY,
+    queryFn: () => vocabApi.overview(),
+    staleTime: 60_000,
+    retry: false,
+  });
+  const dailyPlanResource = useQuery({
+    queryKey: ["self-study", "daily-plan"],
+    queryFn: () => selfStudyApi.getDailyPlan(),
+    staleTime: 60_000,
+    retry: false,
   });
 
   const {
@@ -180,7 +188,16 @@ export default function StudentDashboardPage() {
     assignments: loadedAssignments = [],
   } = resource.data ?? {};
   const aiContext = aiResource.data ?? null;
-  // The server's isPastDue is a snapshot from load time; the clock keeps moving.
+  const vocabOverview = vocabResource.data ?? null;
+  const dailyPlan = dailyPlanResource.data ?? null;
+
+  const currentLevel =
+    aiContext?.placementLevel ??
+    aiContext?.placementEvidence?.estimatedCefr ??
+    statedLevel(aiContext) ??
+    null;
+  const speakingLevel = aiContext?.speakingLevel ?? currentLevel;
+
   const assignments = loadedAssignments.map((a) =>
     !a.isPastDue && Date.parse(a.deadline) <= now
       ? { ...a, isPastDue: true }
@@ -188,6 +205,7 @@ export default function StudentDashboardPage() {
   );
 
   const today = vnDateKey(now);
+  const todayWeekdayIdx = (new Date(`${today}T00:00:00Z`).getUTCDay() + 6) % 7;
   const upcoming = sessions
     .filter((s) => sessionInstant(s, "end") > now)
     .sort((a, b) => sessionInstant(a, "start") - sessionInstant(b, "start"));
@@ -206,18 +224,129 @@ export default function StudentDashboardPage() {
   );
   const lessonsToday = upcoming.filter((s) => s.sessionDate === today);
 
-  const published = assignments.filter((a) => a.status !== "Draft");
-  const submittedCount = published.filter(isSubmitted).length;
-  const percents = published
-    .map(returnedPercent)
-    .filter((value): value is number => value !== null);
-  const averageScore = percents.length
-    ? Math.round(percents.reduce((sum, p) => sum + p, 0) / percents.length)
-    : null;
-  const lessonsDone = sessions.length - upcoming.length;
   const isNewStudent =
     classes.length === 0 && sessions.length === 0 && assignments.length === 0;
-  const tracks = buildTracks(sessions, classes, t("journeyNoMentor"));
+  const tracks = useMemo(
+    () => buildTracks(sessions, classes, t("journeyNoMentor")),
+    [sessions, classes, t],
+  );
+
+  // Build today's 6-stop vertical underwater learning journey tailored to CEFR level & live progress
+  const dailyQuestStops = useMemo<DailyQuestStop[]>(() => {
+    const allVocabLessons =
+      vocabOverview?.lists.flatMap((list) => list.lessons) ?? [];
+    const vocabDoneToday =
+      Boolean(vocabOverview && vocabOverview.coinsToday > 0) ||
+      allVocabLessons.some((l) => l.doneToday || l.studyMinutesToday > 0);
+    const nextVocabLesson =
+      allVocabLessons.find((l) => !l.doneToday && l.stars < 3) ??
+      allVocabLessons[0] ??
+      null;
+
+    const planNextStep =
+      dailyPlan && dailyPlan.steps.length > 0
+        ? (dailyPlan.steps[dailyPlan.nextStepIndex ?? 0] ?? dailyPlan.steps[0])
+        : null;
+    const selfStudyDone = Boolean(
+      dailyPlan && (dailyPlan.completed || dailyPlan.doneCount > 0),
+    );
+    const targetSkill = planNextStep?.skill ?? null;
+    const levelTag = currentLevel ?? "";
+    const skillTitle =
+      targetSkill === "Grammar" && levelTag
+        ? t("dailyQuest.skillGrammar", { level: levelTag })
+        : targetSkill === "Vocabulary" && levelTag
+          ? t("dailyQuest.skillVocabulary", { level: levelTag })
+          : targetSkill === "Reading" && levelTag
+            ? t("dailyQuest.skillReading", { level: levelTag })
+            : levelTag
+              ? t("dailyQuest.skillFallback", { level: levelTag })
+              : t("dailyQuest.skillDefault");
+
+    const aiDoneToday = Boolean(
+      aiContext?.weeklyActiveDays?.includes(todayWeekdayIdx),
+    );
+
+    return [
+      {
+        id: "vocab",
+        icon: "vocab",
+        title: t("dailyQuest.vocabTitle"),
+        hint: nextVocabLesson
+          ? t("dailyQuest.vocabLessonHint", { lesson: nextVocabLesson.lesson })
+          : t("dailyQuest.vocabDefaultHint"),
+        done: vocabDoneToday,
+        to: nextVocabLesson
+          ? `/student/vocab/${nextVocabLesson.list}/${nextVocabLesson.lesson}`
+          : "/student/vocab",
+        zone: "warmup",
+      },
+      {
+        id: "self-study",
+        icon: "skill",
+        title: skillTitle,
+        hint: t("dailyQuest.skillMinutes", {
+          count: planNextStep?.minutes ?? 5,
+        }),
+        done: selfStudyDone,
+        to: "/student/self-study",
+        zone: "warmup",
+      },
+      {
+        id: "speaking",
+        icon: "speaking",
+        title: t("dailyQuest.speakingTitle"),
+        hint: speakingLevel
+          ? t("dailyQuest.speakingHint", { level: speakingLevel })
+          : t("dailyQuest.speakingDefaultHint"),
+        done: aiDoneToday,
+        to: "/student/learning?category=roleplay",
+        zone: "practice",
+      },
+      {
+        id: "listening",
+        icon: "listening",
+        title: t("dailyQuest.listeningTitle"),
+        hint: t("dailyQuest.listeningHint", {
+          level: currentLevel ?? "A1",
+        }),
+        done: false,
+        to: "/student/learning?category=listening",
+        zone: "practice",
+      },
+      {
+        id: "games",
+        icon: "games",
+        title: t("dailyQuest.gamesTitle"),
+        hint: t("dailyQuest.gamesHint"),
+        done: false,
+        to: "/student/games",
+        zone: "practice",
+      },
+      {
+        id: "pond",
+        icon: "pond",
+        title: t("dailyQuest.pondTitle"),
+        hint:
+          dolphinStreak > 0
+            ? t("dailyQuest.pondStreakHint", { count: dolphinStreak })
+            : t("dailyQuest.pondDefaultHint"),
+        done: fedToday,
+        to: "/student/pond",
+        zone: "reward",
+      },
+    ];
+  }, [
+    vocabOverview,
+    dailyPlan,
+    currentLevel,
+    speakingLevel,
+    aiContext,
+    todayWeekdayIdx,
+    dolphinStreak,
+    fedToday,
+    t,
+  ]);
 
   const name =
     user?.fullName?.trim().split(/\s+/).pop() ?? user?.fullName ?? "";
@@ -293,56 +422,6 @@ export default function StudentDashboardPage() {
             onClick: openPractice,
           };
 
-  const skills = summariseSkills(published);
-
-  // Monday-to-Sunday week in Vietnam time.
-  const weekday = (new Date(`${today}T00:00:00Z`).getUTCDay() + 6) % 7;
-  const weekStart = addDays(today, -weekday);
-  const weekEnd = addDays(weekStart, 6);
-  const inWeek = (dateKey: string) =>
-    dateKey >= weekStart && dateKey <= weekEnd;
-  const weekLessons = sessions.filter((s) => inWeek(s.sessionDate));
-  // Past-due and closed assignments still belong to this week's goal once handed in.
-  const weekTasks = published.filter((a) =>
-    inWeek(vnDateKey(Date.parse(a.deadline))),
-  );
-  const quests: Quest[] = [
-    {
-      key: "lessons",
-      icon: Video,
-      title: t("questLessons"),
-      done: weekLessons.filter((s) => sessionInstant(s, "end") <= now).length,
-      goal: weekLessons.length,
-    },
-    {
-      key: "tasks",
-      icon: BookOpen,
-      title: t("questTasks"),
-      done: weekTasks.filter(isSubmitted).length,
-      goal: weekTasks.length,
-    },
-    {
-      key: "practice",
-      icon: MessageCircle,
-      title: t("questPractice"),
-      done: aiContext?.weeklyActiveDays?.length ?? 0,
-      goal: 3,
-    },
-  ];
-  const mentorNote =
-    published
-      .filter(
-        (a) =>
-          a.currentSubmission?.status === "Returned" &&
-          a.currentSubmission.currentGrade?.feedback?.trim(),
-      )
-      .sort(
-        (a, b) =>
-          Date.parse(b.currentSubmission?.currentGrade?.gradedAt ?? "") -
-          Date.parse(a.currentSubmission?.currentGrade?.gradedAt ?? ""),
-      )[0] ?? null;
-  const dayIndex = daysBetween("2026-01-01", today);
-
   const summary =
     lessonsToday.length || dueToday.length
       ? t("todaySummary", {
@@ -410,13 +489,18 @@ export default function StudentDashboardPage() {
   return (
     <>
       <style>{`
-        .rise>section,.rise>div>section{height:100%}
+        .rise>section,.rise>div>section,.rise>div>button{height:100%}
         @media (prefers-reduced-motion:no-preference){
           .rise{animation:home-rise .6s cubic-bezier(.2,.8,.3,1) both;animation-delay:calc(var(--i) * 70ms)}
         }
         @keyframes home-rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+        ${HOME_TILES_CSS}
+        ${POND_ART_CSS}
+        ${DAILY_QUEST_CSS}
+        ${CLASSES_SHOWCASE_CSS}
       `}</style>
-      <div className="mx-auto grid w-full max-w-[1760px] grid-flow-row-dense grid-cols-2 gap-3 pb-40 sm:gap-4 md:grid-cols-6 xl:grid-cols-12">
+      <div className="mx-auto grid w-full max-w-[1760px] grid-flow-row-dense grid-cols-2 gap-3 pb-12 sm:gap-4 md:grid-cols-6 xl:grid-cols-12">
+        {/* Row 1 · Tinted Coastal Header Tiles (Zero stark plain white boxes!) */}
         {cell(
           "surface",
           "col-span-2 md:col-span-6 xl:col-span-6",
@@ -427,6 +511,7 @@ export default function StudentDashboardPage() {
             summary={summary}
             primary={isNewStudent ? null : primary}
             onNavigate={navigate}
+            showRoute={false}
           />,
         )}
         {cell(
@@ -438,109 +523,65 @@ export default function StudentDashboardPage() {
           "surface",
           "col-span-2 grid gap-3 sm:gap-4 md:col-span-3 xl:col-span-3",
           <>
-            <StreakTile days={aiContext?.streakDays ?? 0} />
+            <StreakTile
+              days={dolphinStreak}
+              onOpen={() => navigate("/student/pond")}
+            />
             <LevelTile
-              level={
-                aiContext?.placementLevel ??
-                aiContext?.placementEvidence?.estimatedCefr ??
-                statedLevel(aiContext)
-              }
+              level={currentLevel}
               courseLevel={
                 statedLevel(aiContext)
                   ? (aiContext?.effectiveCourseLevel ?? null)
                   : null
               }
+              onOpen={() => navigate("/student/proficiency")}
             />
           </>,
         )}
 
-        {isNewStudent
-          ? cell(
+        {/* Row 2 · Left Main Stage (Vertical 6-stop Underwater Dive Quest) + Right Colorful Classes Showcase */}
+        {isNewStudent ? (
+          <>
+            {cell(
+              "quest",
+              "col-span-2 md:col-span-6 xl:col-span-7",
+              <DailyOceanQuestMap
+                stops={dailyQuestStops}
+                cefrLevel={currentLevel}
+                dolphin={dolphin}
+                onNavigate={navigate}
+              />,
+            )}
+            {cell(
               "reef",
-              "col-span-2 md:col-span-6 xl:col-span-12",
+              "col-span-2 md:col-span-6 xl:col-span-5",
               <WelcomeSteps onNavigate={navigate} />,
-            )
-          : [
-              tracks.length > 0 &&
-                cell(
-                  "reef",
-                  "col-span-2 md:col-span-6 xl:col-span-12",
-                  <VoyageMap
-                    tracks={tracks}
-                    initialClassId={nextLesson?.classId ?? null}
-                    now={now}
-                    onOpenSession={openSession}
-                    onOpenClass={(id) => navigate(`/student/classes/${id}`)}
-                    onOpenTimetable={() => navigate("/student/timetable")}
-                  />,
-                ),
-              cell(
-                "plan",
-                "col-span-2 md:col-span-3 xl:col-span-4",
-                <QuestsTile quests={quests} />,
-              ),
-              cell(
-                "plan",
-                "col-span-2 md:col-span-3 xl:col-span-4",
-                <TaskList
-                  tasks={openTasks}
-                  today={today}
-                  onOpen={openTask}
-                  onViewAll={() => navigate("/student/courses")}
-                />,
-              ),
-              cell(
-                "plan",
-                "col-span-2 md:col-span-3 xl:col-span-4",
-                <QuoteOfDayTile dayIndex={dayIndex} />,
-              ),
-              cell(
-                "plan",
-                "col-span-2 md:col-span-6 xl:col-span-8",
-                <WeekTide
-                  today={today}
-                  sessions={upcoming}
-                  tasks={openTasks}
-                  onOpenSession={openSession}
-                  onOpenTask={openTask}
-                />,
-              ),
-              cell(
-                "plan",
-                "col-span-2 md:col-span-3 xl:col-span-4",
-                <MentorNoteTile
-                  assignment={mentorNote}
-                  onOpen={(a) => navigate(`/student/grades/${a.id}`)}
-                />,
-              ),
-              cell(
-                "deep",
-                "col-span-2 md:col-span-6 xl:col-span-6",
-                <CoralSkills skills={skills} />,
-              ),
-              cell(
-                "deep",
-                "col-span-2 md:col-span-3 xl:col-span-3",
-                <AiPracticeCard context={aiContext} onStart={openPractice} />,
-              ),
-              cell(
-                "deep",
-                "col-span-2 grid content-start gap-3 sm:gap-4 md:col-span-3 xl:col-span-3",
-                <>
-                  <ProgressCard
-                    lessonsDone={lessonsDone}
-                    lessonTotal={sessions.length}
-                    submitted={submittedCount}
-                    published={published.length}
-                    averageScore={averageScore}
-                  />
-                  <RecentResults
-                    assignments={published}
-                    onOpen={(a) => navigate(`/student/grades/${a.id}`)}
-                  />
-                </>,
-              ),
-            ]}
+            )}
+          </>
+        ) : (
+          <>
+            {cell(
+              "quest",
+              "col-span-2 md:col-span-6 xl:col-span-7",
+              <DailyOceanQuestMap
+                stops={dailyQuestStops}
+                cefrLevel={currentLevel}
+                dolphin={dolphin}
+                onNavigate={navigate}
+              />,
+            )}
+            {cell(
+              "classes",
+              "col-span-2 md:col-span-6 xl:col-span-5",
+              <EnrolledClassesShowcase
+                tracks={tracks}
+                now={now}
+                dolphin={dolphin}
+                onOpenTimetable={() => navigate("/student/timetable")}
+              />,
+            )}
+          </>
+        )}
       </div>
       <PhinPageContextBridge
         syncKey={`student-home:${name}:${mood}:${agenda.length}:${phinSays}:${isNewStudent ? 1 : 0}`}

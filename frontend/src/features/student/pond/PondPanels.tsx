@@ -239,13 +239,13 @@ function StackPurchase({
       >
         {t("purchase.quantity")}
       </label>
-      <div className="flex h-8 overflow-hidden rounded-lg border border-slate-200 bg-white">
+      <div className="flex h-8 overflow-hidden rounded-lg border border-[var(--line)] bg-[var(--surface)]">
         <button
           type="button"
           aria-label={t("purchase.decrease", { item: name })}
           disabled={busy || !valid || quantity <= 1}
           onClick={() => setValue(String(quantity - 1))}
-          className="grid w-8 shrink-0 place-items-center text-slate-600 hover:bg-slate-50 disabled:opacity-40"
+          className="grid w-8 shrink-0 place-items-center text-[var(--ink-2)] hover:bg-[var(--surface-hover)] disabled:opacity-40"
         >
           −
         </button>
@@ -262,7 +262,7 @@ function StackPurchase({
           aria-label={t("purchase.quantityFor", { item: name })}
           aria-invalid={!valid}
           aria-describedby={!affordable ? `${id}-hint` : undefined}
-          className="min-w-0 flex-1 border-x border-slate-200 bg-white px-1 text-center text-xs font-semibold tabular-nums text-slate-800 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+          className="min-w-0 flex-1 border-x border-[var(--line)] bg-[var(--surface)] px-1 text-center text-xs font-semibold tabular-nums text-[var(--ink)] [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
         />
         <button
           type="button"
@@ -356,13 +356,13 @@ export function ShopPanel({
 
   return (
     <div>
-      <div className="mb-3 border-b border-slate-100 pb-2">
+      <div className="mb-3 border-b border-[var(--line)] pb-2">
         <PondFeedingGuide dolphin={dolphin} />
       </div>
 
       <div
         data-pond-shop-toolbar
-        className="sticky top-16 z-10 flex flex-wrap items-center justify-between gap-2 bg-white py-2"
+        className="sticky top-16 z-10 flex flex-wrap items-center justify-between gap-2 bg-[var(--surface)] py-2"
       >
         <div
           className="flex flex-wrap gap-1.5"
@@ -465,7 +465,7 @@ export function ShopPanel({
             data-shop-item={item.key}
             {...hover(item)}
             className={cn(
-              "group relative flex min-w-0 flex-col rounded-xl bg-white p-2.5 ring-1 transition-colors",
+              "group relative flex min-w-0 flex-col rounded-xl bg-[var(--surface)] p-2.5 ring-1 transition-colors",
               RARITY_STYLE[item.rarity].ring,
             )}
           >
@@ -723,7 +723,7 @@ export function WardrobePanel({
                     onClick={() => onEquip("decor", item.key)}
                     aria-pressed={on}
                     className={cn(
-                      "relative flex min-h-[104px] w-28 shrink-0 flex-col items-center rounded-xl border-2 bg-white p-2 transition-colors disabled:opacity-50",
+                      "relative flex min-h-[104px] w-28 shrink-0 flex-col items-center rounded-xl border-2 bg-[var(--surface)] p-2 transition-colors disabled:opacity-50",
                       on
                         ? "border-blue-500 bg-blue-50/40"
                         : "border-slate-200 hover:border-blue-300",
@@ -802,7 +802,7 @@ export function WardrobePanel({
                     }
                     aria-pressed={on}
                     className={cn(
-                      "relative flex min-h-[104px] w-28 shrink-0 flex-col items-center rounded-xl border-2 bg-white p-2 transition-colors disabled:opacity-50",
+                      "relative flex min-h-[104px] w-28 shrink-0 flex-col items-center rounded-xl border-2 bg-[var(--surface)] p-2 transition-colors disabled:opacity-50",
                       on
                         ? "border-blue-500 bg-blue-50/40"
                         : "border-slate-200 hover:border-blue-300",
@@ -899,14 +899,14 @@ export function LeaderboardPanel({ board }: { board: PondLeaderboard | null }) {
   const byPlace = (place: number) => board.top.find((r) => r.rank === place);
 
   return (
-    <div>
+    <div className="w-full space-y-6">
       <section
-        className="rounded-2xl border border-slate-100 bg-white px-3 pb-4 pt-6 sm:px-8 sm:pb-6 sm:pt-8"
+        className="w-full rounded-2xl border border-[var(--line)] bg-[var(--surface)] px-4 pb-6 pt-7 shadow-[var(--shadow-card)] sm:px-8 sm:pb-8 sm:pt-9"
         aria-label={t("ranking.podium")}
       >
         <div
           data-ranking-podium
-          className="mx-auto flex max-w-2xl items-end justify-center gap-2 sm:gap-5"
+          className="mx-auto flex w-full max-w-5xl items-end justify-center gap-3 sm:gap-7"
         >
           {PODIUM.map(({ place, height, tone, number, width }) => {
             const entry = byPlace(place);
@@ -922,7 +922,7 @@ export function LeaderboardPanel({ board }: { board: PondLeaderboard | null }) {
                     <>
                       {place === 1 && (
                         <Crown
-                          className="absolute -top-3 left-1/2 size-6 -translate-x-1/2 text-amber-700 sm:size-7"
+                          className="absolute -top-3 left-1/2 size-6 -translate-x-1/2 text-amber-500 sm:size-7"
                           aria-hidden
                         />
                       )}
@@ -936,7 +936,7 @@ export function LeaderboardPanel({ board }: { board: PondLeaderboard | null }) {
                       />
                     </>
                   ) : (
-                    <p className="mb-3 text-center text-xs text-slate-500">
+                    <p className="mb-3 text-center text-xs text-[var(--ink-3)]">
                       {t("emptySpot")}
                     </p>
                   )}
@@ -955,15 +955,23 @@ export function LeaderboardPanel({ board }: { board: PondLeaderboard | null }) {
             );
           })}
         </div>
-        <div className="mx-auto mt-4 grid max-w-2xl grid-cols-3 gap-2 sm:gap-5">
+        <div className="mx-auto mt-4 grid w-full max-w-5xl grid-cols-3 gap-3 sm:gap-7">
           {PODIUM.map(({ place }) => {
             const entry = byPlace(place);
             return (
-              <div key={place} className="min-w-0 text-center">
+              <div
+                key={place}
+                className={cn(
+                  "min-w-0 rounded-xl border px-2 py-2.5 text-center transition-colors",
+                  entry?.isMe
+                    ? "border-[var(--blue-300)] bg-[var(--surface-2)]"
+                    : "border-transparent",
+                )}
+              >
                 {entry && (
                   <>
                     <p
-                      className="truncate text-sm font-semibold text-slate-900 sm:text-base"
+                      className="truncate text-sm font-semibold text-[var(--ink)] sm:text-base"
                       title={entry.dolphinName}
                     >
                       {entry.dolphinName}
@@ -972,8 +980,8 @@ export function LeaderboardPanel({ board }: { board: PondLeaderboard | null }) {
                       className={cn(
                         "mt-1 truncate text-xs",
                         entry.isMe
-                          ? "font-semibold text-blue-700"
-                          : "text-slate-600",
+                          ? "font-semibold text-[var(--blue-600)]"
+                          : "text-[var(--ink-2)]",
                       )}
                       title={entry.studentName}
                     >
@@ -981,12 +989,12 @@ export function LeaderboardPanel({ board }: { board: PondLeaderboard | null }) {
                     </p>
                     <p
                       data-ranking-score
-                      className="mt-2 text-sm font-bold tabular-nums text-slate-900 sm:text-lg"
+                      className="mt-1.5 text-sm font-bold tabular-nums text-[var(--ink)] sm:text-lg"
                     >
                       {formatKg(
                         entry.weightGrams + (entry.storedNutritionGrams ?? 0),
                       )}
-                      <span className="ml-1 text-xs font-normal text-slate-600">
+                      <span className="ml-1 text-xs font-normal text-[var(--ink-2)]">
                         kg
                       </span>
                     </p>
@@ -999,100 +1007,105 @@ export function LeaderboardPanel({ board }: { board: PondLeaderboard | null }) {
       </section>
 
       {rows.length > 0 && (
-        <h2 className="mb-2 mt-6 text-sm font-semibold text-slate-800">
-          {t("ranking.others")}
-        </h2>
-      )}
-      {rows.length > 0 && (
-        <ol
-          data-ranking-list
-          start={4}
-          className="divide-y divide-slate-100 overflow-hidden rounded-2xl bg-white ring-1 ring-slate-100"
-        >
-          {rows.map((entry) => {
-            const open = selected === entry.rank;
-            const gear = gearList(entry, itemName);
-            return (
-              <li
-                key={`${entry.rank}-${entry.dolphinName}`}
-                className={cn(entry.isMe && "bg-blue-50/70")}
-              >
-                <button
-                  type="button"
-                  onClick={() => setSelected(open ? null : entry.rank)}
-                  aria-expanded={open}
-                  className="flex w-full items-center gap-2 px-3 py-2.5 text-left hover:bg-slate-100 sm:gap-4 sm:px-4"
+        <section className="space-y-3">
+          <h2 className="text-sm font-semibold text-[var(--ink)]">
+            {t("ranking.others")}
+          </h2>
+          <ol
+            data-ranking-list
+            start={4}
+            className="grid grid-cols-1 gap-3 lg:grid-cols-2"
+          >
+            {rows.map((entry) => {
+              const open = selected === entry.rank;
+              const gear = gearList(entry, itemName);
+              return (
+                <li
+                  key={`${entry.rank}-${entry.dolphinName}`}
+                  className={cn(
+                    "overflow-hidden rounded-2xl border shadow-2xs transition-colors",
+                    entry.isMe
+                      ? "border-[var(--blue-300)] bg-[var(--surface-2)]"
+                      : "border-[var(--line)] bg-[var(--surface)]",
+                  )}
                 >
-                  <span className="w-6 shrink-0 text-center text-sm font-semibold tabular-nums text-slate-500 sm:w-8">
-                    {entry.rank}
-                  </span>
-                  <span className="grid w-12 shrink-0 place-items-center sm:w-20">
-                    <PondDolphin
-                      species={entry.species}
-                      equipment={entry.equipment}
-                      stage={entry.stage}
-                      width={78}
-                      className="h-auto max-w-full"
-                    />
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span
-                      className="block truncate font-bold text-slate-800"
-                      title={entry.dolphinName}
-                    >
-                      {entry.dolphinName}
-                      {entry.isMe && (
-                        <span className="ml-2 rounded-full bg-blue-600 px-2 py-0.5 text-[11px] font-semibold text-white">
-                          {t("you")}
-                        </span>
-                      )}
+                  <button
+                    type="button"
+                    onClick={() => setSelected(open ? null : entry.rank)}
+                    aria-expanded={open}
+                    className="flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-[var(--surface-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--blue-500)] sm:gap-4"
+                  >
+                    <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-[var(--surface-2)] text-sm font-semibold tabular-nums text-[var(--ink-2)]">
+                      {entry.rank}
                     </span>
-                    <span
-                      className="block truncate text-xs text-slate-500"
-                      title={entry.studentName}
-                    >
-                      {[
-                        entry.isMe ? null : entry.studentName,
-                        t(`species.${entry.species}.name`, {
-                          defaultValue: entry.species,
-                        }),
-                        t(`stages.${entry.stage}`),
-                      ]
-                        .filter(Boolean)
-                        .join(", ")}
+                    <span className="grid w-14 shrink-0 place-items-center sm:w-20">
+                      <PondDolphin
+                        species={entry.species}
+                        equipment={entry.equipment}
+                        stage={entry.stage}
+                        width={78}
+                        className="h-auto max-w-full"
+                      />
                     </span>
-                  </span>
-                  <span className="hidden text-right text-xs text-slate-500 sm:block">
-                    {t("gearCount", { count: gear.length })}
-                  </span>
-                  <span className="w-20 shrink-0 text-right sm:w-24">
-                    <span className="block text-sm font-semibold tabular-nums text-slate-800 sm:text-base">
-                      {formatKg(
-                        entry.weightGrams + (entry.storedNutritionGrams ?? 0),
-                      )}
+                    <span className="min-w-0 flex-1">
+                      <span
+                        className="block truncate font-bold text-[var(--ink)]"
+                        title={entry.dolphinName}
+                      >
+                        {entry.dolphinName}
+                        {entry.isMe && (
+                          <span className="ml-2 rounded-full bg-blue-600 px-2 py-0.5 text-[11px] font-semibold text-white">
+                            {t("you")}
+                          </span>
+                        )}
+                      </span>
+                      <span
+                        className="block truncate text-xs text-[var(--ink-2)]"
+                        title={entry.studentName}
+                      >
+                        {[
+                          entry.isMe ? null : entry.studentName,
+                          t(`species.${entry.species}.name`, {
+                            defaultValue: entry.species,
+                          }),
+                          t(`stages.${entry.stage}`),
+                        ]
+                          .filter(Boolean)
+                          .join(", ")}
+                      </span>
                     </span>
-                    <span className="block text-[11px] text-slate-500">kg</span>
-                  </span>
-                </button>
-                {open && (
-                  <div className="px-4 pb-3 pl-14 text-sm text-slate-600 sm:pl-[8.5rem]">
-                    {gear.length > 0
-                      ? t("wearing", { list: gear.join(", ") })
-                      : t("wearingNothing")}
-                    <span className="ml-2 text-slate-500">
-                      {t("earnedTotal", { coins: entry.coinsEarnedTotal })}
+                    <span className="hidden text-right text-xs text-[var(--ink-3)] sm:block">
+                      {t("gearCount", { count: gear.length })}
                     </span>
-                  </div>
-                )}
-              </li>
-            );
-          })}
-        </ol>
+                    <span className="w-20 shrink-0 text-right sm:w-24">
+                      <span className="block text-sm font-semibold tabular-nums text-[var(--ink)] sm:text-base">
+                        {formatKg(
+                          entry.weightGrams + (entry.storedNutritionGrams ?? 0),
+                        )}
+                      </span>
+                      <span className="block text-[11px] text-[var(--ink-3)]">kg</span>
+                    </span>
+                  </button>
+                  {open && (
+                    <div className="border-t border-[var(--line)] bg-[var(--surface-2)] px-4 py-2.5 pl-14 text-sm text-[var(--ink-2)] sm:pl-[8.5rem]">
+                      {gear.length > 0
+                        ? t("wearing", { list: gear.join(", ") })
+                        : t("wearingNothing")}
+                      <span className="ml-2 text-[var(--ink-3)]">
+                        {t("earnedTotal", { coins: entry.coinsEarnedTotal })}
+                      </span>
+                    </div>
+                  )}
+                </li>
+              );
+            })}
+          </ol>
+        </section>
       )}
       {board.me && board.me.rank > 10 && (
         <p
           data-ranking-outside
-          className="mt-3 rounded-xl bg-blue-50 p-3 text-sm text-blue-800"
+          className="rounded-2xl border border-[var(--blue-200)] bg-[var(--surface)] p-4 text-sm font-medium text-[var(--blue-700)] shadow-2xs"
         >
           {t("ranking.outside", {
             rank: board.me.rank,
@@ -1103,7 +1116,7 @@ export function LeaderboardPanel({ board }: { board: PondLeaderboard | null }) {
           })}
         </p>
       )}
-      <p className="mt-3 text-center text-xs text-slate-600">
+      <p className="text-center text-xs text-[var(--ink-3)]">
         {t("boardTotal", { count: board.totalDolphins })}
       </p>
     </div>
@@ -1124,7 +1137,7 @@ function StreakWeek({ streak }: { streak: number }) {
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <span className="grid h-12 w-12 shrink-0 place-items-center overflow-visible rounded-2xl border border-[var(--blue-100)] bg-white shadow-2xs">
+          <span className="grid h-12 w-12 shrink-0 place-items-center overflow-visible rounded-2xl border border-[var(--blue-100)] bg-[var(--surface)] shadow-2xs">
             <StreakFlame size={32} active={streak > 0} />
           </span>
           <div>
@@ -1138,7 +1151,7 @@ function StreakWeek({ streak }: { streak: number }) {
             </p>
           </div>
         </div>
-        <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--blue-100)] bg-white px-3 py-1 text-xs font-extrabold tabular-nums text-[var(--blue-900)] shadow-2xs">
+        <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--blue-100)] bg-[var(--surface)] px-3 py-1 text-xs font-extrabold tabular-nums text-[var(--blue-900)] shadow-2xs">
           <StreakFlame size={18} active={streak > 0} />
           {today}/{week.length}
         </span>
@@ -1184,7 +1197,7 @@ function StreakWeek({ streak }: { streak: number }) {
                       ? "border-amber-300/90 bg-gradient-to-b from-amber-50 to-white text-amber-950"
                       : done
                         ? "border-emerald-200/90 bg-emerald-50/45 text-emerald-900"
-                        : "border-[var(--blue-100)] bg-white text-[var(--blue-950)]",
+                        : "border-[var(--blue-100)] bg-[var(--surface)] text-[var(--blue-950)]",
                 )}
               >
                 <span
@@ -1337,7 +1350,7 @@ export function EarnPanel({ streak = 0 }: { streak?: number }) {
         {rules.map(({ icon: Icon, title, coins, body, to, cta }) => {
           const content = (
             <>
-              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-white text-blue-600 shadow-sm">
+              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[var(--surface)] text-blue-600 shadow-sm">
                 <Icon className="h-5 w-5" aria-hidden />
               </span>
               <span className="flex min-w-0 flex-1 flex-col">
@@ -1368,7 +1381,7 @@ export function EarnPanel({ streak = 0 }: { streak?: number }) {
               {to ? (
                 <Link
                   to={to}
-                  className="group flex h-full gap-3 rounded-2xl bg-slate-50 p-4 ring-1 ring-transparent transition hover:-translate-y-0.5 hover:bg-white hover:shadow-md hover:ring-blue-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+                  className="group flex h-full gap-3 rounded-2xl bg-[var(--surface-2)] p-4 ring-1 ring-transparent transition hover:-translate-y-0.5 hover:bg-[var(--surface)] hover:shadow-md hover:ring-[var(--blue-100)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
                 >
                   {content}
                 </Link>
@@ -1595,7 +1608,7 @@ export function CollectionPanel({
         </div>
         <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-white/25">
           <div
-            className="h-full rounded-full bg-white"
+            className="h-full rounded-full bg-[var(--surface)]"
             style={{
               width: `${collectable.length ? Math.round((ownedCount / collectable.length) * 100) : 0}%`,
             }}
@@ -1621,7 +1634,7 @@ export function CollectionPanel({
                     ? "bg-emerald-50 ring-emerald-200"
                     : state === "ready"
                       ? "bg-amber-50 ring-amber-300"
-                      : "bg-white ring-slate-200",
+                      : "bg-[var(--surface)] ring-[var(--line)]",
                 )}
               >
                 <div className="flex items-start justify-between gap-2">

@@ -508,6 +508,8 @@
         "emptyAlert": "Vui lòng nhập ít nhất 1 câu hoặc từ tiếng Anh.",
         "previewLabel": "Xem trước các từ sẽ rơi:",
         "quickSampleBtn": "Chèn mẫu nhanh",
+        "quickSampleTitle": "Giao tiếp & Ngữ pháp Cốt lõi Hằng ngày",
+        "quickSampleContent": "I usually walk to school with my friends. | Tôi thường đi bộ đến trường cùng bạn bè.\nShe reads two English books every month. | Cô ấy đọc hai quyển sách tiếng Anh mỗi tháng.\nIf it rains tomorrow, we will study inside. | Nếu ngày mai trời mưa, chúng tôi sẽ học trong nhà.\nThey visited the museum last Sunday morning. | Họ đã tham quan bảo tàng vào sáng Chủ nhật tuần trước.",
         "cancelBtn": "Hủy",
         "createAndPlayBtn": "Tạo Bộ & Bắn Ngay",
         "successToast": "Đã tạo bộ \"{{title}}\" thành công!"
@@ -9848,6 +9850,7 @@
       "levelProgress": "Nói {{level}}: {{count}}/3 buổi hợp lệ, trung bình {{average}} (cần 75, không buổi nào dưới 60).",
       "callReport": "Báo cáo cuộc gọi",
       "clearSounds": "Độ rõ của âm",
+      "sounds": "Âm thanh:",
       "fluency": "Độ lưu loát",
       "grammar": "Ngữ pháp",
       "goals": "Mục tiêu bài học",

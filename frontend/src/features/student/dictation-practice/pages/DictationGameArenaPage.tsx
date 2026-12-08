@@ -411,7 +411,7 @@ export default function DictationGameArenaPage() {
               onClick={() => handleCompleteRound(lastCompletedPayload)}
               className={buttonClassName({ variant: "primary", size: "sm" })}
             >
-              {t("retry", { ns: "common", defaultValue: "Thử lại" })}
+              {t("retry", { ns: "common", defaultValue: "Retry" })}
             </button>
             <button
               type="button"

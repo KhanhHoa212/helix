@@ -34446,5 +34446,2701 @@
         ]
       }
     ]
+  },
+  {
+    "id": 13,
+    "slug": "primary-animals-pets",
+    "title": "Animals, Pets & Cute Wildlife",
+    "description": "Short, joyful A1 sentences about friendly pets, garden creatures, and zoo animals for Grade 1-5 learners.",
+    "category": "Environment",
+    "cefrLevel": "A1",
+    "topicTag": "Cap 1 - Animals & Pets",
+    "estimatedMinutes": 12,
+    "items": [
+      {
+        "id": 2321,
+        "orderIndex": 1,
+        "englishText": "A brown puppy likes playing in the sunny garden.",
+        "vietnameseMeaning": "Một chú chó con lông nâu thích nô đùa trong khu vườn nắng.",
+        "ipaTranscription": "ˈpʌpi · ˈɡɑːrdn · ˈhæpi",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 1,
+        "focusWords": [
+          {
+            "word": "puppy",
+            "ipa": "/ˈpʌpi/",
+            "meaningVi": "chó con"
+          },
+          {
+            "word": "garden",
+            "ipa": "/ˈɡɑːrdn/",
+            "meaningVi": "khu vườn"
+          },
+          {
+            "word": "happy",
+            "ipa": "/ˈhæpi/",
+            "meaningVi": "vui vẻ"
+          }
+        ]
+      },
+      {
+        "id": 2322,
+        "orderIndex": 2,
+        "englishText": "Look at the brown puppy drinking clean fresh water.",
+        "vietnameseMeaning": "Nhìn kìa, chú chó con lông nâu đang uống nước sạch mát lành.",
+        "ipaTranscription": "ˈpʌpi · ˈwɔːtər · smɔːl",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 1,
+        "focusWords": [
+          {
+            "word": "puppy",
+            "ipa": "/ˈpʌpi/",
+            "meaningVi": "chó con"
+          },
+          {
+            "word": "water",
+            "ipa": "/ˈwɔːtər/",
+            "meaningVi": "nước"
+          },
+          {
+            "word": "small",
+            "ipa": "/smɔːl/",
+            "meaningVi": "nhỏ nhắn"
+          }
+        ]
+      },
+      {
+        "id": 2323,
+        "orderIndex": 3,
+        "englishText": "A white kitten likes playing in the sunny garden.",
+        "vietnameseMeaning": "Một chú mèo con trắng muốt thích nô đùa trong khu vườn nắng.",
+        "ipaTranscription": "ˈkɪtn · ˈɡɑːrdn · ˈhæpi",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 1,
+        "focusWords": [
+          {
+            "word": "kitten",
+            "ipa": "/ˈkɪtn/",
+            "meaningVi": "mèo con"
+          },
+          {
+            "word": "garden",
+            "ipa": "/ˈɡɑːrdn/",
+            "meaningVi": "khu vườn"
+          },
+          {
+            "word": "happy",
+            "ipa": "/ˈhæpi/",
+            "meaningVi": "vui vẻ"
+          }
+        ]
+      },
+      {
+        "id": 2324,
+        "orderIndex": 4,
+        "englishText": "Look at the white kitten drinking clean fresh water.",
+        "vietnameseMeaning": "Nhìn kìa, chú mèo con trắng muốt đang uống nước sạch mát lành.",
+        "ipaTranscription": "ˈkɪtn · ˈwɔːtər · smɔːl",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 1,
+        "focusWords": [
+          {
+            "word": "kitten",
+            "ipa": "/ˈkɪtn/",
+            "meaningVi": "mèo con"
+          },
+          {
+            "word": "water",
+            "ipa": "/ˈwɔːtər/",
+            "meaningVi": "nước"
+          },
+          {
+            "word": "small",
+            "ipa": "/smɔːl/",
+            "meaningVi": "nhỏ nhắn"
+          }
+        ]
+      },
+      {
+        "id": 2325,
+        "orderIndex": 5,
+        "englishText": "A soft rabbit likes playing in the sunny garden.",
+        "vietnameseMeaning": "Một chú thỏ lông mềm thích nô đùa trong khu vườn nắng.",
+        "ipaTranscription": "ˈræbɪt · ˈɡɑːrdn · ˈhæpi",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 1,
+        "focusWords": [
+          {
+            "word": "rabbit",
+            "ipa": "/ˈræbɪt/",
+            "meaningVi": "con thỏ"
+          },
+          {
+            "word": "garden",
+            "ipa": "/ˈɡɑːrdn/",
+            "meaningVi": "khu vườn"
+          },
+          {
+            "word": "happy",
+            "ipa": "/ˈhæpi/",
+            "meaningVi": "vui vẻ"
+          }
+        ]
+      },
+      {
+        "id": 2326,
+        "orderIndex": 6,
+        "englishText": "Look at the soft rabbit drinking clean fresh water.",
+        "vietnameseMeaning": "Nhìn kìa, chú thỏ lông mềm đang uống nước sạch mát lành.",
+        "ipaTranscription": "ˈræbɪt · ˈwɔːtər · smɔːl",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 1,
+        "focusWords": [
+          {
+            "word": "rabbit",
+            "ipa": "/ˈræbɪt/",
+            "meaningVi": "con thỏ"
+          },
+          {
+            "word": "water",
+            "ipa": "/ˈwɔːtər/",
+            "meaningVi": "nước"
+          },
+          {
+            "word": "small",
+            "ipa": "/smɔːl/",
+            "meaningVi": "nhỏ nhắn"
+          }
+        ]
+      },
+      {
+        "id": 2327,
+        "orderIndex": 7,
+        "englishText": "A yellow duck likes playing in the sunny garden.",
+        "vietnameseMeaning": "Một chú vịt vàng nhỏ thích nô đùa trong khu vườn nắng.",
+        "ipaTranscription": "dʌk · ˈɡɑːrdn · ˈhæpi",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 1,
+        "focusWords": [
+          {
+            "word": "duck",
+            "ipa": "/dʌk/",
+            "meaningVi": "con vịt"
+          },
+          {
+            "word": "garden",
+            "ipa": "/ˈɡɑːrdn/",
+            "meaningVi": "khu vườn"
+          },
+          {
+            "word": "happy",
+            "ipa": "/ˈhæpi/",
+            "meaningVi": "vui vẻ"
+          }
+        ]
+      },
+      {
+        "id": 2328,
+        "orderIndex": 8,
+        "englishText": "Look at the yellow duck drinking clean fresh water.",
+        "vietnameseMeaning": "Nhìn kìa, chú vịt vàng nhỏ đang uống nước sạch mát lành.",
+        "ipaTranscription": "dʌk · ˈwɔːtər · smɔːl",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 1,
+        "focusWords": [
+          {
+            "word": "duck",
+            "ipa": "/dʌk/",
+            "meaningVi": "con vịt"
+          },
+          {
+            "word": "water",
+            "ipa": "/ˈwɔːtər/",
+            "meaningVi": "nước"
+          },
+          {
+            "word": "small",
+            "ipa": "/smɔːl/",
+            "meaningVi": "nhỏ nhắn"
+          }
+        ]
+      },
+      {
+        "id": 2329,
+        "orderIndex": 9,
+        "englishText": "A little blue bird likes playing in the sunny garden.",
+        "vietnameseMeaning": "Một chú chim xanh bé nhỏ thích nô đùa trong khu vườn nắng.",
+        "ipaTranscription": "bɜːrd · ˈɡɑːrdn · ˈhæpi",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 1,
+        "focusWords": [
+          {
+            "word": "bird",
+            "ipa": "/bɜːrd/",
+            "meaningVi": "con chim"
+          },
+          {
+            "word": "garden",
+            "ipa": "/ˈɡɑːrdn/",
+            "meaningVi": "khu vườn"
+          },
+          {
+            "word": "happy",
+            "ipa": "/ˈhæpi/",
+            "meaningVi": "vui vẻ"
+          }
+        ]
+      },
+      {
+        "id": 2330,
+        "orderIndex": 10,
+        "englishText": "Look at the little blue bird drinking clean fresh water.",
+        "vietnameseMeaning": "Nhìn kìa, chú chim xanh bé nhỏ đang uống nước sạch mát lành.",
+        "ipaTranscription": "bɜːrd · ˈwɔːtər · smɔːl",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 1,
+        "focusWords": [
+          {
+            "word": "bird",
+            "ipa": "/bɜːrd/",
+            "meaningVi": "con chim"
+          },
+          {
+            "word": "water",
+            "ipa": "/ˈwɔːtər/",
+            "meaningVi": "nước"
+          },
+          {
+            "word": "small",
+            "ipa": "/smɔːl/",
+            "meaningVi": "nhỏ nhắn"
+          }
+        ]
+      },
+      {
+        "id": 2331,
+        "orderIndex": 11,
+        "englishText": "A clever ocean dolphin likes playing in the sunny garden.",
+        "vietnameseMeaning": "Một chú cá heo đại dương thông minh thích nô đùa trong khu vườn nắng.",
+        "ipaTranscription": "ˈdɒlfɪn · ˈɡɑːrdn · ˈhæpi",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 1,
+        "focusWords": [
+          {
+            "word": "dolphin",
+            "ipa": "/ˈdɒlfɪn/",
+            "meaningVi": "cá heo"
+          },
+          {
+            "word": "garden",
+            "ipa": "/ˈɡɑːrdn/",
+            "meaningVi": "khu vườn"
+          },
+          {
+            "word": "happy",
+            "ipa": "/ˈhæpi/",
+            "meaningVi": "vui vẻ"
+          }
+        ]
+      },
+      {
+        "id": 2332,
+        "orderIndex": 12,
+        "englishText": "Look at the clever ocean dolphin drinking clean fresh water.",
+        "vietnameseMeaning": "Nhìn kìa, chú cá heo đại dương thông minh đang uống nước sạch mát lành.",
+        "ipaTranscription": "ˈdɒlfɪn · ˈwɔːtər · smɔːl",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 1,
+        "focusWords": [
+          {
+            "word": "dolphin",
+            "ipa": "/ˈdɒlfɪn/",
+            "meaningVi": "cá heo"
+          },
+          {
+            "word": "water",
+            "ipa": "/ˈwɔːtər/",
+            "meaningVi": "nước"
+          },
+          {
+            "word": "small",
+            "ipa": "/smɔːl/",
+            "meaningVi": "nhỏ nhắn"
+          }
+        ]
+      },
+      {
+        "id": 2333,
+        "orderIndex": 13,
+        "englishText": "A green garden turtle likes playing in the sunny garden.",
+        "vietnameseMeaning": "Một chú rùa vườn xanh thích nô đùa trong khu vườn nắng.",
+        "ipaTranscription": "ˈtɜːrtl · ˈɡɑːrdn · ˈhæpi",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 1,
+        "focusWords": [
+          {
+            "word": "turtle",
+            "ipa": "/ˈtɜːrtl/",
+            "meaningVi": "con rùa"
+          },
+          {
+            "word": "garden",
+            "ipa": "/ˈɡɑːrdn/",
+            "meaningVi": "khu vườn"
+          },
+          {
+            "word": "happy",
+            "ipa": "/ˈhæpi/",
+            "meaningVi": "vui vẻ"
+          }
+        ]
+      },
+      {
+        "id": 2334,
+        "orderIndex": 14,
+        "englishText": "Look at the green garden turtle drinking clean fresh water.",
+        "vietnameseMeaning": "Nhìn kìa, chú rùa vườn xanh đang uống nước sạch mát lành.",
+        "ipaTranscription": "ˈtɜːrtl · ˈwɔːtər · smɔːl",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 1,
+        "focusWords": [
+          {
+            "word": "turtle",
+            "ipa": "/ˈtɜːrtl/",
+            "meaningVi": "con rùa"
+          },
+          {
+            "word": "water",
+            "ipa": "/ˈwɔːtər/",
+            "meaningVi": "nước"
+          },
+          {
+            "word": "small",
+            "ipa": "/smɔːl/",
+            "meaningVi": "nhỏ nhắn"
+          }
+        ]
+      },
+      {
+        "id": 2335,
+        "orderIndex": 15,
+        "englishText": "A orange goldfish likes playing in the sunny garden.",
+        "vietnameseMeaning": "Một chú cá vàng màu cam thích nô đùa trong khu vườn nắng.",
+        "ipaTranscription": "fɪʃ · ˈɡɑːrdn · ˈhæpi",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 1,
+        "focusWords": [
+          {
+            "word": "fish",
+            "ipa": "/fɪʃ/",
+            "meaningVi": "con cá"
+          },
+          {
+            "word": "garden",
+            "ipa": "/ˈɡɑːrdn/",
+            "meaningVi": "khu vườn"
+          },
+          {
+            "word": "happy",
+            "ipa": "/ˈhæpi/",
+            "meaningVi": "vui vẻ"
+          }
+        ]
+      },
+      {
+        "id": 2336,
+        "orderIndex": 16,
+        "englishText": "Look at the orange goldfish drinking clean fresh water.",
+        "vietnameseMeaning": "Nhìn kìa, chú cá vàng màu cam đang uống nước sạch mát lành.",
+        "ipaTranscription": "fɪʃ · ˈwɔːtər · smɔːl",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 1,
+        "focusWords": [
+          {
+            "word": "fish",
+            "ipa": "/fɪʃ/",
+            "meaningVi": "con cá"
+          },
+          {
+            "word": "water",
+            "ipa": "/ˈwɔːtər/",
+            "meaningVi": "nước"
+          },
+          {
+            "word": "small",
+            "ipa": "/smɔːl/",
+            "meaningVi": "nhỏ nhắn"
+          }
+        ]
+      },
+      {
+        "id": 2337,
+        "orderIndex": 17,
+        "englishText": "Children love seeing the cute panda near green trees.",
+        "vietnameseMeaning": "Các bạn nhỏ rất thích ngắm gấu trúc dễ thương bên hàng cây xanh.",
+        "ipaTranscription": "ˈpændə · kjuːt · ˈhæpi",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "panda",
+            "ipa": "/ˈpændə/",
+            "meaningVi": "gấu trúc"
+          },
+          {
+            "word": "cute",
+            "ipa": "/kjuːt/",
+            "meaningVi": "dễ thương"
+          },
+          {
+            "word": "happy",
+            "ipa": "/ˈhæpi/",
+            "meaningVi": "vui vẻ"
+          }
+        ]
+      },
+      {
+        "id": 2338,
+        "orderIndex": 18,
+        "englishText": "We drew a cute panda in our nature notebook today.",
+        "vietnameseMeaning": "Hôm nay chúng em đã vẽ một gấu trúc dễ thương vào vở tự nhiên.",
+        "ipaTranscription": "ˈpændə · smɔːl",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "panda",
+            "ipa": "/ˈpændə/",
+            "meaningVi": "gấu trúc"
+          },
+          {
+            "word": "small",
+            "ipa": "/smɔːl/",
+            "meaningVi": "nhỏ nhắn"
+          }
+        ]
+      },
+      {
+        "id": 2339,
+        "orderIndex": 19,
+        "englishText": "Children love seeing the playful monkey near green trees.",
+        "vietnameseMeaning": "Các bạn nhỏ rất thích ngắm chú khỉ tinh nghịch bên hàng cây xanh.",
+        "ipaTranscription": "ˈmʌŋki · kjuːt · ˈhæpi",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "monkey",
+            "ipa": "/ˈmʌŋki/",
+            "meaningVi": "con khỉ"
+          },
+          {
+            "word": "cute",
+            "ipa": "/kjuːt/",
+            "meaningVi": "dễ thương"
+          },
+          {
+            "word": "happy",
+            "ipa": "/ˈhæpi/",
+            "meaningVi": "vui vẻ"
+          }
+        ]
+      },
+      {
+        "id": 2340,
+        "orderIndex": 20,
+        "englishText": "We drew a playful monkey in our nature notebook today.",
+        "vietnameseMeaning": "Hôm nay chúng em đã vẽ một chú khỉ tinh nghịch vào vở tự nhiên.",
+        "ipaTranscription": "ˈmʌŋki · smɔːl",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "monkey",
+            "ipa": "/ˈmʌŋki/",
+            "meaningVi": "con khỉ"
+          },
+          {
+            "word": "small",
+            "ipa": "/smɔːl/",
+            "meaningVi": "nhỏ nhắn"
+          }
+        ]
+      },
+      {
+        "id": 2341,
+        "orderIndex": 21,
+        "englishText": "Children love seeing the big grey elephant near green trees.",
+        "vietnameseMeaning": "Các bạn nhỏ rất thích ngắm chú voi xám to lớn bên hàng cây xanh.",
+        "ipaTranscription": "ˈelɪfənt · kjuːt · ˈhæpi",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "elephant",
+            "ipa": "/ˈelɪfənt/",
+            "meaningVi": "con voi"
+          },
+          {
+            "word": "cute",
+            "ipa": "/kjuːt/",
+            "meaningVi": "dễ thương"
+          },
+          {
+            "word": "happy",
+            "ipa": "/ˈhæpi/",
+            "meaningVi": "vui vẻ"
+          }
+        ]
+      },
+      {
+        "id": 2342,
+        "orderIndex": 22,
+        "englishText": "We drew a big grey elephant in our nature notebook today.",
+        "vietnameseMeaning": "Hôm nay chúng em đã vẽ một chú voi xám to lớn vào vở tự nhiên.",
+        "ipaTranscription": "ˈelɪfənt · smɔːl",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "elephant",
+            "ipa": "/ˈelɪfənt/",
+            "meaningVi": "con voi"
+          },
+          {
+            "word": "small",
+            "ipa": "/smɔːl/",
+            "meaningVi": "nhỏ nhắn"
+          }
+        ]
+      },
+      {
+        "id": 2343,
+        "orderIndex": 23,
+        "englishText": "Children love seeing the golden zoo lion near green trees.",
+        "vietnameseMeaning": "Các bạn nhỏ rất thích ngắm sư tử vàng ở sở thú bên hàng cây xanh.",
+        "ipaTranscription": "ˈlaɪən · kjuːt · ˈhæpi",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "lion",
+            "ipa": "/ˈlaɪən/",
+            "meaningVi": "sư tử"
+          },
+          {
+            "word": "cute",
+            "ipa": "/kjuːt/",
+            "meaningVi": "dễ thương"
+          },
+          {
+            "word": "happy",
+            "ipa": "/ˈhæpi/",
+            "meaningVi": "vui vẻ"
+          }
+        ]
+      },
+      {
+        "id": 2344,
+        "orderIndex": 24,
+        "englishText": "We drew a golden zoo lion in our nature notebook today.",
+        "vietnameseMeaning": "Hôm nay chúng em đã vẽ một sư tử vàng ở sở thú vào vở tự nhiên.",
+        "ipaTranscription": "ˈlaɪən · smɔːl",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "lion",
+            "ipa": "/ˈlaɪən/",
+            "meaningVi": "sư tử"
+          },
+          {
+            "word": "small",
+            "ipa": "/smɔːl/",
+            "meaningVi": "nhỏ nhắn"
+          }
+        ]
+      },
+      {
+        "id": 2345,
+        "orderIndex": 25,
+        "englishText": "Children love seeing the small pond frog near green trees.",
+        "vietnameseMeaning": "Các bạn nhỏ rất thích ngắm chú ếch nhỏ dưới hồ bên hàng cây xanh.",
+        "ipaTranscription": "frɒɡ · kjuːt · ˈhæpi",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "frog",
+            "ipa": "/frɒɡ/",
+            "meaningVi": "con ếch"
+          },
+          {
+            "word": "cute",
+            "ipa": "/kjuːt/",
+            "meaningVi": "dễ thương"
+          },
+          {
+            "word": "happy",
+            "ipa": "/ˈhæpi/",
+            "meaningVi": "vui vẻ"
+          }
+        ]
+      },
+      {
+        "id": 2346,
+        "orderIndex": 26,
+        "englishText": "We drew a small pond frog in our nature notebook today.",
+        "vietnameseMeaning": "Hôm nay chúng em đã vẽ một chú ếch nhỏ dưới hồ vào vở tự nhiên.",
+        "ipaTranscription": "frɒɡ · smɔːl",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "frog",
+            "ipa": "/frɒɡ/",
+            "meaningVi": "con ếch"
+          },
+          {
+            "word": "small",
+            "ipa": "/smɔːl/",
+            "meaningVi": "nhỏ nhắn"
+          }
+        ]
+      },
+      {
+        "id": 2347,
+        "orderIndex": 27,
+        "englishText": "Children love seeing the bright butterfly near green trees.",
+        "vietnameseMeaning": "Các bạn nhỏ rất thích ngắm chú bướm sặc sỡ bên hàng cây xanh.",
+        "ipaTranscription": "ˈbʌtərflaɪ · kjuːt · ˈhæpi",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "butterfly",
+            "ipa": "/ˈbʌtərflaɪ/",
+            "meaningVi": "bướm xinh"
+          },
+          {
+            "word": "cute",
+            "ipa": "/kjuːt/",
+            "meaningVi": "dễ thương"
+          },
+          {
+            "word": "happy",
+            "ipa": "/ˈhæpi/",
+            "meaningVi": "vui vẻ"
+          }
+        ]
+      },
+      {
+        "id": 2348,
+        "orderIndex": 28,
+        "englishText": "We drew a bright butterfly in our nature notebook today.",
+        "vietnameseMeaning": "Hôm nay chúng em đã vẽ một chú bướm sặc sỡ vào vở tự nhiên.",
+        "ipaTranscription": "ˈbʌtərflaɪ · smɔːl",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "butterfly",
+            "ipa": "/ˈbʌtərflaɪ/",
+            "meaningVi": "bướm xinh"
+          },
+          {
+            "word": "small",
+            "ipa": "/smɔːl/",
+            "meaningVi": "nhỏ nhắn"
+          }
+        ]
+      },
+      {
+        "id": 2349,
+        "orderIndex": 29,
+        "englishText": "The happy dolphin can jump above the blue water.",
+        "vietnameseMeaning": "Chú cá heo vui vẻ có thể nhảy vọt lên khỏi làn nước xanh.",
+        "ipaTranscription": "ˈdɒlfɪn · dʒʌmp · ˈwɔːtər",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "dolphin",
+            "ipa": "/ˈdɒlfɪn/",
+            "meaningVi": "cá heo"
+          },
+          {
+            "word": "jump",
+            "ipa": "/dʒʌmp/",
+            "meaningVi": "nhảy"
+          },
+          {
+            "word": "water",
+            "ipa": "/ˈwɔːtər/",
+            "meaningVi": "nước"
+          }
+        ]
+      },
+      {
+        "id": 2350,
+        "orderIndex": 30,
+        "englishText": "A small green frog sits quietly on a big leaf.",
+        "vietnameseMeaning": "Một chú ếch xanh nhỏ ngồi yên lặng trên chiếc lá to.",
+        "ipaTranscription": "frɒɡ · smɔːl",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "frog",
+            "ipa": "/frɒɡ/",
+            "meaningVi": "con ếch"
+          },
+          {
+            "word": "small",
+            "ipa": "/smɔːl/",
+            "meaningVi": "nhỏ nhắn"
+          }
+        ]
+      },
+      {
+        "id": 2351,
+        "orderIndex": 31,
+        "englishText": "My rabbit eats one fresh orange carrot every morning.",
+        "vietnameseMeaning": "Chú thỏ của em ăn một củ cà rốt cam tươi mỗi sáng.",
+        "ipaTranscription": "ˈræbɪt · ˈkærət",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "rabbit",
+            "ipa": "/ˈræbɪt/",
+            "meaningVi": "con thỏ"
+          },
+          {
+            "word": "carrot",
+            "ipa": "/ˈkærət/",
+            "meaningVi": "cà rốt"
+          }
+        ]
+      },
+      {
+        "id": 2352,
+        "orderIndex": 32,
+        "englishText": "Two yellow ducks swim together in the clear pond.",
+        "vietnameseMeaning": "Hai chú vịt vàng cùng nhau bơi lội dưới hồ nước trong.",
+        "ipaTranscription": "dʌk · swɪm",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "duck",
+            "ipa": "/dʌk/",
+            "meaningVi": "con vịt"
+          },
+          {
+            "word": "swim",
+            "ipa": "/swɪm/",
+            "meaningVi": "bơi lội"
+          }
+        ]
+      },
+      {
+        "id": 2353,
+        "orderIndex": 33,
+        "englishText": "Three little birds sing sweet morning songs in the garden.",
+        "vietnameseMeaning": "Ba chú chim nhỏ hót những khúc ca buổi sáng êm dịu trong vườn.",
+        "ipaTranscription": "bɜːrd · ˈɡɑːrdn",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 3,
+        "focusWords": [
+          {
+            "word": "bird",
+            "ipa": "/bɜːrd/",
+            "meaningVi": "con chim"
+          },
+          {
+            "word": "garden",
+            "ipa": "/ˈɡɑːrdn/",
+            "meaningVi": "khu vườn"
+          }
+        ]
+      },
+      {
+        "id": 2354,
+        "orderIndex": 34,
+        "englishText": "A clever monkey likes eating sweet yellow bananas.",
+        "vietnameseMeaning": "Chú khỉ thông minh thích ăn những quả chuối vàng ngọt.",
+        "ipaTranscription": "ˈmʌŋki · bəˈnɑːnə",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 3,
+        "focusWords": [
+          {
+            "word": "monkey",
+            "ipa": "/ˈmʌŋki/",
+            "meaningVi": "con khỉ"
+          },
+          {
+            "word": "banana",
+            "ipa": "/bəˈnɑːnə/",
+            "meaningVi": "quả chuối"
+          }
+        ]
+      },
+      {
+        "id": 2355,
+        "orderIndex": 35,
+        "englishText": "Every bright butterfly flies gently from flower to flower.",
+        "vietnameseMeaning": "Mỗi chú bướm sặc sỡ bay nhẹ nhàng từ bông hoa này sang bông hoa khác.",
+        "ipaTranscription": "ˈbʌtərflaɪ · flaɪ",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 3,
+        "focusWords": [
+          {
+            "word": "butterfly",
+            "ipa": "/ˈbʌtərflaɪ/",
+            "meaningVi": "bướm xinh"
+          },
+          {
+            "word": "fly",
+            "ipa": "/flaɪ/",
+            "meaningVi": "bay"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": 14,
+    "slug": "primary-family-home",
+    "title": "Family, Rooms & Cozy Home",
+    "description": "Everyday A1 English sentences about family members, rooms in a house, and warm daily routines.",
+    "category": "DailyLife",
+    "cefrLevel": "A1",
+    "topicTag": "Cap 1 - Family & Home",
+    "estimatedMinutes": 12,
+    "items": [
+      {
+        "id": 2356,
+        "orderIndex": 1,
+        "englishText": "My mother reads bedtime stories in the warm bedroom.",
+        "vietnameseMeaning": "Mẹ của em đọc truyện trước giờ ngủ trong phòng ngủ ấm áp.",
+        "ipaTranscription": "ˈmʌðər · ˈbedruːm · riːd",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 1,
+        "focusWords": [
+          {
+            "word": "mother",
+            "ipa": "/ˈmʌðər/",
+            "meaningVi": "mẹ"
+          },
+          {
+            "word": "bedroom",
+            "ipa": "/ˈbedruːm/",
+            "meaningVi": "phòng ngủ"
+          },
+          {
+            "word": "read",
+            "ipa": "/riːd/",
+            "meaningVi": "đọc"
+          }
+        ]
+      },
+      {
+        "id": 2357,
+        "orderIndex": 2,
+        "englishText": "My mother cleans the sunny living room table.",
+        "vietnameseMeaning": "Mẹ của em lau sạch bàn phòng khách tràn ngập nắng.",
+        "ipaTranscription": "ˈmʌðər · ˈlɪvɪŋ · kliːn",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 1,
+        "focusWords": [
+          {
+            "word": "mother",
+            "ipa": "/ˈmʌðər/",
+            "meaningVi": "mẹ"
+          },
+          {
+            "word": "living",
+            "ipa": "/ˈlɪvɪŋ/",
+            "meaningVi": "phòng khách"
+          },
+          {
+            "word": "clean",
+            "ipa": "/kliːn/",
+            "meaningVi": "sạch sẽ"
+          }
+        ]
+      },
+      {
+        "id": 2358,
+        "orderIndex": 3,
+        "englishText": "My mother cooks hot delicious soup in the kitchen.",
+        "vietnameseMeaning": "Mẹ của em nấu súp nóng thơm ngon trong nhà bếp.",
+        "ipaTranscription": "ˈmʌðər · ˈkɪtʃɪn · kʊk",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "mother",
+            "ipa": "/ˈmʌðər/",
+            "meaningVi": "mẹ"
+          },
+          {
+            "word": "kitchen",
+            "ipa": "/ˈkɪtʃɪn/",
+            "meaningVi": "nhà bếp"
+          },
+          {
+            "word": "cook",
+            "ipa": "/kʊk/",
+            "meaningVi": "nấu ăn"
+          }
+        ]
+      },
+      {
+        "id": 2359,
+        "orderIndex": 4,
+        "englishText": "My mother opens the big window every morning.",
+        "vietnameseMeaning": "Mẹ của em mở khung cửa sổ lớn mỗi buổi sáng.",
+        "ipaTranscription": "ˈmʌðər · ˈwɪndəʊ · wɔːrm",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "mother",
+            "ipa": "/ˈmʌðər/",
+            "meaningVi": "mẹ"
+          },
+          {
+            "word": "window",
+            "ipa": "/ˈwɪndəʊ/",
+            "meaningVi": "cửa sổ"
+          },
+          {
+            "word": "warm",
+            "ipa": "/wɔːrm/",
+            "meaningVi": "ấm áp"
+          }
+        ]
+      },
+      {
+        "id": 2360,
+        "orderIndex": 5,
+        "englishText": "My mother shares happy stories at family dinner.",
+        "vietnameseMeaning": "Mẹ của em chia sẻ những câu chuyện vui trong bữa tối gia đình.",
+        "ipaTranscription": "ˈmʌðər · ˈdɪnər · ˈfæməli",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "mother",
+            "ipa": "/ˈmʌðər/",
+            "meaningVi": "mẹ"
+          },
+          {
+            "word": "dinner",
+            "ipa": "/ˈdɪnər/",
+            "meaningVi": "bữa tối"
+          },
+          {
+            "word": "family",
+            "ipa": "/ˈfæməli/",
+            "meaningVi": "gia đình"
+          }
+        ]
+      },
+      {
+        "id": 2361,
+        "orderIndex": 6,
+        "englishText": "My father reads bedtime stories in the warm bedroom.",
+        "vietnameseMeaning": "Bố của em đọc truyện trước giờ ngủ trong phòng ngủ ấm áp.",
+        "ipaTranscription": "ˈfɑːðər · ˈbedruːm · riːd",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 1,
+        "focusWords": [
+          {
+            "word": "father",
+            "ipa": "/ˈfɑːðər/",
+            "meaningVi": "bố"
+          },
+          {
+            "word": "bedroom",
+            "ipa": "/ˈbedruːm/",
+            "meaningVi": "phòng ngủ"
+          },
+          {
+            "word": "read",
+            "ipa": "/riːd/",
+            "meaningVi": "đọc"
+          }
+        ]
+      },
+      {
+        "id": 2362,
+        "orderIndex": 7,
+        "englishText": "My father cleans the sunny living room table.",
+        "vietnameseMeaning": "Bố của em lau sạch bàn phòng khách tràn ngập nắng.",
+        "ipaTranscription": "ˈfɑːðər · ˈlɪvɪŋ · kliːn",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 1,
+        "focusWords": [
+          {
+            "word": "father",
+            "ipa": "/ˈfɑːðər/",
+            "meaningVi": "bố"
+          },
+          {
+            "word": "living",
+            "ipa": "/ˈlɪvɪŋ/",
+            "meaningVi": "phòng khách"
+          },
+          {
+            "word": "clean",
+            "ipa": "/kliːn/",
+            "meaningVi": "sạch sẽ"
+          }
+        ]
+      },
+      {
+        "id": 2363,
+        "orderIndex": 8,
+        "englishText": "My father cooks hot delicious soup in the kitchen.",
+        "vietnameseMeaning": "Bố của em nấu súp nóng thơm ngon trong nhà bếp.",
+        "ipaTranscription": "ˈfɑːðər · ˈkɪtʃɪn · kʊk",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "father",
+            "ipa": "/ˈfɑːðər/",
+            "meaningVi": "bố"
+          },
+          {
+            "word": "kitchen",
+            "ipa": "/ˈkɪtʃɪn/",
+            "meaningVi": "nhà bếp"
+          },
+          {
+            "word": "cook",
+            "ipa": "/kʊk/",
+            "meaningVi": "nấu ăn"
+          }
+        ]
+      },
+      {
+        "id": 2364,
+        "orderIndex": 9,
+        "englishText": "My father opens the big window every morning.",
+        "vietnameseMeaning": "Bố của em mở khung cửa sổ lớn mỗi buổi sáng.",
+        "ipaTranscription": "ˈfɑːðər · ˈwɪndəʊ · wɔːrm",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "father",
+            "ipa": "/ˈfɑːðər/",
+            "meaningVi": "bố"
+          },
+          {
+            "word": "window",
+            "ipa": "/ˈwɪndəʊ/",
+            "meaningVi": "cửa sổ"
+          },
+          {
+            "word": "warm",
+            "ipa": "/wɔːrm/",
+            "meaningVi": "ấm áp"
+          }
+        ]
+      },
+      {
+        "id": 2365,
+        "orderIndex": 10,
+        "englishText": "My father shares happy stories at family dinner.",
+        "vietnameseMeaning": "Bố của em chia sẻ những câu chuyện vui trong bữa tối gia đình.",
+        "ipaTranscription": "ˈfɑːðər · ˈdɪnər · ˈfæməli",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "father",
+            "ipa": "/ˈfɑːðər/",
+            "meaningVi": "bố"
+          },
+          {
+            "word": "dinner",
+            "ipa": "/ˈdɪnər/",
+            "meaningVi": "bữa tối"
+          },
+          {
+            "word": "family",
+            "ipa": "/ˈfæməli/",
+            "meaningVi": "gia đình"
+          }
+        ]
+      },
+      {
+        "id": 2366,
+        "orderIndex": 11,
+        "englishText": "My elder sister reads bedtime stories in the warm bedroom.",
+        "vietnameseMeaning": "Chị gái của em đọc truyện trước giờ ngủ trong phòng ngủ ấm áp.",
+        "ipaTranscription": "ˈsɪstər · ˈbedruːm · riːd",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 1,
+        "focusWords": [
+          {
+            "word": "sister",
+            "ipa": "/ˈsɪstər/",
+            "meaningVi": "chị em gái"
+          },
+          {
+            "word": "bedroom",
+            "ipa": "/ˈbedruːm/",
+            "meaningVi": "phòng ngủ"
+          },
+          {
+            "word": "read",
+            "ipa": "/riːd/",
+            "meaningVi": "đọc"
+          }
+        ]
+      },
+      {
+        "id": 2367,
+        "orderIndex": 12,
+        "englishText": "My elder sister cleans the sunny living room table.",
+        "vietnameseMeaning": "Chị gái của em lau sạch bàn phòng khách tràn ngập nắng.",
+        "ipaTranscription": "ˈsɪstər · ˈlɪvɪŋ · kliːn",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 1,
+        "focusWords": [
+          {
+            "word": "sister",
+            "ipa": "/ˈsɪstər/",
+            "meaningVi": "chị em gái"
+          },
+          {
+            "word": "living",
+            "ipa": "/ˈlɪvɪŋ/",
+            "meaningVi": "phòng khách"
+          },
+          {
+            "word": "clean",
+            "ipa": "/kliːn/",
+            "meaningVi": "sạch sẽ"
+          }
+        ]
+      },
+      {
+        "id": 2368,
+        "orderIndex": 13,
+        "englishText": "My elder sister cooks hot delicious soup in the kitchen.",
+        "vietnameseMeaning": "Chị gái của em nấu súp nóng thơm ngon trong nhà bếp.",
+        "ipaTranscription": "ˈsɪstər · ˈkɪtʃɪn · kʊk",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "sister",
+            "ipa": "/ˈsɪstər/",
+            "meaningVi": "chị em gái"
+          },
+          {
+            "word": "kitchen",
+            "ipa": "/ˈkɪtʃɪn/",
+            "meaningVi": "nhà bếp"
+          },
+          {
+            "word": "cook",
+            "ipa": "/kʊk/",
+            "meaningVi": "nấu ăn"
+          }
+        ]
+      },
+      {
+        "id": 2369,
+        "orderIndex": 14,
+        "englishText": "My elder sister opens the big window every morning.",
+        "vietnameseMeaning": "Chị gái của em mở khung cửa sổ lớn mỗi buổi sáng.",
+        "ipaTranscription": "ˈsɪstər · ˈwɪndəʊ · wɔːrm",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "sister",
+            "ipa": "/ˈsɪstər/",
+            "meaningVi": "chị em gái"
+          },
+          {
+            "word": "window",
+            "ipa": "/ˈwɪndəʊ/",
+            "meaningVi": "cửa sổ"
+          },
+          {
+            "word": "warm",
+            "ipa": "/wɔːrm/",
+            "meaningVi": "ấm áp"
+          }
+        ]
+      },
+      {
+        "id": 2370,
+        "orderIndex": 15,
+        "englishText": "My elder sister shares happy stories at family dinner.",
+        "vietnameseMeaning": "Chị gái của em chia sẻ những câu chuyện vui trong bữa tối gia đình.",
+        "ipaTranscription": "ˈsɪstər · ˈdɪnər · ˈfæməli",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "sister",
+            "ipa": "/ˈsɪstər/",
+            "meaningVi": "chị em gái"
+          },
+          {
+            "word": "dinner",
+            "ipa": "/ˈdɪnər/",
+            "meaningVi": "bữa tối"
+          },
+          {
+            "word": "family",
+            "ipa": "/ˈfæməli/",
+            "meaningVi": "gia đình"
+          }
+        ]
+      },
+      {
+        "id": 2371,
+        "orderIndex": 16,
+        "englishText": "My little brother reads bedtime stories in the warm bedroom.",
+        "vietnameseMeaning": "Em trai của em đọc truyện trước giờ ngủ trong phòng ngủ ấm áp.",
+        "ipaTranscription": "ˈbrʌðər · ˈbedruːm · riːd",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 1,
+        "focusWords": [
+          {
+            "word": "brother",
+            "ipa": "/ˈbrʌðər/",
+            "meaningVi": "anh em trai"
+          },
+          {
+            "word": "bedroom",
+            "ipa": "/ˈbedruːm/",
+            "meaningVi": "phòng ngủ"
+          },
+          {
+            "word": "read",
+            "ipa": "/riːd/",
+            "meaningVi": "đọc"
+          }
+        ]
+      },
+      {
+        "id": 2372,
+        "orderIndex": 17,
+        "englishText": "My little brother cleans the sunny living room table.",
+        "vietnameseMeaning": "Em trai của em lau sạch bàn phòng khách tràn ngập nắng.",
+        "ipaTranscription": "ˈbrʌðər · ˈlɪvɪŋ · kliːn",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 1,
+        "focusWords": [
+          {
+            "word": "brother",
+            "ipa": "/ˈbrʌðər/",
+            "meaningVi": "anh em trai"
+          },
+          {
+            "word": "living",
+            "ipa": "/ˈlɪvɪŋ/",
+            "meaningVi": "phòng khách"
+          },
+          {
+            "word": "clean",
+            "ipa": "/kliːn/",
+            "meaningVi": "sạch sẽ"
+          }
+        ]
+      },
+      {
+        "id": 2373,
+        "orderIndex": 18,
+        "englishText": "My little brother cooks hot delicious soup in the kitchen.",
+        "vietnameseMeaning": "Em trai của em nấu súp nóng thơm ngon trong nhà bếp.",
+        "ipaTranscription": "ˈbrʌðər · ˈkɪtʃɪn · kʊk",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "brother",
+            "ipa": "/ˈbrʌðər/",
+            "meaningVi": "anh em trai"
+          },
+          {
+            "word": "kitchen",
+            "ipa": "/ˈkɪtʃɪn/",
+            "meaningVi": "nhà bếp"
+          },
+          {
+            "word": "cook",
+            "ipa": "/kʊk/",
+            "meaningVi": "nấu ăn"
+          }
+        ]
+      },
+      {
+        "id": 2374,
+        "orderIndex": 19,
+        "englishText": "My little brother opens the big window every morning.",
+        "vietnameseMeaning": "Em trai của em mở khung cửa sổ lớn mỗi buổi sáng.",
+        "ipaTranscription": "ˈbrʌðər · ˈwɪndəʊ · wɔːrm",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "brother",
+            "ipa": "/ˈbrʌðər/",
+            "meaningVi": "anh em trai"
+          },
+          {
+            "word": "window",
+            "ipa": "/ˈwɪndəʊ/",
+            "meaningVi": "cửa sổ"
+          },
+          {
+            "word": "warm",
+            "ipa": "/wɔːrm/",
+            "meaningVi": "ấm áp"
+          }
+        ]
+      },
+      {
+        "id": 2375,
+        "orderIndex": 20,
+        "englishText": "My little brother shares happy stories at family dinner.",
+        "vietnameseMeaning": "Em trai của em chia sẻ những câu chuyện vui trong bữa tối gia đình.",
+        "ipaTranscription": "ˈbrʌðər · ˈdɪnər · ˈfæməli",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "brother",
+            "ipa": "/ˈbrʌðər/",
+            "meaningVi": "anh em trai"
+          },
+          {
+            "word": "dinner",
+            "ipa": "/ˈdɪnər/",
+            "meaningVi": "bữa tối"
+          },
+          {
+            "word": "family",
+            "ipa": "/ˈfæməli/",
+            "meaningVi": "gia đình"
+          }
+        ]
+      },
+      {
+        "id": 2376,
+        "orderIndex": 21,
+        "englishText": "Our kind grandma reads bedtime stories in the warm bedroom.",
+        "vietnameseMeaning": "Bà hiền hậu của chúng em đọc truyện trước giờ ngủ trong phòng ngủ ấm áp.",
+        "ipaTranscription": "ˈɡrænmɑː · ˈbedruːm · riːd",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 1,
+        "focusWords": [
+          {
+            "word": "grandma",
+            "ipa": "/ˈɡrænmɑː/",
+            "meaningVi": "bà"
+          },
+          {
+            "word": "bedroom",
+            "ipa": "/ˈbedruːm/",
+            "meaningVi": "phòng ngủ"
+          },
+          {
+            "word": "read",
+            "ipa": "/riːd/",
+            "meaningVi": "đọc"
+          }
+        ]
+      },
+      {
+        "id": 2377,
+        "orderIndex": 22,
+        "englishText": "Our kind grandma cleans the sunny living room table.",
+        "vietnameseMeaning": "Bà hiền hậu của chúng em lau sạch bàn phòng khách tràn ngập nắng.",
+        "ipaTranscription": "ˈɡrænmɑː · ˈlɪvɪŋ · kliːn",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 1,
+        "focusWords": [
+          {
+            "word": "grandma",
+            "ipa": "/ˈɡrænmɑː/",
+            "meaningVi": "bà"
+          },
+          {
+            "word": "living",
+            "ipa": "/ˈlɪvɪŋ/",
+            "meaningVi": "phòng khách"
+          },
+          {
+            "word": "clean",
+            "ipa": "/kliːn/",
+            "meaningVi": "sạch sẽ"
+          }
+        ]
+      },
+      {
+        "id": 2378,
+        "orderIndex": 23,
+        "englishText": "Our kind grandma cooks hot delicious soup in the kitchen.",
+        "vietnameseMeaning": "Bà hiền hậu của chúng em nấu súp nóng thơm ngon trong nhà bếp.",
+        "ipaTranscription": "ˈɡrænmɑː · ˈkɪtʃɪn · kʊk",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "grandma",
+            "ipa": "/ˈɡrænmɑː/",
+            "meaningVi": "bà"
+          },
+          {
+            "word": "kitchen",
+            "ipa": "/ˈkɪtʃɪn/",
+            "meaningVi": "nhà bếp"
+          },
+          {
+            "word": "cook",
+            "ipa": "/kʊk/",
+            "meaningVi": "nấu ăn"
+          }
+        ]
+      },
+      {
+        "id": 2379,
+        "orderIndex": 24,
+        "englishText": "Our kind grandma opens the big window every morning.",
+        "vietnameseMeaning": "Bà hiền hậu của chúng em mở khung cửa sổ lớn mỗi buổi sáng.",
+        "ipaTranscription": "ˈɡrænmɑː · ˈwɪndəʊ · wɔːrm",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "grandma",
+            "ipa": "/ˈɡrænmɑː/",
+            "meaningVi": "bà"
+          },
+          {
+            "word": "window",
+            "ipa": "/ˈwɪndəʊ/",
+            "meaningVi": "cửa sổ"
+          },
+          {
+            "word": "warm",
+            "ipa": "/wɔːrm/",
+            "meaningVi": "ấm áp"
+          }
+        ]
+      },
+      {
+        "id": 2380,
+        "orderIndex": 25,
+        "englishText": "Our kind grandma shares happy stories at family dinner.",
+        "vietnameseMeaning": "Bà hiền hậu của chúng em chia sẻ những câu chuyện vui trong bữa tối gia đình.",
+        "ipaTranscription": "ˈɡrænmɑː · ˈdɪnər · ˈfæməli",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "grandma",
+            "ipa": "/ˈɡrænmɑː/",
+            "meaningVi": "bà"
+          },
+          {
+            "word": "dinner",
+            "ipa": "/ˈdɪnər/",
+            "meaningVi": "bữa tối"
+          },
+          {
+            "word": "family",
+            "ipa": "/ˈfæməli/",
+            "meaningVi": "gia đình"
+          }
+        ]
+      },
+      {
+        "id": 2381,
+        "orderIndex": 26,
+        "englishText": "Our smiling grandpa reads bedtime stories in the warm bedroom.",
+        "vietnameseMeaning": "Ông vui tính của chúng em đọc truyện trước giờ ngủ trong phòng ngủ ấm áp.",
+        "ipaTranscription": "ˈɡrænpɑː · ˈbedruːm · riːd",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 1,
+        "focusWords": [
+          {
+            "word": "grandpa",
+            "ipa": "/ˈɡrænpɑː/",
+            "meaningVi": "ông"
+          },
+          {
+            "word": "bedroom",
+            "ipa": "/ˈbedruːm/",
+            "meaningVi": "phòng ngủ"
+          },
+          {
+            "word": "read",
+            "ipa": "/riːd/",
+            "meaningVi": "đọc"
+          }
+        ]
+      },
+      {
+        "id": 2382,
+        "orderIndex": 27,
+        "englishText": "Our smiling grandpa cleans the sunny living room table.",
+        "vietnameseMeaning": "Ông vui tính của chúng em lau sạch bàn phòng khách tràn ngập nắng.",
+        "ipaTranscription": "ˈɡrænpɑː · ˈlɪvɪŋ · kliːn",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 1,
+        "focusWords": [
+          {
+            "word": "grandpa",
+            "ipa": "/ˈɡrænpɑː/",
+            "meaningVi": "ông"
+          },
+          {
+            "word": "living",
+            "ipa": "/ˈlɪvɪŋ/",
+            "meaningVi": "phòng khách"
+          },
+          {
+            "word": "clean",
+            "ipa": "/kliːn/",
+            "meaningVi": "sạch sẽ"
+          }
+        ]
+      },
+      {
+        "id": 2383,
+        "orderIndex": 28,
+        "englishText": "Our smiling grandpa cooks hot delicious soup in the kitchen.",
+        "vietnameseMeaning": "Ông vui tính của chúng em nấu súp nóng thơm ngon trong nhà bếp.",
+        "ipaTranscription": "ˈɡrænpɑː · ˈkɪtʃɪn · kʊk",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "grandpa",
+            "ipa": "/ˈɡrænpɑː/",
+            "meaningVi": "ông"
+          },
+          {
+            "word": "kitchen",
+            "ipa": "/ˈkɪtʃɪn/",
+            "meaningVi": "nhà bếp"
+          },
+          {
+            "word": "cook",
+            "ipa": "/kʊk/",
+            "meaningVi": "nấu ăn"
+          }
+        ]
+      },
+      {
+        "id": 2384,
+        "orderIndex": 29,
+        "englishText": "Our smiling grandpa opens the big window every morning.",
+        "vietnameseMeaning": "Ông vui tính của chúng em mở khung cửa sổ lớn mỗi buổi sáng.",
+        "ipaTranscription": "ˈɡrænpɑː · ˈwɪndəʊ · wɔːrm",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "grandpa",
+            "ipa": "/ˈɡrænpɑː/",
+            "meaningVi": "ông"
+          },
+          {
+            "word": "window",
+            "ipa": "/ˈwɪndəʊ/",
+            "meaningVi": "cửa sổ"
+          },
+          {
+            "word": "warm",
+            "ipa": "/wɔːrm/",
+            "meaningVi": "ấm áp"
+          }
+        ]
+      },
+      {
+        "id": 2385,
+        "orderIndex": 30,
+        "englishText": "Our smiling grandpa shares happy stories at family dinner.",
+        "vietnameseMeaning": "Ông vui tính của chúng em chia sẻ những câu chuyện vui trong bữa tối gia đình.",
+        "ipaTranscription": "ˈɡrænpɑː · ˈdɪnər · ˈfæməli",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "grandpa",
+            "ipa": "/ˈɡrænpɑː/",
+            "meaningVi": "ông"
+          },
+          {
+            "word": "dinner",
+            "ipa": "/ˈdɪnər/",
+            "meaningVi": "bữa tối"
+          },
+          {
+            "word": "family",
+            "ipa": "/ˈfæməli/",
+            "meaningVi": "gia đình"
+          }
+        ]
+      },
+      {
+        "id": 2386,
+        "orderIndex": 31,
+        "englishText": "Our tidy house has a bright lamp beside the blue sofa.",
+        "vietnameseMeaning": "Ngôi nhà gọn gàng của chúng em có chiếc đèn sáng bên ghế sô-pha xanh.",
+        "ipaTranscription": "haʊs · læmp · ˈsəʊfə",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "house",
+            "ipa": "/haʊs/",
+            "meaningVi": "ngôi nhà"
+          },
+          {
+            "word": "lamp",
+            "ipa": "/læmp/",
+            "meaningVi": "đèn bàn"
+          },
+          {
+            "word": "sofa",
+            "ipa": "/ˈsəʊfə/",
+            "meaningVi": "ghế sô-pha"
+          }
+        ]
+      },
+      {
+        "id": 2387,
+        "orderIndex": 32,
+        "englishText": "Put the soft pillow and warm blanket on your bed.",
+        "vietnameseMeaning": "Hãy đặt chiếc gối mềm và chiếc chăn ấm lên giường ngủ của con.",
+        "ipaTranscription": "ˈpɪləʊ · ˈblæŋkɪt · wɔːrm",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "pillow",
+            "ipa": "/ˈpɪləʊ/",
+            "meaningVi": "cái gối"
+          },
+          {
+            "word": "blanket",
+            "ipa": "/ˈblæŋkɪt/",
+            "meaningVi": "cái chăn"
+          },
+          {
+            "word": "warm",
+            "ipa": "/wɔːrm/",
+            "meaningVi": "ấm áp"
+          }
+        ]
+      },
+      {
+        "id": 2388,
+        "orderIndex": 33,
+        "englishText": "The round wall clock shows seven in the evening.",
+        "vietnameseMeaning": "Chiếc đồng hồ treo tường tròn chỉ bảy giờ tối.",
+        "ipaTranscription": "klɒk · ˈfæməli",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "clock",
+            "ipa": "/klɒk/",
+            "meaningVi": "đồng hồ"
+          },
+          {
+            "word": "family",
+            "ipa": "/ˈfæməli/",
+            "meaningVi": "gia đình"
+          }
+        ]
+      },
+      {
+        "id": 2389,
+        "orderIndex": 34,
+        "englishText": "Our cute baby sister laughs when we clap our hands.",
+        "vietnameseMeaning": "Em bé đáng yêu cười khúc khích khi cả nhà vỗ tay.",
+        "ipaTranscription": "ˈbeɪbi · ˈsɪstər · ˈfæməli",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 3,
+        "focusWords": [
+          {
+            "word": "baby",
+            "ipa": "/ˈbeɪbi/",
+            "meaningVi": "em bé"
+          },
+          {
+            "word": "sister",
+            "ipa": "/ˈsɪstər/",
+            "meaningVi": "chị em gái"
+          },
+          {
+            "word": "family",
+            "ipa": "/ˈfæməli/",
+            "meaningVi": "gia đình"
+          }
+        ]
+      },
+      {
+        "id": 2390,
+        "orderIndex": 35,
+        "englishText": "Please close the front door gently before going to sleep.",
+        "vietnameseMeaning": "Hãy khép nhẹ cửa chính trước khi đi ngủ nhé.",
+        "ipaTranscription": "dɔːr · haʊs",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 3,
+        "focusWords": [
+          {
+            "word": "door",
+            "ipa": "/dɔːr/",
+            "meaningVi": "cửa ra vào"
+          },
+          {
+            "word": "house",
+            "ipa": "/haʊs/",
+            "meaningVi": "ngôi nhà"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": 15,
+    "slug": "primary-colors-weather-play",
+    "title": "Colors, Weather & Park Play",
+    "description": "Playful A1 vocabulary covering weather, rainbow colors, parks, and outdoor games for young learners.",
+    "category": "DailyLife",
+    "cefrLevel": "A1",
+    "topicTag": "Cap 1 - Colors & Weather",
+    "estimatedMinutes": 12,
+    "items": [
+      {
+        "id": 2391,
+        "orderIndex": 1,
+        "englishText": "On a sunny morning, children love playing with a red flying kite.",
+        "vietnameseMeaning": "Vào một buổi sáng có nắng, các bạn nhỏ thích chơi cùng cánh diều bay màu đỏ.",
+        "ipaTranscription": "ˈsʌni · red · kaɪt",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 1,
+        "focusWords": [
+          {
+            "word": "sunny",
+            "ipa": "/ˈsʌni/",
+            "meaningVi": "có nắng"
+          },
+          {
+            "word": "red",
+            "ipa": "/red/",
+            "meaningVi": "màu đỏ"
+          },
+          {
+            "word": "kite",
+            "ipa": "/kaɪt/",
+            "meaningVi": "cánh diều"
+          }
+        ]
+      },
+      {
+        "id": 2392,
+        "orderIndex": 2,
+        "englishText": "On a sunny morning, children love playing with a blue soccer ball.",
+        "vietnameseMeaning": "Vào một buổi sáng có nắng, các bạn nhỏ thích chơi cùng quả bóng đá màu xanh dương.",
+        "ipaTranscription": "ˈsʌni · bluː · bɔːl",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 1,
+        "focusWords": [
+          {
+            "word": "sunny",
+            "ipa": "/ˈsʌni/",
+            "meaningVi": "có nắng"
+          },
+          {
+            "word": "blue",
+            "ipa": "/bluː/",
+            "meaningVi": "màu xanh dương"
+          },
+          {
+            "word": "ball",
+            "ipa": "/bɔːl/",
+            "meaningVi": "quả bóng"
+          }
+        ]
+      },
+      {
+        "id": 2393,
+        "orderIndex": 3,
+        "englishText": "On a sunny morning, children love playing with a green children bike.",
+        "vietnameseMeaning": "Vào một buổi sáng có nắng, các bạn nhỏ thích chơi cùng chiếc xe đạp trẻ em màu xanh lá.",
+        "ipaTranscription": "ˈsʌni · ɡriːn · baɪk",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 1,
+        "focusWords": [
+          {
+            "word": "sunny",
+            "ipa": "/ˈsʌni/",
+            "meaningVi": "có nắng"
+          },
+          {
+            "word": "green",
+            "ipa": "/ɡriːn/",
+            "meaningVi": "màu xanh lá"
+          },
+          {
+            "word": "bike",
+            "ipa": "/baɪk/",
+            "meaningVi": "xe đạp"
+          }
+        ]
+      },
+      {
+        "id": 2394,
+        "orderIndex": 4,
+        "englishText": "On a sunny morning, children love playing with a yellow garden swing.",
+        "vietnameseMeaning": "Vào một buổi sáng có nắng, các bạn nhỏ thích chơi cùng chiếc xích đu vườn màu vàng.",
+        "ipaTranscription": "ˈsʌni · ˈjeləʊ · swɪŋ",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 1,
+        "focusWords": [
+          {
+            "word": "sunny",
+            "ipa": "/ˈsʌni/",
+            "meaningVi": "có nắng"
+          },
+          {
+            "word": "yellow",
+            "ipa": "/ˈjeləʊ/",
+            "meaningVi": "màu vàng"
+          },
+          {
+            "word": "swing",
+            "ipa": "/swɪŋ/",
+            "meaningVi": "xích đu"
+          }
+        ]
+      },
+      {
+        "id": 2395,
+        "orderIndex": 5,
+        "englishText": "On a sunny morning, children love playing with a white paper boat.",
+        "vietnameseMeaning": "Vào một buổi sáng có nắng, các bạn nhỏ thích chơi cùng chiếc thuyền giấy màu trắng.",
+        "ipaTranscription": "ˈsʌni · waɪt · pleɪ",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 1,
+        "focusWords": [
+          {
+            "word": "sunny",
+            "ipa": "/ˈsʌni/",
+            "meaningVi": "có nắng"
+          },
+          {
+            "word": "white",
+            "ipa": "/waɪt/",
+            "meaningVi": "màu trắng"
+          },
+          {
+            "word": "play",
+            "ipa": "/pleɪ/",
+            "meaningVi": "vui chơi"
+          }
+        ]
+      },
+      {
+        "id": 2396,
+        "orderIndex": 6,
+        "englishText": "On a windy afternoon, children love playing with a red flying kite.",
+        "vietnameseMeaning": "Vào một buổi chiều có gió mát, các bạn nhỏ thích chơi cùng cánh diều bay màu đỏ.",
+        "ipaTranscription": "ˈwɪndi · red · kaɪt",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "windy",
+            "ipa": "/ˈwɪndi/",
+            "meaningVi": "có gió"
+          },
+          {
+            "word": "red",
+            "ipa": "/red/",
+            "meaningVi": "màu đỏ"
+          },
+          {
+            "word": "kite",
+            "ipa": "/kaɪt/",
+            "meaningVi": "cánh diều"
+          }
+        ]
+      },
+      {
+        "id": 2397,
+        "orderIndex": 7,
+        "englishText": "On a windy afternoon, children love playing with a blue soccer ball.",
+        "vietnameseMeaning": "Vào một buổi chiều có gió mát, các bạn nhỏ thích chơi cùng quả bóng đá màu xanh dương.",
+        "ipaTranscription": "ˈwɪndi · bluː · bɔːl",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "windy",
+            "ipa": "/ˈwɪndi/",
+            "meaningVi": "có gió"
+          },
+          {
+            "word": "blue",
+            "ipa": "/bluː/",
+            "meaningVi": "màu xanh dương"
+          },
+          {
+            "word": "ball",
+            "ipa": "/bɔːl/",
+            "meaningVi": "quả bóng"
+          }
+        ]
+      },
+      {
+        "id": 2398,
+        "orderIndex": 8,
+        "englishText": "On a windy afternoon, children love playing with a green children bike.",
+        "vietnameseMeaning": "Vào một buổi chiều có gió mát, các bạn nhỏ thích chơi cùng chiếc xe đạp trẻ em màu xanh lá.",
+        "ipaTranscription": "ˈwɪndi · ɡriːn · baɪk",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "windy",
+            "ipa": "/ˈwɪndi/",
+            "meaningVi": "có gió"
+          },
+          {
+            "word": "green",
+            "ipa": "/ɡriːn/",
+            "meaningVi": "màu xanh lá"
+          },
+          {
+            "word": "bike",
+            "ipa": "/baɪk/",
+            "meaningVi": "xe đạp"
+          }
+        ]
+      },
+      {
+        "id": 2399,
+        "orderIndex": 9,
+        "englishText": "On a windy afternoon, children love playing with a yellow garden swing.",
+        "vietnameseMeaning": "Vào một buổi chiều có gió mát, các bạn nhỏ thích chơi cùng chiếc xích đu vườn màu vàng.",
+        "ipaTranscription": "ˈwɪndi · ˈjeləʊ · swɪŋ",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "windy",
+            "ipa": "/ˈwɪndi/",
+            "meaningVi": "có gió"
+          },
+          {
+            "word": "yellow",
+            "ipa": "/ˈjeləʊ/",
+            "meaningVi": "màu vàng"
+          },
+          {
+            "word": "swing",
+            "ipa": "/swɪŋ/",
+            "meaningVi": "xích đu"
+          }
+        ]
+      },
+      {
+        "id": 2400,
+        "orderIndex": 10,
+        "englishText": "On a windy afternoon, children love playing with a white paper boat.",
+        "vietnameseMeaning": "Vào một buổi chiều có gió mát, các bạn nhỏ thích chơi cùng chiếc thuyền giấy màu trắng.",
+        "ipaTranscription": "ˈwɪndi · waɪt · pleɪ",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "windy",
+            "ipa": "/ˈwɪndi/",
+            "meaningVi": "có gió"
+          },
+          {
+            "word": "white",
+            "ipa": "/waɪt/",
+            "meaningVi": "màu trắng"
+          },
+          {
+            "word": "play",
+            "ipa": "/pleɪ/",
+            "meaningVi": "vui chơi"
+          }
+        ]
+      },
+      {
+        "id": 2401,
+        "orderIndex": 11,
+        "englishText": "On a cloudy day, children love playing with a red flying kite.",
+        "vietnameseMeaning": "Vào một ngày nhiều mây dịu mát, các bạn nhỏ thích chơi cùng cánh diều bay màu đỏ.",
+        "ipaTranscription": "ˈklaʊdi · red · kaɪt",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "cloudy",
+            "ipa": "/ˈklaʊdi/",
+            "meaningVi": "nhiều mây"
+          },
+          {
+            "word": "red",
+            "ipa": "/red/",
+            "meaningVi": "màu đỏ"
+          },
+          {
+            "word": "kite",
+            "ipa": "/kaɪt/",
+            "meaningVi": "cánh diều"
+          }
+        ]
+      },
+      {
+        "id": 2402,
+        "orderIndex": 12,
+        "englishText": "On a cloudy day, children love playing with a blue soccer ball.",
+        "vietnameseMeaning": "Vào một ngày nhiều mây dịu mát, các bạn nhỏ thích chơi cùng quả bóng đá màu xanh dương.",
+        "ipaTranscription": "ˈklaʊdi · bluː · bɔːl",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "cloudy",
+            "ipa": "/ˈklaʊdi/",
+            "meaningVi": "nhiều mây"
+          },
+          {
+            "word": "blue",
+            "ipa": "/bluː/",
+            "meaningVi": "màu xanh dương"
+          },
+          {
+            "word": "ball",
+            "ipa": "/bɔːl/",
+            "meaningVi": "quả bóng"
+          }
+        ]
+      },
+      {
+        "id": 2403,
+        "orderIndex": 13,
+        "englishText": "On a cloudy day, children love playing with a green children bike.",
+        "vietnameseMeaning": "Vào một ngày nhiều mây dịu mát, các bạn nhỏ thích chơi cùng chiếc xe đạp trẻ em màu xanh lá.",
+        "ipaTranscription": "ˈklaʊdi · ɡriːn · baɪk",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "cloudy",
+            "ipa": "/ˈklaʊdi/",
+            "meaningVi": "nhiều mây"
+          },
+          {
+            "word": "green",
+            "ipa": "/ɡriːn/",
+            "meaningVi": "màu xanh lá"
+          },
+          {
+            "word": "bike",
+            "ipa": "/baɪk/",
+            "meaningVi": "xe đạp"
+          }
+        ]
+      },
+      {
+        "id": 2404,
+        "orderIndex": 14,
+        "englishText": "On a cloudy day, children love playing with a yellow garden swing.",
+        "vietnameseMeaning": "Vào một ngày nhiều mây dịu mát, các bạn nhỏ thích chơi cùng chiếc xích đu vườn màu vàng.",
+        "ipaTranscription": "ˈklaʊdi · ˈjeləʊ · swɪŋ",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "cloudy",
+            "ipa": "/ˈklaʊdi/",
+            "meaningVi": "nhiều mây"
+          },
+          {
+            "word": "yellow",
+            "ipa": "/ˈjeləʊ/",
+            "meaningVi": "màu vàng"
+          },
+          {
+            "word": "swing",
+            "ipa": "/swɪŋ/",
+            "meaningVi": "xích đu"
+          }
+        ]
+      },
+      {
+        "id": 2405,
+        "orderIndex": 15,
+        "englishText": "On a cloudy day, children love playing with a white paper boat.",
+        "vietnameseMeaning": "Vào một ngày nhiều mây dịu mát, các bạn nhỏ thích chơi cùng chiếc thuyền giấy màu trắng.",
+        "ipaTranscription": "ˈklaʊdi · waɪt · pleɪ",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "cloudy",
+            "ipa": "/ˈklaʊdi/",
+            "meaningVi": "nhiều mây"
+          },
+          {
+            "word": "white",
+            "ipa": "/waɪt/",
+            "meaningVi": "màu trắng"
+          },
+          {
+            "word": "play",
+            "ipa": "/pleɪ/",
+            "meaningVi": "vui chơi"
+          }
+        ]
+      },
+      {
+        "id": 2406,
+        "orderIndex": 16,
+        "englishText": "On a rainy afternoon, children love playing with a red flying kite.",
+        "vietnameseMeaning": "Vào một buổi chiều mưa nhỏ, các bạn nhỏ thích chơi cùng cánh diều bay màu đỏ.",
+        "ipaTranscription": "ˈreɪni · red · kaɪt",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "rainy",
+            "ipa": "/ˈreɪni/",
+            "meaningVi": "có mưa"
+          },
+          {
+            "word": "red",
+            "ipa": "/red/",
+            "meaningVi": "màu đỏ"
+          },
+          {
+            "word": "kite",
+            "ipa": "/kaɪt/",
+            "meaningVi": "cánh diều"
+          }
+        ]
+      },
+      {
+        "id": 2407,
+        "orderIndex": 17,
+        "englishText": "On a rainy afternoon, children love playing with a blue soccer ball.",
+        "vietnameseMeaning": "Vào một buổi chiều mưa nhỏ, các bạn nhỏ thích chơi cùng quả bóng đá màu xanh dương.",
+        "ipaTranscription": "ˈreɪni · bluː · bɔːl",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "rainy",
+            "ipa": "/ˈreɪni/",
+            "meaningVi": "có mưa"
+          },
+          {
+            "word": "blue",
+            "ipa": "/bluː/",
+            "meaningVi": "màu xanh dương"
+          },
+          {
+            "word": "ball",
+            "ipa": "/bɔːl/",
+            "meaningVi": "quả bóng"
+          }
+        ]
+      },
+      {
+        "id": 2408,
+        "orderIndex": 18,
+        "englishText": "On a rainy afternoon, children love playing with a green children bike.",
+        "vietnameseMeaning": "Vào một buổi chiều mưa nhỏ, các bạn nhỏ thích chơi cùng chiếc xe đạp trẻ em màu xanh lá.",
+        "ipaTranscription": "ˈreɪni · ɡriːn · baɪk",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "rainy",
+            "ipa": "/ˈreɪni/",
+            "meaningVi": "có mưa"
+          },
+          {
+            "word": "green",
+            "ipa": "/ɡriːn/",
+            "meaningVi": "màu xanh lá"
+          },
+          {
+            "word": "bike",
+            "ipa": "/baɪk/",
+            "meaningVi": "xe đạp"
+          }
+        ]
+      },
+      {
+        "id": 2409,
+        "orderIndex": 19,
+        "englishText": "On a rainy afternoon, children love playing with a yellow garden swing.",
+        "vietnameseMeaning": "Vào một buổi chiều mưa nhỏ, các bạn nhỏ thích chơi cùng chiếc xích đu vườn màu vàng.",
+        "ipaTranscription": "ˈreɪni · ˈjeləʊ · swɪŋ",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "rainy",
+            "ipa": "/ˈreɪni/",
+            "meaningVi": "có mưa"
+          },
+          {
+            "word": "yellow",
+            "ipa": "/ˈjeləʊ/",
+            "meaningVi": "màu vàng"
+          },
+          {
+            "word": "swing",
+            "ipa": "/swɪŋ/",
+            "meaningVi": "xích đu"
+          }
+        ]
+      },
+      {
+        "id": 2410,
+        "orderIndex": 20,
+        "englishText": "On a rainy afternoon, children love playing with a white paper boat.",
+        "vietnameseMeaning": "Vào một buổi chiều mưa nhỏ, các bạn nhỏ thích chơi cùng chiếc thuyền giấy màu trắng.",
+        "ipaTranscription": "ˈreɪni · waɪt · pleɪ",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "rainy",
+            "ipa": "/ˈreɪni/",
+            "meaningVi": "có mưa"
+          },
+          {
+            "word": "white",
+            "ipa": "/waɪt/",
+            "meaningVi": "màu trắng"
+          },
+          {
+            "word": "play",
+            "ipa": "/pleɪ/",
+            "meaningVi": "vui chơi"
+          }
+        ]
+      },
+      {
+        "id": 2411,
+        "orderIndex": 21,
+        "englishText": "We see a seven-color rainbow across the blue sky after rain.",
+        "vietnameseMeaning": "Chúng em ngắm cầu vồng bảy sắc vắt ngang bầu trời xanh sau cơn mưa.",
+        "ipaTranscription": "ˈreɪnbəʊ · skaɪ · bluː",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 1,
+        "focusWords": [
+          {
+            "word": "rainbow",
+            "ipa": "/ˈreɪnbəʊ/",
+            "meaningVi": "cầu vồng"
+          },
+          {
+            "word": "sky",
+            "ipa": "/skaɪ/",
+            "meaningVi": "bầu trời"
+          },
+          {
+            "word": "blue",
+            "ipa": "/bluː/",
+            "meaningVi": "màu xanh dương"
+          }
+        ]
+      },
+      {
+        "id": 2412,
+        "orderIndex": 22,
+        "englishText": "Tall green trees and yellow flowers grow inside the neighborhood park.",
+        "vietnameseMeaning": "Hàng cây xanh cao và hoa vàng nở rộ trong công viên khu phố.",
+        "ipaTranscription": "triː · ˈflaʊər · pɑːrk",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 1,
+        "focusWords": [
+          {
+            "word": "tree",
+            "ipa": "/triː/",
+            "meaningVi": "cái cây"
+          },
+          {
+            "word": "flower",
+            "ipa": "/ˈflaʊər/",
+            "meaningVi": "bông hoa"
+          },
+          {
+            "word": "park",
+            "ipa": "/pɑːrk/",
+            "meaningVi": "công viên"
+          }
+        ]
+      },
+      {
+        "id": 2413,
+        "orderIndex": 23,
+        "englishText": "My friends run and laugh happily near the park swing.",
+        "vietnameseMeaning": "Các bạn của em chạy nhảy và cười vang vui vẻ gần khu xích đu công viên.",
+        "ipaTranscription": "lɑːf · pleɪ · pɑːrk",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "laugh",
+            "ipa": "/lɑːf/",
+            "meaningVi": "cười vang"
+          },
+          {
+            "word": "play",
+            "ipa": "/pleɪ/",
+            "meaningVi": "vui chơi"
+          },
+          {
+            "word": "park",
+            "ipa": "/pɑːrk/",
+            "meaningVi": "công viên"
+          }
+        ]
+      },
+      {
+        "id": 2414,
+        "orderIndex": 24,
+        "englishText": "White clouds drift slowly over the green school yard.",
+        "vietnameseMeaning": "Những đám mây trắng trôi chậm rãi phía trên sân trường xanh mát.",
+        "ipaTranscription": "waɪt · ɡriːn · skaɪ",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "white",
+            "ipa": "/waɪt/",
+            "meaningVi": "màu trắng"
+          },
+          {
+            "word": "green",
+            "ipa": "/ɡriːn/",
+            "meaningVi": "màu xanh lá"
+          },
+          {
+            "word": "sky",
+            "ipa": "/skaɪ/",
+            "meaningVi": "bầu trời"
+          }
+        ]
+      },
+      {
+        "id": 2415,
+        "orderIndex": 25,
+        "englishText": "At night, a bright yellow moon shines next to tiny stars.",
+        "vietnameseMeaning": "Vào ban đêm, vầng trăng vàng sáng tỏa ánh dịu bên cạnh các ngôi sao nhỏ.",
+        "ipaTranscription": "muːn · stɑːr · ˈjeləʊ",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "moon",
+            "ipa": "/muːn/",
+            "meaningVi": "mặt trăng"
+          },
+          {
+            "word": "star",
+            "ipa": "/stɑːr/",
+            "meaningVi": "ngôi sao"
+          },
+          {
+            "word": "yellow",
+            "ipa": "/ˈjeləʊ/",
+            "meaningVi": "màu vàng"
+          }
+        ]
+      },
+      {
+        "id": 2416,
+        "orderIndex": 26,
+        "englishText": "I ride my green bike around the park path every Saturday.",
+        "vietnameseMeaning": "Em đạp chiếc xe đạp xanh vòng quanh lối đi công viên mỗi thứ Bảy.",
+        "ipaTranscription": "baɪk · ɡriːn · pɑːrk",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "bike",
+            "ipa": "/baɪk/",
+            "meaningVi": "xe đạp"
+          },
+          {
+            "word": "green",
+            "ipa": "/ɡriːn/",
+            "meaningVi": "màu xanh lá"
+          },
+          {
+            "word": "park",
+            "ipa": "/pɑːrk/",
+            "meaningVi": "công viên"
+          }
+        ]
+      },
+      {
+        "id": 2417,
+        "orderIndex": 27,
+        "englishText": "Fly your red kite high when the cool afternoon wind blows.",
+        "vietnameseMeaning": "Hãy thả cánh diều đỏ bay cao khi làn gió chiều mát thổi qua.",
+        "ipaTranscription": "kaɪt · red · ˈwɪndi",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "kite",
+            "ipa": "/kaɪt/",
+            "meaningVi": "cánh diều"
+          },
+          {
+            "word": "red",
+            "ipa": "/red/",
+            "meaningVi": "màu đỏ"
+          },
+          {
+            "word": "windy",
+            "ipa": "/ˈwɪndi/",
+            "meaningVi": "có gió"
+          }
+        ]
+      },
+      {
+        "id": 2418,
+        "orderIndex": 28,
+        "englishText": "Kick the blue ball gently to your partner across the grass.",
+        "vietnameseMeaning": "Hãy chuyền nhẹ quả bóng xanh cho bạn bên kia bãi cỏ.",
+        "ipaTranscription": "bɔːl · bluː · pleɪ",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 2,
+        "focusWords": [
+          {
+            "word": "ball",
+            "ipa": "/bɔːl/",
+            "meaningVi": "quả bóng"
+          },
+          {
+            "word": "blue",
+            "ipa": "/bluː/",
+            "meaningVi": "màu xanh dương"
+          },
+          {
+            "word": "play",
+            "ipa": "/pleɪ/",
+            "meaningVi": "vui chơi"
+          }
+        ]
+      },
+      {
+        "id": 2419,
+        "orderIndex": 29,
+        "englishText": "On rainy days, we paint colorful rainbows at our window desk.",
+        "vietnameseMeaning": "Vào ngày mưa, chúng em vẽ cầu vồng rực rỡ bên bàn gần cửa sổ.",
+        "ipaTranscription": "ˈreɪni · ˈreɪnbəʊ · ˈsʌni",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 3,
+        "focusWords": [
+          {
+            "word": "rainy",
+            "ipa": "/ˈreɪni/",
+            "meaningVi": "có mưa"
+          },
+          {
+            "word": "rainbow",
+            "ipa": "/ˈreɪnbəʊ/",
+            "meaningVi": "cầu vồng"
+          },
+          {
+            "word": "sunny",
+            "ipa": "/ˈsʌni/",
+            "meaningVi": "có nắng"
+          }
+        ]
+      },
+      {
+        "id": 2420,
+        "orderIndex": 30,
+        "englishText": "Every colorful flower in the garden opens toward the warm sun.",
+        "vietnameseMeaning": "Mỗi bông hoa rực rỡ sắc màu trong vườn đều vươn mình về phía nắng ấm.",
+        "ipaTranscription": "ˈflaʊər · ˈsʌni · braɪt",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 3,
+        "focusWords": [
+          {
+            "word": "flower",
+            "ipa": "/ˈflaʊər/",
+            "meaningVi": "bông hoa"
+          },
+          {
+            "word": "sunny",
+            "ipa": "/ˈsʌni/",
+            "meaningVi": "có nắng"
+          },
+          {
+            "word": "bright",
+            "ipa": "/braɪt/",
+            "meaningVi": "tươi sáng"
+          }
+        ]
+      },
+      {
+        "id": 2421,
+        "orderIndex": 31,
+        "englishText": "Children cheer when the red kite climbs higher into the bright sky.",
+        "vietnameseMeaning": "Các bạn nhỏ reo vui khi cánh diều đỏ bay cao hơn lên bầu trời sáng.",
+        "ipaTranscription": "kaɪt · skaɪ · braɪt",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 3,
+        "focusWords": [
+          {
+            "word": "kite",
+            "ipa": "/kaɪt/",
+            "meaningVi": "cánh diều"
+          },
+          {
+            "word": "sky",
+            "ipa": "/skaɪ/",
+            "meaningVi": "bầu trời"
+          },
+          {
+            "word": "bright",
+            "ipa": "/braɪt/",
+            "meaningVi": "tươi sáng"
+          }
+        ]
+      },
+      {
+        "id": 2422,
+        "orderIndex": 32,
+        "englishText": "Look up at the evening stars shining softly in the clear night sky.",
+        "vietnameseMeaning": "Hãy ngước nhìn những vì sao buổi tối lấp lánh dịu dàng trên bầu trời đêm quang đãng.",
+        "ipaTranscription": "stɑːr · skaɪ · muːn",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 3,
+        "focusWords": [
+          {
+            "word": "star",
+            "ipa": "/stɑːr/",
+            "meaningVi": "ngôi sao"
+          },
+          {
+            "word": "sky",
+            "ipa": "/skaɪ/",
+            "meaningVi": "bầu trời"
+          },
+          {
+            "word": "moon",
+            "ipa": "/muːn/",
+            "meaningVi": "mặt trăng"
+          }
+        ]
+      },
+      {
+        "id": 2423,
+        "orderIndex": 33,
+        "englishText": "Let us count the red, yellow, and blue flowers around the tree.",
+        "vietnameseMeaning": "Hãy cùng đếm các bông hoa đỏ, vàng và xanh quanh gốc cây nhé.",
+        "ipaTranscription": "red · ˈjeləʊ · bluː",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 3,
+        "focusWords": [
+          {
+            "word": "red",
+            "ipa": "/red/",
+            "meaningVi": "màu đỏ"
+          },
+          {
+            "word": "yellow",
+            "ipa": "/ˈjeləʊ/",
+            "meaningVi": "màu vàng"
+          },
+          {
+            "word": "blue",
+            "ipa": "/bluː/",
+            "meaningVi": "màu xanh dương"
+          }
+        ]
+      },
+      {
+        "id": 2424,
+        "orderIndex": 34,
+        "englishText": "A gentle cool breeze feels wonderful after a sunny game outdoors.",
+        "vietnameseMeaning": "Làn gió mát nhẹ thật dễ chịu sau buổi vui chơi ngoài nắng.",
+        "ipaTranscription": "kuːl · ˈsʌni · pleɪ",
+        "defaultVoiceName": "en-US-GuyNeural",
+        "difficultyRank": 3,
+        "focusWords": [
+          {
+            "word": "cool",
+            "ipa": "/kuːl/",
+            "meaningVi": "mát mẻ"
+          },
+          {
+            "word": "sunny",
+            "ipa": "/ˈsʌni/",
+            "meaningVi": "có nắng"
+          },
+          {
+            "word": "play",
+            "ipa": "/pleɪ/",
+            "meaningVi": "vui chơi"
+          }
+        ]
+      },
+      {
+        "id": 2425,
+        "orderIndex": 35,
+        "englishText": "Good friends always share toys and smile kindly while playing together.",
+        "vietnameseMeaning": "Bạn tốt luôn biết chia sẻ đồ chơi và mỉm cười thân thiện khi chơi cùng nhau.",
+        "ipaTranscription": "pleɪ · ˈhæpi · braɪt",
+        "defaultVoiceName": "en-US-JennyNeural",
+        "difficultyRank": 3,
+        "focusWords": [
+          {
+            "word": "play",
+            "ipa": "/pleɪ/",
+            "meaningVi": "vui chơi"
+          },
+          {
+            "word": "happy",
+            "ipa": "/ˈhæpi/",
+            "meaningVi": "vui vẻ"
+          },
+          {
+            "word": "bright",
+            "ipa": "/braɪt/",
+            "meaningVi": "tươi sáng"
+          }
+        ]
+      }
+    ]
   }
 ]

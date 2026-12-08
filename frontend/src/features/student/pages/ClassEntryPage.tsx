@@ -45,28 +45,43 @@ export default function ClassEntryPage() {
   const slots = useApiResource(
     (signal) => loadClassSessions(classId, signal),
     [classId],
-    { enabled: valid, queryKey: studentClassKeys.sessions(classId) },
+    {
+      enabled: valid,
+      queryKey: studentClassKeys.sessions(classId),
+      staleTime: 60_000,
+    },
   );
+  const redirectTarget = slots.data ? nextOrLastSession(slots.data) : null;
   const tasks = useApiResource(
     (signal) => loadClassTasks(classId, signal),
     [classId],
-    { enabled: valid, queryKey: studentClassKeys.tasks(classId) },
+    {
+      enabled: valid,
+      queryKey: studentClassKeys.tasks(classId),
+      staleTime: 60_000,
+    },
   );
+  // Only fetch class detail when there is no session to redirect into.
   const classDetail = useApiResource(
     (signal) => classesApi.get(classId, { signal }).catch(() => null),
     [classId],
-    { enabled: valid, queryKey: ["student", "class-detail", classId] },
+    {
+      enabled: valid && Boolean(slots.data && !redirectTarget),
+      queryKey: ["student", "class-detail", classId],
+      staleTime: 60_000,
+    },
   );
   if (!valid) return <Navigate to="/student/courses" replace />;
   if (slots.error)
     return <ErrorState error={slots.error} onRetry={slots.reload} />;
   if (!slots.data) return <SkeletonState />;
-  const target = nextOrLastSession(slots.data);
+  const target = redirectTarget;
   const requestedView = params.get("view");
   const requestedTab = params.get("tab");
   const view =
     requestedView === "materials" ||
     requestedView === "tasks" ||
+    requestedView === "messages" ||
     requestedView === "attendance"
       ? requestedView
       : null;

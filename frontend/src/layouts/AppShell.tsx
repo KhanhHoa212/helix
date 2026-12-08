@@ -43,6 +43,7 @@ import { NotificationPopover } from "@/features/notifications/components/Notific
 import { NotificationErrorBoundary } from "@/features/notifications/components/NotificationErrorBoundary";
 import { useAuth } from "@/features/auth/AuthContext";
 import ClassAssistantDock from "@/features/class-assistant/components/ClassAssistantDock";
+import GlobalPhinDock from "@/features/phin-dock/GlobalPhinDock";
 import { invalidateAcademicOperations } from "@/features/coordinator/queryKeys";
 import { useAcademicCalendarRefresh } from "@/features/coordinator/hooks/useAcademicCalendarRefresh";
 import type { UserRole } from "@/features/auth/types";
@@ -1699,6 +1700,7 @@ export default function AppShell({
 
       {role === "coordinator" ? (
         <ClassAssistantDock
+          hideLauncher
           links={{
             program: (id) => `/coordinator/programs/${id}`,
             course: (id) => `/coordinator/courses/${id}`,
@@ -1706,7 +1708,19 @@ export default function AppShell({
           }}
           onCreated={() => void invalidateAcademicOperations(queryClient)}
         />
+      ) : role === "admin" ? (
+        <ClassAssistantDock
+          hideLauncher
+          links={{
+            program: (id) => `/admin/academic/programs/${id}`,
+            course: (id) => `/admin/academic/courses/${id}`,
+            class: (id) => `/admin/academic/classes/${id}`,
+          }}
+          onCreated={() => void invalidateAcademicOperations(queryClient)}
+        />
       ) : null}
+
+      <GlobalPhinDock />
     </div>
   );
 }

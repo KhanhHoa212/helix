@@ -9,10 +9,12 @@ import {
 import { useTranslation } from "@/shared/i18n";
 import { getErrorMessage } from "@/shared/i18n/errorMessages";
 import { useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   AlertCircle,
   ArrowLeft,
-  Award,
+  CheckCircle2,
+  Clock,
   Download,
   Eye,
   FileText,
@@ -22,65 +24,18 @@ import {
   Trash2,
   Upload,
 } from "lucide-react";
-import {
-  Navigate,
-  useLocation,
-  useNavigate,
-  useParams,
-} from "react-router-dom";
+import { Link, Navigate, useLocation, useParams } from "react-router-dom";
 import { Button, InlineNotice, StatusBadge, Toast } from "@/components/ui";
-
-function getFileExtensionBadge(fileName: string) {
-  const ext = fileName.split(".").pop()?.toUpperCase() || "FILE";
-  switch (ext) {
-    case "PDF":
-      return { label: "PDF", style: "bg-red-50 text-red-700 border-red-200" };
-    case "DOC":
-    case "DOCX":
-      return {
-        label: "DOCX",
-        style: "bg-blue-50 text-blue-700 border-blue-200",
-      };
-    case "XLS":
-    case "XLSX":
-      return {
-        label: "EXCEL",
-        style: "bg-emerald-50 text-emerald-700 border-emerald-200",
-      };
-    case "PPT":
-    case "PPTX":
-      return {
-        label: "PPT",
-        style: "bg-amber-50 text-amber-700 border-amber-200",
-      };
-    case "ZIP":
-    case "RAR":
-      return {
-        label: "ZIP",
-        style: "bg-brand-50 text-brand-700 border-brand-200",
-      };
-    case "PNG":
-    case "JPG":
-    case "JPEG":
-      return {
-        label: "IMG",
-        style: "bg-teal-50 text-teal-700 border-teal-200",
-      };
-    case "MP3":
-    case "WAV":
-      return { label: "AUDIO", style: "bg-sky-50 text-sky-700 border-sky-200" };
-    default:
-      return {
-        label: ext,
-        style: "bg-slate-50 text-slate-700 border-slate-200",
-      };
-  }
-}
 import ConfirmDialog from "@/components/common/ConfirmDialog";
 import { ErrorState, SkeletonState } from "@/components/common/AsyncStates";
 import { assignmentsApi } from "@/features/assignments/api/assignmentsApi";
 import { submissionsApi } from "@/features/submissions/api/submissionsApi";
 import { SubmissionComments } from "@/features/grades/components/SubmissionComments";
+import {
+  findCachedAssignment,
+  invalidateAssignmentCaches,
+  studentClassKeys,
+} from "@/features/student/api/studentClassQueries";
 import { pageItems, useApiResource } from "@/shared/hooks/useApiResource";
 import { ApiError, normalizeApiError } from "@/shared/api/apiError";
 import type { AssignmentAttachment } from "@/features/assignments/types";
@@ -88,8 +43,71 @@ import type { SubmissionFile } from "@/features/submissions/types";
 import { studentSlotPath } from "@/features/student/assignmentNavigation";
 import { fileSubmissionState } from "@/features/student/fileSubmissionState";
 import { useUnsavedChanges } from "@/shared/hooks/useUnsavedChanges";
+import { cn } from "@/shared/utils/cn";
 import { downloadBlob, downloadFile } from "@/shared/utils/downloadFile";
 import { canPreviewFile } from "@/shared/utils/filePreview";
+
+function getFileExtensionBadge(fileName: string) {
+  const ext = fileName.split(".").pop()?.toUpperCase() || "FILE";
+  switch (ext) {
+    case "PDF":
+      return {
+        label: "PDF",
+        squircle: "bg-red-500 text-white",
+        pill: "bg-red-50 text-red-700",
+      };
+    case "DOC":
+    case "DOCX":
+      return {
+        label: "DOCX",
+        squircle: "bg-blue-600 text-white",
+        pill: "bg-blue-50 text-blue-700",
+      };
+    case "XLS":
+    case "XLSX":
+      return {
+        label: "XLSX",
+        squircle: "bg-emerald-600 text-white",
+        pill: "bg-emerald-50 text-emerald-700",
+      };
+    case "PPT":
+    case "PPTX":
+      return {
+        label: "PPT",
+        squircle: "bg-amber-500 text-white",
+        pill: "bg-amber-50 text-amber-700",
+      };
+    case "ZIP":
+    case "RAR":
+      return {
+        label: "ZIP",
+        squircle: "bg-brand-600 text-white",
+        pill: "bg-brand-50 text-brand-700",
+      };
+    case "PNG":
+    case "JPG":
+    case "JPEG":
+    case "WEBP":
+      return {
+        label: "IMG",
+        squircle: "bg-teal-600 text-white",
+        pill: "bg-teal-50 text-teal-700",
+      };
+    case "MP3":
+    case "WAV":
+      return {
+        label: "AUDIO",
+        squircle: "bg-sky-600 text-white",
+        pill: "bg-sky-50 text-sky-700",
+      };
+    default:
+      return {
+        label: ext.slice(0, 5),
+        squircle: "bg-slate-600 text-white",
+        pill: "bg-surface-muted text-ink-muted",
+      };
+  }
+}
 
 function generateDemoSubmission(
   title: string,
@@ -146,7 +164,6 @@ Renewable energy transition represents not merely an environmental obligation, b
 ============================================================
 Submitted via Helix Student Learning Portal`;
   } else {
-    // Default / Personal Introduction Essay
     essayText = `Dear Mr. Le Hoang Nam,
 
 My name is ${studentName} (Student ID: ${studentId}), and I am currently enrolled in the ${className} cohort at Helix Language Academy. I was born and raised in Da Nang, a coastal city celebrated for its coastline, iconic bridges, and welcoming community.
@@ -197,7 +214,6 @@ Verified Submission via Helix Student Portal`;
       },
     );
   } else {
-    // PDF format
     const cleanTitle = title.replace(/[()\\\/]/g, " ");
     const streamContent = `BT
 /F1 16 Tf
@@ -281,7 +297,7 @@ export default function AssignmentDetailPage() {
 
 function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
   useTranslation("studentAssignments");
-  const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const location = useLocation();
   const showDemoPreset =
     new URLSearchParams(location.search).get("demo") === "1";
@@ -310,6 +326,10 @@ function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
     busy || commentDirty || Boolean(textResponse.trim() || files.length),
   );
 
+  const cached = validId
+    ? findCachedAssignment(queryClient, assignmentIdNumber)
+    : null;
+
   const resource = useApiResource(
     async (signal) => {
       const page = await assignmentsApi.list(
@@ -327,14 +347,24 @@ function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
       }
       return assignment;
     },
-    [assignmentId],
-    { enabled: validId },
+    [assignmentIdNumber],
+    {
+      enabled: validId,
+      queryKey: studentClassKeys.assignment(assignmentIdNumber),
+      staleTime: 60_000,
+      initialData: cached?.data,
+      initialDataUpdatedAt: cached?.updatedAt,
+    },
   );
 
   const attachments = useApiResource(
     (signal) => assignmentsApi.attachments(assignmentIdNumber, { signal }),
     [assignmentIdNumber],
-    { enabled: validId },
+    {
+      enabled: validId,
+      queryKey: studentClassKeys.assignmentAttachments(assignmentIdNumber),
+      staleTime: 60_000,
+    },
   );
 
   const assignment = resource.data;
@@ -440,9 +470,13 @@ function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
         tone: "success",
         text: studentMessage("yourAssignmentHasBeenSubmittedSuccessfully"),
       });
+      invalidateAssignmentCaches(
+        queryClient,
+        assignmentIdNumber,
+        assignment.classId,
+      );
       resource.reload();
     } catch (error) {
-      // Preserve inputs in state if network fails
       setNotice({
         tone: "danger",
         text: studentMessage("submissionFailedYourDraftIsPreserved", {
@@ -467,6 +501,11 @@ function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
         tone: "success",
         text: studentMessage("submissionHasBeenWithdrawnYouMaySubmitAgain"),
       });
+      invalidateAssignmentCaches(
+        queryClient,
+        assignmentIdNumber,
+        assignment?.classId,
+      );
       resource.reload();
     } catch (error) {
       setNotice({
@@ -537,6 +576,11 @@ function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
           "demoResetSuccessfullySubmissionFormIsReopenedWith",
         ),
       });
+      invalidateAssignmentCaches(
+        queryClient,
+        assignmentIdNumber,
+        assignment?.classId,
+      );
       resource.reload();
     } catch (error) {
       setNotice({
@@ -573,6 +617,7 @@ function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
       setOpeningFile(false);
     }
   };
+
   const openAttachment = (item: AssignmentAttachment, download = false) =>
     openFile(
       () =>
@@ -598,130 +643,183 @@ function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
   };
 
   if (!validId)
-    return <ErrorState error={{ message: "Invalid assignment." }} />;
-  if (resource.loading) return <SkeletonState />;
+    return (
+      <ErrorState error={{ message: studentText("assignmentNotFound") }} />
+    );
+  if (resource.loading) {
+    return (
+      <main className="mx-auto min-w-0 max-w-[1440px]">
+        <SkeletonState rows={5} />
+      </main>
+    );
+  }
   if (resource.error)
     return <ErrorState error={resource.error} onRetry={resource.reload} />;
   if (!assignment)
-    return <ErrorState error={{ message: "Assignment not found." }} />;
+    return (
+      <ErrorState error={{ message: studentText("assignmentNotFound") }} />
+    );
   if (assignment.hasInteractiveExercise)
     return (
       <Navigate to={`/student/assignments/${assignment.id}/exercise`} replace />
     );
 
-  // Business rule evaluations
   const { isPastDue, canSubmit, canWithdraw, maxAttempts } = state!;
+  const backPath = assignment.sessionId
+    ? `${studentSlotPath(assignment.classId, assignment.sessionId)}?view=tasks`
+    : `/student/classes/${assignment.classId}?view=tasks`;
+  const attachmentList = attachments.data ?? [];
+  const returned = current?.status === "Returned";
+  const grade = returned ? current?.currentGrade : null;
+  const submittedLate =
+    current?.status === "Late" ||
+    Boolean(
+      current?.submittedAt &&
+        Date.parse(current.submittedAt) > Date.parse(assignment.deadline),
+    );
+  const gradePercent =
+    grade && assignment.maxScore > 0
+      ? Math.round((grade.score / assignment.maxScore) * 100)
+      : null;
 
   return (
-    <main className="mx-auto min-w-0 max-w-6xl overflow-hidden rounded-[22px] border border-[var(--blue-100)] bg-white shadow-[0_1px_2px_rgb(8,46,79,0.04),0_10px_30px_rgb(8,46,79,0.05)]">
-      <header className="border-b border-[var(--blue-100)] px-4 py-4 sm:px-5">
-        <Button
-          size="sm"
-          variant="outline"
-          icon={ArrowLeft}
-          className="bg-white"
-          onClick={() =>
-            navigate(
-              assignment.sessionId
-                ? `${studentSlotPath(assignment.classId, assignment.sessionId)}?tab=tasks`
-                : `/student/classes/${assignment.classId}?tab=tasks`,
-            )
-          }
-        >
-          {studentText("backToSlot")}
-        </Button>
-        <div className="mt-3 flex flex-wrap items-start justify-between gap-3">
-          <div className="min-w-0">
-            <p className="mb-1 text-xs text-ink-muted">
-              {assignment.className}
-            </p>
-            <h1 className="break-words text-xl font-bold text-[var(--blue-950)]">
+    <main className="mx-auto min-w-0 max-w-[1440px] space-y-5 pb-20 lg:pb-8">
+      {/* 1 · Clean Unified Header (matches MyCoursesPage & SessionWorkspacePage) */}
+      <header className="space-y-2.5">
+        <div className="flex flex-wrap items-center gap-2 text-xs text-ink-muted">
+          <Link
+            to={backPath}
+            className="inline-flex min-h-8 items-center gap-1.5 rounded-lg pr-2 font-medium text-ink-muted transition-colors hover:text-brand-700"
+          >
+            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+            <span>{studentText("backToSlot")}</span>
+          </Link>
+          <span aria-hidden="true" className="text-ink-subtle">
+            ·
+          </span>
+          <span className="font-semibold text-ink">{assignment.className}</span>
+        </div>
+
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0 space-y-1.5">
+            <h1 className="break-words text-2xl font-bold tracking-tight text-ink">
               {assignment.title}
             </h1>
-            <p className="mt-1 text-sm text-ink-muted">
-              {studentSkillName(assignment.skillAreaName)} ·{" "}
-              {assignment.maxScore} {studentText("pts")}
-            </p>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-muted sm:text-sm">
+              <span>{studentSkillName(assignment.skillAreaName)}</span>
+              <span aria-hidden="true">·</span>
+              <span className="tabular-nums">
+                {assignment.maxScore} {studentText("pts")}
+              </span>
+              <span aria-hidden="true">·</span>
+              <span className="inline-flex items-center gap-1.5 tabular-nums">
+                <Clock className="h-3.5 w-3.5 text-ink-subtle" aria-hidden />
+                {studentText("due")} {formatDateTime(assignment.deadline)}
+              </span>
+            </div>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <StatusBadge status={assignment.status || "Unknown"} />
-            <span className="text-xs text-ink-muted">
-              {studentText("due")} {formatDateTime(assignment.deadline)}
-            </span>
+
+          {/* Single truthful student-facing status pill (never shouts Past Due on submitted work) */}
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
+            {grade && (
+              <span className="inline-flex items-center rounded-full bg-brand-50 px-3 py-1 text-xs font-bold tabular-nums text-brand-700">
+                {grade.score} / {assignment.maxScore} {studentText("pts")}
+              </span>
+            )}
+            {current ? (
+              returned ? (
+                <StatusBadge status="Returned" />
+              ) : submittedLate ? (
+                <span className="inline-flex items-center rounded-full bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-800">
+                  {studentText("submittedLateStatus")}
+                </span>
+              ) : (
+                <StatusBadge status={current.status} />
+              )
+            ) : isPastDue ? (
+              <span className="inline-flex items-center rounded-full bg-red-50 px-3 py-1 text-xs font-semibold text-red-700">
+                {studentText("overdue")}
+              </span>
+            ) : (
+              <span className="inline-flex items-center rounded-full bg-brand-50 px-3 py-1 text-xs font-semibold text-brand-700">
+                {studentText("notSubmitted")}
+              </span>
+            )}
           </div>
         </div>
       </header>
 
-      {/* Main Content Layout */}
-      <div className="grid min-w-0 grid-cols-1 items-start lg:grid-cols-2 lg:divide-x lg:divide-line">
-        {/* Left Column: Instructions and Reference Attachments (2 Cols) */}
-        <div className="min-w-0 space-y-0">
-          <section className="bg-surface p-4 sm:p-5 space-y-4">
-            <div className="border-b border-line pb-3">
-              <h2 className="text-base font-extrabold text-ink">
-                {studentText("assignmentInstructions")}
-              </h2>
-            </div>
-            <div className="prose prose-sm max-w-none text-ink-muted leading-relaxed whitespace-pre-line">
+      {/* 2 · Balanced 2-Column Workspace */}
+      <div className="grid min-w-0 grid-cols-1 items-start gap-5 lg:grid-cols-12">
+        {/* Left Column: Instructions + Reference Files (only when present) + Guidelines (only when submitting) */}
+        <div className="min-w-0 space-y-5 lg:col-span-5">
+          <section className="space-y-4 rounded-2xl border border-line bg-surface p-5">
+            <h2 className="text-xs font-bold uppercase tracking-wider text-ink-subtle">
+              {studentText("assignmentInstructions")}
+            </h2>
+            <div className="whitespace-pre-line break-words text-sm leading-relaxed text-ink">
               {assignment.instructions ||
                 studentText("noDetailedInstructionsProvidedByMentor")}
             </div>
 
-            {/* Reference Materials / Attachments from Mentor */}
-            <div className="pt-4 border-t border-line space-y-3">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-ink-subtle flex items-center gap-2">
-                <Paperclip size={14} />
-                {studentText("mentorReferenceMaterials")}
-                {(attachments.data || []).length})
-              </h3>
-              {attachments.loading ? (
-                <p role="status" className="text-sm text-ink-muted">
-                  {studentText("loadingReferenceFiles")}
-                </p>
-              ) : attachments.error ? (
+            {/* Only render Mentor Reference Materials when attachments exist or error */}
+            {attachments.error ? (
+              <div className="border-t border-line pt-4">
                 <ErrorState
                   error={attachments.error}
                   onRetry={attachments.reload}
                 />
-              ) : (attachments.data || []).length > 0 ? (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  {attachments.data?.map((item) => {
+              </div>
+            ) : attachmentList.length > 0 ? (
+              <div className="space-y-3 border-t border-line pt-4">
+                <h3 className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-ink-subtle">
+                  <Paperclip className="h-3.5 w-3.5" aria-hidden />
+                  <span>
+                    {studentText("mentorReferenceMaterials")}
+                    {attachmentList.length})
+                  </span>
+                </h3>
+                <ul className="space-y-2">
+                  {attachmentList.map((item) => {
                     const badge = getFileExtensionBadge(item.fileName);
                     return (
-                      <div
+                      <li
                         key={item.id}
-                        className="flex flex-wrap items-center justify-between gap-3 p-3 rounded-xl border border-line bg-white shadow-2xs hover:border-brand-300 transition"
+                        className="flex flex-col gap-2.5 rounded-xl border border-line bg-surface-muted/40 p-3 sm:flex-row sm:items-center sm:justify-between"
                       >
-                        <div className="flex items-center gap-2.5 min-w-0">
+                        <div className="flex min-w-0 items-center gap-2.5">
                           <span
-                            className={`rounded-md border px-1.5 py-0.5 text-[10px] font-extrabold uppercase shrink-0 ${badge.style}`}
+                            className={cn(
+                              "inline-flex h-8 min-w-[44px] shrink-0 items-center justify-center rounded-lg px-1.5 text-[10px] font-bold uppercase",
+                              badge.squircle,
+                            )}
                           >
                             {badge.label}
                           </span>
                           <span
-                            className="text-xs font-semibold text-ink truncate"
+                            className="min-w-0 truncate text-xs font-semibold text-ink"
                             title={item.fileName}
                           >
                             {item.fileName}
                           </span>
                         </div>
-                        <div className="flex w-full justify-end items-center gap-1 shrink-0">
+                        <div className="flex shrink-0 items-center justify-end gap-1.5">
                           {canPreviewFile(item.fileName) && (
                             <Button
                               size="sm"
-                              variant="light"
+                              variant="secondary"
                               icon={Eye}
                               disabled={openingFile}
                               onClick={() => openAttachment(item)}
                               title={studentText("viewFileInANewTab")}
-                              className="h-8 px-2 text-xs text-brand-700"
+                              className="h-8 px-2.5 text-xs"
                             >
                               {studentText("viewFile")}
                             </Button>
                           )}
                           <Button
                             size="sm"
-                            variant="ghost"
+                            variant="outline"
                             icon={Download}
                             disabled={openingFile}
                             aria-label={studentText("download", {
@@ -729,71 +827,132 @@ function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
                             })}
                             onClick={() => openAttachment(item, true)}
                             title={studentText("downloadFile")}
-                            className="h-8 px-2 text-xs text-slate-600 hover:text-brand-700"
+                            className="h-8 px-2.5 text-xs"
                           >
                             {studentText("download2")}
                           </Button>
                         </div>
-                      </div>
+                      </li>
                     );
                   })}
-                </div>
-              ) : (
-                <p className="text-xs text-ink-subtle italic">
-                  {studentText("noReferenceFilesAttachedToThisAssignment")}
-                </p>
-              )}
-            </div>
-          </section>
+                </ul>
+              </div>
+            ) : null}
 
-          {/* Submission Guidelines & Policy Card */}
-          <section className="border-t border-line bg-surface-muted p-4 sm:p-5 text-xs text-ink-muted space-y-2">
-            <h4 className="font-bold text-ink flex items-center gap-2">
-              <AlertCircle size={15} className="text-brand-700" />
-              {studentText("submissionGuidelines")}
-            </h4>
-            <ul className="list-disc pl-5 space-y-1">
-              <li>
-                {studentText("maximumFileLimit")}{" "}
-                <strong>
-                  {assignment.maxSubmissionFiles || 3} {studentText("fileS")}
-                </strong>{" "}
-                {studentText("upTo10MbPerFile")}
-              </li>
-              <li>
-                {studentText("resubmissionPolicy")}{" "}
-                <strong>
-                  {assignment.allowResubmission
-                    ? studentText("allowedBeforeDeadlineMaxTotalAttempts", {
-                        count: maxAttempts,
-                      })
-                    : studentText(
-                        "singleSubmissionOnlyResubmissionNotPermitted",
-                      )}
-                </strong>
-                .
-              </li>
-              {assignment.latePenaltyPercent > 0 && (
-                <li>
-                  {studentText("latePenalty")}{" "}
-                  <strong>{assignment.latePenaltyPercent}%</strong>{" "}
-                  {studentText("penaltyWhenSubmittedAfterDeadline")}
-                </li>
-              )}
-            </ul>
+            {/* Submission guidelines only matter while the student can submit */}
+            {canSubmit && (
+              <div className="space-y-2 border-t border-line pt-4 text-xs text-ink-muted">
+                <h3 className="flex items-center gap-1.5 font-semibold text-ink">
+                  <AlertCircle
+                    className="h-4 w-4 text-brand-600"
+                    aria-hidden="true"
+                  />
+                  <span>{studentText("submissionGuidelines")}</span>
+                </h3>
+                <ul className="list-disc space-y-1 pl-5">
+                  <li>
+                    {studentText("maximumFileLimit")}{" "}
+                    <strong className="font-semibold text-ink">
+                      {assignment.maxSubmissionFiles || 3}{" "}
+                      {studentText("fileS")}
+                    </strong>{" "}
+                    {studentText("upTo10MbPerFile")}
+                  </li>
+                  <li>
+                    {studentText("resubmissionPolicy")}{" "}
+                    <strong className="font-semibold text-ink">
+                      {assignment.allowResubmission
+                        ? studentText("allowedBeforeDeadlineMaxTotalAttempts", {
+                            count: maxAttempts,
+                          })
+                        : studentText(
+                            "singleSubmissionOnlyResubmissionNotPermitted",
+                          )}
+                    </strong>
+                    .
+                  </li>
+                  {assignment.latePenaltyPercent > 0 && (
+                    <li>
+                      {studentText("latePenalty")}{" "}
+                      <strong className="font-semibold text-ink">
+                        {assignment.latePenaltyPercent}%
+                      </strong>{" "}
+                      {studentText("penaltyWhenSubmittedAfterDeadline")}
+                    </li>
+                  )}
+                </ul>
+              </div>
+            )}
           </section>
         </div>
 
-        {/* Right Column: Submission Status / Submission Action Card (1 Col) */}
-        <div className="min-w-0 border-t border-line lg:border-t-0">
-          <section className="bg-surface p-4 sm:p-5 space-y-5">
-            <div className="border-b border-line pb-3 flex items-center justify-between gap-2">
-              <div className="space-y-0.5">
-                <h2 className="text-base font-extrabold text-ink">
+        {/* Right Column: Grade & Feedback (when returned) + Submission View or Composer + Discussion */}
+        <div className="min-w-0 space-y-5 lg:col-span-7">
+          {/* Returned Grade & Mentor Feedback Card */}
+          {returned && grade && (
+            <section className="space-y-4 rounded-2xl border border-emerald-200 bg-surface p-5">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-emerald-600 text-white shadow-xs">
+                    <CheckCircle2 className="h-5 w-5" aria-hidden="true" />
+                  </span>
+                  <div>
+                    <h2 className="text-xs font-bold uppercase tracking-wider text-ink-subtle">
+                      {studentText("evaluationResult")}
+                    </h2>
+                    <div className="mt-0.5 flex items-baseline gap-2">
+                      <strong className="text-2xl font-bold tabular-nums text-ink">
+                        {grade.score}
+                      </strong>
+                      <span className="text-sm font-medium text-ink-muted">
+                        / {assignment.maxScore} {studentText("pts")}
+                      </span>
+                      {gradePercent !== null && (
+                        <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-bold tabular-nums text-emerald-700">
+                          {gradePercent}%
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                </div>
+                {grade.gradedAt && (
+                  <span className="text-xs tabular-nums text-ink-muted">
+                    {studentText("gradeDate")}: {formatDateTime(grade.gradedAt)}
+                  </span>
+                )}
+              </div>
+
+              {grade.feedback && (
+                <div className="space-y-1.5 border-t border-line pt-4">
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-ink-subtle">
+                    {studentText("mentorFeedback")}
+                  </h3>
+                  <p className="whitespace-pre-wrap break-words text-sm leading-relaxed text-ink">
+                    {grade.feedback}
+                  </p>
+                </div>
+              )}
+
+              {grade.changeReason && (
+                <p className="border-t border-line pt-3 text-xs text-ink-muted">
+                  <span className="font-semibold text-ink">
+                    {studentText("adjustmentNote")}
+                  </span>{" "}
+                  {grade.changeReason}
+                </p>
+              )}
+            </section>
+          )}
+
+          {/* Submission Panel */}
+          <section className="space-y-5 rounded-2xl border border-line bg-surface p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-3.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-base font-bold text-ink">
                   {studentText("yourSubmission")}
                 </h2>
-                {current && (
-                  <span className="inline-block text-[11px] font-bold text-brand-800 bg-brand-50 border border-brand-200/70 px-2 py-0.5 rounded-md">
+                {current && maxAttempts > 1 && (
+                  <span className="rounded-full bg-surface-muted px-2.5 py-0.5 text-xs font-semibold tabular-nums text-ink-muted">
                     {studentText("attemptOf", {
                       number: current.attemptNumber || 1,
                       total: maxAttempts,
@@ -801,141 +960,103 @@ function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
                   </span>
                 )}
               </div>
-              {current && <StatusBadge status={current.status || "Unknown"} />}
+              {current?.submittedAt && (
+                <span className="text-xs tabular-nums text-ink-muted">
+                  {studentText("submittedAt")}{" "}
+                  <strong className="font-semibold text-ink">
+                    {formatDateTime(current.submittedAt)}
+                  </strong>
+                </span>
+              )}
             </div>
 
             {/* State 1: Already Submitted */}
             {current ? (
               <div className="space-y-4">
-                <div className="rounded-lg bg-surface-muted p-4 space-y-3 border border-line">
-                  <div className="flex items-center justify-between text-xs text-ink-muted">
-                    <span>{studentText("status")}</span>
-                    <StatusBadge status={current.status} />
+                {!returned && (
+                  <div className="flex items-center gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50/50 px-3.5 py-2.5 text-xs font-medium text-emerald-800">
+                    <CheckCircle2
+                      className="h-4 w-4 shrink-0 text-emerald-600"
+                      aria-hidden="true"
+                    />
+                    <span>{studentText("submissionLockedNotice")}</span>
                   </div>
-                  {current.submittedAt && (
-                    <div className="flex items-center justify-between text-xs text-ink-muted">
-                      <span>{studentText("submittedAt")}</span>
-                      <strong className="text-ink">
-                        {formatDateTime(current.submittedAt)}
-                      </strong>
-                    </div>
-                  )}
-                  {current.textResponse && (
-                    <div className="pt-2 border-t border-line space-y-1">
-                      <span className="text-[11px] font-bold text-ink-subtle uppercase">
-                        {studentText("yourTextResponse")}
-                      </span>
-                      <p className="text-xs text-ink bg-white p-2.5 rounded border border-line whitespace-pre-wrap">
-                        {current.textResponse}
-                      </p>
-                    </div>
-                  )}
-                </div>
+                )}
 
-                {/* Submitted Files List */}
-                {current.files.length > 0 && (
+                {current.textResponse && (
                   <div className="space-y-2">
-                    <span className="text-xs font-bold text-ink-subtle uppercase tracking-wider block">
+                    <h3 className="text-xs font-bold uppercase tracking-wider text-ink-subtle">
+                      {studentText("yourTextResponse")}
+                    </h3>
+                    <div className="whitespace-pre-wrap break-words rounded-xl border border-line bg-surface-muted/50 p-4 text-sm leading-relaxed text-ink">
+                      {current.textResponse}
+                    </div>
+                  </div>
+                )}
+
+                {current.files.length > 0 && (
+                  <div className="space-y-2.5">
+                    <h3 className="text-xs font-bold uppercase tracking-wider text-ink-subtle">
                       {studentText("uploadedFiles")}
                       {current.files.length})
-                    </span>
-                    <div className="grid gap-2">
+                    </h3>
+                    <ul className="space-y-2">
                       {current.files.map((file) => {
                         const badge = getFileExtensionBadge(file.fileName);
                         return (
-                          <div
+                          <li
                             key={file.id}
-                            className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line p-2.5 bg-white text-xs shadow-2xs hover:border-brand-200"
+                            className="flex flex-col gap-2.5 rounded-xl border border-line bg-surface-muted/40 p-3 sm:flex-row sm:items-center sm:justify-between"
                           >
-                            <div className="flex items-center gap-2 min-w-0">
+                            <div className="flex min-w-0 items-center gap-2.5">
                               <span
-                                className={`rounded border px-1.5 py-0.5 text-[9px] font-extrabold uppercase shrink-0 ${badge.style}`}
+                                className={cn(
+                                  "inline-flex h-8 min-w-[44px] shrink-0 items-center justify-center rounded-lg px-1.5 text-[10px] font-bold uppercase",
+                                  badge.squircle,
+                                )}
                               >
                                 {badge.label}
                               </span>
                               <span
-                                className="truncate font-medium text-ink"
+                                className="min-w-0 truncate text-xs font-semibold text-ink"
                                 title={file.fileName}
                               >
                                 {file.fileName}
                               </span>
                             </div>
-                            <div className="flex w-full justify-end items-center gap-1 shrink-0">
+                            <div className="flex shrink-0 items-center justify-end gap-1.5">
                               {canPreviewFile(file.fileName) && (
                                 <Button
                                   size="sm"
-                                  variant="light"
+                                  variant="secondary"
                                   icon={Eye}
                                   disabled={openingFile}
                                   onClick={() => openSubmissionFile(file)}
                                   title={studentText("viewFileInANewTab")}
-                                  className="h-7 px-2 text-[11px] text-brand-700"
+                                  className="h-8 px-2.5 text-xs"
                                 >
                                   {studentText("viewFile")}
                                 </Button>
                               )}
                               <Button
                                 size="sm"
-                                variant="ghost"
+                                variant="outline"
                                 icon={Download}
                                 disabled={openingFile}
                                 onClick={() => openSubmissionFile(file, true)}
                                 title={studentText("downloadFile")}
-                                className="h-7 px-2 text-[11px] text-slate-600 hover:text-brand-700"
+                                className="h-8 px-2.5 text-xs"
                               >
                                 {studentText("download2")}
                               </Button>
                             </div>
-                          </div>
+                          </li>
                         );
                       })}
-                    </div>
+                    </ul>
                   </div>
                 )}
 
-                {/* Returned Evaluation / Mentor Grade & Feedback */}
-                {current.status === "Returned" && current.currentGrade && (
-                  <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-4 space-y-2">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold text-emerald-900 uppercase">
-                        {studentText("evaluationResult")}
-                      </span>
-                      <strong className="text-base font-extrabold text-emerald-800">
-                        {current.currentGrade.score} / {assignment.maxScore}{" "}
-                        {studentText("pts")}
-                      </strong>
-                    </div>
-                    <div className="pt-2 border-t border-emerald-200/60">
-                      <span className="text-[11px] font-bold text-emerald-900">
-                        {studentText("mentorFeedback")}
-                      </span>
-                      <p className="text-xs text-emerald-950 mt-1 italic leading-relaxed">
-                        "{current.currentGrade.feedback}"
-                      </p>
-                    </div>
-                    {current.currentGrade.changeReason && (
-                      <p className="text-[11px] text-emerald-800 pt-1 border-t border-emerald-200/40">
-                        {studentText("adjustmentNote")}{" "}
-                        {current.currentGrade.changeReason}
-                      </p>
-                    )}
-                    <div className="pt-2 border-t border-emerald-200/60 flex justify-end">
-                      <Button
-                        size="sm"
-                        variant="light"
-                        icon={Award}
-                        onClick={() =>
-                          navigate(`/student/grades/${assignment.id}`)
-                        }
-                        className="text-xs text-emerald-800 hover:text-emerald-950"
-                      >
-                        {studentText("detailedEvaluation")}
-                      </Button>
-                    </div>
-                  </div>
-                )}
-
-                {/* Demo Re-run Helper Card when already submitted (?demo=1) */}
                 {showDemoPreset && (
                   <details className="border-t border-line pt-4 text-xs">
                     <summary className="cursor-pointer font-medium text-ink">
@@ -943,14 +1064,14 @@ function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
                     </summary>
                     <div className="mt-3 space-y-2.5">
                       <div className="flex items-center justify-between">
-                        <span className="font-bold text-brand-950 flex items-center gap-1.5">
+                        <span className="font-bold text-ink">
                           {studentText("demoControlsSubmissionActive")}
                         </span>
-                        <span className="text-[10px] uppercase font-extrabold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800">
+                        <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-extrabold uppercase text-emerald-800">
                           {studentText("liveOnServer")}
                         </span>
                       </div>
-                      <p className="text-brand-900/80 leading-relaxed text-[11px]">
+                      <p className="text-xs leading-relaxed text-ink-muted">
                         {studentText("yourWorkIsRecordedOnTheServerAnd")}
                       </p>
                       <Button
@@ -959,7 +1080,7 @@ function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
                         icon={RotateCcw}
                         disabled={busy}
                         onClick={handleResetDemoSubmission}
-                        className="w-full text-brand-700 border-brand-200 hover:bg-brand-100"
+                        className="w-full"
                       >
                         {busy
                           ? studentText("resetting")
@@ -969,125 +1090,101 @@ function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
                   </details>
                 )}
 
-                {/* Withdraw Submission Button (Guarded by Deadline) */}
                 {canWithdraw && (
-                  <div className="pt-2 border-t border-line">
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
+                    <p className="text-xs text-ink-muted">
+                      {studentText("youMayWithdrawYourWorkAndResubmitBefore")}
+                    </p>
                     <Button
+                      size="sm"
                       variant="secondary"
                       icon={Trash2}
                       onClick={() => setWithdrawing(true)}
-                      className="w-full text-red-600 hover:text-red-700 hover:border-red-300"
+                      className="text-red-600 hover:border-red-300 hover:text-red-700"
                     >
                       {studentText("withdrawSubmission")}
                     </Button>
-                    <p className="text-[11px] text-ink-subtle text-center mt-2">
-                      {studentText("youMayWithdrawYourWorkAndResubmitBefore")}
-                    </p>
                   </div>
                 )}
               </div>
             ) : canSubmit ? (
-              /* State 2: Form to Upload & Submit */
-              <div className="space-y-4">
-                {/* Demo Presentation Bar (?demo=1) */}
+              /* State 2: Form to Write / Upload & Submit */
+              <div className="space-y-5">
                 {showDemoPreset && (
-                  <details className="rounded-xl border border-line bg-surface-muted p-3">
-                    <summary className="cursor-pointer text-sm font-medium text-ink">
+                  <details className="rounded-xl border border-line bg-surface-muted/50 p-3.5">
+                    <summary className="cursor-pointer text-xs font-semibold text-ink">
                       {studentText("demoPreset")}
                     </summary>
                     <div className="mt-3 space-y-3">
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="space-y-0.5">
-                          <div className="flex items-center gap-1.5">
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-brand-600 text-white shadow-2xs">
-                              {" "}
-                              {studentText("demoPreset")}
-                            </span>
-                            <span className="text-xs font-bold text-slate-800">
-                              {studentText("sampleSubmissionForMentorReview")}
-                            </span>
-                          </div>
-                          <p className="text-[11px] text-slate-600">
-                            {studentText("fillASampleEssayAndAttachADemo")}
-                          </p>
-                        </div>
-                      </div>
-
-                      {/* Action buttons */}
-                      <div className="flex flex-wrap items-center gap-2 pt-1">
-                        <button
-                          type="button"
+                      <p className="text-xs text-ink-muted">
+                        {studentText("fillASampleEssayAndAttachADemo")}
+                      </p>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Button
+                          size="sm"
+                          variant="primary"
                           disabled={busy}
                           onClick={() => handleFillDemo("pdf")}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-brand-600 text-white hover:bg-brand-700 shadow-xs cursor-pointer transition active:scale-95 disabled:opacity-50"
-                          title={studentText("fillASampleEssayAndAttachAPdf")}
                         >
-                          <span>{studentText("fillSampleAttachPdf")}</span>
-                        </button>
-
-                        <button
-                          type="button"
+                          {studentText("fillSampleAttachPdf")}
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          icon={FileText}
                           disabled={busy}
                           onClick={() => handleFillDemo("docx")}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-white text-brand-700 border border-brand-200 hover:bg-brand-50 shadow-2xs cursor-pointer transition active:scale-95 disabled:opacity-50"
-                          title={studentText("fillASampleEssayAndAttachAWord")}
                         >
-                          <FileText size={13} className="text-brand-600" />
-                          <span>{studentText("attachWordDocx")}</span>
-                        </button>
-
-                        <button
-                          type="button"
+                          {studentText("attachWordDocx")}
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          icon={Download}
                           disabled={busy}
                           onClick={() => handleDownloadSampleFile("pdf")}
-                          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-700 hover:text-slate-900 hover:bg-slate-100 border border-slate-200 cursor-pointer transition"
-                          title={studentText("downloadASampleFileToTryDragAnd")}
                         >
-                          <Download size={13} />
-                          <span>{studentText("downloadSampleFile")}</span>
-                        </button>
-
+                          {studentText("downloadSampleFile")}
+                        </Button>
                         {(textResponse.trim() || files.length > 0) && (
-                          <button
-                            type="button"
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            icon={RotateCcw}
                             disabled={busy}
                             onClick={handleClearDraft}
-                            className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg text-xs font-medium text-slate-500 hover:text-rose-600 cursor-pointer ml-auto transition"
-                            title={studentText("clearTheDraftToStartAgain")}
+                            className="ml-auto"
                           >
-                            <RotateCcw size={12} />
-                            <span>{studentText("clearDraft")}</span>
-                          </button>
+                            {studentText("clearDraft")}
+                          </Button>
                         )}
                       </div>
                     </div>
                   </details>
                 )}
 
-                {/* Text Response Field */}
                 <div>
                   <label
                     htmlFor="student-text-response"
-                    className="block text-xs font-bold text-ink mb-1.5"
+                    className="mb-1.5 block text-xs font-semibold text-ink"
                   >
                     {studentText("writtenResponseOptional")}
                   </label>
                   <textarea
                     id="student-text-response"
-                    rows={4}
+                    rows={6}
                     disabled={busy}
                     value={textResponse}
                     onChange={(e) => setTextResponse(e.target.value)}
                     placeholder={studentText(
                       "typeYourAnswerOrAddCommentsForYour",
                     )}
-                    className="w-full rounded-lg border border-line p-3 text-base md:text-sm text-ink placeholder:text-ink-muted focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500"
+                    className="w-full rounded-xl border border-line-dark bg-surface p-3.5 text-sm leading-relaxed text-ink placeholder:text-ink-subtle outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/20"
                   />
                 </div>
 
-                {/* Drag and Drop File Upload Area */}
                 <div>
-                  <label className="block text-xs font-bold text-ink mb-1.5">
+                  <label className="mb-1.5 block text-xs font-semibold text-ink">
                     {studentText("attachFiles")}
                     {files.length}/{assignment.maxSubmissionFiles || 3})
                   </label>
@@ -1097,13 +1194,15 @@ function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
                       event.preventDefault();
                       addFiles(event.dataTransfer.files);
                     }}
-                    className="flex flex-col items-center justify-center p-5 border-2 border-dashed border-line hover:border-brand-400 rounded-xl bg-[#fafbfc] hover:bg-brand-50/30 transition cursor-pointer text-center"
+                    className="flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed border-line-dark bg-surface-muted/40 p-6 text-center transition-colors hover:border-brand-500 hover:bg-brand-50/40"
                   >
-                    <Upload size={22} className="text-brand-600 mb-2" />
-                    <span className="text-xs font-bold text-brand-900">
+                    <span className="mb-2.5 grid h-10 w-10 place-items-center rounded-xl bg-brand-50 text-brand-600">
+                      <Upload className="h-5 w-5" aria-hidden="true" />
+                    </span>
+                    <span className="text-sm font-semibold text-ink">
                       {studentText("clickToBrowseOrDropFilesHere")}
                     </span>
-                    <span className="text-[11px] text-ink-subtle mt-1">
+                    <span className="mt-1 text-xs text-ink-muted">
                       {studentText("pdfDocxTxtImagesUpTo10Mb")}
                     </span>
                     <input
@@ -1119,80 +1218,87 @@ function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
                   </label>
                 </div>
 
-                {/* Selected File Chips */}
                 {files.length > 0 && (
                   <div className="space-y-2">
-                    <span className="text-[11px] font-bold text-ink-subtle uppercase block">
+                    <span className="block text-xs font-bold uppercase tracking-wider text-ink-subtle">
                       {studentText("readyToUpload")}
                     </span>
-                    <div className="space-y-1.5">
-                      {files.map((file, idx) => (
-                        <div
-                          key={`${file.name}-${idx}`}
-                          className="flex items-center justify-between gap-2 p-2 rounded-lg border border-line bg-surface-muted text-xs"
-                        >
-                          <div className="flex items-center gap-2 min-w-0">
-                            <FileText
-                              size={15}
-                              className="text-brand-700 shrink-0"
-                            />
-                            <span className="truncate font-medium text-ink">
-                              {file.name}
-                            </span>
-                            <span className="text-[10px] text-ink-subtle shrink-0">
-                              ({Math.round(file.size / 1024)}{" "}
-                              {studentText("kb")}
-                            </span>
-                          </div>
-                          <button
-                            type="button"
-                            disabled={busy}
-                            onClick={() => removeFile(idx)}
-                            className="inline-flex h-8 w-8 shrink-0 items-center justify-center text-red-700 hover:text-red-800 cursor-pointer"
-                            title={studentText("removeFile")}
+                    <ul className="space-y-2">
+                      {files.map((file, idx) => {
+                        const badge = getFileExtensionBadge(file.name);
+                        return (
+                          <li
+                            key={`${file.name}-${idx}`}
+                            className="flex items-center justify-between gap-2.5 rounded-xl border border-line bg-surface-muted/50 px-3 py-2 text-xs"
                           >
-                            <Trash2 size={14} />
-                          </button>
-                        </div>
-                      ))}
-                    </div>
+                            <div className="flex min-w-0 items-center gap-2.5">
+                              <span
+                                className={cn(
+                                  "inline-flex h-7 min-w-[40px] shrink-0 items-center justify-center rounded-lg px-1.5 text-[10px] font-bold uppercase",
+                                  badge.squircle,
+                                )}
+                              >
+                                {badge.label}
+                              </span>
+                              <span className="truncate font-semibold text-ink">
+                                {file.name}
+                              </span>
+                              <span className="shrink-0 tabular-nums text-ink-muted">
+                                ({Math.max(1, Math.round(file.size / 1024))}{" "}
+                                {studentText("kb")}
+                              </span>
+                            </div>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => removeFile(idx)}
+                              className="inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg text-ink-muted transition-colors hover:bg-red-50 hover:text-red-700"
+                              title={studentText("removeFile")}
+                              aria-label={studentText("removeFile")}
+                            >
+                              <Trash2 className="h-4 w-4" aria-hidden="true" />
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ul>
                   </div>
                 )}
 
-                {/* Progress Bar during upload */}
                 {busy && (
-                  <div className="space-y-1.5 pt-2">
-                    <div className="flex justify-between text-xs text-brand-900 font-bold">
+                  <div className="space-y-1.5">
+                    <div className="flex justify-between text-xs font-semibold text-ink">
                       <span>{studentText("uploadingSubmission")}</span>
-                      <span>{progress}%</span>
+                      <span className="tabular-nums">{progress}%</span>
                     </div>
-                    <div className="h-2 w-full rounded-full bg-line overflow-hidden">
+                    <div className="h-2 w-full overflow-hidden rounded-full bg-surface-muted">
                       <div
-                        className="h-full bg-brand-600 transition-all duration-200"
+                        className="h-full rounded-full bg-brand-600 transition-all duration-200"
                         style={{ width: `${progress}%` }}
                       />
                     </div>
                   </div>
                 )}
 
-                {/* Submit Action Button */}
-                <Button
-                  icon={Send}
-                  disabled={
-                    busy || (!textResponse.trim() && files.length === 0)
-                  }
-                  onClick={handleOpenConfirm}
-                  className="w-full"
-                >
-                  {busy
-                    ? studentText("submitting", { progress: progress })
-                    : studentText("submitAssignment")}
-                </Button>
+                <div className="flex justify-end border-t border-line pt-4">
+                  <Button
+                    icon={Send}
+                    disabled={
+                      busy || (!textResponse.trim() && files.length === 0)
+                    }
+                    onClick={handleOpenConfirm}
+                    className="w-full sm:w-auto sm:min-w-[180px]"
+                  >
+                    {busy
+                      ? studentText("submitting", { progress })
+                      : studentText("submitAssignment")}
+                  </Button>
+                </div>
               </div>
             ) : (
               /* State 3: Closed or cannot submit */
               <InlineNotice
-                tone="info"
+                tone={isPastDue ? "warning" : "info"}
                 title={
                   state!.remainingAttempts === 0
                     ? studentText("noSubmissionAttemptsRemain")
@@ -1209,6 +1315,16 @@ function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
               </InlineNotice>
             )}
           </section>
+
+          {/* Returned Submission Discussion */}
+          {returned && current && (
+            <SubmissionComments
+              key={current.id}
+              submissionId={current.id}
+              onDirtyChange={setCommentDirty}
+              onBusyChange={setCommentPosting}
+            />
+          )}
         </div>
       </div>
 
@@ -1223,7 +1339,6 @@ function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
         onConfirm={() => navigation.state === "blocked" && navigation.proceed()}
       />
 
-      {/* Pre-Submission Review Dialog (Summary modal before upload) */}
       <ConfirmDialog
         open={confirmSubmitOpen}
         title={studentText("readyToSubmitYourAssignment")}
@@ -1241,7 +1356,6 @@ function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
         onConfirm={executeSubmit}
       />
 
-      {/* Withdraw Confirmation Modal */}
       <ConfirmDialog
         open={withdrawing}
         title={studentText("withdrawCurrentSubmission")}
@@ -1253,20 +1367,10 @@ function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
         onConfirm={withdraw}
       />
 
-      {/* Toast Feedback */}
       {notice && (
         <Toast tone={notice.tone} onClose={() => setNotice(null)}>
           <StudentNotice message={notice.text} />
         </Toast>
-      )}
-      {current?.status === "Returned" && (
-        <SubmissionComments
-          key={current.id}
-          embedded
-          submissionId={current.id}
-          onDirtyChange={setCommentDirty}
-          onBusyChange={setCommentPosting}
-        />
       )}
     </main>
   );

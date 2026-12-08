@@ -16,6 +16,7 @@ using Helix.Application.Features.Classes.Queries.GetClassLookup;
 using Helix.Application.Features.Classes.Queries.GetClasses;
 using Helix.Application.Features.Classes.Queries.GetClassSchedulePreview;
 using Helix.Application.Features.Classes.Queries.GetClassStudentProficiency;
+using Helix.Application.Features.Materials.Queries.GetClassSessionMaterials;
 using Helix.Domain.Enums;
 using Helix.Shared.Constants;
 using MediatR;
@@ -67,6 +68,11 @@ public class ClassesController : BaseApiController
         var result = await _mediator.Send(query, cancellationToken);
         return Ok(result);
     }
+
+    [HttpGet("{id:long}/session-materials")]
+    [Authorize(Roles = $"{Roles.Admin},{Roles.Coordinator},{Roles.Mentor},{Roles.Student}")]
+    public async Task<IActionResult> GetClassSessionMaterials(long id, CancellationToken cancellationToken) =>
+        Ok(await _mediator.Send(new GetClassSessionMaterialsQuery(id), cancellationToken));
 
     [HttpGet("{id:long}/students/{studentId:long}/proficiency")]
     [Authorize(Roles = $"{Roles.Admin},{Roles.Coordinator},{Roles.Mentor}")]

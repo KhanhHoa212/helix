@@ -12,27 +12,22 @@ export default function PondLeaderboardPage() {
   const { t } = useTranslation("pond");
   const board = usePondLeaderboard();
   return (
-    <div data-pond-leaderboard-page className="pb-8 text-sm">
-      <div className="mx-auto max-w-4xl">
+    <div data-pond-leaderboard-page className="w-full pb-8 text-sm">
+      <div className="w-full space-y-5">
         <style>{POND_ART_CSS}</style>
-        <Link
-          to="/student/pond"
-          className={buttonClassName({
-            variant: "outline",
-            size: "sm",
-            className: "mb-5 bg-white hover:bg-slate-100",
-          })}
-        >
-          <ArrowLeft className="size-4 shrink-0" aria-hidden />
-          {t("ranking.back")}
-        </Link>
-        <header className="mb-5 flex flex-wrap items-start justify-between gap-3">
-          <div className="min-w-0">
-            <h1 className="text-xl font-bold text-ink">{t("ranking.title")}</h1>
-            <p className="mt-2 max-w-xl text-pretty text-sm leading-6 text-ink-muted">
-              {t("ranking.description")}
-            </p>
-          </div>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <Link
+            to="/student/pond"
+            className={buttonClassName({
+              variant: "outline",
+              size: "sm",
+              className:
+                "border-[var(--line)] bg-[var(--surface)] text-[var(--ink)] hover:bg-[var(--surface-hover)]",
+            })}
+          >
+            <ArrowLeft className="size-4 shrink-0" aria-hidden />
+            {t("ranking.back")}
+          </Link>
           <Button
             variant="outline"
             size="sm"
@@ -40,10 +35,31 @@ export default function PondLeaderboardPage() {
             disabled={board.isFetching}
             isLoading={board.isFetching}
             onClick={() => void board.refetch()}
-            className="bg-white hover:bg-slate-100"
+            className="border-[var(--line)] bg-[var(--surface)] text-[var(--ink)] hover:bg-[var(--surface-hover)]"
           >
             {t("ranking.refresh")}
           </Button>
+        </div>
+        <header className="flex flex-wrap items-end justify-between gap-4 rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-5 shadow-[var(--shadow-card)]">
+          <div className="min-w-0">
+            <h1 className="text-xl font-bold text-[var(--ink)] sm:text-2xl">
+              {t("ranking.title")}
+            </h1>
+            <p className="mt-1.5 max-w-prose text-pretty text-sm leading-6 text-[var(--ink-2)]">
+              {t("ranking.description")}
+            </p>
+          </div>
+          {board.data?.me && (
+            <div
+              data-ranking-personal
+              className="flex items-center gap-3 rounded-xl border border-[var(--blue-200)] bg-[var(--surface-2)] px-4 py-2.5 text-sm font-semibold text-[var(--blue-700)]"
+            >
+              <span>{t("ranking.myRank", { rank: board.data.me.rank })}</span>
+              <span className="text-xs font-bold text-[var(--ink-2)]">
+                · {board.data.me.dolphinName}
+              </span>
+            </div>
+          )}
         </header>
         {board.isPending ? (
           <div className="grid min-h-72 place-items-center">
@@ -57,17 +73,7 @@ export default function PondLeaderboardPage() {
             description={t("ranking.emptyBody")}
           />
         ) : (
-          <>
-            {board.data.me && (
-              <p
-                data-ranking-personal
-                className="mb-3 text-sm font-semibold text-blue-800"
-              >
-                {t("ranking.myRank", { rank: board.data.me.rank })}
-              </p>
-            )}
-            <LeaderboardPanel board={board.data} />
-          </>
+          <LeaderboardPanel board={board.data} />
         )}
       </div>
     </div>

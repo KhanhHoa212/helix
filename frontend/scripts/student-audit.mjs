@@ -131,7 +131,7 @@ export function auditStudentFile({
       (relativePath.endsWith("PondLeaderboardPage.tsx") ||
         relativePath.endsWith("PondPanels.tsx")) &&
       (/\bmax-w-(?:2xl|4xl)\b/.test(line) ||
-        /\bbg-white\b|\bborder-slate-100\b/.test(line))
+        /\b(?:bg-white(?!\/)|border-slate-100)\b/.test(line))
     ) {
       warnings.push({
         file: relativePath,

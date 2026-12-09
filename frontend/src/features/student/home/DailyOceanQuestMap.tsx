@@ -1,4 +1,4 @@
-import { memo, useState } from "react";
+import { memo, useEffect, useState } from "react";
 import {
   ArrowRight,
   BookOpen,
@@ -137,6 +137,13 @@ export const DAILY_QUEST_CSS = `
 }
 .quest-seabed-front {
   fill: rgba(14, 116, 144, 0.13);
+}
+.quest-ray-layer {
+  opacity: 1;
+}
+[data-theme="dusk"] .quest-ray-layer,
+[data-theme="lagoon"] .quest-ray-layer {
+  opacity: 0.16;
 }
 [data-theme="dusk"] .quest-seabed-back,
 [data-theme="lagoon"] .quest-seabed-back {
@@ -322,6 +329,19 @@ export const DailyOceanQuestMap = memo(function DailyOceanQuestMap({
     tick: number;
   } | null>(null);
 
+  // Auto-dismiss lock reminder and dolphin cheer bubbles cleanly on timeout or unmount.
+  useEffect(() => {
+    if (!lockedFeedback) return;
+    const timer = window.setTimeout(() => setLockedFeedback(null), 2600);
+    return () => window.clearTimeout(timer);
+  }, [lockedFeedback]);
+
+  useEffect(() => {
+    if (cheerIdx === null) return;
+    const timer = window.setTimeout(() => setCheerIdx(null), 3200);
+    return () => window.clearTimeout(timer);
+  }, [cheerIdx, jumpTick]);
+
   const doneCount = stops.filter((s) => s.done).length;
   const totalCount = stops.length;
   const pct = totalCount ? Math.round((doneCount / totalCount) * 100) : 0;
@@ -406,8 +426,10 @@ export const DailyOceanQuestMap = memo(function DailyOceanQuestMap({
             <stop offset="100%" stopColor="#ffffff" stopOpacity="0" />
           </linearGradient>
         </defs>
-        <polygon points="90,0 240,0 110,480 -30,480" fill="url(#airy-ray)" />
-        <polygon points="410,0 560,0 430,520 280,520" fill="url(#airy-ray)" />
+        <g className="quest-ray-layer">
+          <polygon points="90,0 240,0 110,480 -30,480" fill="url(#airy-ray)" />
+          <polygon points="410,0 560,0 430,520 280,520" fill="url(#airy-ray)" />
+        </g>
         <path
           d="M0 778 Q 210 746 420 776 T 800 768 L 800 840 L 0 840 Z"
           className="quest-seabed-back"
@@ -606,25 +628,24 @@ export const DailyOceanQuestMap = memo(function DailyOceanQuestMap({
                     {cheers[cheerIdx]}
                   </span>
                 )}
-                <div
-                  key={jumpTick}
-                  className={cn(
-                    "quest-dolphin-float",
-                    jumpTick > 0 && "quest-dolphin-jump",
-                  )}
-                >
-                  <PondDolphin
-                    species={dolphinSpecies}
-                    equipment={dolphinEquip}
-                    stage={dolphinStage}
-                    width={136}
-                    swim
-                    mood={jumpTick > 0 || !allDone ? "excited" : "happy"}
-                    className={cn(
-                      "h-auto drop-shadow-[0_6px_12px_rgba(8,46,79,0.2)] transition-transform duration-300 group-hover:scale-105",
-                      dolphinOnRight && "-scale-x-100",
-                    )}
-                  />
+                <div className="quest-dolphin-float">
+                  <div
+                    key={jumpTick}
+                    className={cn(jumpTick > 0 && "quest-dolphin-jump")}
+                  >
+                    <PondDolphin
+                      species={dolphinSpecies}
+                      equipment={dolphinEquip}
+                      stage={dolphinStage}
+                      width={136}
+                      swim
+                      mood={jumpTick > 0 || !allDone ? "excited" : "happy"}
+                      className={cn(
+                        "h-auto drop-shadow-[0_6px_12px_rgba(8,46,79,0.2)] transition-transform duration-300 group-hover:scale-105",
+                        dolphinOnRight && "-scale-x-100",
+                      )}
+                    />
+                  </div>
                 </div>
               </button>
             </div>
@@ -753,7 +774,7 @@ export const DailyOceanQuestMap = memo(function DailyOceanQuestMap({
                           ? "cursor-pointer border-amber-400 bg-surface shadow-sm hover:-translate-y-[54%]"
                           : isDone
                             ? "cursor-pointer border-emerald-500/35 bg-surface shadow-xs hover:-translate-y-[54%] hover:border-emerald-500"
-                            : "cursor-not-allowed border-line bg-surface/75 opacity-80",
+                            : "cursor-not-allowed border-line bg-surface/80 opacity-80",
                         labelOnLeft
                           ? "right-[calc(100%+14px)]"
                           : "left-[calc(100%+14px)]",

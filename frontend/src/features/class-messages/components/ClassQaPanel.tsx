@@ -226,15 +226,18 @@ export function ClassQaPanel({
     return () => window.clearTimeout(timer);
   }, [searchInput]);
 
-  // Escape closes lightbox / emoji popover.
+  // Escape closes lightbox / emoji popover first without closing an enclosing Phin Dock.
   useEffect(() => {
+    if (!lightbox && !emojiOpen) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
       if (lightbox) setLightbox(null);
       else if (emojiOpen) setEmojiOpen(false);
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
   }, [lightbox, emojiOpen]);
 
   const dayLabels = useMemo(
@@ -270,12 +273,10 @@ export function ClassQaPanel({
         signal,
       );
       if (!pageParam) {
-        // Opening latest messages marks incoming as read on the server; clear unread badges immediately.
-        queryClient.setQueryData(classMessageKeys.unreadCount(classId), 0);
-        void queryClient.invalidateQueries({
-          queryKey: classMessageKeys.inbox(),
-        });
-        if (role === "mentor" && studentId) {
+        // Opening latest messages marks incoming as read on the server; update unread badges accurately.
+        if (role === "student") {
+          queryClient.setQueryData(classMessageKeys.unreadCount(classId), 0);
+        } else if (role === "mentor" && studentId) {
           const cachedThreads = queryClient.getQueryData<
             { studentId: number; unreadCount: number }[]
           >(classMessageKeys.threads(classId));
@@ -283,11 +284,24 @@ export function ClassQaPanel({
             (item) => item.studentId === studentId,
           );
           if (current && current.unreadCount > 0) {
+            queryClient.setQueryData<number>(
+              classMessageKeys.unreadCount(classId),
+              (prev) =>
+                typeof prev === "number"
+                  ? Math.max(0, prev - current.unreadCount)
+                  : prev,
+            );
             void queryClient.invalidateQueries({
               queryKey: classMessageKeys.threads(classId),
             });
           }
+          void queryClient.invalidateQueries({
+            queryKey: classMessageKeys.unreadCount(classId),
+          });
         }
+        void queryClient.invalidateQueries({
+          queryKey: classMessageKeys.inbox(),
+        });
       }
       return page;
     },

@@ -652,12 +652,12 @@ function GradingWorkspace() {
                               {isCompleted ? (
                                 <CheckCircle2
                                   aria-hidden="true"
-                                  className="size-4.5"
+                                  className="size-[18px]"
                                 />
                               ) : (
                                 <BookOpen
                                   aria-hidden="true"
-                                  className="size-4.5"
+                                  className="size-[18px]"
                                 />
                               )}
                             </span>

@@ -1425,7 +1425,7 @@ function Editor({
                   setSelected(selected - 1);
                   setPageNumber(draft.questions[selected - 1].sourcePage);
                 }}
-                className="h-8.5 text-xs font-semibold"
+                className="h-[34px] text-xs font-semibold"
               >
                 {mentorText("previous")}{" "}
               </Button>
@@ -1438,7 +1438,7 @@ function Editor({
                   setSelected(selected + 1);
                   setPageNumber(draft.questions[selected + 1].sourcePage);
                 }}
-                className="h-8.5 text-xs font-semibold"
+                className="h-[34px] text-xs font-semibold"
               >
                 {mentorText("next")}{" "}
               </Button>

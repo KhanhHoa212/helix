@@ -126,7 +126,9 @@ export const EnrolledClassesShowcase = memo(function EnrolledClassesShowcase({
   const { t } = useTranslation("studentHome");
   const { t: tp } = useTranslation("pond");
 
-  const fedToday = dolphin ? dolphin.dailyBurnGrams <= 0 : false;
+  const fedToday = dolphin
+    ? (dolphin.fedToday ?? (!dolphin.hungry && dolphin.dailyBurnGrams <= 0))
+    : false;
   const dolphinLevel = dolphin
     ? dolphin.growthLevel
       ? dolphin.growthLevel - 1
@@ -134,7 +136,7 @@ export const EnrolledClassesShowcase = memo(function EnrolledClassesShowcase({
     : 0;
 
   return (
-    <div className="flex min-w-0 flex-col gap-4">
+    <div data-stack-column className="flex min-w-0 flex-col gap-4">
       {/* 1 · Clean Cohesive Enrolled Classes Showcase */}
       <section
         data-classes-showcase

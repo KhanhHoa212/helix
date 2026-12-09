@@ -1320,7 +1320,7 @@ export default function AssignmentFormDialog({
             {!publishedEditing && (
               <>
                 <div className="pt-2 border-t border-line/60">
-                  <div className="rounded-xl border border-line bg-surface-2/70 divide-y divide-line/70">
+                  <div className="rounded-xl border border-line bg-surface-muted/70 divide-y divide-line/70">
                     <SettingSwitchRow
                       id="assignment-allow-resubmission"
                       label={mentorText("allowResubmissionBeforeDeadline")}

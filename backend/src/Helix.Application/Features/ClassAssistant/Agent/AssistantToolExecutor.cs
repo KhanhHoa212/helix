@@ -125,7 +125,7 @@ public sealed class AssistantToolSession(
                 {
                     c.Id,
                     c.Name,
-                    status = c.Status.ToString(),
+                    c.Status,
                     startDate = c.StartDate,
                     endDate = c.EndDate,
                     c.SchedulePattern,
@@ -138,7 +138,7 @@ public sealed class AssistantToolSession(
             {
                 r.Id,
                 r.Name,
-                r.status,
+                status = r.Status.ToString(),
                 startDate = FormatIso(r.startDate),
                 endDate = FormatIso(r.endDate),
                 scheduleSummary = r.SchedulePattern,
@@ -336,13 +336,14 @@ public sealed class AssistantToolSession(
         {
             case "overview":
             {
-                var roleCounts = context.Users is null
-                    ? new Dictionary<string, int>()
+                var roleCountRows = context.Users is null
+                    ? []
                     : await context.Users.AsNoTracking()
                         .Where(u => u.Status == UserStatus.Active)
                         .GroupBy(u => u.Role)
-                        .Select(g => new { Role = g.Key.ToString(), Count = g.Count() })
-                        .ToDictionaryAsync(x => x.Role, x => x.Count, ct);
+                        .Select(g => new { Role = g.Key, Count = g.Count() })
+                        .ToListAsync(ct);
+                var roleCounts = roleCountRows.ToDictionary(x => x.Role.ToString(), x => x.Count);
 
                 var classRows = context.Classes is null
                     ? []
@@ -351,7 +352,9 @@ public sealed class AssistantToolSession(
                         {
                             c.Status,
                             HasMentor = c.MentorId.HasValue,
-                            HasSchedule = !string.IsNullOrWhiteSpace(c.SchedulePattern)
+                            HasSchedule = c.ScheduleSlots != null
+                                || !string.IsNullOrWhiteSpace(c.SchedulePattern)
+                                || c.Sessions.Any(s => s.Status != SessionStatus.Cancelled)
                         })
                         .ToListAsync(ct);
 
@@ -403,6 +406,9 @@ public sealed class AssistantToolSession(
                         ProgramName = c.Course != null && c.Course.Program != null ? c.Course.Program.Name : null,
                         MentorName = c.Mentor != null ? c.Mentor.FullName : null,
                         HasMentor = c.MentorId.HasValue,
+                        HasSchedule = c.ScheduleSlots != null
+                            || !string.IsNullOrWhiteSpace(c.SchedulePattern)
+                            || c.Sessions.Any(s => s.Status != SessionStatus.Cancelled),
                         c.SchedulePattern,
                         c.StartDate,
                         c.EndDate,
@@ -420,7 +426,7 @@ public sealed class AssistantToolSession(
                     filtered = filtered.Where(c => c.Status != ClassStatus.Archived);
 
                 if (missingSetupOnly)
-                    filtered = filtered.Where(c => !c.HasMentor || string.IsNullOrWhiteSpace(c.SchedulePattern));
+                    filtered = filtered.Where(c => !c.HasMentor || !c.HasSchedule);
                 if (!string.IsNullOrWhiteSpace(query))
                     filtered = filtered.Where(c =>
                         AssistantText.MatchesQuery(c.Name, query)
@@ -429,7 +435,8 @@ public sealed class AssistantToolSession(
                 if (!string.IsNullOrWhiteSpace(mentorQuery))
                     filtered = filtered.Where(c => c.MentorName is not null && AssistantText.MatchesQuery(c.MentorName, mentorQuery));
 
-                var items = filtered.Take(25).Select(c => new
+                var matched = filtered.ToList();
+                var items = matched.Take(25).Select(c => new
                 {
                     c.Id,
                     c.Name,
@@ -446,7 +453,7 @@ public sealed class AssistantToolSession(
                     sessionsTotal = c.TotalSessions
                 }).ToList();
 
-                return new { scope = "classes", totalMatched = filtered.Count(), classes = items };
+                return new { scope = "classes", totalMatched = matched.Count, classes = items };
             }
 
             case "sessions":
@@ -493,7 +500,8 @@ public sealed class AssistantToolSession(
                 if (!string.IsNullOrWhiteSpace(mentorQuery))
                     filtered = filtered.Where(s => s.MentorName is not null && AssistantText.MatchesQuery(s.MentorName, mentorQuery));
 
-                var items = filtered.Take(30).Select(s => new
+                var matched = filtered.ToList();
+                var items = matched.Take(30).Select(s => new
                 {
                     s.Id,
                     date = FormatIso(s.SessionDate),
@@ -508,18 +516,18 @@ public sealed class AssistantToolSession(
                     attendanceAbsent = s.AttendanceAbsent
                 }).ToList();
 
-                return new { scope = "sessions", dateRange = $"{FormatIso(from)}..{FormatIso(to)}", totalMatched = filtered.Count(), sessions = items };
+                return new { scope = "sessions", dateRange = $"{FormatIso(from)}..{FormatIso(to)}", totalMatched = matched.Count, sessions = items };
             }
 
             case "mentors":
             {
                 var mentors = await catalog.GetActiveMentorsAsync(ct);
                 var classesByMentor = await catalog.GetActiveClassesByMentorAsync(ct);
-                var filtered = string.IsNullOrWhiteSpace(query ?? mentorQuery)
+                var matched = (string.IsNullOrWhiteSpace(query ?? mentorQuery)
                     ? mentors
-                    : ClassAssistantDraftEvaluator.FindMentorsByText(mentors, (query ?? mentorQuery)!);
+                    : ClassAssistantDraftEvaluator.FindMentorsByText(mentors, (query ?? mentorQuery)!)).ToList();
 
-                var items = filtered
+                var items = matched
                     .OrderBy(m => m.FullName, StringComparer.Create(CultureInfo.GetCultureInfo("vi-VN"), true))
                     .Take(30)
                     .Select(m => new
@@ -536,7 +544,7 @@ public sealed class AssistantToolSession(
                         }).ToList()
                     }).ToList();
 
-                return new { scope = "mentors", totalMatched = items.Count, mentors = items };
+                return new { scope = "mentors", totalMatched = matched.Count, mentors = items };
             }
 
             case "students":
@@ -562,14 +570,15 @@ public sealed class AssistantToolSession(
                 if (!string.IsNullOrWhiteSpace(classQuery))
                     filtered = filtered.Where(s => s.Classes.Any(cn => AssistantText.MatchesQuery(cn, classQuery)));
 
-                var list = filtered.Take(25).Select(s => new
+                var matched = filtered.ToList();
+                var list = matched.Take(25).Select(s => new
                 {
                     studentId = s.Id,
                     s.FullName,
                     enrolledClasses = s.Classes
                 }).ToList();
 
-                return new { scope = "students", totalActiveStudents = students.Count, totalMatched = filtered.Count(), students = list };
+                return new { scope = "students", totalActiveStudents = students.Count, totalMatched = matched.Count, students = list };
             }
 
             case "assignments":
@@ -596,7 +605,8 @@ public sealed class AssistantToolSession(
                 if (!string.IsNullOrWhiteSpace(classQuery))
                     filtered = filtered.Where(a => a.ClassName is not null && AssistantText.MatchesQuery(a.ClassName, classQuery));
 
-                var list = filtered.Take(25).Select(a => new
+                var matched = filtered.ToList();
+                var list = matched.Take(25).Select(a => new
                 {
                     a.Id,
                     a.Title,
@@ -606,13 +616,15 @@ public sealed class AssistantToolSession(
                     a.SubmissionsCount
                 }).ToList();
 
-                return new { scope = "assignments", totalMatched = filtered.Count(), assignments = list };
+                return new { scope = "assignments", totalMatched = matched.Count, assignments = list };
             }
 
             case "imports":
             {
                 if (context.ImportBatches is null) return new { scope = "imports", batches = Array.Empty<object>() };
-                var rows = await context.ImportBatches.AsNoTracking()
+                var pendingReviewCount = await context.ImportBatches.AsNoTracking()
+                    .CountAsync(b => b.Status == ImportBatchStatus.Pending, ct);
+                var rawRows = await context.ImportBatches.AsNoTracking()
                     .OrderByDescending(b => b.CreatedAt)
                     .Take(15)
                     .Select(b => new
@@ -620,16 +632,26 @@ public sealed class AssistantToolSession(
                         b.Id,
                         b.FileName,
                         ClassName = b.Class != null ? b.Class.Name : null,
-                        status = b.Status.ToString(),
+                        b.Status,
                         b.TotalRecords,
-                        createdAt = b.CreatedAt.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)
+                        b.CreatedAt
                     })
                     .ToListAsync(ct);
+
+                var rows = rawRows.Select(b => new
+                {
+                    b.Id,
+                    b.FileName,
+                    b.ClassName,
+                    status = b.Status.ToString(),
+                    b.TotalRecords,
+                    createdAt = b.CreatedAt.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)
+                }).ToList();
 
                 return new
                 {
                     scope = "imports",
-                    pendingReviewCount = rows.Count(r => r.status == nameof(ImportBatchStatus.Pending)),
+                    pendingReviewCount,
                     recentBatches = rows
                 };
             }
@@ -658,6 +680,7 @@ public sealed class AssistantToolSession(
                 {
                     cls = await context.Classes
                         .Include(c => c.Course).ThenInclude(co => co.Program)
+                        .Include(c => c.Mentor)
                         .Include(c => c.Sessions)
                         .FirstOrDefaultAsync(c => c.Id == targetId.Value, ct);
                 }
@@ -665,6 +688,7 @@ public sealed class AssistantToolSession(
                 {
                     var candidates = await context.Classes
                         .Include(c => c.Course).ThenInclude(co => co.Program)
+                        .Include(c => c.Mentor)
                         .Include(c => c.Sessions)
                         .Where(c => c.Status != ClassStatus.Archived)
                         .OrderByDescending(c => c.Id)
@@ -686,76 +710,88 @@ public sealed class AssistantToolSession(
                 if (cls.Status is ClassStatus.Archived or ClassStatus.Completed)
                     return new { error = $"Class '{cls.Name}' is {cls.Status} and cannot be edited." };
 
-                var changes = new List<string>();
+                var deliveryStarted = cls.Status == ClassStatus.InProgress
+                    || cls.Sessions.Any(s => s.Status == SessionStatus.Done);
+
+                // Validate ALL proposed changes BEFORE mutating the tracked entity so failed calls never leak partial updates.
+                string? validatedName = null;
                 var newName = StringArg(args, "name")?.Trim();
                 if (!string.IsNullOrWhiteSpace(newName))
                 {
                     if (newName.Length > 200) return new { error = "Class name must be 200 characters or fewer." };
                     if (!string.Equals(cls.Name, newName, StringComparison.Ordinal))
                     {
-                        cls.Name = newName;
-                        changes.Add($"name -> {newName}");
+                        var duplicateName = await context.Classes.AsNoTracking()
+                            .AnyAsync(c => c.Id != cls.Id && c.CourseId == cls.CourseId
+                                && c.Status != ClassStatus.Archived && c.Name.ToLower() == newName.ToLower(), ct);
+                        if (duplicateName)
+                            return new { error = $"Another active class named '{newName}' already exists in this course." };
+                        validatedName = newName;
                     }
                 }
 
+                short? validatedCapacity = null;
                 var newCap = IntArg(args, "capacity");
                 if (newCap.HasValue)
                 {
                     if (newCap.Value < 1 || newCap.Value > 200)
                         return new { error = "Capacity must be between 1 and 200." };
                     if (cls.Capacity != newCap.Value)
-                    {
-                        cls.Capacity = (short)newCap.Value;
-                        changes.Add($"capacity -> {newCap.Value}");
-                    }
+                        validatedCapacity = (short)newCap.Value;
                 }
 
                 var newStart = DateArg(args, "startDate");
                 var newEnd = DateArg(args, "endDate");
-                if (newStart.HasValue || newEnd.HasValue)
+                var effectiveStart = newStart ?? cls.StartDate;
+                var effectiveEnd = newEnd ?? cls.EndDate;
+                var datesChanged = (newStart.HasValue && newStart != cls.StartDate)
+                    || (newEnd.HasValue && newEnd != cls.EndDate);
+                if (datesChanged)
                 {
-                    var effStart = newStart ?? cls.StartDate;
-                    var effEnd = newEnd ?? cls.EndDate;
-                    if (effStart.HasValue && effEnd.HasValue && effEnd.Value < effStart.Value)
+                    if (deliveryStarted)
+                    {
+                        if (newStart.HasValue && cls.StartDate.HasValue && newStart.Value != cls.StartDate.Value)
+                            return new { error = "Cannot change the start date of a class that has already started." };
+                        if (newEnd.HasValue && cls.EndDate.HasValue && newEnd.Value < cls.EndDate.Value)
+                            return new { error = "Cannot shorten the end date of a class that has already started." };
+                    }
+                    if (effectiveStart.HasValue && effectiveEnd.HasValue && effectiveEnd.Value < effectiveStart.Value)
                         return new { error = "End date must be on or after start date." };
                     if (cls.Course?.Program is { } prog)
                     {
-                        if (prog.StartDate.HasValue && effStart.HasValue && effStart.Value < prog.StartDate.Value)
-                            return new { error = $"Start date {FormatIso(effStart)} is earlier than program start {FormatIso(prog.StartDate)}." };
-                        if (prog.EndDate.HasValue && effEnd.HasValue && effEnd.Value > prog.EndDate.Value)
-                            return new { error = $"End date {FormatIso(effEnd)} is later than program end {FormatIso(prog.EndDate)}." };
+                        if (prog.StartDate.HasValue && effectiveStart.HasValue && effectiveStart.Value < prog.StartDate.Value)
+                            return new { error = $"Start date {FormatIso(effectiveStart)} is earlier than program start {FormatIso(prog.StartDate)}." };
+                        if (prog.EndDate.HasValue && effectiveEnd.HasValue && effectiveEnd.Value > prog.EndDate.Value)
+                            return new { error = $"End date {FormatIso(effectiveEnd)} is later than program end {FormatIso(prog.EndDate)}." };
                     }
-                    if (newStart.HasValue) cls.StartDate = newStart.Value;
-                    if (newEnd.HasValue) cls.EndDate = newEnd.Value;
-                    changes.Add($"dates -> {FormatIso(cls.StartDate)}..{FormatIso(cls.EndDate)}");
                 }
 
+                List<ClassScheduleSlot>? validatedSlots = null;
                 var parsedSlots = SlotsArg(args);
                 if (parsedSlots is { Count: > 0 })
                 {
+                    if (deliveryStarted)
+                        return new { error = "Cannot replace the weekly schedule template after a class has started." };
                     var concreteSlots = parsedSlots
                         .Where(s => Enum.IsDefined(s.Day) && s.Start.HasValue && s.End.HasValue && s.End > s.Start)
                         .Select(s => new ClassScheduleSlot(s.Day, s.Start!.Value, s.End!.Value))
                         .ToList();
                     if (concreteSlots.Count == 0)
                         return new { error = "Schedule slots require valid day, start (HH:mm), and end (HH:mm)." };
-                    cls.ScheduleSlots = concreteSlots;
-                    cls.SchedulePattern = ScheduleFormatter.FormatSchedulePattern(concreteSlots);
-                    changes.Add($"schedule -> {cls.SchedulePattern}");
+                    validatedSlots = concreteSlots;
                 }
 
+                var effectiveSlots = validatedSlots ?? cls.ScheduleSlots;
                 var mentorIdArg = LongArg(args, "mentorId");
                 var mentorNameArg = StringArg(args, "mentorName");
-                string? assignedMentorName = null;
-                var sessionsGenerated = 0;
+                ClassAssistantDraftEvaluator.MentorInfo? validatedMentor = null;
 
                 if (mentorIdArg.HasValue || !string.IsNullOrWhiteSpace(mentorNameArg))
                 {
                     var mentors = await catalog.GetActiveMentorsAsync(ct);
-                    ClassAssistantDraftEvaluator.MentorInfo? chosen = null;
                     if (mentorIdArg.HasValue)
                     {
-                        chosen = mentors.FirstOrDefault(m => m.Id == mentorIdArg.Value);
+                        validatedMentor = mentors.FirstOrDefault(m => m.Id == mentorIdArg.Value);
                     }
                     else
                     {
@@ -768,31 +804,31 @@ public sealed class AssistantToolSession(
                                 error = "Multiple mentors matched that name. Ask the user to clarify.",
                                 matches = found.Take(8).Select(m => new { m.Id, m.FullName }).ToList()
                             };
-                        chosen = found[0];
+                        validatedMentor = found[0];
                     }
 
-                    if (chosen is null)
+                    if (validatedMentor is null)
                         return new { error = "Requested mentor was not found or is inactive." };
 
                     // Check schedule conflict against the mentor's existing classes/sessions (excluding this class itself).
-                    if (cls.StartDate.HasValue && cls.EndDate.HasValue && cls.ScheduleSlots is { Count: > 0 })
+                    if (effectiveStart.HasValue && effectiveEnd.HasValue && effectiveSlots is { Count: > 0 })
                     {
                         var classesByMentor = await catalog.GetActiveClassesByMentorAsync(ct);
-                        var otherClasses = (classesByMentor.GetValueOrDefault(chosen.Id) ?? [])
+                        var otherClasses = (classesByMentor.GetValueOrDefault(validatedMentor.Id) ?? [])
                             .Where(c => c.Id != cls.Id).ToList();
-                        var sessionsByMentor = (await catalog.GetMentorWorkloadAsync(cls.StartDate.Value, cls.EndDate.Value, ct)).SessionsByMentor;
-                        var otherSessions = (sessionsByMentor.GetValueOrDefault(chosen.Id) ?? [])
+                        var sessionsByMentor = (await catalog.GetMentorWorkloadAsync(effectiveStart.Value, effectiveEnd.Value, ct)).SessionsByMentor;
+                        var otherSessions = (sessionsByMentor.GetValueOrDefault(validatedMentor.Id) ?? [])
                             .Where(s => s.ClassId != cls.Id).ToList();
 
                         var candidate = new Class
                         {
                             Id = cls.Id,
                             Status = cls.Status,
-                            StartDate = cls.StartDate,
-                            EndDate = cls.EndDate,
-                            ScheduleSlots = cls.ScheduleSlots,
-                            Sessions = ClassAssistantSchedule.PlannedSessions(cls.StartDate.Value, cls.EndDate.Value,
-                                cls.ScheduleSlots.Select(s => (s.DayOfWeek, s.StartTime, s.EndTime))),
+                            StartDate = effectiveStart,
+                            EndDate = effectiveEnd,
+                            ScheduleSlots = effectiveSlots,
+                            Sessions = ClassAssistantSchedule.PlannedSessions(effectiveStart.Value, effectiveEnd.Value,
+                                effectiveSlots.Select(s => (s.DayOfWeek, s.StartTime, s.EndTime))),
                             Course = cls.Course ?? new Course { Status = CourseStatus.Active, Program = new Domain.Entities.Program { Status = ProgramStatus.Active } }
                         };
                         var conflict = MentorScheduleConflictChecker.FindReason(candidate, otherClasses, otherSessions);
@@ -800,25 +836,56 @@ public sealed class AssistantToolSession(
                             return new
                             {
                                 error = string.Equals(language, "en", StringComparison.OrdinalIgnoreCase)
-                                    ? $"{chosen.FullName} has a schedule conflict during this class period."
-                                    : $"{chosen.FullName} đang bị trùng lịch dạy trong khung giờ của lớp này."
+                                    ? $"{validatedMentor.FullName} has a schedule conflict during this class period."
+                                    : $"{validatedMentor.FullName} đang bị trùng lịch dạy trong khung giờ của lớp này."
                             };
                     }
+                }
 
-                    cls.MentorId = chosen.Id;
-                    assignedMentorName = chosen.FullName;
-                    changes.Add($"mentor -> {chosen.FullName}");
+                // All validations passed — apply mutations atomically.
+                var changes = new List<string>();
+                if (validatedName is not null)
+                {
+                    cls.Name = validatedName;
+                    changes.Add($"name -> {validatedName}");
+                }
+                if (validatedCapacity.HasValue)
+                {
+                    cls.Capacity = validatedCapacity.Value;
+                    changes.Add($"capacity -> {validatedCapacity.Value}");
+                }
+                if (datesChanged)
+                {
+                    if (newStart.HasValue) cls.StartDate = newStart.Value;
+                    if (newEnd.HasValue) cls.EndDate = newEnd.Value;
+                    changes.Add($"dates -> {FormatIso(cls.StartDate)}..{FormatIso(cls.EndDate)}");
+                }
+                if (validatedSlots is not null)
+                {
+                    cls.ScheduleSlots = validatedSlots;
+                    cls.SchedulePattern = ScheduleFormatter.FormatSchedulePattern(validatedSlots);
+                    changes.Add($"schedule -> {cls.SchedulePattern}");
+                }
+
+                string? assignedMentorName = null;
+                var sessionsGenerated = 0;
+                var existingActiveSessionCount = cls.Sessions.Count(s => s.Status != SessionStatus.Cancelled);
+                if (validatedMentor is not null)
+                {
+                    cls.MentorId = validatedMentor.Id;
+                    assignedMentorName = validatedMentor.FullName;
+                    changes.Add($"mentor -> {validatedMentor.FullName}");
 
                     var activeSessions = cls.Sessions.Where(s => s.Status != SessionStatus.Cancelled).ToList();
                     if (activeSessions.Count > 0)
                     {
                         foreach (var s in activeSessions.Where(s => s.Status == SessionStatus.Upcoming))
-                            s.MentorId = chosen.Id;
+                            s.MentorId = validatedMentor.Id;
                     }
                     else if (cls.StartDate.HasValue && cls.EndDate.HasValue && cls.ScheduleSlots is { Count: > 0 } && cls.Course is not null)
                     {
                         var mentorEntity = context.Users is not null
-                            ? await context.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == chosen.Id, ct)
+                            ? await context.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == validatedMentor.Id, ct)
                             : null;
                         if (mentorEntity is not null)
                         {
@@ -844,7 +911,9 @@ public sealed class AssistantToolSession(
                 cls.UpdatedAt = new DateTimeOffset(clock.UtcNow);
                 await context.SaveChangesAsync(ct);
 
-                var totalActiveSessions = cls.Sessions.Count(s => s.Status != SessionStatus.Cancelled) + sessionsGenerated;
+                var totalActiveSessions = Math.Max(
+                    cls.Sessions.Count(s => s.Status != SessionStatus.Cancelled),
+                    existingActiveSessionCount + sessionsGenerated);
                 return new
                 {
                     updated = true,
@@ -867,37 +936,78 @@ public sealed class AssistantToolSession(
                 if (context.Courses is null)
                     return new { error = "Courses table is unavailable." };
                 var targetId = entityId ?? (string.IsNullOrWhiteSpace(nameQuery) ? recentlyCreated?.CourseId : null);
-                Course? course = targetId.HasValue
-                    ? await context.Courses.FirstOrDefaultAsync(c => c.Id == targetId.Value, ct)
-                    : !string.IsNullOrWhiteSpace(nameQuery)
-                        ? (await context.Courses.Where(c => c.Status != CourseStatus.Archived).ToListAsync(ct))
-                            .FirstOrDefault(c => AssistantText.MatchesQuery(c.Name, nameQuery))
-                        : null;
+                Course? course = null;
+                if (targetId.HasValue)
+                {
+                    course = await context.Courses.FirstOrDefaultAsync(c => c.Id == targetId.Value, ct);
+                }
+                else if (!string.IsNullOrWhiteSpace(nameQuery))
+                {
+                    var candidates = await context.Courses
+                        .Where(c => c.Status != CourseStatus.Archived)
+                        .OrderByDescending(c => c.Id)
+                        .ToListAsync(ct);
+                    var matched = candidates.Where(c => AssistantText.MatchesQuery(c.Name, nameQuery)).ToList();
+                    if (matched.Count == 0)
+                        return new { error = $"No active course matched '{nameQuery}'." };
+                    if (matched.Count > 1)
+                        return new
+                        {
+                            error = "Multiple courses matched that name. Ask the user which one to update.",
+                            matches = matched.Take(8).Select(c => new { c.Id, c.Name }).ToList()
+                        };
+                    course = matched[0];
+                }
                 if (course is null)
                     return new { error = "Could not find the course to update." };
                 if (course.Status == CourseStatus.Archived)
                     return new { error = "Archived courses cannot be edited." };
 
-                var changes = new List<string>();
+                string? validatedName = null;
                 var newName = StringArg(args, "name")?.Trim();
-                if (!string.IsNullOrWhiteSpace(newName) && newName.Length <= 200)
+                if (!string.IsNullOrWhiteSpace(newName))
                 {
-                    course.Name = newName;
-                    changes.Add($"name -> {newName}");
+                    if (newName.Length > 200)
+                        return new { error = "Course name must be 200 characters or fewer." };
+                    if (!string.Equals(course.Name, newName, StringComparison.Ordinal))
+                    {
+                        var duplicateName = await context.Courses.AsNoTracking()
+                            .AnyAsync(c => c.Id != course.Id && c.ProgramId == course.ProgramId
+                                && c.Status != CourseStatus.Archived && c.Name.ToLower() == newName.ToLower(), ct);
+                        if (duplicateName)
+                            return new { error = $"Another active course named '{newName}' already exists in this program." };
+                        validatedName = newName;
+                    }
                 }
+
+                CourseLevel? validatedLevel = null;
                 var levelStr = StringArg(args, "level");
-                if (!string.IsNullOrWhiteSpace(levelStr) && Enum.TryParse<CourseLevel>(levelStr, true, out var lvl))
+                if (!string.IsNullOrWhiteSpace(levelStr))
                 {
-                    course.Level = lvl;
-                    changes.Add($"level -> {lvl}");
+                    if (!Enum.TryParse<CourseLevel>(levelStr, true, out var lvl))
+                        return new { error = $"Invalid course level '{levelStr}'." };
+                    if (course.Level != lvl) validatedLevel = lvl;
                 }
+
                 var goal = StringArg(args, "goal");
+                var desc = StringArg(args, "description");
+
+                var changes = new List<string>();
+                if (validatedName is not null)
+                {
+                    course.Name = validatedName;
+                    changes.Add($"name -> {validatedName}");
+                }
+                if (validatedLevel.HasValue)
+                {
+                    course.Level = validatedLevel.Value;
+                    changes.Add($"level -> {validatedLevel.Value}");
+                }
                 if (goal is not null)
                 {
                     course.Goal = goal.Trim();
                     changes.Add("goal updated");
                 }
-                var desc = StringArg(args, "description");
                 if (desc is not null)
                 {
                     course.Description = desc.Trim();
@@ -916,37 +1026,76 @@ public sealed class AssistantToolSession(
                 if (context.Programs is null)
                     return new { error = "Programs table is unavailable." };
                 var targetId = entityId ?? (string.IsNullOrWhiteSpace(nameQuery) ? recentlyCreated?.ProgramId : null);
-                var program = targetId.HasValue
-                    ? await context.Programs.FirstOrDefaultAsync(p => p.Id == targetId.Value, ct)
-                    : !string.IsNullOrWhiteSpace(nameQuery)
-                        ? (await context.Programs.Where(p => p.Status != ProgramStatus.Archived).ToListAsync(ct))
-                            .FirstOrDefault(p => AssistantText.MatchesQuery(p.Name, nameQuery))
-                        : null;
+                Domain.Entities.Program? program = null;
+                if (targetId.HasValue)
+                {
+                    program = await context.Programs.FirstOrDefaultAsync(p => p.Id == targetId.Value, ct);
+                }
+                else if (!string.IsNullOrWhiteSpace(nameQuery))
+                {
+                    var candidates = await context.Programs
+                        .Where(p => p.Status != ProgramStatus.Archived)
+                        .OrderByDescending(p => p.Id)
+                        .ToListAsync(ct);
+                    var matched = candidates.Where(p => AssistantText.MatchesQuery(p.Name, nameQuery)).ToList();
+                    if (matched.Count == 0)
+                        return new { error = $"No active program matched '{nameQuery}'." };
+                    if (matched.Count > 1)
+                        return new
+                        {
+                            error = "Multiple programs matched that name. Ask the user which one to update.",
+                            matches = matched.Take(8).Select(p => new { p.Id, p.Name }).ToList()
+                        };
+                    program = matched[0];
+                }
                 if (program is null)
                     return new { error = "Could not find the program to update." };
                 if (program.Status is ProgramStatus.Archived or ProgramStatus.Completed)
                     return new { error = "Archived or completed programs cannot be edited." };
 
-                var changes = new List<string>();
+                string? validatedName = null;
                 var newName = StringArg(args, "name")?.Trim();
-                if (!string.IsNullOrWhiteSpace(newName) && newName.Length <= 200)
+                if (!string.IsNullOrWhiteSpace(newName))
                 {
-                    program.Name = newName;
-                    changes.Add($"name -> {newName}");
+                    if (newName.Length > 200)
+                        return new { error = "Program name must be 200 characters or fewer." };
+                    if (!string.Equals(program.Name, newName, StringComparison.Ordinal))
+                    {
+                        var duplicateName = await context.Programs.AsNoTracking()
+                            .AnyAsync(p => p.Id != program.Id && p.Status != ProgramStatus.Archived
+                                && p.Name.ToLower() == newName.ToLower(), ct);
+                        if (duplicateName)
+                            return new { error = $"Another active program named '{newName}' already exists." };
+                        validatedName = newName;
+                    }
                 }
+
                 var newStart = DateArg(args, "startDate");
                 var newEnd = DateArg(args, "endDate");
-                if (newStart.HasValue || newEnd.HasValue)
+                var datesChanged = (newStart.HasValue && newStart != program.StartDate)
+                    || (newEnd.HasValue && newEnd != program.EndDate);
+                if (datesChanged)
                 {
                     var effStart = newStart ?? program.StartDate;
                     var effEnd = newEnd ?? program.EndDate;
                     if (effStart.HasValue && effEnd.HasValue && effEnd.Value < effStart.Value)
                         return new { error = "Program end date must be on or after start date." };
+                }
+
+                var desc = StringArg(args, "description");
+
+                var changes = new List<string>();
+                if (validatedName is not null)
+                {
+                    program.Name = validatedName;
+                    changes.Add($"name -> {validatedName}");
+                }
+                if (datesChanged)
+                {
                     if (newStart.HasValue) program.StartDate = newStart.Value;
                     if (newEnd.HasValue) program.EndDate = newEnd.Value;
                     changes.Add($"dates -> {FormatIso(program.StartDate)}..{FormatIso(program.EndDate)}");
                 }
-                var desc = StringArg(args, "description");
                 if (desc is not null)
                 {
                     program.Description = desc.Trim();

@@ -126,7 +126,7 @@ export function SessionOverviewTab({
       onSessionUpdated();
     } else if (result === "pending") {
       toast.info(t("googleMeetPending"), { id: "google-meet-connect" });
-      window.setTimeout(onSessionUpdated, 4000);
+      meetTimersRef.current.push(window.setTimeout(onSessionUpdated, 4000));
     } else if (result === "unsupported") {
       toast.error(t("googleMeetUnsupported"), { id: "google-meet-connect" });
     } else if (result === "account_in_use") {
@@ -204,9 +204,11 @@ export function SessionOverviewTab({
                 toast.success(t("googleMeetCreated"));
                 onSessionUpdated();
               } else {
+                setMeetPhase("idle");
                 onSessionUpdated();
               }
             } catch {
+              setMeetPhase("idle");
               onSessionUpdated();
             }
           }, 3000),

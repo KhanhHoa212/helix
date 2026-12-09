@@ -36,6 +36,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { useLocation, useNavigate } from "react-router-dom";
+import { ErrorState } from "@/components/common/AsyncStates";
 import {
   DolphinMascot,
   type PhinMood,
@@ -742,9 +743,9 @@ export default function GlobalPhinDock() {
               className={cn(
                 "flex flex-col overflow-hidden rounded-2xl border border-line bg-surface text-ink shadow-2xl transition-[width,height] duration-200",
                 isChatSized
-                  ? "h-[min(540px,calc(100dvh-150px))] w-[404px] max-w-[calc(100vw-1.5rem)]"
+                  ? "h-[min(540px,calc(100dvh-160px))] w-[404px] max-w-[calc(100vw-1.5rem)] max-md:h-[min(480px,calc(100dvh-216px))]"
                   : view === "guide"
-                    ? "max-h-[min(480px,calc(100dvh-150px))] w-[352px] max-w-[calc(100vw-1.5rem)]"
+                    ? "max-h-[min(480px,calc(100dvh-160px))] w-[352px] max-w-[calc(100vw-1.5rem)] max-md:max-h-[min(420px,calc(100dvh-216px))]"
                     : "w-[332px] max-w-[calc(100vw-1.5rem)]",
               )}
             >
@@ -1040,6 +1041,13 @@ export default function GlobalPhinDock() {
                             <div className="h-12 animate-pulse rounded-xl bg-surface-muted" />
                             <div className="h-12 animate-pulse rounded-xl bg-surface-muted" />
                           </div>
+                        ) : mentorThreadsQuery.isError ? (
+                          <div className="p-3">
+                            <ErrorState
+                              error={mentorThreadsQuery.error}
+                              onRetry={() => void mentorThreadsQuery.refetch()}
+                            />
+                          </div>
                         ) : filteredMentorThreads.length === 0 ? (
                           <div className="px-4 py-10 text-center text-xs text-ink-muted">
                             {t("mentor.noStudents")}
@@ -1116,6 +1124,13 @@ export default function GlobalPhinDock() {
                         <div className="space-y-2 p-1">
                           <div className="h-14 animate-pulse rounded-xl bg-surface-muted" />
                           <div className="h-14 animate-pulse rounded-xl bg-surface-muted" />
+                        </div>
+                      ) : inboxQuery.isError ? (
+                        <div className="p-2">
+                          <ErrorState
+                            error={inboxQuery.error}
+                            onRetry={() => void inboxQuery.refetch()}
+                          />
                         </div>
                       ) : inboxClasses.length === 0 ? (
                         <div className="px-4 py-12 text-center text-xs text-ink-muted">

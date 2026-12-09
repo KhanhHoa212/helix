@@ -88,7 +88,8 @@ export const PondStatsHud = memo(function PondStatsHud({
             type="button"
             onClick={onLevel}
             aria-label={t("upgrade.title")}
-            className="shrink-0 cursor-pointer rounded-md bg-amber-400/20 px-1.5 py-0.5 text-[10px] font-black text-amber-200 ring-1 ring-amber-300/35 transition-colors hover:bg-amber-400/30 sm:text-[11px]"
+            style={{ boxShadow: "inset 0 0 0 1px rgba(252, 211, 77, 0.35)" }}
+            className="shrink-0 cursor-pointer rounded-md bg-amber-400/20 px-1.5 py-0.5 text-[10px] font-black text-amber-200 transition-colors hover:bg-amber-400/30 sm:text-[11px]"
           >
             +{level}
           </button>
@@ -160,10 +161,13 @@ export const PondWalletHud = memo(function PondWalletHud({
   const hot = dolphin.checkInStreak > 0;
   const streakPill = (
     <span
+      style={
+        hot ? { borderColor: "rgba(253, 230, 138, 0.45)" } : undefined
+      }
       className={cn(
         "inline-flex h-7 items-center gap-1 rounded-full border pl-1 pr-2 text-[11px] font-bold text-white transition sm:h-8 sm:gap-1.5 sm:pr-2.5 sm:text-xs",
         hot
-          ? "border-amber-200/45 bg-slate-950/65 hover:bg-slate-950/80"
+          ? "bg-slate-950/65 hover:bg-slate-950/80"
           : "border-white/20 bg-slate-950/60 hover:bg-slate-950/75",
       )}
     >
@@ -187,7 +191,8 @@ export const PondWalletHud = memo(function PondWalletHud({
     >
       <div className="flex flex-col items-end gap-1 sm:flex-row sm:flex-wrap sm:items-center sm:justify-end sm:gap-1.5">
         <span
-          className="inline-flex h-7 items-center gap-1 rounded-full border border-amber-300/35 bg-slate-950/65 px-2.5 text-xs font-black tabular-nums text-amber-200 sm:h-8 sm:gap-1.5 sm:px-3 sm:text-sm"
+          style={{ borderColor: "rgba(252, 211, 77, 0.35)" }}
+          className="inline-flex h-7 items-center gap-1 rounded-full border bg-slate-950/65 px-2.5 text-xs font-black tabular-nums text-amber-200 sm:h-8 sm:gap-1.5 sm:px-3 sm:text-sm"
           aria-label={t("coinsLabel", { coins: dolphin.coinBalance })}
         >
           <Coins className="size-3.5 text-amber-300 sm:size-4" aria-hidden />
@@ -253,7 +258,8 @@ export const PondFoodLocker = memo(function PondFoodLocker({
         <button
           type="button"
           onClick={onShop}
-          className="inline-flex h-11 cursor-pointer items-center gap-2 rounded-2xl border border-dashed border-white/60 bg-slate-950/65 px-3.5 text-xs font-bold text-white transition-colors hover:bg-slate-950/80"
+          style={{ borderColor: "rgba(255, 255, 255, 0.6)" }}
+          className="inline-flex h-11 cursor-pointer items-center gap-2 rounded-2xl border border-dashed bg-slate-950/65 px-3.5 text-xs font-bold text-white transition-colors hover:bg-slate-950/80"
         >
           <UtensilsCrossed className="size-4 text-amber-300" aria-hidden />
           {t("locker.emptyShort")}

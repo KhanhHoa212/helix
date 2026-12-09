@@ -36,13 +36,14 @@ public class GetClassSessionMaterialsQueryHandler
             .Select(item => new
             {
                 CanRead = isPrivileged
-                    || (isMentor && item.MentorId == actor.Id)
+                    || (isMentor && (item.MentorId == actor.Id
+                        || item.Sessions.Any(session => session.MentorId == actor.Id)))
                     || (isStudent && item.Enrollments.Any(enrollment =>
                         enrollment.StudentId == actor.Id && enrollment.Status == EnrollmentStatus.Active)),
                 Materials = item.Sessions
                     .Where(session => session.Status != SessionStatus.Cancelled
                         && (isPrivileged
-                            || (isMentor && item.MentorId == actor.Id)
+                            || (isMentor && (item.MentorId == actor.Id || session.MentorId == actor.Id))
                             || (isStudent && item.Enrollments.Any(enrollment =>
                                 enrollment.StudentId == actor.Id && enrollment.Status == EnrollmentStatus.Active))))
                     .SelectMany(session => session.SessionMaterials)

@@ -64,16 +64,17 @@ public class ClassMessagesController : BaseApiController
         [FromForm] SendClassMessageRequest request,
         CancellationToken cancellationToken)
     {
-        var uploads = request.Files
-            .Select(file => new ClassMessageUpload(
-                file.OpenReadStream(),
-                file.FileName,
-                file.ContentType,
-                file.Length))
-            .ToList();
-
+        var uploads = new List<ClassMessageUpload>(request.Files.Count);
         try
         {
+            foreach (var file in request.Files)
+            {
+                uploads.Add(new ClassMessageUpload(
+                    file.OpenReadStream(),
+                    file.FileName,
+                    file.ContentType,
+                    file.Length));
+            }
             var command = new SendClassMessageCommand(
                 classId,
                 request.StudentId,

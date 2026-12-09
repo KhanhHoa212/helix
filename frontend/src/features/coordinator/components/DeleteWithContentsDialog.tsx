@@ -44,10 +44,10 @@ function CountRow({
 }) {
   return (
     <li className="flex items-baseline justify-between gap-4 py-1.5 text-[13px]">
-      <span className="text-slate-700">
+      <span className="text-ink-muted">
         {label}
         {note ? (
-          <span className="ml-1.5 text-[12px] text-slate-500">{note}</span>
+          <span className="ml-1.5 text-[12px] text-ink-subtle">{note}</span>
         ) : null}
       </span>
       <strong className="tabular-nums text-ink">{value}</strong>
@@ -113,7 +113,7 @@ function ImpactSummary({ impact }: { impact: AcademicDeletionImpact }) {
         >
           {t("academic:deleteAll.removedHeading")}
         </h3>
-        <ul className="mt-1 divide-y divide-slate-100 rounded-lg border border-slate-200 bg-white px-3">
+        <ul className="mt-1 divide-y divide-line/60 rounded-xl border border-line bg-surface px-3.5">
           {impact.kind === "Program" ? (
             <CountRow
               label={t("academic:deleteAll.courses")}
@@ -155,11 +155,11 @@ function ImpactSummary({ impact }: { impact: AcademicDeletionImpact }) {
       <section aria-labelledby="delete-all-kept">
         <h3
           id="delete-all-kept"
-          className="text-[12px] font-bold uppercase tracking-wide text-slate-600"
+          className="text-[12px] font-bold uppercase tracking-wide text-ink-subtle"
         >
           {t(`academic:deleteAll.keptHeading.${kind}`)}
         </h3>
-        <ul className="mt-1 divide-y divide-slate-100 rounded-lg border border-slate-200 bg-slate-50 px-3">
+        <ul className="mt-1 divide-y divide-line/60 rounded-xl border border-line bg-surface-muted/60 px-3.5">
           <CountRow
             label={t("academic:deleteAll.assessments")}
             value={impact.assessmentsDetached}
@@ -173,7 +173,7 @@ function ImpactSummary({ impact }: { impact: AcademicDeletionImpact }) {
             value={impact.materialsKept}
           />
         </ul>
-        <p className="mt-2 text-[12px] leading-5 text-slate-600">
+        <p className="mt-2 text-[12px] leading-5 text-ink-muted">
           {t("academic:deleteAll.keptHelp")}
         </p>
       </section>

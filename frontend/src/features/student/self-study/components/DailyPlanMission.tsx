@@ -1,9 +1,9 @@
 import {
   ArrowRight,
   Check,
+  CheckCircle2,
   Clock,
   Loader2,
-  Sparkles,
   Tag,
 } from "lucide-react";
 import { DolphinMascot } from "@/components/common/DolphinMascot";
@@ -90,7 +90,7 @@ export function DailyPlanMission({
               )}
             >
               {plan.completed ? (
-                <Sparkles
+                <CheckCircle2
                   size={12}
                   className="text-emerald-300"
                   aria-hidden
@@ -214,7 +214,7 @@ export function DailyPlanMission({
                       type="button"
                       disabled={isStarting}
                       onClick={() => onStartStep(step)}
-                      className="inline-flex cursor-pointer items-center gap-2 rounded-full border border-white bg-white px-3 py-1.5 text-xs font-extrabold text-[#082e4f] shadow-[0_6px_18px_rgba(4,24,43,0.28)] ring-2 ring-amber-300/80 transition-all hover:-translate-y-0.5 active:translate-y-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white disabled:opacity-70"
+                      className="ocean-hero-pill inline-flex cursor-pointer items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-extrabold shadow-[0_6px_18px_rgba(4,24,43,0.28)] ring-2 ring-amber-300/80 transition-all hover:-translate-y-0.5 active:translate-y-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white disabled:opacity-70"
                     >
                       {nodeContent}
                     </button>
@@ -242,7 +242,7 @@ export function DailyPlanMission({
           type="button"
           disabled={isStarting}
           onClick={() => (next ? onStartStep(next) : onPracticeMore())}
-          className="inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-xl border-b-[3px] border-sky-200 bg-white px-6 py-2.5 text-sm font-extrabold text-[#082e4f] shadow-[0_8px_22px_rgba(4,24,43,0.28)] transition-all hover:-translate-y-0.5 hover:bg-sky-50 active:translate-y-[1px] active:border-b-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white disabled:opacity-70"
+          className="ocean-hero-cta inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-xl border-b-[3px] px-6 py-2.5 text-sm font-extrabold shadow-[0_8px_22px_rgba(4,24,43,0.28)] transition-all hover:-translate-y-0.5 active:translate-y-[1px] active:border-b-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white disabled:opacity-70"
         >
           {isStarting ? (
             <Loader2 size={16} className="animate-spin" aria-hidden />

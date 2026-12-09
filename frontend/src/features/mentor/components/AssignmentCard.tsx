@@ -13,7 +13,7 @@ import {
   RotateCcw,
   Trash2,
   Calendar,
-  Sparkles,
+  ListChecks,
   Upload,
   Tv,
 } from "lucide-react";
@@ -54,13 +54,13 @@ export function AssignmentCard({
   useTranslation("mentor");
   const isPastDue = assignment.isPastDue || assignment.status === "PastDue";
   return (
-    <article className="flex min-w-0 flex-col rounded-2xl border border-line bg-white p-5 transition-colors hover:border-brand-300">
-      <div className="mb-4 flex items-start justify-between gap-3">
-        <div className="flex min-w-0 flex-wrap gap-2 text-xs text-ink-muted">
+    <article className="flex min-w-0 flex-col rounded-2xl border border-line bg-surface p-5 transition-colors hover:border-brand-300">
+      <div className="mb-3.5 flex items-start justify-between gap-3">
+        <div className="flex min-w-0 flex-wrap gap-1.5 text-xs text-ink-muted">
           <span className="rounded-lg bg-brand-50 px-2.5 py-1 font-semibold text-brand-700">
             {assignment.className || mentorText("class")}
           </span>
-          <span className="rounded-lg bg-slate-50 px-2.5 py-1">
+          <span className="rounded-lg bg-surface-muted px-2.5 py-1 text-ink-muted">
             {assignment.skillAreaName || mentorText("general")}
           </span>
         </div>
@@ -75,7 +75,7 @@ export function AssignmentCard({
       <div className="mb-5 flex flex-wrap items-center gap-2 text-xs text-ink-muted">
         <span className="inline-flex items-center gap-1.5">
           {assignment.hasInteractiveExercise ? (
-            <Sparkles size={14} className="text-brand-700" />
+            <ListChecks size={14} className="text-brand-700" />
           ) : (
             <Upload size={14} />
           )}

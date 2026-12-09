@@ -5,6 +5,8 @@ import { useTranslation } from "@/shared/i18n";
 import { aiPracticeApi } from "../api/aiPracticeApi";
 import { useVoiceRecorder } from "../hooks/useVoiceRecorder";
 import { useAiSpeech } from "../hooks/useAiSpeech";
+import { useAutoSpeakAiTurns } from "../hooks/useAutoSpeakAiTurns";
+import type { StartedSession } from "../hooks/useAiRoleplaySession";
 import { NOISY_ROOM_FLOOR, silenceMsForLevel } from "../hooks/voiceActivity";
 import { getLocalizedScenario, getScenarioPersona } from "../data/scenarios";
 import { NUDGE_PHRASES, nudgeStage, youCouldSay } from "../utils/nudge";
@@ -43,7 +45,7 @@ interface AiRoleplayWorkspaceProps {
   onStartSession: (
     scenario: AiScenarioPreset,
     options?: { forceNew?: boolean },
-  ) => Promise<void>;
+  ) => Promise<StartedSession | null>;
   onSendTurn: (payload: {
     audioBlob?: Blob;
     fileName?: string;
@@ -52,7 +54,7 @@ interface AiRoleplayWorkspaceProps {
   }) => Promise<void>;
   /** The lobby's first tab when no call is open (the free chat tab when the learner came for it). */
   lobbyTab?: LobbyTab;
-  onResetSession: () => Promise<void>;
+  onResetSession: () => Promise<StartedSession | null>;
   onCompleteSession?: () => Promise<unknown>;
   onClearSummary?: () => void;
   onNavigateToWorkout?: (sessionId: number, mode: WorkoutMode) => void;
@@ -63,13 +65,6 @@ interface AiRoleplayWorkspaceProps {
   isExtendingCall?: boolean;
   onExtendCall?: () => Promise<unknown>;
 }
-
-/**
- * Hands-free talking (voice activity detection sends the turn) is switched off for now: the wait
- * before a turn is sent is too long. Calls use tap to talk and the mode switch is hidden; the
- * hands-free code stays in place. Set VITE_AI_HANDS_FREE=true to bring it back.
- */
-const HANDS_FREE_ENABLED = import.meta.env.VITE_AI_HANDS_FREE === "true";
 
 const MODE_KEY = "helix-ai-speaking-mode";
 const SUBTITLES_KEY = "helix-ai-subtitles";
@@ -159,7 +154,7 @@ export function AiRoleplayWorkspace({
 
   // Call preferences (remembered per browser)
   const [mode, setMode] = useState<SpeakingMode>(() =>
-    !HANDS_FREE_ENABLED || readStorage(MODE_KEY) === "tap" ? "tap" : "handsFree",
+    readStorage(MODE_KEY) === "tap" ? "tap" : "handsFree",
   );
   const [subtitlesPref, setSubtitlesPref] = useState<boolean | null>(() => {
     const saved = readStorage(SUBTITLES_KEY);
@@ -167,10 +162,16 @@ export function AiRoleplayWorkspace({
   });
   const showSubtitles = subtitlesPref ?? isElementary;
 
-  // Call flow state
-  const [callStarted, setCallStarted] = useState(
+  // Call flow state. A call is live (the partner talks, the mic opens) only after the learner started
+  // it in this view: by opening a new conversation, or by pressing Start / Continue on the gate.
+  // Whatever session is merely shown, such as a resumed conversation, is not live and stays silent.
+  const [introSeen, setIntroSeen] = useState(
     () => readStorage(INTRO_KEY) === "true",
   );
+  const [liveSessionId, setLiveSessionId] = useState<number | null>(null);
+  const callLive = !!session && liveSessionId === session.id;
+  // A call that is left is over: opening that conversation again starts from the gate, not live.
+  if (!session && liveSessionId !== null) setLiveSessionId(null);
   const [isPaused, setIsPaused] = useState(false);
   const [hintText, setHintText] = useState<string | null>(null);
   // A suggestion was on screen during this turn: the turn is sent with it, and is then not judged for grammar.
@@ -187,6 +188,7 @@ export function AiRoleplayWorkspace({
     autoSpeechEnabled,
     playbackSpeed,
     setPlaybackSpeed,
+    blockedText,
     speak: speakAiVoice,
     stop: stopAiVoice,
     warmFillers,
@@ -211,31 +213,15 @@ export function AiRoleplayWorkspace({
     ],
   );
 
-  const lastSpokenTurnIdRef = useRef<string | null>(null);
-
-  // Auto-play AI speech for opening turn and subsequent AI responses
-  useEffect(() => {
-    if (!session || !autoSpeechEnabled || turns.length === 0) return;
-    const latestTurn = turns[turns.length - 1];
-    // The saved turn replacing a streamed reply: that reply is already being spoken.
-    if (
-      latestTurn?.streamedFrom &&
-      lastSpokenTurnIdRef.current === latestTurn.streamedFrom
-    ) {
-      lastSpokenTurnIdRef.current = latestTurn.id;
-      return;
-    }
-    if (
-      latestTurn &&
-      latestTurn.role === "assistant" &&
-      latestTurn.content &&
-      !latestTurn.isPending &&
-      lastSpokenTurnIdRef.current !== latestTurn.id
-    ) {
-      lastSpokenTurnIdRef.current = latestTurn.id;
-      speak(latestTurn.content, true);
-    }
-  }, [session, autoSpeechEnabled, turns, speak]);
+  // The partner's new turns are read out while the call is live (see utils/autoSpeak for which ones).
+  const speakReply = useCallback((text: string) => speak(text, true), [speak]);
+  useAutoSpeakAiTurns({
+    sessionId: session?.id ?? null,
+    turns,
+    enabled: callLive && autoSpeechEnabled,
+    speak: speakReply,
+    stop: stopAiVoice,
+  });
 
   // Recorder hook
   const {
@@ -327,7 +313,7 @@ export function AiRoleplayWorkspace({
     if (
       callStatus !== "thinking" ||
       !autoSpeechEnabled ||
-      !callStarted ||
+      !callLive ||
       replyAlreadyGiven
     )
       return;
@@ -339,7 +325,7 @@ export function AiRoleplayWorkspace({
   }, [
     callStatus,
     autoSpeechEnabled,
-    callStarted,
+    callLive,
     replyAlreadyGiven,
     voiceOptions,
     playFiller,
@@ -350,7 +336,7 @@ export function AiRoleplayWorkspace({
     !!session &&
     !sessionSummary &&
     mode === "handsFree" &&
-    callStarted &&
+    callLive &&
     !isPaused &&
     !hasCallEnded &&
     !isCompletingSession &&
@@ -401,7 +387,7 @@ export function AiRoleplayWorkspace({
 
   // Pause when the learner switches tab / locks the phone.
   useEffect(() => {
-    if (mode !== "handsFree" || !callStarted) return;
+    if (mode !== "handsFree" || !callLive) return;
     const handleVisibility = () => {
       if (document.hidden) {
         stopAiVoice();
@@ -411,19 +397,19 @@ export function AiRoleplayWorkspace({
     document.addEventListener("visibilitychange", handleVisibility);
     return () =>
       document.removeEventListener("visibilitychange", handleVisibility);
-  }, [mode, callStarted, stopAiVoice]);
+  }, [mode, callLive, stopAiVoice]);
 
   // Tap mode keeps the mic open between turns: close it when the learner leaves the tab, unless a
   // turn is being recorded (that one is kept; the mic reopens on the next tap).
   useEffect(() => {
-    if (mode !== "tap" || !callStarted || isRecorderActive) return;
+    if (mode !== "tap" || !callLive || isRecorderActive) return;
     const handleVisibility = () => {
       if (document.hidden) releaseMic();
     };
     document.addEventListener("visibilitychange", handleVisibility);
     return () =>
       document.removeEventListener("visibilitychange", handleVisibility);
-  }, [mode, callStarted, isRecorderActive, releaseMic]);
+  }, [mode, callLive, isRecorderActive, releaseMic]);
 
   // When the call moves to another state, the idle counter restarts and a shown hint goes away.
   const [prevCallStatus, setPrevCallStatus] = useState(callStatus);
@@ -435,20 +421,21 @@ export function AiRoleplayWorkspace({
 
   // Tap mode: count idle seconds on the learner's turn so we can offer a hint.
   useEffect(() => {
-    if (mode !== "tap" || callStatus !== "yourTurn" || !callStarted) return;
+    if (mode !== "tap" || callStatus !== "yourTurn" || !callLive) return;
     const interval = window.setInterval(
       () => setTapIdleSeconds((s) => s + 1),
       1000,
     );
     return () => window.clearInterval(interval);
-  }, [mode, callStatus, callStarted]);
+  }, [mode, callStatus, callLive]);
 
+  // Start (first time) or Continue (a conversation picked up again): the call goes live, so the
+  // partner may talk and the mic may open. Tap mode waits for the learner's tap on the mic.
   const handleStartCall = () => {
+    if (!session) return;
     writeStorage(INTRO_KEY, "true");
-    setCallStarted(true);
-    if (mode === "tap" && isUserTurnNext && !isAiSpeaking) {
-      startRecording();
-    }
+    setIntroSeen(true);
+    setLiveSessionId(session.id);
   };
 
   const handlePrimary = () => {
@@ -487,7 +474,6 @@ export function AiRoleplayWorkspace({
   };
 
   const handleToggleMode = () => {
-    if (!HANDS_FREE_ENABLED) return;
     const next: SpeakingMode = mode === "handsFree" ? "tap" : "handsFree";
     releaseMic();
     setIsPaused(false);
@@ -549,7 +535,7 @@ export function AiRoleplayWorkspace({
     if (
       mode !== "tap" ||
       callStatus !== "yourTurn" ||
-      !callStarted ||
+      !callLive ||
       isOverlayOpen ||
       recorderError ||
       document.hidden
@@ -565,7 +551,7 @@ export function AiRoleplayWorkspace({
     turns.length,
     mode,
     callStatus,
-    callStarted,
+    callLive,
     isOverlayOpen,
     recorderError,
     tapIdleSeconds,
@@ -611,6 +597,12 @@ export function AiRoleplayWorkspace({
         tone: "warning",
       };
     }
+  } else if (blockedText && callLive) {
+    helper = {
+      text: `Tap to hear ${persona.name}`,
+      actionLabel: "Listen",
+      onAction: () => speak(blockedText, true),
+    };
   } else if (
     mode === "handsFree" &&
     !noisyDismissed &&
@@ -663,9 +655,21 @@ export function AiRoleplayWorkspace({
     stopAiVoice();
     cancelRecording();
     setIsPaused(false);
-    lastSpokenTurnIdRef.current = null;
-    await onStartSession(scenario, options);
+    const started = await onStartSession(scenario, options);
+    // A new conversation was asked for by this very tap, so it starts talking. One that is picked up
+    // again waits behind "Continue": the learner has not heard it yet this time.
+    if (started && !started.isResumed) openCall(started.session.id);
     setIsChangingTopic(false);
+  };
+
+  /** A call the learner just asked for goes live, unless the first-run explainer has not been read. */
+  const openCall = (sessionId: number) => {
+    if (introSeen) setLiveSessionId(sessionId);
+  };
+
+  const restartCall = async () => {
+    const started = await onResetSession();
+    if (started) openCall(started.session.id);
   };
 
   const handleTriggerReset = () => {
@@ -675,9 +679,8 @@ export function AiRoleplayWorkspace({
       setIsResetConfirmOpen(true);
       return;
     }
-    lastSpokenTurnIdRef.current = null;
     setIsPaused(false);
-    onResetSession();
+    void restartCall();
   };
 
   const handleConfirmReset = () => {
@@ -686,8 +689,7 @@ export function AiRoleplayWorkspace({
     stopAiVoice();
     cancelRecording();
     setIsPaused(false);
-    lastSpokenTurnIdRef.current = null;
-    onResetSession();
+    void restartCall();
   };
 
   const handleTriggerExit = () => {
@@ -698,7 +700,6 @@ export function AiRoleplayWorkspace({
       return;
     }
     releaseMic();
-    lastSpokenTurnIdRef.current = null;
     onExitToSpeakingHub?.();
   };
 
@@ -707,7 +708,6 @@ export function AiRoleplayWorkspace({
     stopAiVoice();
     releaseMic();
     setIsPaused(false);
-    lastSpokenTurnIdRef.current = null;
     onExitToSpeakingHub?.();
   };
 
@@ -915,7 +915,8 @@ export function AiRoleplayWorkspace({
             micLevel={micLevel}
             silenceProgress={silenceProgress}
             helper={helper}
-            showIntro={!callStarted}
+            showIntro={!callLive}
+            isResume={introSeen}
             onStartCall={handleStartCall}
             onPrimary={handlePrimary}
             onAvatarTap={handleAvatarTap}
@@ -931,7 +932,7 @@ export function AiRoleplayWorkspace({
             showVietnamese={isGuided}
             speechSpeed={playbackSpeed}
             onChangeSpeechSpeed={setPlaybackSpeed}
-            onToggleMode={HANDS_FREE_ENABLED ? handleToggleMode : undefined}
+            onToggleMode={handleToggleMode}
             vadDebug={mode === "handsFree" ? vadDebug : null}
           />
         </main>

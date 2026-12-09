@@ -23,9 +23,11 @@ public class GetStudentExerciseQueryHandler(IApplicationDbContext context, ICurr
         var submission = await context.Submissions.AsNoTracking()
             .Where(s => s.AssignmentId == assignment.Id && s.StudentId == studentId)
             .OrderByDescending(s => s.AttemptNumber).FirstOrDefaultAsync(cancellationToken);
-        var draft = await context.ExerciseResponseDrafts.AsNoTracking()
-            .SingleOrDefaultAsync(d => d.AssignmentId == assignment.Id && d.StudentId == studentId, cancellationToken);
         var submitted = submission is not null && submission.Status != Domain.Enums.SubmissionStatus.NotSubmitted;
+        var draft = submitted
+            ? null
+            : await context.ExerciseResponseDrafts.AsNoTracking()
+                .SingleOrDefaultAsync(d => d.AssignmentId == assignment.Id && d.StudentId == studentId, cancellationToken);
         var answers = submitted ? submission!.ExerciseAnswersJson : draft?.AnswersJson;
         var now = new DateTimeOffset(DateTime.SpecifyKind(clock.UtcNow, DateTimeKind.Utc));
         var remaining = submission is null || submission.AttemptNumber < (assignment.AllowResubmission ? 1 + assignment.MaxResubmissionCount : 1);

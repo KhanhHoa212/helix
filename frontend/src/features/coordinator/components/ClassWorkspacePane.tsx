@@ -1,16 +1,10 @@
-import { AcademicNotice } from "@/features/coordinator/utils/academicMessage";
-import {
-  formatAcademicMessage,
-  type AcademicError,
-} from "@/features/coordinator/utils/academicMessage";
-import { translate } from "@/shared/i18n/config";
-import { useTranslation } from "@/shared/i18n";
 import { useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   Archive,
-  CalendarClock,
   CalendarDays,
+  ChevronLeft,
   Copy,
   Home,
   Pencil,
@@ -18,66 +12,43 @@ import {
   Trash2,
   Users,
 } from "lucide-react";
-import { toast } from "@/shared/utils/toast";
-import { Button, StatusBadge, Toast } from "@/components/ui";
 import ActionMenu from "@/components/common/ActionMenu";
+import { ErrorState, SkeletonState } from "@/components/common/AsyncStates";
 import ConfirmDialog from "@/components/common/ConfirmDialog";
+import {
+  SectionPillTabs,
+  type SectionPillItem,
+} from "@/components/common/SectionPillTabs";
+import { Button, StatusBadge, Toast } from "@/components/ui";
+import { useAcademicRoutes } from "@/features/coordinator/AcademicRoutesContext";
+import { classesApi } from "@/features/coordinator/api/classesApi";
+import { AcademicEntityLink as Link } from "@/features/coordinator/components/AcademicNavigation";
+import ClassEditorDialog from "@/features/coordinator/components/ClassEditorDialog";
+import ClassOverviewTab from "@/features/coordinator/components/ClassOverviewTab";
+import ClassSessionsTab from "@/features/coordinator/components/ClassSessionsTab";
+import ClassSetupTab from "@/features/coordinator/components/ClassSetupTab";
+import ClassStudentsTab from "@/features/coordinator/components/ClassStudentsTab";
 import DeleteWithContentsDialog from "@/features/coordinator/components/DeleteWithContentsDialog";
+import DuplicateClassDialog from "@/features/coordinator/components/DuplicateClassDialog";
 import {
   offersDeleteWithContents,
   useCanDeleteWithContents,
 } from "@/features/coordinator/hooks/useCanDeleteWithContents";
-import { ErrorState, LoadingState } from "@/components/common/AsyncStates";
-import ClassEditorDialog from "@/features/coordinator/components/ClassEditorDialog";
-import AcademicPeriodHint from "@/features/coordinator/components/AcademicPeriodHint";
-import DuplicateClassDialog from "@/features/coordinator/components/DuplicateClassDialog";
-import {
-  AcademicEntityLink as Link,
-  WorkspaceBackLink,
-} from "@/features/coordinator/components/AcademicNavigation";
-import { getClassWorkspaceState } from "@/features/coordinator/utils/classWorkspaceState";
-import ClassOverviewTab from "@/features/coordinator/components/ClassOverviewTab";
-import ClassSetupTab from "@/features/coordinator/components/ClassSetupTab";
-import ClassSessionsTab from "@/features/coordinator/components/ClassSessionsTab";
-import ClassStudentsTab from "@/features/coordinator/components/ClassStudentsTab";
-import { classesApi } from "@/features/coordinator/api/classesApi";
 import { coordinatorQueryKeys } from "@/features/coordinator/queryKeys";
-import { useAcademicRoutes } from "@/features/coordinator/AcademicRoutesContext";
+import {
+  AcademicNotice,
+  formatAcademicMessage,
+  type AcademicError,
+  type AcademicFeedback as FeedbackMessage,
+} from "@/features/coordinator/utils/academicMessage";
+import { resolveClassDetailDisplayStatus } from "@/features/coordinator/utils/classDisplayStatus";
+import { getClassWorkspaceState } from "@/features/coordinator/utils/classWorkspaceState";
 import { normalizeApiError } from "@/shared/api/apiError";
 import { useApiResource } from "@/shared/hooks/useApiResource";
-import { cn } from "@/shared/utils/cn";
-import type { AcademicFeedback as FeedbackMessage } from "@/features/coordinator/utils/academicMessage";
-import { formatDate } from "@/shared/utils/date";
-import { useLocation, useNavigate } from "react-router-dom";
+import { useTranslation } from "@/shared/i18n";
+import { toast } from "@/shared/utils/toast";
 
 type WorkspaceTab = "overview" | "sessions" | "students" | "settings";
-
-const getTabs = (): {
-  key: WorkspaceTab;
-  label: string;
-  icon: React.ElementType;
-}[] => [
-  {
-    key: "overview",
-    label: translate("academic:classWorkspace.overview"),
-    icon: Home,
-  },
-  {
-    key: "sessions",
-    label: translate("academic:classWorkspace.sessions"),
-    icon: CalendarClock,
-  },
-  {
-    key: "students",
-    label: translate("academic:classWorkspace.students"),
-    icon: Users,
-  },
-  {
-    key: "settings",
-    label: translate("academic:classWorkspace.settings"),
-    icon: Settings2,
-  },
-];
 
 interface ClassWorkspacePaneProps {
   classId: number;
@@ -114,15 +85,11 @@ export default function ClassWorkspacePane({
   );
 
   if (resource.loading) {
-    return (
-      <div className="flex h-full items-center justify-center">
-        <LoadingState label={t("academic:classWorkspace.loading")} />
-      </div>
-    );
+    return <SkeletonState rows={6} />;
   }
   if (resource.error) {
     return (
-      <div className="flex h-full items-center justify-center p-8">
+      <div className="rounded-2xl border border-line bg-surface p-8">
         <ErrorState error={resource.error} onRetry={resource.reload} />
       </div>
     );
@@ -130,7 +97,7 @@ export default function ClassWorkspacePane({
   const classDetail = resource.data;
   if (!classDetail) {
     return (
-      <div className="flex h-full items-center justify-center p-8">
+      <div className="rounded-2xl border border-line bg-surface p-8">
         <ErrorState
           error={{ message: t("academic:classWorkspace.notFound") }}
         />
@@ -144,13 +111,13 @@ export default function ClassWorkspacePane({
     classDetail.programStatus === "Completed" ||
     classDetail.programStatus === "Archived";
   const workspace = getClassWorkspaceState(classDetail);
+  const displayStatus = resolveClassDetailDisplayStatus(classDetail);
 
   const handleFeedback = (msg: FeedbackMessage) => {
     setFeedback(msg);
     onMutated?.();
   };
 
-  // URL is the single source of truth for tabs and targeted Settings actions.
   const openTab = (tab: WorkspaceTab, section = "") => {
     const path =
       tab === "settings"
@@ -240,65 +207,104 @@ export default function ClassWorkspacePane({
     }
   };
 
+  const doneSessions = classDetail.completedSessionsCount ?? 0;
+  const totalSessions = classDetail.nonCancelledSessionsCount ?? 0;
+
+  const navItems: ReadonlyArray<SectionPillItem<WorkspaceTab>> = [
+    {
+      key: "sessions",
+      label: t("academic:classWorkspace.sessions"),
+      icon: CalendarDays,
+      tone: "brand",
+      count: classDetail.nonCancelledSessionsCount,
+    },
+    {
+      key: "overview",
+      label: t("academic:classWorkspace.overview"),
+      icon: Home,
+      tone: "sky",
+      count: null,
+    },
+    {
+      key: "students",
+      label: t("academic:classWorkspace.students"),
+      icon: Users,
+      tone: "emerald",
+      count: `${classDetail.activeEnrollmentsCount}/${classDetail.capacity}`,
+    },
+    {
+      key: "settings",
+      label: t("academic:classWorkspace.settings"),
+      icon: Settings2,
+      tone: "amber",
+      count: null,
+    },
+  ];
+
   return (
-    <div className="flex h-full flex-col overflow-hidden">
-      {/* Header in the shape of the mentor and student class workspaces: path, class, roster, then the views. */}
+    <div className="space-y-4">
+      {/* 1 · Clean Class Header (1:1 parity with Student SessionWorkspacePage) */}
       <header
         aria-label={t("academic:classWorkspace.identity")}
-        className="shrink-0 px-4 pb-2 pt-3 sm:px-6"
+        className="space-y-3"
       >
-        <div className="mb-1.5 flex min-w-0 items-center gap-2 overflow-x-auto text-xs text-ink-muted">
-          <WorkspaceBackLink className="shrink-0" />
-          <nav
-            className="flex min-w-0 items-center gap-1.5 overflow-x-auto [&>a]:inline-flex [&>a]:shrink-0 [&>a]:items-center"
-            aria-label={t("academic:classWorkspace.breadcrumb")}
-          >
-            <Link to={routes.programs} className="hover:text-brand-700">
-              {t("academic:programs.title")}
-            </Link>
-            <span aria-hidden="true">/</span>
-            <Link
-              to={routes.program(classDetail.programId)}
-              className="max-w-[180px] truncate hover:text-brand-700"
-              title={classDetail.programName}
-            >
-              {classDetail.programName}
-            </Link>
-            <span aria-hidden="true">/</span>
-            <Link
-              to={`${routes.course(classDetail.courseId)}?programId=${classDetail.programId}`}
-              className="max-w-[180px] truncate hover:text-brand-700"
-              title={classDetail.courseName}
-            >
-              {classDetail.courseName}
-            </Link>
-          </nav>
-        </div>
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2 text-xs text-ink-muted">
+              <button
+                type="button"
+                onClick={() =>
+                  navigate(`${routes.classes}${location.search}`, {
+                    state: location.state,
+                  })
+                }
+                className="inline-flex min-h-8 items-center gap-1 rounded-lg pr-1 font-medium text-ink-muted transition-colors hover:text-brand-700"
+              >
+                <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+                {t("academic:classWorkspace.title")}
+              </button>
+              <span aria-hidden="true" className="text-ink-subtle">
+                ·
+              </span>
+              <Link
+                to={`${routes.course(classDetail.courseId)}?programId=${classDetail.programId}`}
+                className="max-w-[240px] truncate hover:text-brand-700"
+                title={classDetail.courseName}
+              >
+                {classDetail.courseName}
+              </Link>
+            </div>
 
-        <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
-          <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
-            <h1 className="min-w-0 max-w-full text-xl font-semibold text-ink [overflow-wrap:anywhere]">
-              {classDetail.name}
-            </h1>
-            <StatusBadge status={classDetail.status} />
-            <button
-              type="button"
-              onClick={() => openTab("students")}
-              className="inline-flex items-center gap-1.5 rounded-md text-xs text-ink-muted transition-colors hover:text-brand-700"
-            >
-              <Users className="size-4" />
-              {classDetail.activeEnrollmentsCount} / {classDetail.capacity}{" "}
-              {t("academic:classWorkspace.enrolledLabel")}
-            </button>
+            <div className="mt-0.5 flex flex-wrap items-center gap-2.5">
+              <h1 className="m-0 min-w-0 max-w-full text-2xl font-bold leading-tight tracking-tight text-ink [overflow-wrap:anywhere]">
+                {classDetail.name}
+              </h1>
+              <span className="rounded-full bg-brand-50 px-2.5 py-0.5 text-xs font-semibold tabular-nums text-brand-700">
+                {doneSessions}/{totalSessions}{" "}
+                {t("classSpace:classLessons").toLowerCase()}
+              </span>
+              <StatusBadge status={displayStatus} />
+            </div>
           </div>
-          <div className="flex shrink-0 items-center gap-2">
+
+          <div className="flex shrink-0 flex-wrap items-center gap-2.5">
+            {classDetail.mentor?.fullName && (
+              <p className="text-sm text-ink-muted">
+                <span className="text-ink-subtle">
+                  {t("classSpace:mentorLabel")}
+                </span>{" "}
+                <strong className="font-semibold text-ink">
+                  {classDetail.mentor.fullName}
+                </strong>
+              </p>
+            )}
             {!workspace.closed && (
               <Button
                 variant="secondary"
                 icon={Pencil}
                 size="sm"
                 onClick={() => setEditingClass(true)}
-                className="h-10 rounded-xl text-xs"
+                className="h-9 rounded-xl"
               >
                 {t("academic:classes.edit")}
               </Button>
@@ -348,7 +354,6 @@ export default function ClassWorkspacePane({
                             onSelect: () => {},
                           },
                         ]),
-                // A class with history cannot be deleted plainly; Admin and Coordinator may delete it with its contents.
                 ...(offersDeleteWithContents(
                   canDeleteWithContents,
                   classDetail.canDeletePermanently,
@@ -367,101 +372,27 @@ export default function ClassWorkspacePane({
             />
           </div>
         </div>
-        <div className="mt-1 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-          <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-muted">
-            <span className="inline-flex items-center gap-1.5">
-              <CalendarDays className="size-3.5" />
-              {classDetail.nonCancelledSessionsCount}{" "}
-              {t("academic:classWorkspace.sessionWord", {
-                count: classDetail.nonCancelledSessionsCount,
-              })}
-              {classDetail.cancelledSessionsCount > 0 && (
-                <span className="text-ink-subtle">
-                  {t("academic:classWorkspace.cancelledCount", {
-                    count: classDetail.cancelledSessionsCount,
-                  })}
-                </span>
-              )}
-            </span>
-            {workspace.closed ? (
-              <span className="inline-flex items-center gap-1.5">
-                <CalendarClock className="size-3.5" />
-                {classDetail.startDate && classDetail.endDate
-                  ? `${formatDate(classDetail.startDate, "DD MMM YYYY")} – ${formatDate(classDetail.endDate, "DD MMM YYYY")}`
-                  : t("academic:classWorkspace.periodMissing")}
-              </span>
-            ) : (
-              <button
-                type="button"
-                onClick={() => openTab("settings", "period")}
-                className={cn(
-                  "inline-flex items-center gap-1.5 rounded-md transition-colors hover:text-brand-700",
-                  !(classDetail.startDate && classDetail.endDate) &&
-                    "rounded border border-amber-200/60 bg-amber-50 px-1.5 py-0.5 text-amber-800",
-                )}
-              >
-                <CalendarClock className="size-3.5" />
-                {classDetail.startDate && classDetail.endDate
-                  ? `${formatDate(classDetail.startDate, "DD MMM YYYY")} – ${formatDate(classDetail.endDate, "DD MMM YYYY")}`
-                  : t("academic:classWorkspace.periodMissing")}
-              </button>
-            )}
-            <AcademicPeriodHint
-              progress={classDetail.timeProgress}
-              status={classDetail.status}
-            />
-          </div>
 
-          <nav
-            aria-label={t("academic:classWorkspace.navigation")}
-            className="flex min-w-0 max-w-full items-center gap-1 overflow-x-auto rounded-xl border border-line bg-white p-1"
-          >
-            {getTabs().map((tab) => {
-              const Icon = tab.icon;
-              const isActive = activeTab === tab.key;
-              const count =
-                tab.key === "sessions"
-                  ? classDetail.sessionsCount
-                  : tab.key === "students"
-                    ? classDetail.activeEnrollmentsCount
-                    : null;
-              return (
-                <button
-                  key={tab.key}
-                  type="button"
-                  onClick={() => openTab(tab.key)}
-                  aria-current={isActive ? "page" : undefined}
-                  className={cn(
-                    "inline-flex min-h-9 shrink-0 items-center gap-2 whitespace-nowrap rounded-lg px-2 text-xs transition-colors sm:px-3",
-                    isActive
-                      ? "bg-brand-50 font-semibold text-brand-800"
-                      : "text-ink-muted hover:bg-slate-100",
-                  )}
-                >
-                  <Icon className="size-4 shrink-0" />
-                  <span>{tab.label}</span>
-                  {count !== null && (
-                    <span
-                      className={cn(
-                        "text-xs tabular-nums",
-                        !isActive && "hidden sm:inline",
-                      )}
-                    >
-                      {count}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-          </nav>
-        </div>
+        {/* 2 · Big Vibrant Squircle Icon Section Bar (1:1 Student Image 1) */}
+        <SectionPillTabs
+          ariaLabel={t("academic:classWorkspace.navigation")}
+          items={navItems}
+          active={activeTab}
+          onChange={(tab) => openTab(tab)}
+        />
       </header>
 
-      {/* ─── Tab content area ─── */}
-      <div
-        key={activeTab}
-        className="min-h-0 flex-1 overflow-y-auto bg-transparent"
-      >
+      {/* 3 · Tab Content */}
+      <div key={activeTab} className="min-w-0">
+        {activeTab === "sessions" && (
+          <ClassSessionsTab
+            key={classDetail.id}
+            classDetail={classDetail}
+            onFeedback={handleFeedback}
+            onGoToSetup={() => goToSettings()}
+            onGenerateSessions={() => goToSettings("generate")}
+          />
+        )}
         {activeTab === "overview" && (
           <ClassOverviewTab
             classDetail={classDetail}
@@ -473,6 +404,9 @@ export default function ClassWorkspacePane({
             onSwitchToSessions={() => openTab("sessions")}
             onSwitchToStudents={() => openTab("students")}
           />
+        )}
+        {activeTab === "students" && (
+          <ClassStudentsTab classDetail={classDetail} />
         )}
         {activeTab === "settings" && (
           <ClassSetupTab
@@ -494,20 +428,6 @@ export default function ClassWorkspacePane({
                   : location.hash.slice(1)
             }
           />
-        )}
-        {activeTab === "sessions" && (
-          <ClassSessionsTab
-            key={classDetail.id}
-            classDetail={classDetail}
-            onFeedback={handleFeedback}
-            onGoToSetup={() => goToSettings()}
-            onGenerateSessions={() => goToSettings("generate")}
-          />
-        )}
-        {activeTab === "students" && (
-          <div className="p-6">
-            <ClassStudentsTab classDetail={classDetail} />
-          </div>
         )}
       </div>
 

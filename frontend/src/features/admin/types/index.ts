@@ -1,5 +1,6 @@
 import type { UserRole, UserStatus } from "@/features/auth/types";
 import type { PaginationParams } from "@/shared/types/api";
+import type { ImportAccountStatus } from "@/components/common/ImportWizard/types";
 
 export type { UserRole, UserStatus };
 
@@ -370,6 +371,8 @@ export interface ImportRowPreview {
   phone?: string | null;
   isValid: boolean;
   errors: ImportRowError[];
+  /** Set when a class was chosen: what the import will do with this account. */
+  accountStatus?: ImportAccountStatus | null;
 }
 
 export interface BulkImportValidationResult {
@@ -392,8 +395,12 @@ export interface BulkImportCreatedUser {
 }
 
 export interface BulkImportResult {
+  /** New accounts created. */
   createdCount: number;
+  /** Rows skipped: already in the class or a deactivated account. */
   skippedCount: number;
+  /** Existing student accounts added to the class. */
+  enrolledExistingCount?: number;
   createdUsers: BulkImportCreatedUser[];
   classId?: number | null;
   className?: string | null;

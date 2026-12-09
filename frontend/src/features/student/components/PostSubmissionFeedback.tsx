@@ -11,12 +11,12 @@ import type {
 import {
   XCircle,
   HelpCircle,
-  Sparkles,
   BookOpen,
   AlertTriangle,
   Lightbulb,
   Info,
   Lock,
+  CheckCircle2,
 } from "lucide-react";
 import { DolphinSpinner } from "@/components/common/DolphinMascot";
 import { studentText } from "@/features/student/i18n";
@@ -41,12 +41,12 @@ export const PostSubmissionFeedback: React.FC<PostSubmissionFeedbackProps> = ({
   pollExhausted = false,
   hasQuestionExplanation = false,
 }) => {
-  // 1. Fetch deterministic exercise review (if not passed as prop)
   const { data: fetchedReview } = useQuery<SubmissionExerciseReview>({
     queryKey: ["submission-exercise-review", submissionId],
     queryFn: ({ signal }) =>
       submissionAiFeedbackApi.getExerciseReview(submissionId, signal),
     enabled: !initialReview,
+    staleTime: 30_000,
   });
   const review = initialReview ?? fetchedReview;
   const scoreVisible = review?.scoreVisible ?? true;
@@ -60,7 +60,6 @@ export const PostSubmissionFeedback: React.FC<PostSubmissionFeedbackProps> = ({
         .reduce((total, question) => total + question.points, 0)
     : (review?.possiblePoints ?? 0);
 
-  // 2. Fetch AI essay feedback (with polling if pending, capped at 20 attempts ~ 60s)
   const [isTakingLonger, setIsTakingLonger] = React.useState(false);
   const pollCountRef = React.useRef(0);
 
@@ -74,6 +73,7 @@ export const PostSubmissionFeedback: React.FC<PostSubmissionFeedbackProps> = ({
       return submissionAiFeedbackApi.getAiFeedback(submissionId, signal);
     },
     enabled: !initialAiFeedback,
+    staleTime: 30_000,
     refetchInterval: (query) => {
       if (pollCountRef.current >= 20) return false;
       const status = query.state.data?.generationStatus;
@@ -102,9 +102,8 @@ export const PostSubmissionFeedback: React.FC<PostSubmissionFeedbackProps> = ({
 
   return (
     <div className="space-y-4">
-      {/* Overview Banner Card (rendered only if not hidden by parent) */}
       {!hideOverviewBanner && review && (
-        <div className="rounded-2xl border border-line bg-surface p-4 shadow-xs space-y-2">
+        <div className="space-y-2 rounded-2xl border border-line bg-surface p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <span className="text-xs font-bold uppercase tracking-wider text-ink-muted">
@@ -116,7 +115,7 @@ export const PostSubmissionFeedback: React.FC<PostSubmissionFeedbackProps> = ({
               review.earnedPoints != null &&
               (!review.requiresManualGrading ||
                 autoGradedPossiblePoints > 0) ? (
-                <strong className="text-sm font-extrabold text-brand-900">
+                <strong className="text-sm font-extrabold tabular-nums text-brand-700">
                   {studentText("exercisePointsOf", {
                     earned: review.earnedPoints,
                     possible: autoGradedPossiblePoints,
@@ -140,17 +139,17 @@ export const PostSubmissionFeedback: React.FC<PostSubmissionFeedbackProps> = ({
               aiFeedback?.generationStatus === "Processing") && (
               <div
                 className={cn(
-                  "flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-full border",
+                  "flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs",
                   takingLonger
-                    ? "text-amber-800 bg-amber-50 border-amber-200"
-                    : "text-blue-800 bg-blue-50 border-blue-200",
+                    ? "border-amber-200 bg-amber-50 text-amber-800"
+                    : "border-sky-200 bg-sky-50 text-sky-800",
                 )}
               >
                 {takingLonger ? (
                   <>
                     <AlertTriangle
                       size={13}
-                      className="text-amber-600 shrink-0"
+                      className="shrink-0 text-amber-600"
                     />
                     <span>{studentText("exerciseAiTakingLonger")}</span>
                   </>
@@ -158,7 +157,7 @@ export const PostSubmissionFeedback: React.FC<PostSubmissionFeedbackProps> = ({
                   <>
                     <DolphinSpinner
                       size={13}
-                      className="text-blue-600 shrink-0"
+                      className="shrink-0 text-sky-600"
                     />
                     <span>{studentText("exerciseAiAnalyzing")}</span>
                   </>
@@ -167,8 +166,8 @@ export const PostSubmissionFeedback: React.FC<PostSubmissionFeedbackProps> = ({
             )}
 
             {aiFeedback?.generationStatus === "Failed" && (
-              <div className="flex items-center gap-1.5 text-xs text-amber-800 bg-amber-50 px-2.5 py-1 rounded-full border border-amber-200">
-                <AlertTriangle size={13} className="text-amber-600 shrink-0" />
+              <div className="flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 text-xs text-amber-800">
+                <AlertTriangle size={13} className="shrink-0 text-amber-600" />
                 <span>{studentText("exerciseAiUnavailableManual")}</span>
               </div>
             )}
@@ -176,32 +175,29 @@ export const PostSubmissionFeedback: React.FC<PostSubmissionFeedbackProps> = ({
         </div>
       )}
 
-      {/* Current Question Educational Feedback Card */}
       {currentQReview && (
         <div className="space-y-3">
           {!scoreVisible ? (
-            <div className="rounded-xl border border-amber-200 bg-amber-50/60 p-4 flex items-start gap-3">
+            <div className="flex items-start gap-3 rounded-xl border border-amber-200/80 bg-amber-50/50 p-4">
               <Lock size={17} className="mt-0.5 shrink-0 text-amber-700" />
               <div className="space-y-1 text-xs">
-                <p className="font-bold text-amber-950">
+                <p className="font-bold text-ink">
                   {studentText("exerciseReleasedAfterGrading")}
                 </p>
-                <p className="text-amber-900/90 leading-relaxed">
+                <p className="leading-relaxed text-ink-muted">
                   {studentText("exerciseWithheldUntilReturn")}
                 </p>
               </div>
             </div>
           ) : currentQReview.isCorrect ===
-            true ? null /* Correct: the green option badge and question list already say so. */ : currentQReview.isCorrect ===
-            false ? (
-            /* Incorrect Answer Display with Approved Explanations */
-            <div className="rounded-xl border border-rose-200 bg-rose-50/40 p-4 space-y-3">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2 text-rose-900 font-bold text-sm">
-                  <XCircle size={18} className="text-rose-600" />
+            true ? null : currentQReview.isCorrect === false ? (
+            <div className="space-y-3 rounded-2xl border border-rose-200/80 bg-surface p-4">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-sm font-bold text-rose-700">
+                  <XCircle size={18} className="shrink-0 text-rose-600" />
                   <span>{studentText("exerciseLegendIncorrect")}</span>
                 </div>
-                <span className="text-xs font-extrabold text-rose-800 bg-white px-2.5 py-1 rounded-lg border border-rose-200">
+                <span className="rounded-lg border border-rose-200/80 bg-rose-50 px-2.5 py-1 text-xs font-bold tabular-nums text-rose-800">
                   {studentText("exercisePointsOf", {
                     earned: 0,
                     possible: currentQReview.points,
@@ -210,19 +206,19 @@ export const PostSubmissionFeedback: React.FC<PostSubmissionFeedbackProps> = ({
               </div>
 
               {!feedbackVisible ? (
-                <div className="rounded-lg border border-amber-200 bg-amber-50/70 p-3 text-xs text-amber-950 flex items-start gap-2">
-                  <Lock size={14} className="mt-0.5 text-amber-700 shrink-0" />
+                <div className="flex items-start gap-2 rounded-xl border border-amber-200/80 bg-amber-50/60 p-3 text-xs text-ink">
+                  <Lock size={14} className="mt-0.5 shrink-0 text-amber-700" />
                   <span>{studentText("exerciseFeedbackAfterReturn")}</span>
                 </div>
               ) : currentQReview.feedback ? (
-                <div className="rounded-lg border border-line bg-white p-3 text-xs space-y-2.5">
-                  <span className="font-bold text-brand-900 uppercase tracking-wider text-[11px] flex items-center gap-1">
-                    <BookOpen size={13} className="text-brand-700" />
+                <div className="space-y-2.5 rounded-xl border border-line bg-surface-muted/45 p-3.5 text-xs">
+                  <span className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-brand-700">
+                    <BookOpen size={13} className="shrink-0" />
                     {studentText("exerciseExplanation")}
                   </span>
 
                   {currentQReview.feedback.translation && (
-                    <p className="text-ink leading-relaxed">
+                    <p className="leading-relaxed text-ink">
                       <strong className="font-semibold">
                         {studentText("exerciseTranslation")}{" "}
                       </strong>
@@ -230,7 +226,7 @@ export const PostSubmissionFeedback: React.FC<PostSubmissionFeedbackProps> = ({
                     </p>
                   )}
 
-                  <p className="text-ink leading-relaxed">
+                  <p className="leading-relaxed text-ink">
                     {currentQReview.feedback.translation && (
                       <strong className="font-semibold">
                         {studentText("exerciseAnalysis")}{" "}
@@ -240,10 +236,10 @@ export const PostSubmissionFeedback: React.FC<PostSubmissionFeedbackProps> = ({
                   </p>
 
                   {currentQReview.feedback.selectedOptionExplanation && (
-                    <div className="flex items-start gap-2 rounded-md border border-amber-200/80 bg-amber-50/70 px-2.5 py-2 text-amber-950">
+                    <div className="flex items-start gap-2 rounded-lg border border-amber-200/70 bg-amber-50/50 px-3 py-2 text-ink">
                       <Lightbulb
                         size={13}
-                        className="mt-0.5 shrink-0 text-amber-700"
+                        className="mt-0.5 shrink-0 text-amber-600"
                       />
                       <p className="leading-relaxed">
                         <strong className="font-semibold">
@@ -255,14 +251,14 @@ export const PostSubmissionFeedback: React.FC<PostSubmissionFeedbackProps> = ({
                   )}
 
                   {currentQReview.feedback.commonMisconceptions && (
-                    <div className="flex items-start gap-2 rounded-md border border-rose-200/70 bg-rose-50/60 px-2.5 py-2 text-rose-950">
+                    <div className="flex items-start gap-2 rounded-lg border border-rose-200/70 bg-rose-50/50 px-3 py-2 text-ink">
                       <AlertTriangle
                         size={13}
                         className="mt-0.5 shrink-0 text-rose-600"
                       />
                       <p className="leading-relaxed">
                         <strong className="font-semibold">
-                          Common misconception:{" "}
+                          {studentText("exerciseCommonMisconception")}{" "}
                         </strong>
                         {currentQReview.feedback.commonMisconceptions}
                       </p>
@@ -270,14 +266,14 @@ export const PostSubmissionFeedback: React.FC<PostSubmissionFeedbackProps> = ({
                   )}
 
                   {currentQReview.feedback.relatedKnowledge && (
-                    <div className="flex items-start gap-2 rounded-md border border-sky-200/80 bg-sky-50/60 px-2.5 py-2 text-sky-950">
-                      <Sparkles
+                    <div className="flex items-start gap-2 rounded-lg border border-sky-200/70 bg-sky-50/50 px-3 py-2 text-ink">
+                      <BookOpen
                         size={13}
                         className="mt-0.5 shrink-0 text-sky-600"
                       />
                       <p className="leading-relaxed">
                         <strong className="font-semibold">
-                          Related knowledge:{" "}
+                          {studentText("exerciseRelatedKnowledge")}{" "}
                         </strong>
                         {currentQReview.feedback.relatedKnowledge}
                       </p>
@@ -285,21 +281,20 @@ export const PostSubmissionFeedback: React.FC<PostSubmissionFeedbackProps> = ({
                   )}
                 </div>
               ) : hasQuestionExplanation ? null : (
-                <div className="rounded-lg border border-line/60 bg-surface-muted/60 p-3 text-xs text-ink-muted flex items-center gap-2">
-                  <Info size={14} className="text-ink-muted shrink-0" />
+                <div className="flex items-center gap-2 rounded-xl border border-line/60 bg-surface-muted/50 p-3 text-xs text-ink-muted">
+                  <Info size={14} className="shrink-0 text-ink-muted" />
                   <span>{studentText("exerciseNoExplanationYet")}</span>
                 </div>
               )}
             </div>
           ) : (
-            /* Essay / Manual Grading Question */
-            <div className="rounded-xl border border-line bg-surface p-4 space-y-3">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2 text-ink font-bold text-sm">
-                  <HelpCircle size={18} className="text-brand-600" />
+            <div className="space-y-3 rounded-2xl border border-line bg-surface p-4">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-sm font-bold text-ink">
+                  <HelpCircle size={18} className="shrink-0 text-brand-600" />
                   <span>{studentText("exercisePendingMentorReview")}</span>
                 </div>
-                <span className="text-xs font-semibold text-ink-muted">
+                <span className="text-xs font-semibold tabular-nums text-ink-muted">
                   {studentText("exerciseMaxPoints", {
                     points: currentQReview.points,
                   })}
@@ -307,50 +302,49 @@ export const PostSubmissionFeedback: React.FC<PostSubmissionFeedbackProps> = ({
               </div>
 
               {aiFeedback?.generationStatus === "Failed" ? (
-                <div className="rounded-lg border border-amber-200 bg-amber-50/70 p-3 text-xs text-amber-950 flex items-start gap-2.5">
+                <div className="flex items-start gap-2.5 rounded-xl border border-amber-200/80 bg-amber-50/60 p-3 text-xs text-ink">
                   <AlertTriangle
                     size={14}
-                    className="mt-0.5 text-amber-700 shrink-0"
+                    className="mt-0.5 shrink-0 text-amber-700"
                   />
                   <div>
-                    <p className="font-semibold text-amber-900">
+                    <p className="font-semibold">
                       {studentText("exerciseAiUnavailableQuestion")}
                     </p>
-                    <p className="mt-0.5 text-amber-800 leading-relaxed">
+                    <p className="mt-0.5 leading-relaxed text-ink-muted">
                       {studentText("exerciseAnswerRecordedManual")}
                     </p>
                   </div>
                 </div>
               ) : essayResult && aiFeedback?.reviewStatus === "Approved" ? (
-                /* Only mentor-approved text arrives here; AI points are never sent to students. */
-                <div className="rounded-lg border border-brand-200 bg-brand-50/50 p-3 text-xs space-y-2">
-                  <div className="flex items-center justify-between font-bold text-brand-900">
-                    <span className="flex items-center gap-1">
-                      <Sparkles size={13} className="text-brand-700" />
+                <div className="space-y-2 rounded-xl border border-brand-200/80 bg-brand-50/40 p-3.5 text-xs">
+                  <div className="flex items-center justify-between font-bold text-brand-700">
+                    <span className="flex items-center gap-1.5">
+                      <CheckCircle2 size={13} className="shrink-0" />
                       {studentText("exerciseTeacherReviewedFeedback")}
                     </span>
                   </div>
 
-                  <p className="text-ink leading-relaxed">
+                  <p className="leading-relaxed text-ink">
                     {essayResult.evaluationSummary}
                   </p>
 
                   {essayResult.strengths?.length > 0 && (
-                    <div className="text-emerald-900 space-y-0.5">
+                    <div className="space-y-0.5 text-emerald-800">
                       <strong>{studentText("exerciseStrengths")}</strong>
                       <p>{essayResult.strengths.join(", ")}</p>
                     </div>
                   )}
 
                   {essayResult.improvements?.length > 0 && (
-                    <div className="text-amber-900 space-y-0.5">
+                    <div className="space-y-0.5 text-amber-800">
                       <strong>{studentText("exerciseSuggestions")}</strong>
                       <p>{essayResult.improvements.join(", ")}</p>
                     </div>
                   )}
 
                   {essayResult.grammarIssues?.length > 0 && (
-                    <div className="text-red-900 space-y-0.5">
+                    <div className="space-y-0.5 text-red-800">
                       <strong>{studentText("exerciseGrammarNotes")}</strong>
                       <p>{essayResult.grammarIssues.join(", ")}</p>
                     </div>

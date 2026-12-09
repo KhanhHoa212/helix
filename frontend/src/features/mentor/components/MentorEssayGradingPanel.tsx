@@ -3,9 +3,12 @@ import { useQuery } from "@tanstack/react-query";
 import { Button, Badge } from "@/components/ui";
 import { normalizeApiError } from "@/shared/api/apiError";
 import { submissionAiFeedbackApi } from "@/features/submissions/api/submissionAiFeedbackApi";
-import type { EssayQuestionResult, SubmissionAiFeedback } from "@/features/submissions/types";
+import type {
+  EssayQuestionResult,
+  SubmissionAiFeedback,
+} from "@/features/submissions/types";
 import {
-  Sparkles,
+  FileCheck2,
   CheckCircle,
   AlertCircle,
   BookOpen,
@@ -21,18 +24,21 @@ interface MentorEssayGradingPanelProps {
   onAppendFeedback?: (feedback: string) => void;
 }
 
-export const MentorEssayGradingPanel: React.FC<MentorEssayGradingPanelProps> = ({
-  submissionId,
-  onApplyScore,
-  onAppendFeedback,
-}) => {
+export const MentorEssayGradingPanel: React.FC<
+  MentorEssayGradingPanelProps
+> = ({ submissionId, onApplyScore, onAppendFeedback }) => {
   const [isTakingLonger, setIsTakingLonger] = React.useState(false);
   const pollCountRef = React.useRef(0);
   const restartPolling = () => {
     pollCountRef.current = 0;
     setIsTakingLonger(false);
   };
-  const { data: aiFeedback, isLoading, isError, error } = useQuery<SubmissionAiFeedback>({
+  const {
+    data: aiFeedback,
+    isLoading,
+    isError,
+    error,
+  } = useQuery<SubmissionAiFeedback>({
     queryKey: ["submission-ai-feedback", submissionId],
     queryFn: ({ signal }) => {
       pollCountRef.current += 1;
@@ -100,7 +106,10 @@ export const MentorEssayGradingPanel: React.FC<MentorEssayGradingPanelProps> = (
     );
   }
 
-  if (aiFeedback.generationStatus === "Pending" || aiFeedback.generationStatus === "Processing") {
+  if (
+    aiFeedback.generationStatus === "Pending" ||
+    aiFeedback.generationStatus === "Processing"
+  ) {
     return (
       <div className="rounded-xl border border-blue-200 bg-blue-50/70 p-3 text-xs text-blue-900 flex items-center gap-2">
         {isTakingLonger ? (
@@ -134,7 +143,7 @@ export const MentorEssayGradingPanel: React.FC<MentorEssayGradingPanelProps> = (
     <div className="rounded-xl border border-brand-200 bg-brand-50/50 p-3.5 space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-brand-200/70 pb-2.5">
         <div className="flex items-center gap-2">
-          <Sparkles size={16} className="text-brand-700" />
+          <FileCheck2 size={16} className="text-brand-700" />
           <strong className="text-xs font-bold text-brand-900">
             AI Provisional Essay Evaluation
           </strong>
@@ -167,7 +176,8 @@ export const MentorEssayGradingPanel: React.FC<MentorEssayGradingPanelProps> = (
         <div className="rounded-lg border border-amber-200 bg-amber-50 p-2.5 text-xs text-amber-900 flex items-start gap-2">
           <AlertCircle size={14} className="text-amber-600 shrink-0 mt-0.5" />
           <span>
-            {aiFeedback.failureReason} Suggested score may omit unevaluated essay question(s); please review manually.
+            {aiFeedback.failureReason} Suggested score may omit unevaluated
+            essay question(s); please review manually.
           </span>
         </div>
       )}
@@ -187,7 +197,7 @@ export const MentorEssayGradingPanel: React.FC<MentorEssayGradingPanelProps> = (
           {essayBreakdowns.map((item) => (
             <div
               key={item.questionId}
-              className="rounded-lg border border-brand-200/60 bg-white p-3 text-xs space-y-2 shadow-2xs"
+              className="space-y-2 rounded-xl border border-brand-200/60 bg-surface p-3 text-xs"
             >
               <div className="flex items-center justify-between font-bold text-ink">
                 <span>Question {item.questionId}</span>
@@ -273,9 +283,9 @@ export const MentorEssayGradingPanel: React.FC<MentorEssayGradingPanelProps> = (
       />
 
       <p className="text-[11px] text-ink-muted italic">
-        * AI assessment is strictly assistive (BR-29). The mentor always determines and submits the official grade.
+        * AI assessment is strictly assistive (BR-29). The mentor always
+        determines and submits the official grade.
       </p>
     </div>
   );
 };
-

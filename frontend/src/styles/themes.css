@@ -234,6 +234,168 @@
 .text-ink-muted\/50 {
   color: color-mix(in srgb, var(--ink-2) 50%, transparent);
 }
+.bg-brand-400\/80 {
+  background-color: color-mix(in srgb, var(--blue-400) 80%, transparent);
+}
+.bg-brand-50\/55 {
+  background-color: color-mix(in srgb, var(--blue-50) 55%, transparent);
+}
+.bg-brand-600\/15 {
+  background-color: color-mix(in srgb, var(--blue-600) 15%, transparent);
+}
+.bg-surface-muted\/35 {
+  background-color: color-mix(in srgb, var(--surface-2) 35%, transparent);
+}
+.bg-surface-muted\/45 {
+  background-color: color-mix(in srgb, var(--surface-2) 45%, transparent);
+}
+.bg-surface-muted\/55 {
+  background-color: color-mix(in srgb, var(--surface-2) 55%, transparent);
+}
+.bg-surface-muted\/65 {
+  background-color: color-mix(in srgb, var(--surface-2) 65%, transparent);
+}
+.bg-surface-muted\/75 {
+  background-color: color-mix(in srgb, var(--surface-2) 75%, transparent);
+}
+.bg-surface\/90 {
+  background-color: color-mix(in srgb, var(--surface) 90%, transparent);
+}
+.bg-surface\/95 {
+  background-color: color-mix(in srgb, var(--surface) 95%, transparent);
+}
+.border-brand-400\/70 {
+  border-color: color-mix(in srgb, var(--blue-400) 70%, transparent);
+}
+.border-brand-500\/30 {
+  border-color: color-mix(in srgb, var(--blue-500) 30%, transparent);
+}
+.border-brand-500\/35 {
+  border-color: color-mix(in srgb, var(--blue-500) 35%, transparent);
+}
+.border-brand-500\/50 {
+  border-color: color-mix(in srgb, var(--blue-500) 50%, transparent);
+}
+.hover\:bg-surface-hover\/40:hover {
+  background-color: color-mix(in srgb, var(--surface-hover) 40%, transparent);
+}
+.hover\:bg-surface-hover\/50:hover {
+  background-color: color-mix(in srgb, var(--surface-hover) 50%, transparent);
+}
+.hover\:bg-surface-hover\/60:hover {
+  background-color: color-mix(in srgb, var(--surface-hover) 60%, transparent);
+}
+.hover\:bg-surface-hover\/70:hover {
+  background-color: color-mix(in srgb, var(--surface-hover) 70%, transparent);
+}
+.ring-brand-600\/20,
+.focus\:ring-brand-600\/20:focus {
+  --tw-ring-color: color-mix(in srgb, var(--blue-600) 20%, transparent);
+}
+.focus\:ring-brand-600\/10:focus {
+  --tw-ring-color: color-mix(in srgb, var(--blue-600) 10%, transparent);
+}
+.focus\:ring-brand-600\/15:focus {
+  --tw-ring-color: color-mix(in srgb, var(--blue-600) 15%, transparent);
+}
+.focus\:ring-brand-500\/15:focus {
+  --tw-ring-color: color-mix(in srgb, var(--blue-500) 15%, transparent);
+}
+.focus\:ring-brand-500\/20:focus {
+  --tw-ring-color: color-mix(in srgb, var(--blue-500) 20%, transparent);
+}
+.text-brand-700\/80 {
+  color: color-mix(in srgb, var(--blue-700) 80%, transparent);
+}
+
+/* Shared theme-aware hero banner & inverted controls (Learning Hub, Proficiency) */
+.ocean-hero-banner {
+  background-image: linear-gradient(
+    135deg,
+    #082e4f 0%,
+    #0c4a7a 52%,
+    #0369a1 100%
+  );
+  border-color: rgba(56, 189, 248, 0.25);
+}
+.ocean-hero-cta {
+  background-color: #ffffff;
+  color: #082e4f;
+  border-bottom-color: #bae6fd;
+}
+.ocean-hero-cta:hover {
+  background-color: #f0f9ff;
+}
+.ocean-hero-pill {
+  background-color: #ffffff;
+  color: #082e4f;
+  border-color: #ffffff;
+}
+
+:root[data-theme="paper"] .ocean-hero-banner {
+  background-image: linear-gradient(
+    135deg,
+    #103b38 0%,
+    #0f5c55 54%,
+    #0d7a70 100%
+  );
+  border-color: rgba(45, 212, 191, 0.28);
+}
+:root[data-theme="paper"] .ocean-hero-cta {
+  background-color: #fffdf9;
+  color: #133633;
+  border-bottom-color: #99f6e4;
+}
+:root[data-theme="paper"] .ocean-hero-cta:hover {
+  background-color: #eef7f5;
+}
+:root[data-theme="paper"] .ocean-hero-pill {
+  background-color: #fffdf9;
+  color: #133633;
+  border-color: #fffdf9;
+}
+
+:root[data-theme="dusk"] .ocean-hero-banner {
+  background-image: linear-gradient(
+    135deg,
+    #0b233c 0%,
+    #103a62 54%,
+    #155286 100%
+  );
+  border-color: rgba(125, 211, 252, 0.2);
+}
+:root[data-theme="lagoon"] .ocean-hero-banner {
+  background-image: linear-gradient(
+    135deg,
+    #062528 0%,
+    #0a3f43 54%,
+    #0d5e62 100%
+  );
+  border-color: rgba(94, 234, 212, 0.22);
+}
+:is([data-theme="dusk"], [data-theme="lagoon"]) .ocean-hero-cta {
+  background-color: var(--blue-600);
+  color: #ffffff;
+  border-bottom-color: var(--blue-800);
+}
+:is([data-theme="dusk"], [data-theme="lagoon"]) .ocean-hero-cta:hover {
+  background-color: var(--blue-500);
+  color: #ffffff;
+}
+:is([data-theme="dusk"], [data-theme="lagoon"]) .ocean-hero-pill {
+  background-color: var(--blue-600);
+  color: #ffffff;
+  border-color: rgba(255, 255, 255, 0.24);
+}
+:is([data-theme="dusk"], [data-theme="lagoon"]) .ocean-hero-pill svg {
+  color: #ffffff;
+}
+:is([data-theme="dusk"], [data-theme="lagoon"])
+  .ocean-hero-pill
+  > span:first-child {
+  background-color: rgba(255, 255, 255, 0.2);
+  color: #ffffff;
+}
 
 /* ----------------------------------------------------------------------------
    1. Warm Paper (Editorial Linen & Botanical Teal — unmistakably warm light)
@@ -314,17 +476,25 @@
 }
 :root[data-theme="paper"] .bg-white\/95,
 :root[data-theme="paper"] .bg-white\/90,
-:root[data-theme="paper"] .bg-white\/80 {
+:root[data-theme="paper"] .bg-white\/85,
+:root[data-theme="paper"] .bg-white\/80,
+:root[data-theme="paper"] .bg-white\/75 {
   background-color: color-mix(in srgb, var(--surface) 94%, transparent);
 }
 :root[data-theme="paper"] .bg-slate-50,
 :root[data-theme="paper"] .bg-slate-50\/90,
+:root[data-theme="paper"] .bg-slate-50\/85,
 :root[data-theme="paper"] .bg-slate-50\/80,
 :root[data-theme="paper"] .bg-slate-50\/70,
-:root[data-theme="paper"] .bg-slate-100 {
+:root[data-theme="paper"] .bg-slate-50\/55,
+:root[data-theme="paper"] .bg-slate-50\/45,
+:root[data-theme="paper"] .bg-slate-50\/35,
+:root[data-theme="paper"] .bg-slate-100,
+:root[data-theme="paper"] .bg-slate-100\/85 {
   background-color: var(--surface-2);
 }
 :root[data-theme="paper"] .hover\:bg-slate-50:hover,
+:root[data-theme="paper"] .hover\:bg-slate-50\/65:hover,
 :root[data-theme="paper"] .hover\:bg-slate-100:hover,
 :root[data-theme="paper"] .hover\:bg-\[\#f8fcfc\]:hover {
   background-color: var(--surface-hover);
@@ -332,8 +502,11 @@
 :root[data-theme="paper"] .border-slate-200,
 :root[data-theme="paper"] .border-slate-200\/90,
 :root[data-theme="paper"] .border-slate-200\/80,
+:root[data-theme="paper"] .border-slate-200\/75,
+:root[data-theme="paper"] .border-slate-200\/65,
 :root[data-theme="paper"] .border-slate-200\/60,
-:root[data-theme="paper"] .border-slate-100 {
+:root[data-theme="paper"] .border-slate-100,
+:root[data-theme="paper"] .border-slate-100\/90 {
   border-color: var(--line);
 }
 :root[data-theme="paper"] .text-slate-900,
@@ -628,14 +801,17 @@
 }
 
 :is([data-theme="dusk"], [data-theme="lagoon"]) .bg-white\/80,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-white\/85,
 :is([data-theme="dusk"], [data-theme="lagoon"]) .bg-white\/90,
 :is([data-theme="dusk"], [data-theme="lagoon"]) .bg-white\/92,
 :is([data-theme="dusk"], [data-theme="lagoon"]) .bg-white\/95 {
   background-color: color-mix(in srgb, var(--surface) 94%, transparent);
 }
 
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-white\/40,
 :is([data-theme="dusk"], [data-theme="lagoon"]) .bg-white\/60,
-:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-white\/70 {
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-white\/70,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-white\/75 {
   background-color: color-mix(in srgb, var(--surface) 84%, transparent);
 }
 
@@ -646,15 +822,20 @@
 :is([data-theme="dusk"], [data-theme="lagoon"]) .bg-\[\#fafbfc\],
 :is([data-theme="dusk"], [data-theme="lagoon"]) .bg-slate-100,
 :is([data-theme="dusk"], [data-theme="lagoon"]) .bg-slate-100\/80,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-slate-100\/85,
 :is([data-theme="dusk"], [data-theme="lagoon"]) .bg-slate-100\/90,
 :is([data-theme="dusk"], [data-theme="lagoon"]) .bg-slate-50,
 :is([data-theme="dusk"], [data-theme="lagoon"]) .bg-slate-50\/30,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-slate-50\/35,
 :is([data-theme="dusk"], [data-theme="lagoon"]) .bg-slate-50\/40,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-slate-50\/45,
 :is([data-theme="dusk"], [data-theme="lagoon"]) .bg-slate-50\/50,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-slate-50\/55,
 :is([data-theme="dusk"], [data-theme="lagoon"]) .bg-slate-50\/60,
 :is([data-theme="dusk"], [data-theme="lagoon"]) .bg-slate-50\/70,
 :is([data-theme="dusk"], [data-theme="lagoon"]) .bg-slate-50\/75,
 :is([data-theme="dusk"], [data-theme="lagoon"]) .bg-slate-50\/80,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-slate-50\/85,
 :is([data-theme="dusk"], [data-theme="lagoon"]) .bg-slate-50\/90 {
   background-color: var(--surface-2);
 }
@@ -663,7 +844,8 @@
 :is([data-theme="dusk"], [data-theme="lagoon"]) .bg-slate-200\/60,
 :is([data-theme="dusk"], [data-theme="lagoon"]) .bg-slate-200\/70,
 :is([data-theme="dusk"], [data-theme="lagoon"]) .bg-slate-200\/75,
-:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-slate-200\/80 {
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-slate-200\/80,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-slate-200\/90 {
   background-color: var(--surface-hover);
 }
 
@@ -679,15 +861,22 @@
 :is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:bg-slate-50:hover,
 :is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:bg-slate-50\/50:hover,
 :is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:bg-slate-50\/60:hover,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:bg-slate-50\/65:hover,
 :is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:bg-slate-50\/70:hover,
 :is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:bg-slate-50\/80:hover,
 :is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:bg-slate-50\/90:hover,
 :is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:bg-white:hover,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:bg-white\/50:hover,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:bg-white\/60:hover,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:bg-white\/75:hover,
 :is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:bg-white\/80:hover,
 :is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:bg-slate-200:hover,
 :is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:bg-slate-200\/60:hover,
 :is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:bg-slate-200\/70:hover,
 :is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:bg-slate-200\/80:hover,
+:is([data-theme="dusk"], [data-theme="lagoon"])
+  .group:hover
+  .group-hover\:bg-white,
 :is([data-theme="dusk"], [data-theme="lagoon"])
   .group:hover
   .group-hover\:bg-slate-200,
@@ -698,6 +887,7 @@
   background-color: var(--surface-hover);
 }
 
+:is([data-theme="dusk"], [data-theme="lagoon"]) .disabled\:bg-white:disabled,
 :is([data-theme="dusk"], [data-theme="lagoon"])
   .disabled\:bg-slate-100:disabled,
 :is([data-theme="dusk"], [data-theme="lagoon"])
@@ -767,6 +957,7 @@
 :is([data-theme="dusk"], [data-theme="lagoon"]) .bg-amber-100\/90,
 :is([data-theme="dusk"], [data-theme="lagoon"]) .bg-amber-200,
 :is([data-theme="dusk"], [data-theme="lagoon"]) .bg-amber-200\/70,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-amber-200\/80,
 :is([data-theme="dusk"], [data-theme="lagoon"]) .bg-amber-50,
 :is([data-theme="dusk"], [data-theme="lagoon"]) .bg-amber-50\/40,
 :is([data-theme="dusk"], [data-theme="lagoon"]) .bg-amber-50\/50,
@@ -780,6 +971,7 @@
 }
 
 :is([data-theme="dusk"], [data-theme="lagoon"]) .bg-blue-100,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-blue-100\/60,
 :is([data-theme="dusk"], [data-theme="lagoon"]) .bg-blue-100\/80,
 :is([data-theme="dusk"], [data-theme="lagoon"]) .bg-blue-200\/20,
 :is([data-theme="dusk"], [data-theme="lagoon"]) .bg-blue-50,
@@ -790,11 +982,13 @@
   background-color: rgba(96, 165, 250, 0.14);
 }
 
-:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-cyan-50 {
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-cyan-50,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-cyan-100 {
   background-color: rgba(34, 211, 238, 0.14);
 }
 
 :is([data-theme="dusk"], [data-theme="lagoon"]) .bg-emerald-100,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-emerald-100\/60,
 :is([data-theme="dusk"], [data-theme="lagoon"]) .bg-emerald-100\/80,
 :is([data-theme="dusk"], [data-theme="lagoon"]) .bg-emerald-100\/90,
 :is([data-theme="dusk"], [data-theme="lagoon"]) .bg-emerald-200,
@@ -806,6 +1000,7 @@
 :is([data-theme="dusk"], [data-theme="lagoon"]) .bg-emerald-50\/50,
 :is([data-theme="dusk"], [data-theme="lagoon"]) .bg-emerald-50\/60,
 :is([data-theme="dusk"], [data-theme="lagoon"]) .bg-emerald-50\/70,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-emerald-50\/75,
 :is([data-theme="dusk"], [data-theme="lagoon"]) .bg-emerald-50\/80,
 :is([data-theme="dusk"], [data-theme="lagoon"]) .bg-emerald-50\/90 {
   background-color: rgba(52, 211, 153, 0.14);
@@ -816,7 +1011,8 @@
 }
 
 :is([data-theme="dusk"], [data-theme="lagoon"]) .bg-indigo-50,
-:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-indigo-50\/50 {
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-indigo-50\/50,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-indigo-50\/90 {
   background-color: rgba(129, 140, 248, 0.14);
 }
 
@@ -826,7 +1022,9 @@
 
 :is([data-theme="dusk"], [data-theme="lagoon"]) .bg-purple-100,
 :is([data-theme="dusk"], [data-theme="lagoon"]) .bg-purple-100\/80,
-:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-purple-50 {
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-purple-100\/90,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-purple-50,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-purple-50\/90 {
   background-color: rgba(192, 132, 252, 0.14);
 }
 
@@ -860,13 +1058,18 @@
 :is([data-theme="dusk"], [data-theme="lagoon"]) .bg-sky-100\/80,
 :is([data-theme="dusk"], [data-theme="lagoon"]) .bg-sky-200\/15,
 :is([data-theme="dusk"], [data-theme="lagoon"]) .bg-sky-50,
-:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-sky-50\/60 {
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-sky-50\/45,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-sky-50\/50,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-sky-50\/55,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-sky-50\/60,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-sky-50\/90 {
   background-color: rgba(56, 189, 248, 0.14);
 }
 
 :is([data-theme="dusk"], [data-theme="lagoon"]) .bg-teal-100,
 :is([data-theme="dusk"], [data-theme="lagoon"]) .bg-teal-50,
-:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-teal-50\/50 {
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-teal-50\/50,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .bg-teal-50\/90 {
   background-color: rgba(45, 212, 191, 0.14);
 }
 
@@ -908,10 +1111,13 @@
 :is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:bg-emerald-100:hover,
 :is([data-theme="dusk"], [data-theme="lagoon"])
   .hover\:bg-emerald-100\/60:hover,
+:is([data-theme="dusk"], [data-theme="lagoon"])
+  .hover\:bg-emerald-100\/80:hover,
 :is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:bg-emerald-50:hover,
 :is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:bg-emerald-50\/30:hover,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:bg-emerald-50\/70:hover,
 :is([data-theme="dusk"], [data-theme="lagoon"])
-  .hover\:bg-emerald-50\/70:hover {
+  .hover\:bg-emerald-50\/90:hover {
   background-color: rgba(52, 211, 153, 0.22);
 }
 
@@ -942,14 +1148,19 @@
 :is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:bg-rose-200\/80:hover,
 :is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:bg-rose-200\/90:hover,
 :is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:bg-rose-50:hover,
-:is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:bg-rose-50\/50:hover {
+:is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:bg-rose-50\/50:hover,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:bg-rose-50\/90:hover {
   background-color: rgba(251, 113, 133, 0.22);
 }
 
 :is([data-theme="dusk"], [data-theme="lagoon"])
   .group:hover
   .group-hover\:bg-sky-100,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:bg-sky-100:hover,
 :is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:bg-sky-50:hover,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:bg-sky-50\/50:hover,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:bg-sky-50\/55:hover,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:bg-sky-50\/60:hover,
 :is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:bg-sky-50\/70:hover {
   background-color: rgba(56, 189, 248, 0.22);
 }
@@ -973,7 +1184,8 @@
 :is([data-theme="dusk"], [data-theme="lagoon"]) .via-slate-50\/40,
 :is([data-theme="dusk"], [data-theme="lagoon"]) .via-slate-50\/45,
 :is([data-theme="dusk"], [data-theme="lagoon"]) .via-slate-50\/50,
-:is([data-theme="dusk"], [data-theme="lagoon"]) .via-white {
+:is([data-theme="dusk"], [data-theme="lagoon"]) .via-white,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .via-white\/85 {
   --tw-gradient-to: transparent var(--tw-gradient-to-position);
   --tw-gradient-stops:
     var(--tw-gradient-from), var(--surface) var(--tw-gradient-via-position),
@@ -982,11 +1194,14 @@
 
 :is([data-theme="dusk"], [data-theme="lagoon"]) .to-\[\#d8e8f5\],
 :is([data-theme="dusk"], [data-theme="lagoon"]) .to-slate-50\/70,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .to-slate-200,
 :is([data-theme="dusk"], [data-theme="lagoon"]) .to-white {
   --tw-gradient-to: var(--surface-2) var(--tw-gradient-to-position);
 }
 
-:is([data-theme="dusk"], [data-theme="lagoon"]) .from-amber-50 {
+:is([data-theme="dusk"], [data-theme="lagoon"]) .from-amber-50,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .from-amber-50\/55,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .from-amber-50\/85 {
   --tw-gradient-from: rgba(251, 191, 36, 0.14) var(--tw-gradient-from-position);
   --tw-gradient-to: rgba(251, 191, 36, 0) var(--tw-gradient-to-position);
   --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to);
@@ -1010,9 +1225,18 @@
   --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to);
 }
 
-:is([data-theme="dusk"], [data-theme="lagoon"]) .from-emerald-50\/60 {
+:is([data-theme="dusk"], [data-theme="lagoon"]) .from-emerald-50\/55,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .from-emerald-50\/60,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .from-emerald-50\/65,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .from-emerald-50\/85 {
   --tw-gradient-from: rgba(52, 211, 153, 0.14) var(--tw-gradient-from-position);
   --tw-gradient-to: rgba(52, 211, 153, 0) var(--tw-gradient-to-position);
+  --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to);
+}
+
+:is([data-theme="dusk"], [data-theme="lagoon"]) .from-indigo-50\/65 {
+  --tw-gradient-from: rgba(129, 140, 248, 0.14) var(--tw-gradient-from-position);
+  --tw-gradient-to: rgba(129, 140, 248, 0) var(--tw-gradient-to-position);
   --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to);
 }
 
@@ -1022,8 +1246,26 @@
   --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to);
 }
 
+:is([data-theme="dusk"], [data-theme="lagoon"]) .from-purple-50\/85 {
+  --tw-gradient-from: rgba(192, 132, 252, 0.14) var(--tw-gradient-from-position);
+  --tw-gradient-to: rgba(192, 132, 252, 0) var(--tw-gradient-to-position);
+  --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to);
+}
+
+:is([data-theme="dusk"], [data-theme="lagoon"]) .from-rose-50\/80 {
+  --tw-gradient-from: rgba(251, 113, 133, 0.14) var(--tw-gradient-from-position);
+  --tw-gradient-to: rgba(251, 113, 133, 0) var(--tw-gradient-to-position);
+  --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to);
+}
+
+:is([data-theme="dusk"], [data-theme="lagoon"]) .from-sky-50\/55,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .from-sky-50\/65,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .from-sky-50\/70,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .from-sky-50\/85,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .from-sky-50\/90,
 :is([data-theme="dusk"], [data-theme="lagoon"]) .from-sky-100,
-:is([data-theme="dusk"], [data-theme="lagoon"]) .from-sky-100\/40 {
+:is([data-theme="dusk"], [data-theme="lagoon"]) .from-sky-100\/40,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .from-sky-200\/50 {
   --tw-gradient-from: rgba(56, 189, 248, 0.14) var(--tw-gradient-from-position);
   --tw-gradient-to: rgba(56, 189, 248, 0) var(--tw-gradient-to-position);
   --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to);
@@ -1033,6 +1275,14 @@
   --tw-gradient-from: rgba(167, 139, 250, 0.14) var(--tw-gradient-from-position);
   --tw-gradient-to: rgba(167, 139, 250, 0) var(--tw-gradient-to-position);
   --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to);
+}
+
+:is([data-theme="dusk"], [data-theme="lagoon"]) .via-amber-50\/25 {
+  --tw-gradient-to: rgba(251, 191, 36, 0) var(--tw-gradient-to-position);
+  --tw-gradient-stops:
+    var(--tw-gradient-from),
+    rgba(251, 191, 36, 0.1) var(--tw-gradient-via-position),
+    var(--tw-gradient-to);
 }
 
 :is([data-theme="dusk"], [data-theme="lagoon"]) .via-brand-50\/70 {
@@ -1061,7 +1311,8 @@
 
 :is([data-theme="dusk"], [data-theme="lagoon"]) .via-sky-50,
 :is([data-theme="dusk"], [data-theme="lagoon"]) .via-sky-50\/30,
-:is([data-theme="dusk"], [data-theme="lagoon"]) .via-sky-50\/40 {
+:is([data-theme="dusk"], [data-theme="lagoon"]) .via-sky-50\/40,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .via-sky-50\/50 {
   --tw-gradient-to: rgba(56, 189, 248, 0) var(--tw-gradient-to-position);
   --tw-gradient-stops:
     var(--tw-gradient-from),
@@ -1090,7 +1341,9 @@
 }
 
 :is([data-theme="dusk"], [data-theme="lagoon"]) .to-indigo-50\/20,
-:is([data-theme="dusk"], [data-theme="lagoon"]) .to-indigo-50\/25 {
+:is([data-theme="dusk"], [data-theme="lagoon"]) .to-indigo-50\/25,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .to-indigo-50\/40,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .to-indigo-200\/30 {
   --tw-gradient-to: rgba(129, 140, 248, 0.12) var(--tw-gradient-to-position);
 }
 
@@ -1124,10 +1377,13 @@
 :is([data-theme="dusk"], [data-theme="lagoon"]) .border-\[\#c6dfe9\],
 :is([data-theme="dusk"], [data-theme="lagoon"]) .border-\[\#dbe2e6\],
 :is([data-theme="dusk"], [data-theme="lagoon"]) .border-slate-100,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .border-slate-100\/90,
 :is([data-theme="dusk"], [data-theme="lagoon"]) .border-slate-200,
 :is([data-theme="dusk"], [data-theme="lagoon"]) .border-slate-200\/50,
 :is([data-theme="dusk"], [data-theme="lagoon"]) .border-slate-200\/60,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .border-slate-200\/65,
 :is([data-theme="dusk"], [data-theme="lagoon"]) .border-slate-200\/70,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .border-slate-200\/75,
 :is([data-theme="dusk"], [data-theme="lagoon"]) .border-slate-200\/80,
 :is([data-theme="dusk"], [data-theme="lagoon"]) .border-slate-200\/90,
 :is([data-theme="dusk"], [data-theme="lagoon"]) .border-slate-300 {
@@ -1135,21 +1391,35 @@
 }
 
 :is([data-theme="dusk"], [data-theme="lagoon"]) .border-white,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .border-white\/40,
 :is([data-theme="dusk"], [data-theme="lagoon"]) .border-white\/70,
 :is([data-theme="dusk"], [data-theme="lagoon"]) .border-white\/80 {
   border-color: var(--line-dark);
 }
 
+:is([data-theme="dusk"], [data-theme="lagoon"])
+  .group:hover
+  .group-hover\:border-slate-200,
 :is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:border-slate-200:hover,
 :is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:border-slate-300:hover,
 :is([data-theme="dusk"], [data-theme="lagoon"])
   .hover\:border-slate-300\/80:hover,
+:is([data-theme="dusk"], [data-theme="lagoon"])
+  .hover\:border-slate-300\/90:hover,
 :is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:border-slate-400:hover {
   border-color: var(--line-dark);
 }
 
 :is([data-theme="dusk"], [data-theme="lagoon"])
   .divide-slate-100
+  > :not([hidden])
+  ~ :not([hidden]),
+:is([data-theme="dusk"], [data-theme="lagoon"])
+  .divide-slate-200\/45
+  > :not([hidden])
+  ~ :not([hidden]),
+:is([data-theme="dusk"], [data-theme="lagoon"])
+  .divide-slate-200\/65
   > :not([hidden])
   ~ :not([hidden]),
 :is([data-theme="dusk"], [data-theme="lagoon"])
@@ -1183,7 +1453,8 @@
   border-color: rgba(96, 165, 250, 0.26);
 }
 
-:is([data-theme="dusk"], [data-theme="lagoon"]) .border-cyan-200\/90 {
+:is([data-theme="dusk"], [data-theme="lagoon"]) .border-cyan-200\/90,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .border-cyan-300 {
   border-color: rgba(34, 211, 238, 0.26);
 }
 
@@ -1212,9 +1483,12 @@
 
 :is([data-theme="dusk"], [data-theme="lagoon"]) .border-indigo-100,
 :is([data-theme="dusk"], [data-theme="lagoon"]) .border-indigo-200,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .border-indigo-200\/70,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .border-indigo-200\/80,
 :is([data-theme="dusk"], [data-theme="lagoon"]) .border-indigo-200\/90,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:border-indigo-200:hover,
 :is([data-theme="dusk"], [data-theme="lagoon"])
-  .hover\:border-indigo-200:hover {
+  .hover\:border-indigo-300:hover {
   border-color: rgba(129, 140, 248, 0.26);
 }
 
@@ -1226,6 +1500,7 @@
 :is([data-theme="dusk"], [data-theme="lagoon"]) .border-purple-100,
 :is([data-theme="dusk"], [data-theme="lagoon"]) .border-purple-200,
 :is([data-theme="dusk"], [data-theme="lagoon"]) .border-purple-200\/70,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .border-purple-200\/80,
 :is([data-theme="dusk"], [data-theme="lagoon"]) .border-purple-200\/90,
 :is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:border-purple-200:hover,
 :is([data-theme="dusk"], [data-theme="lagoon"])
@@ -1234,6 +1509,7 @@
 }
 
 :is([data-theme="dusk"], [data-theme="lagoon"]) .border-red-200,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .border-red-200\/80,
 :is([data-theme="dusk"], [data-theme="lagoon"]) .border-red-200\/90,
 :is([data-theme="dusk"], [data-theme="lagoon"]) .border-red-300,
 :is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:border-red-300:hover {
@@ -1256,9 +1532,12 @@
 :is([data-theme="dusk"], [data-theme="lagoon"]) .border-sky-100,
 :is([data-theme="dusk"], [data-theme="lagoon"]) .border-sky-200,
 :is([data-theme="dusk"], [data-theme="lagoon"]) .border-sky-200\/60,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .border-sky-200\/70,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .border-sky-200\/75,
 :is([data-theme="dusk"], [data-theme="lagoon"]) .border-sky-200\/80,
 :is([data-theme="dusk"], [data-theme="lagoon"]) .border-sky-200\/90,
 :is([data-theme="dusk"], [data-theme="lagoon"]) .border-sky-300,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .border-sky-300\/30,
 :is([data-theme="dusk"], [data-theme="lagoon"]) .border-sky-300\/40,
 :is([data-theme="dusk"], [data-theme="lagoon"]) .border-sky-300\/80,
 :is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:border-sky-200:hover,
@@ -1310,11 +1589,51 @@
 :is([data-theme="dusk"], [data-theme="lagoon"]) .ring-black\/5,
 :is([data-theme="dusk"], [data-theme="lagoon"]) .ring-slate-900\/5,
 :is([data-theme="dusk"], [data-theme="lagoon"]) .ring-slate-200,
-:is([data-theme="dusk"], [data-theme="lagoon"]) .ring-slate-100 {
+:is([data-theme="dusk"], [data-theme="lagoon"]) .ring-slate-200\/70,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .ring-slate-200\/80,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .ring-slate-100,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .ring-slate-100\/80 {
   --tw-ring-color: var(--line);
 }
-:is([data-theme="dusk"], [data-theme="lagoon"]) .ring-white {
+:is([data-theme="dusk"], [data-theme="lagoon"]) .ring-white,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .ring-white\/40,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .ring-white\/60,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .ring-white\/70 {
   --tw-ring-color: var(--line-dark);
+}
+:is([data-theme="dusk"], [data-theme="lagoon"]) .ring-amber-200,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .ring-amber-200\/70,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .ring-amber-300,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .ring-amber-300\/50,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .ring-amber-300\/55,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .ring-amber-300\/80 {
+  --tw-ring-color: rgba(251, 191, 36, 0.38);
+}
+:is([data-theme="dusk"], [data-theme="lagoon"]) .ring-emerald-50,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .ring-emerald-100,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .ring-emerald-200,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .ring-emerald-200\/80 {
+  --tw-ring-color: rgba(52, 211, 153, 0.32);
+}
+:is([data-theme="dusk"], [data-theme="lagoon"]) .ring-indigo-100 {
+  --tw-ring-color: rgba(129, 140, 248, 0.32);
+}
+:is([data-theme="dusk"], [data-theme="lagoon"]) .ring-purple-200\/80,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .ring-violet-300 {
+  --tw-ring-color: rgba(192, 132, 252, 0.32);
+}
+:is([data-theme="dusk"], [data-theme="lagoon"]) .ring-rose-100,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .ring-rose-200,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .ring-rose-200\/70,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .ring-rose-200\/80 {
+  --tw-ring-color: rgba(251, 113, 133, 0.32);
+}
+:is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:ring-blue-100:hover,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .ring-sky-100,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .ring-sky-200\/70,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .ring-sky-300,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .ring-sky-300\/80 {
+  --tw-ring-color: rgba(56, 189, 248, 0.34);
 }
 
 /* --- High-contrast neutral typography --- */
@@ -1335,10 +1654,30 @@
   color: var(--ink-3);
 }
 
+:is([data-theme="dusk"], [data-theme="lagoon"])
+  .group:hover
+  .group-hover\:text-slate-500,
+:is([data-theme="dusk"], [data-theme="lagoon"])
+  .group:hover
+  .group-hover\:text-slate-600,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:text-slate-600:hover,
 :is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:text-slate-700:hover,
 :is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:text-slate-800:hover,
 :is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:text-slate-900:hover {
   color: var(--ink);
+}
+
+:is([data-theme="dusk"], [data-theme="lagoon"]) .text-\[\#082e4f\] {
+  color: var(--ink);
+}
+:is([data-theme="dusk"], [data-theme="lagoon"]) .fill-slate-800 {
+  fill: var(--ink);
+}
+:is([data-theme="dusk"], [data-theme="lagoon"]) .fill-slate-400 {
+  fill: var(--ink-3);
+}
+:is([data-theme="dusk"], [data-theme="lagoon"]) .fill-brand-700 {
+  fill: var(--brand-ink-700);
 }
 
 /* --- Decoupled luminous brand inks (solid bg-brand-* keeps crisp white text!) --- */
@@ -1417,9 +1756,12 @@
 :is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:text-amber-900:hover,
 :is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:text-amber-950:hover,
 :is([data-theme="dusk"], [data-theme="lagoon"]) .text-amber-600,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .text-amber-600\/70,
 :is([data-theme="dusk"], [data-theme="lagoon"]) .text-amber-700,
 :is([data-theme="dusk"], [data-theme="lagoon"]) .text-amber-800,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .text-amber-800\/90,
 :is([data-theme="dusk"], [data-theme="lagoon"]) .text-amber-900,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .text-amber-900\/90,
 :is([data-theme="dusk"], [data-theme="lagoon"]) .text-amber-950 {
   color: #fcd34d;
 }
@@ -1437,7 +1779,8 @@
 }
 
 :is([data-theme="dusk"], [data-theme="lagoon"]) .text-cyan-600,
-:is([data-theme="dusk"], [data-theme="lagoon"]) .text-cyan-700 {
+:is([data-theme="dusk"], [data-theme="lagoon"]) .text-cyan-700,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .text-cyan-800 {
   color: #67e8f9;
 }
 
@@ -1448,10 +1791,13 @@
   .group:hover
   .group-hover\:text-emerald-950,
 :is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:text-emerald-700:hover,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:text-emerald-800:hover,
 :is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:text-emerald-950:hover,
 :is([data-theme="dusk"], [data-theme="lagoon"]) .text-emerald-600,
 :is([data-theme="dusk"], [data-theme="lagoon"]) .text-emerald-700,
 :is([data-theme="dusk"], [data-theme="lagoon"]) .text-emerald-800,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .text-emerald-800\/80,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .text-emerald-800\/90,
 :is([data-theme="dusk"], [data-theme="lagoon"]) .text-emerald-900,
 :is([data-theme="dusk"], [data-theme="lagoon"]) .text-emerald-950 {
   color: #6ee7b7;
@@ -1510,9 +1856,14 @@
 :is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:text-rose-800:hover,
 :is([data-theme="dusk"], [data-theme="lagoon"]) .hover\:text-rose-900:hover,
 :is([data-theme="dusk"], [data-theme="lagoon"]) .text-rose-600,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .text-rose-600\/90,
 :is([data-theme="dusk"], [data-theme="lagoon"]) .text-rose-700,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .text-rose-700\/80,
 :is([data-theme="dusk"], [data-theme="lagoon"]) .text-rose-800,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .text-rose-800\/80,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .text-rose-800\/90,
 :is([data-theme="dusk"], [data-theme="lagoon"]) .text-rose-900,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .text-rose-900\/80,
 :is([data-theme="dusk"], [data-theme="lagoon"]) .text-rose-950 {
   color: #fda4af;
 }
@@ -1526,6 +1877,7 @@
 :is([data-theme="dusk"], [data-theme="lagoon"]) .text-sky-700,
 :is([data-theme="dusk"], [data-theme="lagoon"]) .text-sky-800,
 :is([data-theme="dusk"], [data-theme="lagoon"]) .text-sky-900,
+:is([data-theme="dusk"], [data-theme="lagoon"]) .text-sky-900\/90,
 :is([data-theme="dusk"], [data-theme="lagoon"]) .text-sky-950 {
   color: #7dd3fc;
 }

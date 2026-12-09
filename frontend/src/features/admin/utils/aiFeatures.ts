@@ -4,18 +4,18 @@ import {
   Bot,
   BrainCircuit,
   ClipboardCheck,
+  FilePlus2,
   FileSearch,
   FileText,
   Headphones,
   Library,
   Lightbulb,
+  MessageSquare,
   Mic,
   PenLine,
   ScanSearch,
-  Sparkles,
   Target,
   Volume2,
-  Wand2,
   type LucideIcon,
 } from "lucide-react";
 import type { AiFeature } from "@/features/admin/types/aiReports";
@@ -67,7 +67,7 @@ export const AI_FEATURES: readonly AiFeatureInfo[] = [
     feature: "CatalogGeneration",
     slug: "catalog-generation",
     group: "content",
-    icon: Wand2,
+    icon: FilePlus2,
   },
   {
     feature: "CatalogCompletion",
@@ -103,7 +103,7 @@ export const AI_FEATURES: readonly AiFeatureInfo[] = [
     feature: "PracticeConversation",
     slug: "practice-conversation",
     group: "practice",
-    icon: Sparkles,
+    icon: MessageSquare,
   },
   {
     feature: "PracticeSummary",

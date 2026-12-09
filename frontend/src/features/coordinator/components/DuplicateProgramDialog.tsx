@@ -223,7 +223,7 @@ function DuplicateProgramDialogContent({
           </div>
         </Field>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 rounded-md bg-surface-muted p-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 rounded-xl border border-line/70 bg-surface-muted/70 p-4">
           <SummaryList
             icon={Check}
             iconClassName="text-emerald-600"
@@ -289,7 +289,7 @@ function OptionRow({
   onChange: (checked: boolean) => void;
 }) {
   return (
-    <label className="flex min-h-11 items-start gap-3 rounded-sm border border-line bg-surface-muted px-3 py-2.5 text-sm text-ink">
+    <label className="flex min-h-11 items-start gap-3 rounded-xl border border-line bg-surface-muted/60 px-3.5 py-2.5 text-sm text-ink transition-colors hover:border-brand-300">
       <input
         className="mt-0.5 h-4 w-4 accent-brand-600"
         type="checkbox"

@@ -4,16 +4,17 @@ import {
   BookOpen,
   Check,
   Clock,
+  Compass,
   Flame,
   Gamepad2,
   Headphones,
+  Layers,
   Lightbulb,
   Loader2,
   MessageSquareQuote,
   Mic,
   Play,
   RotateCcw,
-  Sparkles,
   Tag,
   Trophy,
   type LucideIcon,
@@ -311,7 +312,7 @@ export function AiPracticeHubView({
         <header className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
           <div className="min-w-0 flex-1 space-y-1">
             <div className="inline-flex items-center gap-1.5 rounded-full border border-sky-200/80 bg-sky-100/80 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-sky-900">
-              <Sparkles size={12} className="text-amber-500" aria-hidden />
+              <Compass size={12} className="text-brand-600" aria-hidden />
               <span>{t("studentHome:hub.hubBadge")}</span>
             </div>
             <h1 className="text-[clamp(1.5rem,2.2vw,2rem)] font-extrabold leading-[1.12] tracking-tight text-[var(--blue-950)]">
@@ -365,7 +366,7 @@ export function AiPracticeHubView({
                 : { "aria-labelledby": "today-title" })}
               className={cn(
                 ready
-                  ? "relative overflow-hidden rounded-[26px] border border-sky-400/25 bg-gradient-to-br from-[#082e4f] via-[#0c4a7a] to-[#0369a1] p-5 sm:p-6 text-white shadow-[0_14px_38px_rgb(8,46,79,0.22)] space-y-5"
+                  ? "ocean-hero-banner relative overflow-hidden rounded-[26px] border p-5 sm:p-6 text-white shadow-[0_14px_38px_rgb(8,46,79,0.22)] space-y-5"
                   : cn(TILE_CLASS, "overflow-hidden p-5 sm:p-6 space-y-5"),
               )}
             >
@@ -511,7 +512,7 @@ export function AiPracticeHubView({
                           type="button"
                           disabled={selfStudy.isStarting}
                           onClick={nextStep.open}
-                          className="inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-xl border-b-[3px] border-sky-200 bg-white px-6 py-2.5 text-sm font-extrabold text-[#082e4f] shadow-[0_8px_22px_rgba(4,24,43,0.28)] transition-all hover:-translate-y-0.5 hover:bg-sky-50 active:translate-y-[1px] active:border-b-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white disabled:opacity-70"
+                          className="ocean-hero-cta inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-xl border-b-[3px] px-6 py-2.5 text-sm font-extrabold shadow-[0_8px_22px_rgba(4,24,43,0.28)] transition-all hover:-translate-y-0.5 active:translate-y-[1px] active:border-b-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white disabled:opacity-70"
                         >
                           {selfStudy.isStarting ? (
                             <Loader2
@@ -627,7 +628,7 @@ export function AiPracticeHubView({
                   id="skills-title"
                   className="text-xs font-extrabold uppercase tracking-wider text-ink-muted flex items-center gap-2"
                 >
-                  <Sparkles size={14} className="text-brand-600" />
+                  <Layers size={14} className="text-brand-600" aria-hidden />
                   <span>{t("studentHome:hub.skillsHeading")}</span>
                 </h2>
               </div>

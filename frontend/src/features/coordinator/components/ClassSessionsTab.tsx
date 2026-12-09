@@ -1,62 +1,65 @@
-import {
-  formatAcademicMessage,
-  type AcademicError,
-} from "@/features/coordinator/utils/academicMessage";
-import { useTranslation } from "@/shared/i18n";
-import { useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   ArrowRight,
   CalendarClock,
   CalendarDays,
-  ChevronDown,
-  ChevronUp,
-  ClipboardList,
-  ExternalLink,
-  Paperclip,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Clock,
+  Copy,
   Pencil,
+  PlayCircle,
   Plus,
   RefreshCw,
   User,
   Video,
+  X,
   XCircle,
 } from "lucide-react";
-import { Button, Field, Modal, StatusBadge, Tabs } from "@/components/ui";
-import { ErrorState } from "@/components/common/AsyncStates";
+import { ErrorState, SkeletonState } from "@/components/common/AsyncStates";
+import { Button, Field, Modal, StatusBadge } from "@/components/ui";
 import ClassScheduleDialog from "@/features/coordinator/components/ClassScheduleDialog";
-import CancelSessionDialog from "@/features/sessions/components/CancelSessionDialog";
-import Pagination from "@/components/common/Pagination";
-import ActionMenu from "@/components/common/ActionMenu";
-import { sessionsApi } from "@/features/sessions/api/sessionsApi";
-import TimetableSlotSelect from "@/features/sessions/components/TimetableSlotSelect";
 import {
-  matchesSlot,
-  useTimetableConfiguration,
-} from "@/features/sessions/api/timetableApi";
+  ClassResourceBank,
+  SessionAcademicDetails,
+} from "@/features/coordinator/components/SessionAcademicDetails";
 import {
   coordinatorQueryKeys,
   invalidateAcademicOperations,
 } from "@/features/coordinator/queryKeys";
-import {
-  SessionAcademicDetails,
-  ClassResourceBank,
-} from "@/features/coordinator/components/SessionAcademicDetails";
-import {
-  pageCount,
-  pageItems,
-  useApiResource,
-} from "@/shared/hooks/useApiResource";
-import { normalizeApiError } from "@/shared/api/apiError";
-import { DEFAULT_PAGE_SIZE } from "@/shared/constants/pagination";
-import type {
-  Session,
-  SessionStatus,
-  SessionOption,
-} from "@/features/sessions/types";
 import type { ClassDetail } from "@/features/coordinator/types";
-import type { AcademicFeedback as FeedbackMessage } from "@/features/coordinator/utils/academicMessage";
-import { dayjs, formatDate, formatTimeOnly } from "@/shared/utils/date";
+import {
+  formatAcademicMessage,
+  type AcademicError,
+  type AcademicFeedback as FeedbackMessage,
+} from "@/features/coordinator/utils/academicMessage";
+import { sessionsApi } from "@/features/sessions/api/sessionsApi";
+import {
+  matchesSlot,
+  useTimetableConfiguration,
+} from "@/features/sessions/api/timetableApi";
+import CancelSessionDialog from "@/features/sessions/components/CancelSessionDialog";
+import TimetableSlotSelect from "@/features/sessions/components/TimetableSlotSelect";
+import type { Session, SessionOption } from "@/features/sessions/types";
+import {
+  compactDate,
+  sessionInstant,
+  shortDayMonth,
+  shortMonthLabel,
+  useNow,
+  vnDateKey,
+} from "@/features/student/home/homeTime";
+import { normalizeApiError } from "@/shared/api/apiError";
+import { collectPagedItems } from "@/shared/api/collectPagedItems";
+import { useApiResource } from "@/shared/hooks/useApiResource";
+import { useTranslation } from "@/shared/i18n";
 import { cn } from "@/shared/utils/cn";
+import { dayjs } from "@/shared/utils/date";
+import { toast } from "@/shared/utils/toast";
+
+type RailFilter = "all" | "past" | "upcoming";
 
 interface SessionScheduleForm {
   mentorId: string;
@@ -72,6 +75,21 @@ interface ClassSessionsTabProps {
   onFeedback: (msg: FeedbackMessage) => void;
   onGoToSetup: () => void;
   onGenerateSessions: () => void;
+}
+
+const iconButton =
+  "inline-flex h-9 w-9 items-center justify-center rounded-xl border border-line-dark bg-surface text-ink transition-colors hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 disabled:cursor-not-allowed disabled:opacity-45";
+
+const isMeetingLink = (link?: string | null) =>
+  Boolean(link && /^https?:\/\//i.test(link));
+
+function displayHostPath(url: string) {
+  try {
+    const parsed = new URL(url);
+    return `${parsed.host}${parsed.pathname}`.replace(/\/$/, "");
+  } catch {
+    return url;
+  }
 }
 
 // ─── Contextual empty state ───────────────────────────────────────────────────
@@ -100,20 +118,20 @@ function NoSessionsState({
 
   return (
     <div className="flex min-w-0 flex-col items-center justify-center px-4 py-14 text-center">
-      <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-surface-muted text-ink-muted/50">
-        <CalendarClock size={28} strokeWidth={1} />
+      <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-surface-muted text-ink-muted/60">
+        <CalendarClock size={28} strokeWidth={1.3} />
       </div>
-      <h3 className="mt-4 text-[15px] font-bold text-ink-dark">
+      <h3 className="mt-4 text-base font-bold text-ink">
         {t("academic:classSessions.none")}
       </h3>
 
       {!operational ? (
-        <p className="mt-2 max-w-xs text-[13px] text-ink-muted">
+        <p className="mt-2 max-w-sm text-sm text-ink-muted">
           {t("academic:classSessions.historyHelp")}
         </p>
       ) : classDetail.hasDeliveryStarted ? (
         <>
-          <p className="mt-2 max-w-sm text-[13px] text-ink-muted">
+          <p className="mt-2 max-w-sm text-sm text-ink-muted">
             {t("academic:classSessions.startedHint")}
           </p>
           {hasBasicInfo && (
@@ -124,81 +142,65 @@ function NoSessionsState({
         </>
       ) : allReady && classDetail.canGenerateSessions ? (
         <>
-          <p className="mt-2 max-w-xs text-[13px] text-ink-muted">
+          <p className="mt-2 max-w-sm text-sm text-ink-muted">
             {t("academic:classSessions.readyHint")}
           </p>
-          <button
-            type="button"
-            onClick={onGenerateSessions}
-            className="mt-4 flex min-h-8 items-center gap-2 rounded-xl bg-brand-700 px-5 py-2.5 text-[13px] font-semibold text-white hover:bg-brand-800 transition-colors"
-          >
-            <CalendarDays size={15} />
-            {t("academic:classSessions.generate")}
-          </button>
-          <button
-            type="button"
-            onClick={onAddSession}
-            className="mt-3 flex min-h-8 items-center gap-1.5 text-[13px] font-semibold text-brand-700 hover:underline"
-          >
-            <Plus size={14} />
-            {t("academic:classSessions.addOneInstead")}
-          </button>
+          <div className="mt-4 flex flex-wrap items-center justify-center gap-2.5">
+            <Button icon={CalendarDays} onClick={onGenerateSessions}>
+              {t("academic:classSessions.generate")}
+            </Button>
+            <Button variant="secondary" icon={Plus} onClick={onAddSession}>
+              {t("academic:classSessions.addOneInstead")}
+            </Button>
+          </div>
         </>
       ) : (
         <>
-          <p className="mt-2 max-w-xs text-[13px] text-ink-muted">
+          <p className="mt-2 max-w-sm text-sm text-ink-muted">
             {t("academic:classSessions.completeSetup")}
           </p>
-          <div className="mt-4 rounded-xl border border-line bg-white px-5 py-4 text-left text-[12px] text-ink-dark shadow-sm">
-            <div className="mb-2 font-semibold text-ink-muted uppercase tracking-wider text-xs">
+          <div className="mt-4 rounded-xl border border-line bg-surface-muted/50 px-5 py-4 text-left text-sm text-ink">
+            <div className="mb-2 text-xs font-semibold uppercase tracking-wider text-ink-muted">
               {t("academic:classSessions.stillNeeded")}
             </div>
             <ul className="space-y-2">
               {!hasBasicInfo && (
                 <li className="flex items-center gap-2">
-                  <span className="h-1.5 w-1.5 rounded-full bg-amber-500 shrink-0" />
+                  <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500" />
                   {t("academic:classSessions.setDates")}
                 </li>
               )}
               {!hasMentor && (
                 <li className="flex items-center gap-2">
-                  <span className="h-1.5 w-1.5 rounded-full bg-amber-500 shrink-0" />
+                  <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500" />
                   {t("academic:classSessions.assignMentor")}
                 </li>
               )}
               {!hasSchedule && (
                 <li className="flex items-center gap-2">
-                  <span className="h-1.5 w-1.5 rounded-full bg-amber-500 shrink-0" />
+                  <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500" />
                   {t("academic:classSessions.configureWeekly")}
                 </li>
               )}
             </ul>
           </div>
-          <button
-            type="button"
-            onClick={onGoToSetup}
-            className="mt-4 flex min-h-8 items-center gap-1.5 text-[13px] font-semibold text-brand-700 hover:underline"
-          >
-            {t("academic:classSessions.goSetup")}
-            <ArrowRight size={14} />
-          </button>
-          {hasBasicInfo && hasMentor && (
-            <button
-              type="button"
-              onClick={onAddSession}
-              className="mt-3 flex min-h-8 items-center gap-1.5 text-[13px] font-semibold text-brand-700 hover:underline"
-            >
-              <Plus size={14} />
-              {t("academic:classSessions.addSingle")}
-            </button>
-          )}
+          <div className="mt-4 flex flex-wrap items-center justify-center gap-3">
+            <Button icon={ArrowRight} onClick={onGoToSetup}>
+              {t("academic:classSessions.goSetup")}
+            </Button>
+            {hasBasicInfo && hasMentor && (
+              <Button variant="secondary" icon={Plus} onClick={onAddSession}>
+                {t("academic:classSessions.addSingle")}
+              </Button>
+            )}
+          </div>
         </>
       )}
     </div>
   );
 }
 
-// ─── Session row ──────────────────────────────────────────────────────────────
+// ─── Session schedule editor fields ───────────────────────────────────────────
 function SessionEditorFields({
   form,
   startDate,
@@ -298,7 +300,7 @@ function SessionEditorFields({
         </div>
       )}
       {form.startTime && form.endTime && form.startTime >= form.endTime && (
-        <p className="sm:col-span-2 text-[12px] font-medium text-red-600">
+        <p className="text-xs font-medium text-red-600 sm:col-span-2">
           {t("academic:classSessions.timeOrder")}
         </p>
       )}
@@ -306,215 +308,270 @@ function SessionEditorFields({
   );
 }
 
-function SessionRow({
-  session,
-  classId,
-  canEdit,
-  isExpanded,
-  isNextUp,
-  onToggleExpand,
-  onEdit,
-  onCancel,
-  onFeedback,
+// ─── 1:1 Student SessionRail (neutral rings for upcoming, smooth non-jumping scroll) ──
+function CoordinatorSessionRail({
+  slots,
+  cancelledCount,
+  includeCancelled,
+  onToggleCancelled,
+  currentId,
+  now,
+  dayLabels,
+  doneCount,
+  totalActive,
+  percent,
+  onSelect,
 }: {
-  session: Session;
-  classId: number;
-  canEdit: boolean;
-  isExpanded: boolean;
-  isNextUp?: boolean;
-  onToggleExpand: (id: number) => void;
-  onEdit: (s: Session) => void;
-  onCancel: (s: Session) => void;
-  onFeedback: (msg: FeedbackMessage) => void;
+  slots: Session[];
+  cancelledCount: number;
+  includeCancelled: boolean;
+  onToggleCancelled: () => void;
+  currentId: number | null;
+  now: number;
+  dayLabels: { today: string; tomorrow: string; yesterday: string };
+  doneCount: number;
+  totalActive: number;
+  percent: number;
+  onSelect: (s: Session) => void;
 }) {
-  const { t } = useTranslation();
-  const upcoming = session.status === "Upcoming";
-  const notStarted = dayjs(
-    `${session.sessionDate}T${session.startTime}+07:00`,
-  ).isAfter(dayjs());
-  const done = session.status === "Done";
-  // Stored as Upcoming until it ends, but once it has started it is happening now (the mentor workspace says so too).
-  const happeningNow =
-    upcoming &&
-    !notStarted &&
-    dayjs(`${session.sessionDate}T${session.endTime}+07:00`).isAfter(dayjs());
+  const { t } = useTranslation("classSpace");
+  const { t: ta } = useTranslation("academic");
+  const [filter, setFilter] = useState<RailFilter>("all");
+  const today = vnDateKey(now);
 
-  return (
-    <div
-      role="listitem"
-      className={cn(
-        "border-b border-line py-3 px-2 sm:px-3 transition-colors last:border-0 rounded-lg",
-        isNextUp && "bg-brand-50/40 border-l-2 border-l-brand-600",
-      )}
-    >
-      <div className="grid min-w-0 grid-cols-[40px_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 min-[1360px]:flex min-[1360px]:gap-4">
-        {/* Day number avatar */}
-        <div
+  const shown = slots.filter((s) => {
+    if (!includeCancelled && s.status === "Cancelled") return false;
+    const past = s.status === "Done" || sessionInstant(s, "end") <= now;
+    return filter === "all" || (filter === "past" ? past : !past);
+  });
+  const months = [...new Set(shown.map((s) => s.sessionDate.slice(0, 7)))];
+
+  const desktopRailRef = useRef<HTMLDivElement>(null);
+  const mobileRailRef = useRef<HTMLDivElement>(null);
+  const hasCenteredInitialRef = useRef(false);
+
+  // Adjust ONLY the rail's own scroll offset (never scroll outer page); never jump visible items.
+  useEffect(() => {
+    if (!slots.length || !currentId) return;
+    const isInitial = !hasCenteredInitialRef.current;
+    hasCenteredInitialRef.current = true;
+
+    const syncContainer = (box: HTMLDivElement | null, horizontal: boolean) => {
+      if (!box || box.clientWidth === 0 || box.clientHeight === 0) return;
+      const el = box.querySelector<HTMLElement>('[aria-current="page"]');
+      if (!el) return;
+      const br = box.getBoundingClientRect();
+      const er = el.getBoundingClientRect();
+
+      if (horizontal) {
+        if (isInitial) {
+          box.scrollLeft += er.left - br.left - (br.width - er.width) / 2;
+        } else if (er.left < br.left + 8) {
+          box.scrollLeft -= br.left + 8 - er.left;
+        } else if (er.right > br.right - 8) {
+          box.scrollLeft += er.right - (br.right - 8);
+        }
+      } else if (isInitial) {
+        box.scrollTop += er.top - br.top - (br.height - er.height) / 2;
+      } else if (er.top < br.top + 8) {
+        box.scrollTop -= br.top + 8 - er.top;
+      } else if (er.bottom > br.bottom - 8) {
+        box.scrollTop += er.bottom - (br.bottom - 8);
+      }
+    };
+
+    syncContainer(desktopRailRef.current, false);
+    syncContainer(mobileRailRef.current, true);
+  }, [currentId, slots.length]);
+
+  const row = (s: Session, compact = false) => {
+    const isCancelled = s.status === "Cancelled";
+    const past =
+      !isCancelled && (s.status === "Done" || sessionInstant(s, "end") <= now);
+    const active = s.id === currentId;
+    const isToday = s.sessionDate === today;
+    const n = s.classSessionNumber ?? slots.indexOf(s) + 1;
+    const shortDate = compactDate(s.sessionDate, now, dayLabels, false);
+
+    if (compact) {
+      return (
+        <button
+          key={s.id}
+          type="button"
+          onClick={() => onSelect(s)}
+          aria-current={active ? "page" : undefined}
           className={cn(
-            "row-span-2 flex h-10 w-10 shrink-0 flex-col items-center justify-center self-start rounded-xl text-center min-[1360px]:self-auto",
-            done
-              ? "bg-emerald-50 text-emerald-700"
-              : upcoming
-                ? "bg-brand-50 text-brand-800"
-                : "bg-surface-muted text-ink-muted",
+            "relative flex shrink-0 flex-col items-center rounded-xl border px-3 py-2 text-xs transition-colors",
+            active
+              ? "border-brand-600 bg-brand-50 font-semibold text-brand-700"
+              : "border-line bg-surface text-ink-muted hover:bg-surface-hover",
           )}
         >
-          <span className="text-[16px] font-extrabold leading-none">
-            {session.sessionDate.slice(-2)}
+          <span className="inline-flex items-center gap-1 font-semibold tabular-nums">
+            {past && <Check className="h-3 w-3 text-emerald-700" aria-hidden />}
+            {isCancelled && <X className="h-3 w-3 text-red-700" aria-hidden />}
+            {shortDayMonth(s.sessionDate)}
           </span>
-          <span className="text-[9px] font-semibold uppercase tracking-wide">
-            {formatDate(session.sessionDate, "MMM")}
-          </span>
-        </div>
+          <span>{t("sessionShort", { number: n })}</span>
+        </button>
+      );
+    }
 
-        {/* Date, Title, Mentor */}
-        <div className="col-start-2 row-start-1 min-w-0 min-[1360px]:w-72 min-[1360px]:shrink-0">
-          <div
-            className="text-[14px] font-bold text-ink-dark truncate"
-            title={session.title || t("academic:classSessions.untitled")}
-          >
-            {session.title || t("academic:classSessions.untitled")}
-          </div>
-          <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[11px] text-ink-muted">
-            <span>{formatDate(session.sessionDate, "ddd, DD MMM YYYY")}</span>
-            <span>·</span>
-            <span>
-              {formatTimeOnly(session.startTime)}–
-              {formatTimeOnly(session.endTime)}
-            </span>
-            <span>·</span>
-            <span className="inline-flex items-center gap-1 font-medium text-ink">
-              <User size={11} className="text-ink-muted" />
-              {t("academic:classOverview.instructor")}{" "}
-              {session.mentorName ||
-                t("academic:classSettings.state.NotAssigned")}
-            </span>
-          </div>
-        </div>
-
-        {/* A shared second line keeps laptop rows compact; wide screens retain columns. */}
-        <div className="col-start-2 col-span-2 row-start-2 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 min-[1360px]:contents">
-          {/* Status & Next Up badge */}
-          <div className="min-w-0 min-[1360px]:w-28 min-[1360px]:shrink-0 flex items-center gap-1.5 flex-wrap">
-            <StatusBadge
-              status={happeningNow ? "InProgress" : session.status}
-            />
-            {isNextUp && (
-              <span className="rounded-full bg-brand-100 px-2 py-0.5 text-[10px] font-bold text-brand-800">
-                {t("academic:classSessions.nextUp")}
-              </span>
-            )}
-          </div>
-
-          {/* Meeting link */}
-          <div className="min-w-0 min-[1360px]:w-28 min-[1360px]:shrink-0">
-            {session.meetingLink ? (
-              <a
-                href={session.meetingLink}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex min-h-8 items-center gap-1.5 text-[12px] font-semibold text-brand-700 hover:underline"
-              >
-                <Video size={13} />
-                {t("academic:classSessions.roomLink")}
-                <ExternalLink size={11} />
-              </a>
-            ) : (
-              <span className="text-[11px] text-slate-400 italic">
-                {t("academic:classSessions.noRoom")}
-              </span>
-            )}
-          </div>
-
-          {/* Academic counts & expand button */}
-          <div className="flex min-w-0 flex-wrap items-center gap-2 min-[1360px]:flex-1 min-[1360px]:justify-end">
-            <span
-              className={cn(
-                "inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-medium",
-                (session.materialsCount ?? 0) > 0
-                  ? "bg-brand-50 text-brand-800 border border-brand-200/60"
-                  : "bg-surface-muted text-ink-muted",
-              )}
-            >
-              <Paperclip size={11} />
-              {t("academic:classSessions.materialCount", {
-                count: session.materialsCount ?? 0,
-              })}
-            </span>
-
-            <span
-              className={cn(
-                "inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-medium",
-                (session.assignmentsCount ?? 0) > 0
-                  ? "bg-amber-50 text-amber-800 border border-amber-200/60"
-                  : "bg-surface-muted text-ink-muted",
-              )}
-            >
-              <ClipboardList size={11} />
-              {t("academic:classSessions.assignmentCount", {
-                count: session.assignmentsCount ?? 0,
-              })}
-            </span>
-
-            <button
-              type="button"
-              onClick={() => onToggleExpand(session.id)}
-              className="inline-flex items-center gap-1 rounded-md bg-brand-50/80 px-2.5 py-1 text-[11px] font-semibold text-brand-700 hover:bg-brand-100 hover:text-brand-900 transition-colors"
-            >
-              {isExpanded ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
-              <span>
-                {isExpanded
-                  ? t("academic:classSessions.hideDetails")
-                  : t("academic:classSessions.academicDetails")}
-              </span>
-            </button>
-          </div>
-        </div>
-
-        {/* Actions */}
-        <div className="col-start-3 row-start-1 shrink-0">
-          <ActionMenu
-            label={t("academic:classSessions.actionsFor", {
-              date: formatDate(session.sessionDate),
-            })}
-            items={[
-              {
-                label: isExpanded
-                  ? t("academic:classSessions.hideAcademic")
-                  : t("academic:classSessions.viewAcademic"),
-                icon: isExpanded ? ChevronUp : ChevronDown,
-                onSelect: () => onToggleExpand(session.id),
-              },
-              ...(upcoming && notStarted
-                ? [
-                    {
-                      label: t("academic:classSessions.editMentor"),
-                      icon: Pencil,
-                      disabled: !canEdit,
-                      onSelect: () => onEdit(session),
-                    },
-                    {
-                      label: t("academic:classSessions.cancel"),
-                      disabled: !canEdit,
-                      icon: XCircle,
-                      tone: "danger" as const,
-                      onSelect: () => onCancel(session),
-                    },
-                  ]
-                : []),
-            ]}
+    return (
+      <button
+        key={s.id}
+        type="button"
+        onClick={() => onSelect(s)}
+        aria-current={active ? "page" : undefined}
+        className={cn(
+          "relative flex w-full items-center gap-2.5 rounded-xl border px-2.5 py-2 text-left transition-colors",
+          active
+            ? "border-line-dark bg-surface-muted shadow-xs"
+            : "border-transparent hover:bg-surface-hover",
+        )}
+      >
+        {active && (
+          <span
+            className="absolute inset-y-2 left-0.5 w-1 rounded-full bg-brand-600"
+            aria-hidden="true"
           />
-        </div>
+        )}
+        <span
+          className={cn(
+            "grid h-7 w-7 shrink-0 place-items-center rounded-full",
+            past
+              ? "bg-emerald-600 text-white"
+              : isCancelled
+                ? "bg-red-500 text-white"
+                : active
+                  ? "border-[1.5px] border-ink bg-surface text-xs font-bold text-ink"
+                  : "border border-line-dark bg-surface text-xs font-semibold text-ink-muted",
+          )}
+        >
+          {past ? (
+            <Check className="h-3.5 w-3.5" aria-hidden="true" />
+          ) : isCancelled ? (
+            <X className="h-3.5 w-3.5" aria-hidden="true" />
+          ) : (
+            <span className="tabular-nums">{n}</span>
+          )}
+        </span>
+        <span className="min-w-0 flex-1">
+          <span
+            className={cn(
+              "block truncate text-sm font-semibold leading-tight text-ink",
+              isCancelled && "line-through opacity-65",
+            )}
+          >
+            {t("sessionShort", { number: n })}
+          </span>
+          <span className="mt-0.5 block truncate text-xs leading-tight tabular-nums text-ink-muted">
+            {isToday && !past && !isCancelled ? (
+              <span className="font-semibold text-amber-700">
+                {t("today")} · {s.startTime.slice(0, 5)}
+              </span>
+            ) : (
+              `${shortDate} · ${s.startTime.slice(0, 5)}`
+            )}
+          </span>
+        </span>
+      </button>
+    );
+  };
+
+  return (
+    <aside
+      aria-label={t("railTitle")}
+      className="w-full min-w-0 shrink-0 self-start rounded-2xl border border-line bg-surface p-3.5 min-[900px]:sticky min-[900px]:top-2 min-[900px]:w-64"
+    >
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="text-sm font-semibold text-ink">{t("railTitle")}</h2>
+        <span className="text-xs font-medium tabular-nums text-ink-muted">
+          {t("railProgress", { done: doneCount, total: totalActive })}
+        </span>
       </div>
 
-      {isExpanded && (
-        <SessionAcademicDetails
-          session={session}
-          classId={classId}
-          onFeedback={onFeedback}
+      <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-100">
+        <div
+          className="h-full rounded-full bg-brand-600"
+          style={{ width: `${percent}%` }}
         />
+      </div>
+
+      <div
+        role="tablist"
+        aria-label={t("railFilter")}
+        className="mt-3 grid grid-cols-3 rounded-xl bg-surface-muted p-1 text-xs font-semibold"
+      >
+        {(["all", "past", "upcoming"] as const).map((key) => (
+          <button
+            key={key}
+            type="button"
+            role="tab"
+            aria-selected={filter === key}
+            onClick={() => setFilter(key)}
+            className={cn(
+              "min-h-7 rounded-lg px-1 py-1 transition-colors",
+              filter === key
+                ? "bg-surface text-ink shadow-sm"
+                : "text-ink-muted hover:text-ink",
+            )}
+          >
+            {t(`railFilters.${key}`)}
+          </button>
+        ))}
+      </div>
+
+      {cancelledCount > 0 && (
+        <button
+          type="button"
+          onClick={onToggleCancelled}
+          className={cn(
+            "mt-2 flex w-full items-center justify-between rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors",
+            includeCancelled
+              ? "border-red-200 bg-red-50 text-red-700"
+              : "border-line bg-surface-muted/40 text-ink-muted hover:text-ink",
+          )}
+        >
+          <span>
+            {ta("classSessions.cancelledTab", { count: cancelledCount })}
+          </span>
+          <span>{includeCancelled ? "×" : "+"}</span>
+        </button>
       )}
-    </div>
+
+      {shown.length === 0 ? (
+        <p className="mt-4 text-center text-xs text-ink-muted">
+          {t("railEmpty")}
+        </p>
+      ) : (
+        <>
+          <div
+            ref={mobileRailRef}
+            data-rail-scroll
+            className="scrollbar-none relative mt-3 flex gap-2 overflow-x-auto pb-1 min-[900px]:hidden"
+          >
+            {shown.map((s) => row(s, true))}
+          </div>
+          <div
+            ref={desktopRailRef}
+            data-rail-scroll
+            className="scrollbar-hover relative mt-3 hidden max-h-[calc(100dvh-16rem)] space-y-3 overflow-y-auto px-0.5 py-0.5 pr-1.5 min-[900px]:block"
+          >
+            {months.map((month) => (
+              <div key={month} className="space-y-1">
+                <p className="px-2 text-xs font-semibold tabular-nums text-ink-subtle">
+                  {`${month.slice(5, 7)}/${month.slice(0, 4)}`}
+                </p>
+                {shown
+                  .filter((s) => s.sessionDate.startsWith(month))
+                  .map((s) => row(s))}
+              </div>
+            ))}
+          </div>
+        </>
+      )}
+    </aside>
   );
 }
 
@@ -526,17 +583,15 @@ export default function ClassSessionsTab({
   onGenerateSessions,
 }: ClassSessionsTabProps) {
   const { t } = useTranslation();
+  const { t: ts } = useTranslation("classSpace");
   const queryClient = useQueryClient();
-  const [sessionStatus, setSessionStatus] = useState<
-    SessionStatus | "remaining" | ""
-  >(
-    classDetail.status === "Completed" || classDetail.status === "Archived"
-      ? ""
-      : "remaining",
-  );
+  const now = useNow();
   const schoolConfiguration = useTimetableConfiguration();
-  const [sessionPage, setSessionPage] = useState(1);
-  const [sessionPageSize, setSessionPageSize] = useState(DEFAULT_PAGE_SIZE);
+
+  const [selectedSessionId, setSelectedSessionId] = useState<number | null>(
+    null,
+  );
+  const [includeCancelled, setIncludeCancelled] = useState(false);
   const [editingSession, setEditingSession] = useState<Session | null>(null);
   const [creatingSession, setCreatingSession] = useState(false);
   const [rebuildingSessions, setRebuildingSessions] = useState(false);
@@ -552,45 +607,40 @@ export default function ClassSessionsTab({
     notes: "",
   });
   const [busy, setBusy] = useState(false);
+  const [dialogError, setDialogError] = useState<AcademicError>(null);
+
   const validSchoolSlot = Boolean(
     schoolConfiguration.data?.slots.some((slot) =>
       matchesSlot(slot, sessionForm.startTime, sessionForm.endTime),
     ),
   );
-  const [dialogError, setDialogError] = useState<AcademicError>(null);
-  const [expandedSessionIds, setExpandedSessionIds] = useState<Set<number>>(
-    new Set(),
-  );
-  const toggleExpand = (id: number) => {
-    setExpandedSessionIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-  };
 
-  const sessions = useApiResource(
+  const dayLabels = useMemo(
+    () => ({
+      today: ts("today"),
+      tomorrow: ts("tomorrow"),
+      yesterday: ts("yesterday"),
+    }),
+    [ts],
+  );
+
+  // Load all class sessions for instant Student-style rail navigation
+  const sessionsResource = useApiResource(
     (signal) =>
-      sessionsApi.list(
-        {
-          classId: classDetail.id,
-          status:
-            sessionStatus === "remaining"
-              ? "Upcoming"
-              : sessionStatus || undefined,
-          notEndedOnly: sessionStatus === "remaining" || undefined,
-          pageNumber: sessionPage,
-          pageSize: sessionPageSize,
-        },
-        { signal },
+      collectPagedItems((pageNumber) =>
+        sessionsApi.list(
+          {
+            classId: classDetail.id,
+            pageNumber,
+            pageSize: 100,
+          },
+          { signal },
+        ),
       ),
-    [classDetail.id, sessionStatus, sessionPage, sessionPageSize],
+    [classDetail.id],
     {
       queryKey: coordinatorQueryKeys.classes.sessions(classDetail.id, [
-        sessionPage,
-        sessionPageSize,
-        sessionStatus,
+        "all-rail",
       ]),
     },
   );
@@ -603,6 +653,40 @@ export default function ClassSessionsTab({
       enabled: Boolean(editingSession) || creatingSession,
     },
   );
+
+  const allSlots = useMemo(
+    () =>
+      [...(sessionsResource.data ?? [])].sort(
+        (a, b) =>
+          sessionInstant(a, "start") - sessionInstant(b, "start") ||
+          a.id - b.id,
+      ),
+    [sessionsResource.data],
+  );
+
+  const activeSlots = useMemo(
+    () => allSlots.filter((s) => s.status !== "Cancelled"),
+    [allSlots],
+  );
+  const cancelledCount = allSlots.length - activeSlots.length;
+  const visibleSlots = includeCancelled ? allSlots : activeSlots;
+
+  // Smart default selection: next upcoming session (or last completed) — matches Student
+  const defaultSession = useMemo(() => {
+    if (!visibleSlots.length) return null;
+    const nextUpcoming = visibleSlots.find(
+      (s) =>
+        s.status !== "Cancelled" &&
+        s.status !== "Done" &&
+        sessionInstant(s, "end") > now,
+    );
+    return nextUpcoming ?? visibleSlots[visibleSlots.length - 1];
+  }, [visibleSlots, now]);
+
+  const current =
+    visibleSlots.find((s) => s.id === selectedSessionId) ??
+    allSlots.find((s) => s.id === selectedSessionId) ??
+    defaultSession;
 
   const refreshSessions = async () => {
     await invalidateAcademicOperations(queryClient);
@@ -668,7 +752,7 @@ export default function ClassSessionsTab({
           text: { key: "classSessions.rescheduled" },
         });
       } else {
-        await sessionsApi.create({
+        const created = await sessionsApi.create({
           classId: classDetail.id,
           mentorId: Number(sessionForm.mentorId),
           sessionDate: sessionForm.sessionDate,
@@ -677,9 +761,8 @@ export default function ClassSessionsTab({
           meetingLink: sessionForm.meetingLink || null,
           notes: sessionForm.notes || null,
         });
+        if (created?.id) setSelectedSessionId(created.id);
         onFeedback({ tone: "success", text: { key: "classSessions.added" } });
-        setSessionStatus("remaining");
-        setSessionPage(1);
       }
       closeSessionEditor();
       await refreshSessions();
@@ -710,8 +793,6 @@ export default function ClassSessionsTab({
     }
   };
 
-  const sessionItems = pageItems(sessions.data);
-  const hasAnySessions = classDetail.sessionsCount > 0;
   const canEditSession =
     classDetail.courseStatus === "Active" &&
     classDetail.programStatus !== "Completed" &&
@@ -724,12 +805,50 @@ export default function ClassSessionsTab({
     Boolean(classDetail.startDate && classDetail.endDate);
   const canRebuildSessions = classDetail.canRebuildSessions;
 
-  // ── No sessions at all — show contextual state ─────────────────────────────
-  if (!hasAnySessions && !sessions.loading && !sessions.error) {
+  const doneCount = activeSlots.filter(
+    (s) => s.status === "Done" || sessionInstant(s, "end") <= now,
+  ).length;
+  const totalActive = activeSlots.length || 1;
+  const percent = Math.round((doneCount / totalActive) * 100);
+
+  const currentIdx = current
+    ? visibleSlots.findIndex((s) => s.id === current.id)
+    : -1;
+  const previous = currentIdx > 0 ? visibleSlots[currentIdx - 1] : null;
+  const next =
+    currentIdx >= 0 && currentIdx < visibleSlots.length - 1
+      ? visibleSlots[currentIdx + 1]
+      : null;
+
+  const copyMeet = async (link: string) => {
+    try {
+      await navigator.clipboard.writeText(link);
+      toast.success(ts("meetLinkCopied"));
+    } catch {
+      // Clipboard unavailable; ignore gracefully.
+    }
+  };
+
+  if (sessionsResource.loading) {
+    return <SkeletonState rows={6} />;
+  }
+
+  if (sessionsResource.error) {
     return (
-      <div className="min-w-0 space-y-4 p-4 sm:p-6">
+      <div className="rounded-2xl border border-line bg-surface p-6">
+        <ErrorState
+          error={sessionsResource.error}
+          onRetry={sessionsResource.reload}
+        />
+      </div>
+    );
+  }
+
+  if (allSlots.length === 0) {
+    return (
+      <div className="space-y-4">
         <ClassResourceBank classId={classDetail.id} onFeedback={onFeedback} />
-        <div className="rounded-2xl border border-line bg-white shadow-sm">
+        <div className="rounded-2xl border border-line bg-surface">
           <NoSessionsState
             classDetail={classDetail}
             onGoToSetup={onGoToSetup}
@@ -803,205 +922,269 @@ export default function ClassSessionsTab({
     );
   }
 
-  const nextSession = classDetail.upcomingSessions[0];
-  const isNextSessionInCurrentView = sessionItems.some(
-    (s) => s.id === nextSession?.id,
+  const currentNumber =
+    current?.classSessionNumber ??
+    (current ? allSlots.findIndex((s) => s.id === current.id) + 1 : null);
+  const currentNotStarted = current
+    ? dayjs(`${current.sessionDate}T${current.startTime}+07:00`).isAfter(
+        dayjs(),
+      )
+    : false;
+  const currentHappeningNow = current
+    ? current.status === "Upcoming" &&
+      !currentNotStarted &&
+      dayjs(`${current.sessionDate}T${current.endTime}+07:00`).isAfter(dayjs())
+    : false;
+  const currentCanEdit = Boolean(
+    current &&
+      canEditSession &&
+      current.status === "Upcoming" &&
+      currentNotStarted,
   );
+  const hasMeetingLink = isMeetingLink(current?.meetingLink);
+  const hasRecordingLink = isMeetingLink(current?.recordingLink);
 
   return (
-    <div className="flex min-w-0 flex-col gap-3.5 p-4 sm:p-6">
-      {/* ── Mini Next Session indicator (only when next session is not in current view/tab) ── */}
-      {nextSession && !isNextSessionInCurrentView && (
-        <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-brand-200/80 bg-brand-50/70 px-3.5 py-2 text-xs text-brand-950">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="rounded bg-brand-600 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white">
-              {t("academic:classOverview.next")}
-            </span>
-            <span className="font-bold">
-              {formatDate(nextSession.sessionDate, "ddd, DD MMM YYYY")} ·{" "}
-              {nextSession.startTime.slice(0, 5)}–
-              {nextSession.endTime.slice(0, 5)}
-            </span>
-            <span className="text-slate-300">·</span>
-            <span className="text-slate-600">
-              {t("academic:classOverview.instructor")}{" "}
-              {nextSession.mentorName ||
-                t("academic:classSettings.state.NotAssigned")}
-            </span>
-          </div>
-          {nextSession.meetingLink && (
-            <a
-              href={nextSession.meetingLink}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex shrink-0 items-center gap-1 text-[11px] font-bold text-brand-700 hover:underline"
-            >
-              <Video size={12} />
-              {t("academic:classSessions.roomLink")}
-              <ExternalLink size={10} />
-            </a>
-          )}
-        </div>
-      )}
+    <div className="space-y-4">
+      {/* 1:1 Student Session Workspace Split: Sticky Rail Left + Session Detail Card Right */}
+      <div className="flex min-w-0 flex-col items-start gap-5 min-[900px]:flex-row">
+        <CoordinatorSessionRail
+          slots={allSlots}
+          cancelledCount={cancelledCount}
+          includeCancelled={includeCancelled}
+          onToggleCancelled={() => setIncludeCancelled((v) => !v)}
+          currentId={current?.id ?? null}
+          now={now}
+          dayLabels={dayLabels}
+          doneCount={doneCount}
+          totalActive={activeSlots.length}
+          percent={percent}
+          onSelect={(s) => setSelectedSessionId(s.id)}
+        />
 
-      {/* ── Class general resource bank (Compact) ── */}
-      <ClassResourceBank classId={classDetail.id} onFeedback={onFeedback} />
+        {current ? (
+          <div className="w-full min-w-0 flex-1 space-y-4">
+            <section className="w-full min-w-0 divide-y divide-line overflow-hidden rounded-2xl border border-line bg-surface">
+              {/* Session Header (Prominent Number Tile + Big Title + Prev/Next + Coordinator Controls) */}
+              <div className="flex flex-wrap items-center justify-between gap-3 p-4 sm:px-5 sm:py-4">
+                <div className="flex min-w-0 items-center gap-3.5">
+                  <div className="grid h-14 w-14 shrink-0 place-items-center rounded-2xl border border-brand-200 bg-brand-50 text-center text-brand-700">
+                    <div>
+                      <div className="text-xl font-bold leading-5 tabular-nums">
+                        {currentNumber ?? current.sessionDate.slice(8, 10)}
+                      </div>
+                      <div className="mt-0.5 text-xs font-semibold leading-3 text-brand-700/80">
+                        {current.sessionDate.slice(8, 10)}{" "}
+                        {shortMonthLabel(current.sessionDate)}
+                      </div>
+                    </div>
+                  </div>
 
-      {/* ── Sessions table ── */}
-      <div className="min-w-0 rounded-2xl border border-line bg-white shadow-sm overflow-hidden">
-        {/* Table header */}
-        <div className="flex flex-col items-start gap-3 border-b border-line px-4 py-3.5 sm:px-5 min-[1400px]:flex-row min-[1400px]:items-center min-[1400px]:justify-between">
-          <h3 className="text-[14px] font-bold text-brand-950">
-            {t("academic:classWorkspace.sessions")}
-          </h3>
-          <div className="flex min-w-0 flex-wrap items-center gap-3">
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-ink-muted">
-              <span className="whitespace-nowrap">
-                {t("academic:classSessions.completedCount", {
-                  count: classDetail.completedSessionsCount,
-                })}
-              </span>
-              <span className="whitespace-nowrap">
-                {t("academic:classSessions.cancelledCount", {
-                  count: classDetail.cancelledSessionsCount,
-                })}
-              </span>
-            </div>
-            {canRebuildSessions && (
-              <Button
-                variant="secondary"
-                icon={RefreshCw}
-                onClick={() => {
-                  setDialogError(null);
-                  setRebuildingSessions(true);
-                }}
-              >
-                {t("academic:classSessions.rebuild")}
-              </Button>
-            )}
-            {canAddSession && (
-              <Button icon={Plus} onClick={openCreator}>
-                {t("academic:classSessions.add")}
-              </Button>
-            )}
-          </div>
-        </div>
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h2 className="truncate text-lg font-bold text-ink">
+                        {current.title ||
+                          ts("sessionFallback", {
+                            number: currentNumber ?? "",
+                          })}
+                      </h2>
+                      <StatusBadge
+                        status={
+                          currentHappeningNow ? "InProgress" : current.status
+                        }
+                      />
+                    </div>
+                    <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-sm text-ink-muted">
+                      <span className="inline-flex items-center gap-1.5 tabular-nums">
+                        <Clock
+                          className="h-4 w-4 text-ink-subtle"
+                          aria-hidden="true"
+                        />
+                        {compactDate(current.sessionDate, now, dayLabels)} ·{" "}
+                        {current.startTime.slice(0, 5)}–
+                        {current.endTime.slice(0, 5)}
+                      </span>
+                      <span className="inline-flex items-center gap-1.5">
+                        <User
+                          className="h-4 w-4 text-ink-subtle"
+                          aria-hidden="true"
+                        />
+                        <span className="font-medium text-ink">
+                          {current.mentorName ||
+                            t("academic:classSettings.state.NotAssigned")}
+                        </span>
+                      </span>
+                    </p>
+                  </div>
+                </div>
 
-        {/* Filter tabs */}
-        <div className="min-w-0 border-b border-line px-4 pt-2 [&_[role=tab]]:whitespace-nowrap">
-          <Tabs
-            label={t("academic:classSessions.filter")}
-            items={[
-              {
-                key: "remaining",
-                label: t("academic:classSessions.currentUpcoming"),
-              },
-              {
-                key: "all",
-                label: t("academic:classSessions.allTab", {
-                  count: classDetail.sessionsCount,
-                }),
-              },
-              {
-                key: "Done",
-                label: t("academic:classSessions.completedTab", {
-                  count: classDetail.completedSessionsCount,
-                }),
-              },
-              {
-                key: "Cancelled",
-                label: t("academic:classSessions.cancelledTab", {
-                  count: classDetail.cancelledSessionsCount,
-                }),
-              },
-            ]}
-            active={sessionStatus || "all"}
-            onChange={(next) => {
-              setSessionStatus(
-                next === "all" ? "" : (next as SessionStatus | "remaining"),
-              );
-              setSessionPage(1);
-              setExpandedSessionIds(new Set());
-            }}
-          />
-        </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  {currentCanEdit && (
+                    <>
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        icon={Pencil}
+                        className="h-9 rounded-xl"
+                        onClick={() => openEditor(current)}
+                      >
+                        {t("common:actions.edit")}
+                      </Button>
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        icon={XCircle}
+                        className="h-9 rounded-xl text-ink-muted hover:border-rose-200 hover:bg-rose-500/10 hover:text-rose-700"
+                        onClick={() => {
+                          setDialogError(null);
+                          setCancellingSession(current);
+                        }}
+                      >
+                        {t("academic:classSessions.cancel")}
+                      </Button>
+                    </>
+                  )}
+                  {canRebuildSessions && (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      icon={RefreshCw}
+                      className="h-9 rounded-xl"
+                      onClick={() => {
+                        setDialogError(null);
+                        setRebuildingSessions(true);
+                      }}
+                    >
+                      {t("academic:classSessions.rebuild")}
+                    </Button>
+                  )}
+                  {canAddSession && (
+                    <Button
+                      size="sm"
+                      icon={Plus}
+                      className="h-9 rounded-xl"
+                      onClick={openCreator}
+                    >
+                      {t("academic:classSessions.add")}
+                    </Button>
+                  )}
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      disabled={!previous}
+                      onClick={() =>
+                        previous && setSelectedSessionId(previous.id)
+                      }
+                      aria-label={ts("previousSession")}
+                      className={iconButton}
+                    >
+                      <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={!next}
+                      onClick={() => next && setSelectedSessionId(next.id)}
+                      aria-label={ts("nextSession")}
+                      className={iconButton}
+                    >
+                      <ChevronRight className="h-4 w-4" aria-hidden="true" />
+                    </button>
+                  </div>
+                </div>
+              </div>
 
-        {/* Session list */}
-        <div className="px-5">
-          {sessions.loading ? (
-            <div className="space-y-3 py-4">
-              {[0, 1, 2].map((i) => (
-                <div
-                  key={i}
-                  className="h-14 animate-pulse rounded-xl bg-surface-muted"
-                />
-              ))}
-            </div>
-          ) : sessions.error ? (
-            <ErrorState error={sessions.error} onRetry={sessions.reload} />
-          ) : sessionItems.length === 0 ? (
-            <div className="py-10 text-center text-[13px] text-ink-muted">
-              <p>
-                {sessionStatus === "remaining"
-                  ? t("academic:classSessions.noCurrent")
-                  : t("academic:classSessions.noMatch")}
-              </p>
-              {sessionStatus === "remaining" && (
-                <button
-                  type="button"
-                  className="mt-2 font-semibold text-brand-700 hover:underline"
-                  onClick={() => {
-                    setSessionStatus("");
-                    setSessionPage(1);
-                  }}
-                >
-                  {t("academic:classSessions.viewAllHistory")}
-                </button>
-              )}
-            </div>
-          ) : (
-            <div role="list">
-              {sessionItems.map((session) => (
-                <SessionRow
-                  key={session.id}
-                  session={session}
+              {/* Dedicated Google Meet & Recording Strip (Exact Student Parity) */}
+              <div className="flex flex-wrap items-center justify-between gap-3 bg-surface-muted/45 px-4 py-3.5 sm:px-5">
+                <div className="flex min-w-0 items-center gap-3">
+                  <span
+                    className={cn(
+                      "grid h-11 w-11 shrink-0 place-items-center rounded-xl",
+                      hasMeetingLink
+                        ? "bg-emerald-600 text-white"
+                        : "bg-slate-200 text-ink-muted",
+                    )}
+                  >
+                    <Video className="h-5 w-5" aria-hidden="true" />
+                  </span>
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="text-sm font-semibold text-ink">
+                        {ts("googleMeetRoom")}
+                      </p>
+                      {hasMeetingLink && (
+                        <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-700">
+                          {ts("googleMeetReady")}
+                        </span>
+                      )}
+                    </div>
+                    <p className="mt-0.5 truncate text-xs text-ink-muted">
+                      {hasMeetingLink
+                        ? displayHostPath(current.meetingLink!)
+                        : ts("googleMeetWaiting")}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  {hasRecordingLink && (
+                    <a
+                      href={current.recordingLink!}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl border border-line-dark bg-surface px-3 text-xs font-semibold text-ink transition-colors hover:bg-surface-hover"
+                    >
+                      <PlayCircle
+                        className="h-4 w-4 text-brand-600"
+                        aria-hidden="true"
+                      />
+                      {ts("watchRecording")}
+                    </a>
+                  )}
+                  {hasMeetingLink && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => void copyMeet(current.meetingLink!)}
+                        aria-label={ts("copyMeetLink")}
+                        title={ts("copyMeetLink")}
+                        className={iconButton}
+                      >
+                        <Copy className="h-4 w-4" aria-hidden="true" />
+                      </button>
+                      <a
+                        href={current.meetingLink!}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-brand-600 px-3.5 text-xs font-semibold text-white transition-colors hover:bg-brand-700"
+                      >
+                        <Video className="h-4 w-4" aria-hidden="true" />
+                        {ts("joinGoogleMeet")}
+                      </a>
+                    </>
+                  )}
+                </div>
+              </div>
+
+              {/* Session Materials & Assignments */}
+              <div className="p-4 sm:p-5">
+                <SessionAcademicDetails
+                  session={current}
                   classId={classDetail.id}
-                  canEdit={canEditSession}
-                  isExpanded={expandedSessionIds.has(session.id)}
-                  isNextUp={session.id === nextSession?.id}
-                  onToggleExpand={toggleExpand}
-                  onEdit={openEditor}
-                  onCancel={(session) => {
-                    setDialogError(null);
-                    setCancellingSession(session);
-                  }}
                   onFeedback={onFeedback}
                 />
-              ))}
-            </div>
-          )}
-        </div>
+              </div>
+            </section>
 
-        {/* Pagination */}
-        <div className="border-t border-line px-5 py-3">
-          <Pagination
-            page={sessionPage}
-            totalPages={pageCount(sessions.data)}
-            totalCount={sessions.data?.totalCount}
-            pageSize={sessionPageSize}
-            disabled={
-              sessions.loading || sessions.refreshing || !!sessions.error
-            }
-            onChange={setSessionPage}
-            onPageSizeChange={(size) => {
-              setSessionPageSize(size);
-              setSessionPage(1);
-            }}
-          />
-        </div>
+            {/* Class General Resource Bank */}
+            <ClassResourceBank
+              classId={classDetail.id}
+              onFeedback={onFeedback}
+            />
+          </div>
+        ) : null}
       </div>
 
-      {/* ── Reschedule modal ── */}
+      {/* ── Add / Reschedule modal ── */}
       <Modal
         open={Boolean(editingSession) || creatingSession}
         title={
@@ -1089,9 +1272,7 @@ export default function ClassSessionsTab({
           onGenerated={() => undefined}
           onRebuilt={async (result) => {
             setRebuildingSessions(false);
-            setExpandedSessionIds(new Set());
-            setSessionPage(1);
-            setSessionStatus("remaining");
+            setSelectedSessionId(null);
             onFeedback({
               tone: "success",
               text: result.deletedSessionsCount

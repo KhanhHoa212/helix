@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
-  Sparkles,
+  FileCheck2,
   Send,
   MoreHorizontal,
   RefreshCw,
@@ -178,9 +178,7 @@ export function parseUnifiedFeedback(
     return essayBreakdowns.map((q, idx) => ({
       questionId: q.questionId,
       evaluationSummary: capItem(
-        idx === 0 && trimmed
-          ? trimmed
-          : q.evaluationSummary || trimmed || "-",
+        idx === 0 && trimmed ? trimmed : q.evaluationSummary || trimmed || "-",
         MAX_SUMMARY_CHARS,
       ),
       strengths: (q.strengths || [])
@@ -278,7 +276,7 @@ function getFileExtensionBadge(fileName: string) {
     case "RAR":
       return {
         label: "ZIP",
-        style: "bg-purple-50 text-purple-700 border-purple-200",
+        style: "bg-sky-50 text-sky-700 border-sky-200",
       };
     case "PNG":
     case "JPG":
@@ -464,14 +462,12 @@ export const MentorWritingReviewView: React.FC<
       (b) => b.questionId === q.questionId,
     );
     const questionErrors = breakdown?.errors ?? [];
-    const offset = essayQuestions
-      .slice(0, qIdx)
-      .reduce((acc, prevQ) => {
-        const prevBreakdown = essayBreakdowns.find(
-          (b) => b.questionId === prevQ.questionId,
-        );
-        return acc + (prevBreakdown?.errors?.length ?? 0);
-      }, 0);
+    const offset = essayQuestions.slice(0, qIdx).reduce((acc, prevQ) => {
+      const prevBreakdown = essayBreakdowns.find(
+        (b) => b.questionId === prevQ.questionId,
+      );
+      return acc + (prevBreakdown?.errors?.length ?? 0);
+    }, 0);
     return {
       question: q,
       errors: questionErrors,
@@ -484,7 +480,7 @@ export const MentorWritingReviewView: React.FC<
     <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.08fr)_minmax(0,1fr)]">
       {/* LEFT COLUMN: Student essay & files */}
       <div className="min-w-0 space-y-4">
-        <section className="min-w-0 space-y-3.5 rounded-xl border border-line bg-white p-4 shadow-2xs sm:p-5">
+        <section className="min-w-0 space-y-3.5 rounded-2xl border border-line bg-surface p-4 sm:p-5">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-3">
             <h3 className="m-0 text-sm font-bold text-ink">
               {mentorText("writingSubmission", {
@@ -514,7 +510,9 @@ export const MentorWritingReviewView: React.FC<
                 <div
                   key={item.question.questionId}
                   className={
-                    qIdx > 0 ? "space-y-3 border-t border-line pt-4" : "space-y-3"
+                    qIdx > 0
+                      ? "space-y-3 border-t border-line pt-4"
+                      : "space-y-3"
                   }
                 >
                   <div className="rounded-lg border border-line/70 bg-surface-muted px-3.5 py-2.5 text-[13px] leading-relaxed text-ink-muted">
@@ -559,7 +557,7 @@ export const MentorWritingReviewView: React.FC<
                     {nonEssayQuestions.map((q, idx) => (
                       <div
                         key={q.questionId}
-                        className="rounded-md border border-line/70 bg-white p-2.5"
+                        className="rounded-xl border border-line/70 bg-surface p-2.5"
                       >
                         <p className="font-semibold text-ink">
                           {mentorText("questionIndexPrompt", {
@@ -600,7 +598,9 @@ export const MentorWritingReviewView: React.FC<
                   />
                 ) : (
                   <p className="m-0 text-sm italic text-ink-muted">
-                    {mentorText("noWrittenResponseReviewTheSubmittedFilesBelow")}
+                    {mentorText(
+                      "noWrittenResponseReviewTheSubmittedFilesBelow",
+                    )}
                   </p>
                 )}
               </div>
@@ -610,7 +610,7 @@ export const MentorWritingReviewView: React.FC<
 
         {/* Attached Files (if any) */}
         {submission.files.length > 0 && (
-          <section className="min-w-0 space-y-3 rounded-xl border border-line bg-white p-4 shadow-2xs">
+          <section className="min-w-0 space-y-3 rounded-2xl border border-line bg-surface p-4">
             <h4 className="m-0 text-sm font-semibold text-ink">
               {mentorText("submittedFiles")}{" "}
               <span className="font-normal text-ink-muted">
@@ -730,9 +730,12 @@ export const MentorWritingReviewView: React.FC<
             <div className="flex min-w-0 flex-1 items-start gap-2.5">
               <AlertCircle className="mt-0.5 size-4 shrink-0 text-amber-600" />
               <div className="space-y-0.5">
-                <p className="m-0 font-bold">{mentorText("writingAiFailedTitle")}</p>
+                <p className="m-0 font-bold">
+                  {mentorText("writingAiFailedTitle")}
+                </p>
                 <p className="m-0 text-amber-900">
-                  {aiFeedback?.failureReason || mentorText("writingAiFailedDesc")}
+                  {aiFeedback?.failureReason ||
+                    mentorText("writingAiFailedDesc")}
                 </p>
               </div>
             </div>
@@ -751,7 +754,7 @@ export const MentorWritingReviewView: React.FC<
         )}
 
         {/* Score Block */}
-        <section className="rounded-xl border border-line bg-white p-4 shadow-2xs sm:p-5">
+        <section className="rounded-2xl border border-line bg-surface p-4 sm:p-5">
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div>
               <p className="m-0 text-xs font-semibold text-ink-muted">
@@ -803,7 +806,7 @@ export const MentorWritingReviewView: React.FC<
                 disabled={busy || !gradable}
                 value={score}
                 onChange={(e) => onScoreChange(e.target.value)}
-                className="h-11 w-28 rounded-lg border border-line-dark bg-white px-3 py-2 text-base font-bold text-ink transition-[border-color,box-shadow] placeholder:text-ink-subtle focus:border-brand-600 focus:outline-none focus:ring-[3px] focus:ring-brand-600/15 disabled:cursor-not-allowed disabled:bg-slate-100"
+                className="h-11 w-28 rounded-xl border border-line-dark bg-surface px-3 py-2 text-base font-bold text-ink transition-[border-color,box-shadow] placeholder:text-ink-subtle focus:border-brand-600 focus:outline-none focus:ring-[3px] focus:ring-brand-600/15 disabled:cursor-not-allowed disabled:bg-surface-muted"
                 placeholder="0.0"
               />
             </label>
@@ -857,7 +860,7 @@ export const MentorWritingReviewView: React.FC<
         </section>
 
         {/* Unified Feedback Editor */}
-        <section className="space-y-3 rounded-xl border border-line bg-white p-4 shadow-2xs sm:p-5">
+        <section className="space-y-3 rounded-2xl border border-line bg-surface p-4 sm:p-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="m-0 text-sm font-bold text-ink">
               {mentorText("feedbackForStudent")}
@@ -869,7 +872,7 @@ export const MentorWritingReviewView: React.FC<
               </span>
             ) : aiFeedback?.generationStatus === "Generated" ? (
               <span className="inline-flex items-center gap-1 rounded-full border border-blue-200 bg-blue-50 px-2.5 py-0.5 text-xs font-semibold text-blue-800">
-                <Sparkles className="size-3 text-blue-600" />
+                <FileCheck2 className="size-3 text-brand-700" />
                 <span>{mentorText("aiDraftNotSent")}</span>
               </span>
             ) : null}
@@ -882,7 +885,7 @@ export const MentorWritingReviewView: React.FC<
             rows={10}
             required
             placeholder={mentorText("feedbackEditHint")}
-            className="min-h-[210px] max-h-[340px] w-full resize-y rounded-lg border border-line-dark bg-white px-3 py-2.5 font-[inherit] text-sm leading-6 text-ink transition-[border-color,box-shadow] placeholder:text-ink-subtle focus:border-brand-600 focus:outline-none focus:ring-[3px] focus:ring-brand-600/15 disabled:cursor-not-allowed disabled:bg-slate-100"
+            className="min-h-[210px] max-h-[340px] w-full resize-y rounded-xl border border-line-dark bg-surface px-3 py-2.5 font-[inherit] text-sm leading-6 text-ink transition-[border-color,box-shadow] placeholder:text-ink-subtle focus:border-brand-600 focus:outline-none focus:ring-[3px] focus:ring-brand-600/15 disabled:cursor-not-allowed disabled:bg-surface-muted"
           />
 
           <p className="m-0 text-xs text-ink-muted">
@@ -945,13 +948,13 @@ export const MentorWritingReviewView: React.FC<
                   aria-label={t("aiFeedback.moreActions")}
                   aria-expanded={menuOpen}
                   onClick={() => setMenuOpen((prev) => !prev)}
-                  className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-line-dark bg-white text-ink-muted transition hover:bg-surface-muted hover:text-ink"
+                  className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-line-dark bg-surface text-ink-muted transition hover:bg-surface-muted hover:text-ink"
                 >
                   <MoreHorizontal className="size-4" />
                 </button>
 
                 {menuOpen && (
-                  <div className="absolute bottom-full left-0 z-30 mb-1.5 grid min-w-52 gap-0.5 rounded-xl border border-line bg-white p-1.5 shadow-xl">
+                  <div className="absolute bottom-full left-0 z-30 mb-1.5 grid min-w-52 gap-0.5 rounded-xl border border-line bg-surface p-1.5 shadow-xl">
                     {aiFeedback && (
                       <button
                         type="button"
@@ -1100,19 +1103,18 @@ export const MentorWritingReviewView: React.FC<
             </div>
           )}
 
-          {firstResult?.improvements &&
-            firstResult.improvements.length > 0 && (
-              <div>
-                <p className="font-bold text-amber-800">
-                  {sectionLabel("sectionUpgradeSuggestions", feedbackLanguage)}
-                </p>
-                <ul className="mt-0.5 list-disc space-y-0.5 pl-4 text-amber-950">
-                  {firstResult.improvements.map((imp, i) => (
-                    <li key={i}>{imp}</li>
-                  ))}
-                </ul>
-              </div>
-            )}
+          {firstResult?.improvements && firstResult.improvements.length > 0 && (
+            <div>
+              <p className="font-bold text-amber-800">
+                {sectionLabel("sectionUpgradeSuggestions", feedbackLanguage)}
+              </p>
+              <ul className="mt-0.5 list-disc space-y-0.5 pl-4 text-amber-950">
+                {firstResult.improvements.map((imp, i) => (
+                  <li key={i}>{imp}</li>
+                ))}
+              </ul>
+            </div>
+          )}
         </div>
       </Modal>
     </div>

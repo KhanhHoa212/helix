@@ -352,27 +352,18 @@ function ClassEditorDialogContent({
           : t("academic:classes.createIntro")
       }
       footer={
-        <div className="flex w-full items-center justify-end gap-2.5 pt-1">
-          <Button
-            variant="outline"
-            disabled={busy}
-            onClick={onClose}
-            className="h-[38px] rounded-lg border-slate-300 bg-white px-4 text-xs font-semibold text-slate-700 shadow-sm hover:bg-slate-50 hover:text-slate-900"
-          >
+        <>
+          <Button variant="secondary" disabled={busy} onClick={onClose}>
             {t("academic:actions.cancel")}
           </Button>
-          <Button
-            disabled={busy || !isFormValid}
-            onClick={submit}
-            className="h-[38px] rounded-lg border border-transparent bg-brand-900 px-5 text-xs font-bold text-white shadow-sm transition-all hover:bg-brand-950 disabled:cursor-not-allowed disabled:border-slate-200 disabled:bg-slate-100 disabled:text-slate-400 disabled:shadow-none"
-          >
+          <Button disabled={busy || !isFormValid} onClick={submit}>
             {busy
               ? t("academic:actions.saving")
               : classItem
                 ? t("academic:actions.saveChanges")
                 : t("academic:classes.create")}
           </Button>
-        </div>
+        </>
       }
     >
       {error && (
@@ -401,7 +392,7 @@ function ClassEditorDialogContent({
                 name: event.target.value,
               }))
             }
-            className="h-[42px] min-h-[42px] w-full rounded-lg border border-slate-300 bg-white px-3.5 text-sm font-semibold text-slate-900 placeholder:text-slate-400 placeholder:font-normal transition-colors hover:border-slate-400 focus:border-brand-600 focus:outline-none focus:ring-4 focus:ring-brand-100 shadow-sm"
+            className="font-semibold"
           />
         </Field>
 
@@ -428,17 +419,17 @@ function ClassEditorDialogContent({
                 title={t("academic:fields.courseReadonly", {
                   name: resolvedCourseName,
                 })}
-                className="flex h-[42px] min-h-[42px] w-full min-w-0 items-center justify-between gap-2 overflow-hidden rounded-lg border border-slate-200 bg-slate-50/70 px-3.5 text-sm cursor-default hover:bg-slate-100/70 transition-colors"
+                className="flex min-h-11 w-full min-w-0 cursor-default items-center justify-between gap-2 overflow-hidden rounded-xl border border-line bg-surface-muted/50 px-3.5 text-sm"
               >
                 <div className="flex min-w-0 flex-1 items-center gap-2">
                   <BookOpen size={16} className="shrink-0 text-brand-700" />
-                  <span className="truncate font-semibold text-slate-800">
+                  <span className="truncate font-semibold text-ink">
                     {resolvedCourseName}
                   </span>
                 </div>
                 <span
                   title={t("academic:classes.courseLocked")}
-                  className="shrink-0 text-slate-400"
+                  className="shrink-0 text-ink-subtle"
                 >
                   <Lock size={14} />
                 </span>
@@ -510,7 +501,7 @@ function ClassEditorDialogContent({
                   capacity: event.target.value,
                 }))
               }
-              className="h-[42px] min-h-[42px] w-full rounded-lg border border-slate-300 bg-white px-3.5 text-sm font-semibold text-slate-900 placeholder:text-slate-400 placeholder:font-normal transition-colors hover:border-slate-400 focus:border-brand-600 focus:outline-none focus:ring-4 focus:ring-brand-100 shadow-sm"
+              className="font-semibold"
             />
           </Field>
         </div>
@@ -572,7 +563,7 @@ function ClassEditorDialogContent({
                     startDate: event.target.value,
                   }))
                 }
-                className="h-[42px] min-h-[42px] w-full rounded-lg border border-slate-300 bg-white px-3.5 text-sm font-medium text-slate-900 transition-colors hover:border-slate-400 focus:border-brand-600 focus:outline-none focus:ring-4 focus:ring-brand-100 shadow-sm disabled:bg-slate-100 disabled:text-slate-400 [&::-webkit-calendar-picker-indicator]:cursor-pointer [&::-webkit-calendar-picker-indicator]:opacity-60 hover:[&::-webkit-calendar-picker-indicator]:opacity-100"
+                className="font-medium [&::-webkit-calendar-picker-indicator]:cursor-pointer [&::-webkit-calendar-picker-indicator]:opacity-60 hover:[&::-webkit-calendar-picker-indicator]:opacity-100"
               />
             </Field>
 
@@ -595,7 +586,7 @@ function ClassEditorDialogContent({
                     endDate: event.target.value,
                   }))
                 }
-                className="h-[42px] min-h-[42px] w-full rounded-lg border border-slate-300 bg-white px-3.5 text-sm font-medium text-slate-900 transition-colors hover:border-slate-400 focus:border-brand-600 focus:outline-none focus:ring-4 focus:ring-brand-100 shadow-sm disabled:bg-slate-100 disabled:text-slate-400 [&::-webkit-calendar-picker-indicator]:cursor-pointer [&::-webkit-calendar-picker-indicator]:opacity-60 hover:[&::-webkit-calendar-picker-indicator]:opacity-100"
+                className="font-medium [&::-webkit-calendar-picker-indicator]:cursor-pointer [&::-webkit-calendar-picker-indicator]:opacity-60 hover:[&::-webkit-calendar-picker-indicator]:opacity-100"
               />
             </Field>
           </div>
@@ -633,11 +624,11 @@ function ClassEditorDialogContent({
             >
               <div
                 title={`${getMentorName(classItem) || t("academic:classes.noMentor")} (${deliveryStarted ? t("academic:classes.mentorLockedHint") : t("academic:classes.mentorSetupHint")})`}
-                className="flex h-[42px] min-h-[42px] w-full min-w-0 items-center justify-between gap-2 overflow-hidden rounded-lg border border-slate-200 bg-slate-50/70 px-3.5 text-sm cursor-default hover:bg-slate-100/70 transition-colors"
+                className="flex min-h-11 w-full min-w-0 cursor-default items-center justify-between gap-2 overflow-hidden rounded-xl border border-line bg-surface-muted/50 px-3.5 text-sm"
               >
                 <div className="flex min-w-0 flex-1 items-center gap-2">
                   <UserCheck size={16} className="shrink-0 text-brand-700" />
-                  <span className="truncate font-semibold text-slate-800">
+                  <span className="truncate font-semibold text-ink">
                     {getMentorName(classItem) || t("academic:classes.noMentor")}
                   </span>
                 </div>
@@ -647,7 +638,7 @@ function ClassEditorDialogContent({
                       ? t("academic:classes.mentorLocked")
                       : t("academic:classes.mentorSettings")
                   }
-                  className="shrink-0 text-slate-400"
+                  className="shrink-0 text-ink-subtle"
                 >
                   <Lock size={14} />
                 </span>
@@ -698,7 +689,7 @@ function ClassEditorDialogContent({
                     form.status === "InProgress"
                       ? "bg-emerald-500"
                       : form.status === "Completed"
-                        ? "bg-purple-500"
+                        ? "bg-brand-600"
                         : "bg-sky-500",
                   )}
                 />

@@ -619,9 +619,9 @@ export default function ClassScheduleDialog({
           </>
         ) : null}
         {dateRangeValid && slotsValid ? (
-          <div className="col-span-2 rounded-md border border-brand-200 bg-brand-50/60 p-4 max-md:col-span-1">
+          <div className="col-span-2 rounded-xl border border-brand-200 bg-brand-50/60 p-4 max-md:col-span-1">
             <div className="flex items-start gap-3">
-              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-md bg-white text-brand-700 shadow-sm">
+              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-brand-200/70 bg-surface text-brand-700">
                 <CalendarDays size={18} aria-hidden="true" />
               </span>
               <div className="min-w-0">
@@ -645,7 +645,7 @@ export default function ClassScheduleDialog({
                     <div className="mt-3 grid gap-2 sm:grid-cols-2">
                       {preview.firstSessions.map((session, index) => (
                         <div
-                          className="rounded-sm bg-white px-3 py-2 text-xs text-ink-muted"
+                          className="rounded-lg border border-line/70 bg-surface px-3 py-2 text-xs text-ink-muted"
                           key={`${session.date}-${session.startTime}-${session.endTime}-${index}`}
                         >
                           <strong className="text-ink">

@@ -340,6 +340,71 @@ public class GeminiPersonalizationServiceTests
         Assert.Contains("models/analysis-model:generateContent", urls[1]);
     }
 
+    [Theory]
+    [InlineData("gemini-2.5-flash")]
+    [InlineData("gemini-3.1-flash-lite")]
+    [InlineData("gemini-3.5-flash-lite")]
+    public async Task EvaluateAndReplyTurnAsync_AnyFastModel_KeepsThinkingBudgetZero(string model)
+    {
+        string? body = null;
+        var service = CreateService(
+            new TestHttpMessageHandler(req =>
+            {
+                body = req.Content!.ReadAsStringAsync().Result;
+                return Json(HttpStatusCode.OK, OkTurnResponse);
+            }),
+            new GeminiOptions { ApiKey = "test-key", FastModel = model });
+
+        await service.EvaluateAndReplyTurnAsync(SampleContext, "Hi", null, null);
+
+        AssertThinkingConfig(body!, "thinkingBudget");
+    }
+
+    [Theory]
+    [InlineData("gemini-2.5-flash", "thinkingBudget")]
+    [InlineData("gemini-3.1-flash-lite", "thinkingLevel")]
+    [InlineData("gemini-3.5-flash-lite", "thinkingLevel")]
+    [InlineData("gemini-flash-lite-latest", null)]
+    public async Task AnalyzeEssaySubmissionAsync_FeedbackModel_SendsMatchingThinkingConfig(string model, string? expectedProperty)
+    {
+        string? body = null;
+        var essayResponse = """{"candidates":[{"content":{"parts":[{"text":"{\"suggestedPoints\":5,\"evaluationSummary\":\"ok\",\"grammarIssues\":[],\"vocabularyNotes\":[],\"strengths\":[\"a\"],\"improvements\":[\"b\"],\"contentAnalysis\":\"c\"}"}]}}]}""";
+        var service = CreateService(
+            new TestHttpMessageHandler(req =>
+            {
+                body = req.Content!.ReadAsStringAsync().Result;
+                return Json(HttpStatusCode.OK, essayResponse);
+            }),
+            new GeminiOptions { ApiKey = "test-key", FeedbackModel = model });
+
+        await service.AnalyzeEssaySubmissionAsync("Prompt", "", "Answer text", 10m, "Writing", "Rubric", ["Point"], "vi");
+
+        AssertThinkingConfig(body!, expectedProperty);
+    }
+
+    private static void AssertThinkingConfig(string body, string? expectedProperty)
+    {
+        using var doc = JsonDocument.Parse(body);
+        var config = doc.RootElement.GetProperty("generationConfig");
+        Assert.True(config.TryGetProperty("temperature", out _));
+        Assert.True(config.TryGetProperty("responseSchema", out _));
+        Assert.Equal("application/json", config.GetProperty("responseMimeType").GetString());
+
+        if (expectedProperty is null)
+        {
+            Assert.False(config.TryGetProperty("thinkingConfig", out _));
+            return;
+        }
+
+        var thinking = config.GetProperty("thinkingConfig");
+        Assert.True(thinking.TryGetProperty(expectedProperty, out var value));
+        Assert.Single(thinking.EnumerateObject());
+        if (expectedProperty == "thinkingBudget")
+            Assert.Equal(0, value.GetInt32());
+        else
+            Assert.Equal("minimal", value.GetString());
+    }
+
     [Fact]
     public void Options_WithoutRoleModels_FallBackToDefaultModel()
     {

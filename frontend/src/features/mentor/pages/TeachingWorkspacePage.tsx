@@ -21,6 +21,7 @@ import {
   Users,
   Search,
   BarChart3,
+  MessageSquare,
 } from "lucide-react";
 import { useAuth } from "@/features/auth/AuthContext";
 import { classesApi } from "@/features/coordinator/api/classesApi";
@@ -35,11 +36,18 @@ import {
 import { ClassAssignmentsView } from "../components/ClassAssignmentsView";
 import { ClassMaterialsView } from "../components/ClassMaterialsView";
 import { ClassResultsView } from "../components/ClassResultsView";
+import { MentorClassQaView } from "@/features/class-messages/components/MentorClassQaView";
+import { classMessagesApi } from "@/features/class-messages/api/classMessagesApi";
+import { PhinPageContextBridge } from "@/features/phin-dock/PhinDockProvider";
 import { SessionOverviewTab } from "../components/SessionOverviewTab";
 import { SessionMaterialsTab } from "../components/SessionMaterialsTab";
 import { SessionExercisesTab } from "../components/SessionExercisesTab";
 import { SessionStudentsTab } from "../components/SessionStudentsTab";
 import { Badge, Button } from "@/components/ui";
+import {
+  SectionPillTabs,
+  type SectionPillItem,
+} from "@/components/common/SectionPillTabs";
 import {
   SkeletonState,
   EmptyState,
@@ -82,6 +90,7 @@ function sessionHasEnded(session: {
 
 export default function TeachingWorkspacePage() {
   useTranslation("mentor");
+  const { t: tQa } = useTranslation("classQa");
   const queryClient = useQueryClient();
   const { classId: paramClassId, sessionId: paramSessionId } = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -96,9 +105,11 @@ export default function TeachingWorkspacePage() {
   const activeView: WorkspaceViewMode =
     viewParam === "assignments" ||
     viewParam === "materials" ||
-    viewParam === "results"
+    viewParam === "results" ||
+    viewParam === "messages"
       ? viewParam
       : "session";
+  const initialQaStudentId = Number(searchParams.get("studentId")) || null;
   const sessionActiveTab: SessionTab =
     activeTabParam === "exercises" ||
     activeTabParam === "materials" ||
@@ -231,6 +242,17 @@ export default function TeachingWorkspacePage() {
       ),
     enabled: !!selectedClassId,
   });
+  const { data: qaThreads } = useQuery({
+    queryKey: ["class-message-threads", selectedClassId],
+    queryFn: ({ signal }) =>
+      classMessagesApi.getThreads(selectedClassId!, signal),
+    enabled: !!selectedClassId,
+    staleTime: 30_000,
+  });
+  const qaUnreadCount = useMemo(
+    () => (qaThreads ?? []).reduce((sum, item) => sum + item.unreadCount, 0),
+    [qaThreads],
+  );
   const [clock, setClock] = useState(() => Date.now());
   useEffect(() => {
     const timer = window.setInterval(() => setClock(Date.now()), 30_000);
@@ -551,33 +573,78 @@ export default function TeachingWorkspacePage() {
     classSessionCount ??
     (!sessionStatusFilter ? sessionsData?.totalCount : undefined);
 
+  const workspaceTabs: SectionPillItem<WorkspaceViewMode>[] = [
+    {
+      key: "session",
+      label: mentorText("slots"),
+      icon: Calendar,
+      tone: "brand",
+      count:
+        (currentClass &&
+        "nonCancelledSessionsCount" in currentClass &&
+        typeof currentClass.nonCancelledSessionsCount === "number"
+          ? currentClass.nonCancelledSessionsCount
+          : currentClass?.sessionsCount) ??
+        sessionsData?.totalCount ??
+        sessions.length,
+    },
+    {
+      key: "materials",
+      label: mentorText("materials"),
+      icon: Folder,
+      tone: "sky",
+      count: materialSummary?.totalCount ?? 0,
+    },
+    {
+      key: "assignments",
+      label: mentorText("assignments"),
+      icon: BookOpen,
+      tone: "amber",
+      count: assignmentSummary?.totalCount ?? 0,
+    },
+    {
+      key: "results",
+      label: mentorText("resultsNav"),
+      icon: BarChart3,
+      tone: "emerald",
+      count: currentClass?.activeEnrollmentsCount ?? 0,
+    },
+    {
+      key: "messages",
+      label: tQa("mentorInboxTitle"),
+      icon: MessageSquare,
+      tone: "sky",
+      count: qaUnreadCount > 0 ? qaUnreadCount : undefined,
+    },
+  ];
+
   return (
     <div
       ref={workspaceRef}
       data-workspace-scroll
       className="flex h-full min-h-0 w-full flex-col overflow-y-auto bg-transparent"
     >
-      <header className="relative z-40 shrink-0 px-4 py-2 sm:px-5 lg:px-6">
-        <div className="flex flex-wrap items-center justify-between gap-4">
+      <header className="relative z-40 shrink-0 space-y-3 px-4 pb-3 pt-3 sm:px-5 lg:px-6">
+        <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
-            <div className="mb-1.5 flex min-w-0 items-center gap-2 text-xs text-ink-muted">
+            <div className="mb-1 flex min-w-0 items-center gap-1.5 text-xs font-medium text-ink-muted">
               <button
                 type="button"
                 onClick={() => navigate("/mentor/classes")}
                 aria-label={mentorText("backToMyClasses")}
-                className="inline-flex min-h-6 shrink-0 items-center gap-1 hover:text-brand-700"
+                className="inline-flex min-h-6 shrink-0 items-center gap-1 transition-colors hover:text-brand-700"
               >
-                <ChevronLeft className="size-4" />
-                {mentorText("classes")}{" "}
+                <ChevronLeft className="size-3.5" />
+                {mentorText("classes")}
               </button>
-              <span aria-hidden="true">/</span>
+              <span aria-hidden="true">·</span>
               <span className="truncate">{currentClass?.courseName}</span>
             </div>
             <div
-              className="relative flex min-w-0 flex-wrap items-center gap-3"
+              className="relative flex min-w-0 flex-wrap items-center gap-2.5"
               ref={classSwitcherRef}
             >
-              <h1 className="min-w-0 break-words text-xl font-semibold text-ink">
+              <h1 className="m-0 min-w-0 break-words text-2xl font-bold leading-tight tracking-tight text-ink">
                 {currentClass?.name || mentorText("classWorkspace")}
               </h1>
               <button
@@ -588,17 +655,30 @@ export default function TeachingWorkspacePage() {
                 })}
                 aria-expanded={classSwitcherOpen}
                 aria-controls="workspace-class-switcher"
-                className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg text-ink-muted transition-colors hover:bg-white"
+                className="inline-flex size-8 shrink-0 items-center justify-center rounded-xl border border-line bg-surface text-ink-muted transition-colors hover:border-brand-300 hover:text-ink"
               >
                 <ChevronsUpDown className="size-4" />
               </button>
+              {availableSessions.length > 0 ? (
+                <span className="inline-flex items-center rounded-full bg-brand-50 px-2.5 py-0.5 text-xs font-semibold tabular-nums text-brand-700">
+                  {completedCount}/{availableSessions.length}{" "}
+                  {mentorText("slots").toLowerCase()}
+                </span>
+              ) : null}
+              {currentClass?.activeEnrollmentsCount !== undefined && (
+                <span className="hidden items-center gap-1 rounded-full border border-line bg-surface px-2.5 py-0.5 text-xs font-medium tabular-nums text-ink-muted sm:inline-flex">
+                  <Users className="size-3.5" aria-hidden="true" />
+                  {currentClass.activeEnrollmentsCount}/{currentClass.capacity}{" "}
+                  {mentorText("students")}
+                </span>
+              )}
               {/* Class Switcher Popover */}
               {classSwitcherOpen && (
                 <div
                   id="workspace-class-switcher"
-                  className="absolute left-0 top-full mt-1.5 w-72 max-w-[calc(100vw-32px)] sm:w-80 rounded-xl border border-line/90 bg-white p-2 shadow-xl ring-1 ring-slate-900/5 z-50 animate-in fade-in zoom-in-95 duration-150"
+                  className="absolute left-0 top-full z-50 mt-1.5 w-72 max-w-[calc(100vw-32px)] rounded-2xl border border-line bg-surface p-2 shadow-xl animate-in fade-in zoom-in-95 duration-150 sm:w-80"
                 >
-                  <div className="px-2 py-1 text-xs font-semibold text-ink-3 flex items-center justify-between">
+                  <div className="flex items-center justify-between px-2 py-1 text-xs font-semibold text-ink-subtle">
                     <span>
                       {mentorText("assignedClasses2", {
                         count:
@@ -607,15 +687,15 @@ export default function TeachingWorkspacePage() {
                           0,
                       })}
                     </span>
-                    <span className="text-xs text-brand-700 font-semibold">
-                      {mentorText("switch")}{" "}
+                    <span className="text-xs font-semibold text-brand-700">
+                      {mentorText("switch")}
                     </span>
                   </div>
 
                   {(classSearch || (classesPage?.totalCount ?? 0) > 4) && (
                     <div className="px-1 pb-1.5">
                       <div className="relative">
-                        <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3 h-3 text-ink-3" />
+                        <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-subtle" />
                         <input
                           type="text"
                           placeholder={mentorText("filterClasses")}
@@ -625,13 +705,13 @@ export default function TeachingWorkspacePage() {
                             setClassPage(1);
                           }}
                           aria-label={mentorText("searchAssignedClasses")}
-                          className="w-full pl-7 pr-2 py-1 text-xs rounded-lg border border-line bg-surface-2 focus:bg-white focus:outline-none focus:ring-1 focus:ring-brand-500"
+                          className="w-full rounded-xl border border-line bg-surface-muted py-1.5 pl-8 pr-2.5 text-xs text-ink focus:border-brand-600 focus:bg-surface focus:outline-none focus:ring-2 focus:ring-brand-500/20"
                         />
                       </div>
                     </div>
                   )}
 
-                  <div className="max-h-56 overflow-y-auto space-y-1 p-0.5">
+                  <div className="max-h-56 space-y-1 overflow-y-auto p-0.5">
                     {switcher.isLoading && <SkeletonState />}
                     {switcher.error && (
                       <ErrorState
@@ -643,7 +723,7 @@ export default function TeachingWorkspacePage() {
                       !switcher.error &&
                       filteredClasses.length === 0 && (
                         <p className="p-2 text-xs text-ink-muted">
-                          {mentorText("noMatchingClasses2")}{" "}
+                          {mentorText("noMatchingClasses2")}
                         </p>
                       )}
                     {filteredClasses.map((c) => {
@@ -654,37 +734,37 @@ export default function TeachingWorkspacePage() {
                           type="button"
                           onClick={() => handleSelectClass(c.id)}
                           className={cn(
-                            "w-full flex items-center justify-between gap-2 p-3 rounded-xl text-left text-sm transition-colors cursor-pointer",
+                            "flex w-full cursor-pointer items-center justify-between gap-2 rounded-xl border p-2.5 text-left text-sm transition-colors",
                             isSelected
-                              ? "bg-brand-50/90 text-brand-950 font-bold border border-brand-200/80 shadow-2xs"
-                              : "hover:bg-slate-50 text-ink-2 hover:text-ink border border-transparent",
+                              ? "border-brand-200 bg-brand-50 font-semibold text-ink"
+                              : "border-transparent text-ink-muted hover:bg-surface-hover hover:text-ink",
                           )}
                         >
-                          <div className="flex items-center gap-1.5 min-w-0">
+                          <div className="flex min-w-0 items-center gap-2">
                             <span
                               className={cn(
-                                "w-1.5 h-1.5 rounded-full shrink-0",
+                                "h-2 w-2 shrink-0 rounded-full",
                                 c.status === "InProgress"
-                                  ? "bg-emerald-500 ring-2 ring-emerald-100"
+                                  ? "bg-emerald-500"
                                   : "bg-amber-500",
                               )}
                             />
-                            <div className="truncate">
-                              <div className="font-semibold text-ink leading-tight truncate">
+                            <div className="min-w-0 truncate">
+                              <div className="truncate font-semibold leading-tight text-ink">
                                 {c.name}
                               </div>
-                              <div className="text-xs text-ink-muted truncate leading-tight mt-0.5">
+                              <div className="mt-0.5 truncate text-xs leading-tight text-ink-muted">
                                 {c.courseName}
                               </div>
                             </div>
                           </div>
 
-                          <div className="flex items-center gap-1 shrink-0">
-                            <span className="text-xs font-medium text-ink-3 bg-surface-2 px-1.5 py-0.2 rounded border border-line/60">
+                          <div className="flex shrink-0 items-center gap-1.5">
+                            <span className="rounded-md border border-line bg-surface-muted px-1.5 py-0.5 text-xs font-medium tabular-nums text-ink-muted">
                               {c.activeEnrollmentsCount || 0}
                             </span>
                             {isSelected && (
-                              <Check className="w-3 h-3 text-brand-700" />
+                              <Check className="h-3.5 w-3.5 text-brand-700" />
                             )}
                           </div>
                         </button>
@@ -702,7 +782,7 @@ export default function TeachingWorkspacePage() {
                         disabled={switcher.isFetching || classPage <= 1}
                         onClick={() => setClassPage((page) => page - 1)}
                       >
-                        {mentorText("previousClasses")}{" "}
+                        {mentorText("previousClasses")}
                       </Button>
                       <span>
                         {classPage} / {switcher.data?.totalPages}
@@ -716,97 +796,36 @@ export default function TeachingWorkspacePage() {
                         }
                         onClick={() => setClassPage((page) => page + 1)}
                       >
-                        {mentorText("nextClasses")}{" "}
+                        {mentorText("nextClasses")}
                       </Button>
                     </nav>
                   )}
                 </div>
               )}
-              {currentClass?.activeEnrollmentsCount !== undefined && (
-                <span className="hidden items-center gap-1.5 text-xs text-ink-muted sm:inline-flex">
-                  <Users className="size-4" />
-                  {currentClass.activeEnrollmentsCount} /{" "}
-                  {currentClass.capacity} {mentorText("students")}{" "}
-                </span>
-              )}
             </div>
           </div>
-          <div className="flex min-w-0 max-w-full items-center gap-2">
-            <nav
-              aria-label={mentorText("classWorkspace")}
-              className="flex min-w-0 items-center gap-1 rounded-xl border border-line bg-white p-1"
-            >
-              {(
-                [
-                  {
-                    mode: "session",
-                    label: mentorText("slots"),
-                    icon: Calendar,
-                    count:
-                      (currentClass &&
-                      "nonCancelledSessionsCount" in currentClass &&
-                      typeof currentClass.nonCancelledSessionsCount === "number"
-                        ? currentClass.nonCancelledSessionsCount
-                        : currentClass?.sessionsCount) ??
-                      sessionsData?.totalCount ??
-                      sessions.length,
-                  },
-                  {
-                    mode: "materials",
-                    label: mentorText("materials"),
-                    icon: Folder,
-                    count: materialSummary?.totalCount ?? 0,
-                  },
-                  {
-                    mode: "assignments",
-                    label: mentorText("assignments"),
-                    icon: BookOpen,
-                    count: assignmentSummary?.totalCount ?? 0,
-                  },
-                  {
-                    mode: "results",
-                    label: mentorText("resultsNav"),
-                    icon: BarChart3,
-                    count: currentClass?.activeEnrollmentsCount ?? 0,
-                  },
-                ] as const
-              ).map(({ mode, label, icon: Icon, count }) => (
-                <button
-                  type="button"
-                  key={mode}
-                  onClick={() => handleSelectView(mode)}
-                  aria-current={activeView === mode ? "page" : undefined}
-                  className={cn(
-                    "inline-flex min-h-9 min-w-0 items-center gap-2 rounded-lg px-2 text-xs transition-colors sm:px-3",
-                    activeView === mode
-                      ? "bg-brand-50 font-semibold text-brand-800"
-                      : "text-ink-muted hover:bg-slate-100",
-                  )}
-                >
-                  <Icon className="size-4 shrink-0" />
-                  <span>{label}</span>
-                  <span
-                    className={cn(
-                      "text-xs tabular-nums",
-                      activeView !== mode && "hidden sm:inline",
-                    )}
-                  >
-                    {count}
-                  </span>
-                </button>
-              ))}
-            </nav>
-            <button
-              type="button"
-              onClick={handleRefreshAll}
-              aria-label={mentorText("refreshWorkspaceData")}
-              title={mentorText("refreshWorkspaceData")}
-              className="hidden size-10 shrink-0 items-center justify-center rounded-xl text-ink-muted transition-colors hover:bg-brand-100 sm:inline-flex"
-            >
-              <RotateCcw className="size-4" />
-            </button>
-          </div>
+
+          <Button
+            type="button"
+            size="sm"
+            variant="secondary"
+            icon={RotateCcw}
+            onClick={handleRefreshAll}
+            aria-label={mentorText("refreshWorkspaceData")}
+            title={mentorText("refreshWorkspaceData")}
+            className="hidden sm:inline-flex"
+          >
+            {mentorText("refresh")}
+          </Button>
         </div>
+
+        {/* Exact Student & Coordinator colored-circle SectionPillTabs */}
+        <SectionPillTabs
+          items={workspaceTabs}
+          active={activeView}
+          onChange={handleSelectView}
+          ariaLabel={mentorText("classWorkspace")}
+        />
       </header>
 
       {/* ========================================================= */}
@@ -846,6 +865,18 @@ export default function TeachingWorkspacePage() {
           </div>
         )}
 
+        {/* VIEW: Student Q&A messaging */}
+        {activeView === "messages" && currentClass && (
+          <div className="min-w-0">
+            <MentorClassQaView
+              key={currentClass.id}
+              classId={currentClass.id}
+              initialStudentId={initialQaStudentId}
+              sessions={availableSessions}
+            />
+          </div>
+        )}
+
         {/* VIEW 3: Schedule & Sessions */}
         {activeView === "session" && (
           <>
@@ -857,7 +888,7 @@ export default function TeachingWorkspacePage() {
                   aria-expanded={isSlotsOpen}
                   aria-controls="session-slots"
                   aria-label={mentorText("showSessionSlots")}
-                  className="w-full justify-between bg-white lg:w-auto"
+                  className="w-full justify-between bg-surface lg:w-auto"
                   onClick={() => setIsSlotsOpen(true)}
                 >
                   <span className="inline-flex items-center gap-2 text-left">
@@ -912,7 +943,7 @@ export default function TeachingWorkspacePage() {
                     <button
                       type="button"
                       onClick={() => handleSelectView("materials")}
-                      className="group flex flex-col p-3 rounded-xl border border-line/80 bg-surface-2 hover:bg-white hover:border-brand-300 hover:shadow-2xs transition-all text-left cursor-pointer"
+                      className="group flex flex-col p-3 rounded-xl border border-line/80 bg-surface-2 hover:bg-surface hover:border-brand-300 hover:shadow-2xs transition-all text-left cursor-pointer"
                     >
                       <div className="flex items-center justify-between mb-1.5">
                         <div className="flex h-7 w-7 items-center justify-center rounded-md bg-blue-50 text-brand-700">
@@ -934,7 +965,7 @@ export default function TeachingWorkspacePage() {
                     <button
                       type="button"
                       onClick={() => handleSelectView("assignments")}
-                      className="group flex flex-col p-3 rounded-xl border border-line/80 bg-surface-2 hover:bg-white hover:border-accent-500 hover:shadow-2xs transition-all text-left cursor-pointer"
+                      className="group flex flex-col p-3 rounded-xl border border-line/80 bg-surface-2 hover:bg-surface hover:border-accent-500 hover:shadow-2xs transition-all text-left cursor-pointer"
                     >
                       <div className="flex items-center justify-between mb-1.5">
                         <div className="flex h-7 w-7 items-center justify-center rounded-md bg-orange-50 text-accent-700">
@@ -984,7 +1015,7 @@ export default function TeachingWorkspacePage() {
                 />
 
                 {/* Right Column: Integrated Session Detail Area */}
-                <div className="flex w-full min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border border-line/70 bg-white">
+                <div className="flex w-full min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border border-line bg-surface">
                   {sessions.length === 0 && sessionStatusFilter ? (
                     <div className="p-6">
                       <EmptyState
@@ -1033,7 +1064,7 @@ export default function TeachingWorkspacePage() {
                   ) : activeSession ? (
                     <div className="flex min-w-0 flex-1 flex-col">
                       {/* Session Top Bar */}
-                      <div className="shrink-0 bg-white px-4 pt-4">
+                      <div className="shrink-0 border-b border-line/70 bg-surface px-5 pt-4">
                         <div className="flex flex-wrap items-start justify-between gap-4">
                           <div className="flex w-full min-w-0 items-start gap-3 sm:w-auto sm:flex-1">
                             <div
@@ -1134,7 +1165,7 @@ export default function TeachingWorkspacePage() {
                                 ) <= 0
                               }
                               onClick={() => openAdjacentSession(-1)}
-                              className="grid size-8 place-items-center rounded-lg border border-line text-ink-muted hover:bg-slate-50 disabled:opacity-35"
+                              className="grid size-8 place-items-center rounded-lg border border-line text-ink-muted transition-colors hover:bg-surface-hover disabled:opacity-35"
                             >
                               <ChevronLeft className="size-4" />
                             </button>
@@ -1148,7 +1179,7 @@ export default function TeachingWorkspacePage() {
                                 availableSessions.length - 1
                               }
                               onClick={() => openAdjacentSession(1)}
-                              className="grid size-8 place-items-center rounded-lg border border-line text-ink-muted hover:bg-slate-50 disabled:opacity-35"
+                              className="grid size-8 place-items-center rounded-lg border border-line text-ink-muted transition-colors hover:bg-surface-hover disabled:opacity-35"
                             >
                               <ChevronRight className="size-4" />
                             </button>
@@ -1318,6 +1349,18 @@ export default function TeachingWorkspacePage() {
           </>
         )}
       </div>
+      {selectedClassId ? (
+        <PhinPageContextBridge
+          syncKey={`mentor-class:${selectedClassId}:${currentClass?.name ?? ""}:${activeView}`}
+          data={{
+            key: "mentor-class",
+            classId: selectedClassId,
+            classNameLabel: currentClass?.name,
+            hideChatEntry: activeView === "messages",
+            avoidBottomRightComposer: activeView === "messages",
+          }}
+        />
+      ) : null}
     </div>
   );
 }

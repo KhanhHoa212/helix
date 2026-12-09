@@ -209,7 +209,7 @@ function ReadOnlyAssignmentCard({
   };
 
   return (
-    <article className="min-w-0 rounded-xl border border-line bg-white p-3.5">
+    <article className="min-w-0 rounded-xl border border-line bg-surface p-3.5">
       <div className="flex items-start justify-between gap-3">
         <button
           type="button"

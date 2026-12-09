@@ -526,4 +526,263 @@ public sealed class AssistantToolSessionTests
         var useExisting = Assert.Single(payload.Choices, c => c.Field == "useExisting");
         Assert.Equal("program:42", useExisting.Value);
     }
+
+    [Fact]
+    public async Task ExecuteAsync_CheckMentorAvailability_WithPartOfDayAndNoDates_UsesDefaultWindowAndDetectsEveningConflict()
+    {
+        var activeProgram = new DomainProgram { Id = 1, Status = ProgramStatus.Active };
+        var activeCourse = new Course { Id = 10, Status = CourseStatus.Active, Program = activeProgram };
+        var users = new List<User>
+        {
+            new() { Id = 1, FullName = "Thầy Kiên", Email = "kien@secret.internal", Role = UserRole.Mentor, Status = UserStatus.Active },
+            new() { Id = 2, FullName = "Đỗ Minh Đức", Email = "duc@secret.internal", Role = UserRole.Mentor, Status = UserStatus.Active }
+        };
+        var classes = new List<Class>
+        {
+            new()
+            {
+                Id = 301,
+                Name = "English Evening B1",
+                MentorId = 1,
+                Status = ClassStatus.InProgress,
+                StartDate = new(2026, 12, 1),
+                EndDate = new(2027, 1, 31),
+                SchedulePattern = "T3, T5 · 19:00-21:00",
+                ScheduleSlots = [new ClassScheduleSlot(DayOfWeek.Tuesday, new TimeOnly(19, 0), new TimeOnly(21, 0))],
+                Course = activeCourse
+            }
+        };
+
+        var context = CreateContextMock(users: users, classes: classes);
+        var session = new AssistantToolSession(
+            context.Object,
+            new FakeClock(),
+            ClassAssistantDraft.Empty,
+            "vi",
+            Catalog(context.Object));
+
+        var output = await session.ExecuteAsync("check_mentor_availability", Args("""
+        {
+          "slots": [
+            { "day": "Tuesday", "partOfDay": "evening" },
+            { "day": "Thursday", "partOfDay": "evening" }
+          ]
+        }
+        """), default);
+
+        Assert.True(output.GetProperty("scheduleChecked").GetBoolean());
+        Assert.True(output.GetProperty("usedDefaultWindow").GetBoolean());
+        Assert.Equal(1, output.GetProperty("freeCount").GetInt32());
+        Assert.DoesNotContain("secret.internal", output.GetRawText());
+
+        var mentors = output.GetProperty("mentors");
+        Assert.Equal("Đỗ Minh Đức", mentors[0].GetProperty("fullName").GetString());
+        Assert.True(mentors[0].GetProperty("isFree").GetBoolean());
+        Assert.Equal("Thầy Kiên", mentors[1].GetProperty("fullName").GetString());
+        Assert.False(mentors[1].GetProperty("isFree").GetBoolean());
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_QuerySchoolData_OverviewAndStudents_ReturnsRealCountsWithoutPii()
+    {
+        var activeProgram = new DomainProgram { Id = 1, Name = "Hope 2026", Status = ProgramStatus.Active };
+        var activeCourse = new Course { Id = 10, Name = "Basic English", Status = CourseStatus.Active, Program = activeProgram };
+        var cls = new Class
+        {
+            Id = 50,
+            Name = "Basic 01",
+            Status = ClassStatus.InProgress,
+            Course = activeCourse,
+            SchedulePattern = "T2, T4 · 19:00-20:30"
+        };
+        var student = new User
+        {
+            Id = 99,
+            FullName = "Nguyễn Văn An",
+            Email = "an@secret.internal",
+            Phone = "0999888777",
+            Role = UserRole.Student,
+            Status = UserStatus.Active,
+            Enrollments = [new Enrollment { ClassId = 50, Class = cls, StudentId = 99, Status = EnrollmentStatus.Active }]
+        };
+        var mentor = new User
+        {
+            Id = 100,
+            FullName = "Cô Lan",
+            Email = "lan@secret.internal",
+            Role = UserRole.Mentor,
+            Status = UserStatus.Active
+        };
+
+        var context = CreateContextMock(users: [student, mentor], programs: [activeProgram], courses: [activeCourse], classes: [cls]);
+        context.SetupGet(c => c.ImportBatches).Returns(new List<ImportBatch>().BuildMockDbSet().Object);
+
+        var session = new AssistantToolSession(context.Object, new FakeClock(), ClassAssistantDraft.Empty, "vi", Catalog(context.Object));
+
+        var overview = await session.ExecuteAsync("query_school_data", Args("""{"scope":"overview"}"""), default);
+        Assert.Equal(1, overview.GetProperty("activeUsersByRole").GetProperty("Student").GetInt32());
+        Assert.Equal(1, overview.GetProperty("activeUsersByRole").GetProperty("Mentor").GetInt32());
+        Assert.Equal(1, overview.GetProperty("activeClassesMissingMentor").GetInt32());
+
+        var studentsOut = await session.ExecuteAsync("query_school_data", Args("""{"scope":"students","query":"An"}"""), default);
+        var raw = studentsOut.GetRawText();
+        Assert.DoesNotContain("secret.internal", raw);
+        Assert.DoesNotContain("0999888777", raw);
+        Assert.Equal(1, studentsOut.GetProperty("totalMatched").GetInt32());
+        Assert.Equal("Nguyễn Văn An", studentsOut.GetProperty("students")[0].GetProperty("fullName").GetString());
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_UpdateExistingRecord_UpdatesRecentlyCreatedClassNameCapacityAndMentor()
+    {
+        var activeProgram = new DomainProgram
+        {
+            Id = 1,
+            Name = "Hope 2026",
+            Status = ProgramStatus.Active,
+            StartDate = new(2026, 12, 1),
+            EndDate = new(2027, 6, 30)
+        };
+        var activeCourse = new Course { Id = 10, Name = "Basic", Status = CourseStatus.Active, ProgramId = 1, Program = activeProgram };
+        var mentor = new User { Id = 5, FullName = "Đỗ Minh Đức", Email = "duc@secret.internal", Role = UserRole.Mentor, Status = UserStatus.Active };
+        var cls = new Class
+        {
+            Id = 77,
+            CourseId = 10,
+            Course = activeCourse,
+            Name = "Tiếng Anh Sơ Cấp 01",
+            Capacity = 20,
+            Status = ClassStatus.Upcoming,
+            StartDate = new(2026, 12, 7),
+            EndDate = new(2026, 12, 28),
+            ScheduleSlots = [new ClassScheduleSlot(DayOfWeek.Monday, new TimeOnly(19, 0), new TimeOnly(21, 0))],
+            SchedulePattern = "T2 (19:00 - 21:00)"
+        };
+
+        var sessions = new List<Session>();
+        var context = CreateContextMock(users: [mentor], programs: [activeProgram], courses: [activeCourse], classes: [cls], sessions: sessions);
+        var sessionSet = sessions.BuildMockDbSet();
+        sessionSet.Setup(s => s.AddRange(It.IsAny<IEnumerable<Session>>()))
+            .Callback<IEnumerable<Session>>(added => sessions.AddRange(added));
+        context.SetupGet(c => c.Sessions).Returns(sessionSet.Object);
+
+        var recentlyCreated = new AssistantCreatedContext(null, null, null, null, 77, cls.Name, null, 20, 0);
+        var session = new AssistantToolSession(context.Object, new FakeClock(), ClassAssistantDraft.Empty, "vi", Catalog(context.Object), recentlyCreated);
+
+        var output = await session.ExecuteAsync("update_existing_record", Args("""
+        {
+          "entityType": "class",
+          "name": "Tiếng Anh Sơ Cấp K02",
+          "capacity": 30,
+          "mentorName": "Đỗ Minh Đức"
+        }
+        """), default);
+
+        Assert.True(output.GetProperty("updated").GetBoolean());
+        Assert.Equal("Tiếng Anh Sơ Cấp K02", cls.Name);
+        Assert.Equal(30, cls.Capacity);
+        Assert.Equal(5, cls.MentorId);
+        Assert.Equal(4, output.GetProperty("sessionsGenerated").GetInt32());
+        Assert.Equal(4, sessions.Count);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_UpdateExistingRecord_WhenValidationFails_DoesNotMutateTrackedEntity()
+    {
+        var activeProgram = new DomainProgram
+        {
+            Id = 1,
+            Name = "Hope 2026",
+            Status = ProgramStatus.Active,
+            StartDate = new(2026, 12, 1),
+            EndDate = new(2027, 6, 30)
+        };
+        var activeCourse = new Course { Id = 10, Name = "Basic", Status = CourseStatus.Active, ProgramId = 1, Program = activeProgram };
+        var cls = new Class
+        {
+            Id = 88,
+            CourseId = 10,
+            Course = activeCourse,
+            Name = "Original Name",
+            Capacity = 20,
+            Status = ClassStatus.InProgress,
+            StartDate = new(2026, 12, 1),
+            EndDate = new(2026, 12, 31)
+        };
+
+        var context = CreateContextMock(programs: [activeProgram], courses: [activeCourse], classes: [cls]);
+        var recentlyCreated = new AssistantCreatedContext(null, null, null, null, 88, cls.Name, null, 20, 0);
+        var session = new AssistantToolSession(context.Object, new FakeClock(), ClassAssistantDraft.Empty, "vi", Catalog(context.Object), recentlyCreated);
+
+        // Request BOTH a valid rename AND an invalid capacity (> 200) -> must fail atomically with ZERO mutations.
+        var capError = await session.ExecuteAsync("update_existing_record", Args("""
+        {
+          "entityType": "class",
+          "name": "Mutated Name",
+          "capacity": 999
+        }
+        """), default);
+
+        Assert.True(capError.TryGetProperty("error", out _));
+        Assert.Equal("Original Name", cls.Name);
+        Assert.Equal(20, cls.Capacity);
+
+        // Request shortening endDate on an InProgress class -> must reject and preserve original state.
+        var startedError = await session.ExecuteAsync("update_existing_record", Args("""
+        {
+          "entityType": "class",
+          "name": "Mutated Again",
+          "endDate": "2026-12-15"
+        }
+        """), default);
+
+        Assert.True(startedError.TryGetProperty("error", out _));
+        Assert.Equal("Original Name", cls.Name);
+        Assert.Equal(new DateOnly(2026, 12, 31), cls.EndDate);
+        context.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_QuerySchoolData_ImportsCountsAllPendingAndOverviewCountsStructuredScheduleSlots()
+    {
+        var batches = Enumerable.Range(1, 20)
+            .Select(i => new ImportBatch
+            {
+                Id = i,
+                FileName = $"batch-{i}.xlsx",
+                Status = i <= 18 ? ImportBatchStatus.Pending : ImportBatchStatus.Approved,
+                TotalRecords = 10,
+                CreatedAt = new DateTimeOffset(2026, 12, 1, 8, 0, 0, TimeSpan.Zero).AddHours(i)
+            })
+            .ToList();
+        var clsWithSlotsOnly = new Class
+        {
+            Id = 50,
+            Name = "Structured Slots Class",
+            Status = ClassStatus.Upcoming,
+            MentorId = 5,
+            SchedulePattern = null,
+            ScheduleSlots = [new ClassScheduleSlot(DayOfWeek.Monday, new TimeOnly(19, 0), new TimeOnly(21, 0))]
+        };
+        var users = new List<User>
+        {
+            new() { Id = 5, FullName = "Mentor A", Role = UserRole.Mentor, Status = UserStatus.Active }
+        };
+
+        var context = CreateContextMock(users: users, classes: [clsWithSlotsOnly]);
+        context.SetupGet(c => c.ImportBatches).Returns(batches.BuildMockDbSet().Object);
+        var session = new AssistantToolSession(context.Object, new FakeClock(), ClassAssistantDraft.Empty, "vi", Catalog(context.Object));
+
+        var importsOut = await session.ExecuteAsync("query_school_data", Args("""{"scope":"imports"}"""), default);
+        Assert.Equal(18, importsOut.GetProperty("pendingReviewCount").GetInt32());
+        Assert.Equal(15, importsOut.GetProperty("recentBatches").GetArrayLength());
+        Assert.Equal("2026-12-02 04:00", importsOut.GetProperty("recentBatches")[0].GetProperty("createdAt").GetString());
+
+        var overviewOut = await session.ExecuteAsync("query_school_data", Args("""{"scope":"overview"}"""), default);
+        Assert.Equal(0, overviewOut.GetProperty("activeClassesMissingSchedule").GetInt32());
+        Assert.Equal(1, overviewOut.GetProperty("activeUsersByRole").GetProperty("Mentor").GetInt32());
+
+        var missingOut = await session.ExecuteAsync("query_school_data", Args("""{"scope":"classes","missingSetupOnly":true}"""), default);
+        Assert.Equal(0, missingOut.GetProperty("totalMatched").GetInt32());
+    }
 }

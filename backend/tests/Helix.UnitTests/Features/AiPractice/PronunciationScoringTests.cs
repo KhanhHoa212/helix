@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text.Json;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
@@ -157,10 +158,14 @@ public class PronunciationScoringQueueTests
         var queue = NewQueue();
         queue.Enqueue(Job(1, 10));
 
-        var started = DateTime.UtcNow;
-        await queue.WaitForSessionAsync(1, TimeSpan.FromMilliseconds(200));
+        // The point is that the wait ends by itself instead of hanging. A busy CI runner (thousands of
+        // tests in parallel) can delay a 200 ms timer by seconds, so the upper bound is only a hang
+        // guard, and the elapsed time comes from a monotonic clock.
+        var elapsed = Stopwatch.StartNew();
+        await queue.WaitForSessionAsync(1, TimeSpan.FromMilliseconds(200)).WaitAsync(TimeSpan.FromSeconds(30));
+        elapsed.Stop();
 
-        Assert.InRange(DateTime.UtcNow - started, TimeSpan.FromMilliseconds(150), TimeSpan.FromSeconds(3));
+        Assert.InRange(elapsed.Elapsed, TimeSpan.FromMilliseconds(150), TimeSpan.FromSeconds(30));
     }
 
     [Fact]

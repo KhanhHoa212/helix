@@ -214,9 +214,30 @@ Current routing and state facts:
   modals; follow the nearest working pattern instead of assuming either approach.
 - Shared UI lives in `components/ui/index.tsx` and structural components in
   `components/common/`.
-- Styling is primarily Tailwind. `index.css` defines Tailwind layers and design tokens.
+- Styling is primarily Tailwind. `index.css` defines Tailwind layers and design tokens,
+  and `src/styles/themes.css` owns the four curated themes (`light`, `paper`, `dusk`, `lagoon`).
   Inline style is acceptable for genuinely runtime-computed values such as widths,
   coordinates, and animation duration.
+- **Mandatory 4-theme support (all new and modified UI):** every new or redesigned page,
+  panel, chart, modal, and SVG must render cleanly in all four themes — `light` (Daylight Sky),
+  `paper` (Warm Paper), `dusk` (Ocean Dusk), and `lagoon` (Biolume Reef) — with zero
+  blinding light surfaces, washed-out top gradients, or dark-on-dark text at night:
+  - Prefer semantic theme tokens (`bg-surface`, `bg-surface-muted`, `text-ink`, `text-ink-muted`,
+    `text-ink-subtle`, `border-line`, `bg-brand-600`, `var(--surface)`, `var(--ink)`) and shared
+    theme-aware classes (`ocean-hero-banner`, `ocean-hero-cta`, `ocean-hero-pill`) over hardcoded
+    light hexes (`#fff`, `#f8fafc`, `#082e4f`) or arbitrary Tailwind pastel opacity variants
+    (`bg-slate-50/85`, `from-indigo-50/65`, `bg-white/75`).
+  - Never pair `bg-white` with dark hex text (`text-[#082e4f]`) inside dark hero cards — `.bg-white`
+    remaps to `var(--surface)` in dark themes; use `ocean-hero-cta` / `ocean-hero-pill` instead.
+  - Whenever a new pastel surface, gradient stop, border, ring, or dark text utility is introduced,
+    add its dark (`:is([data-theme="dusk"], [data-theme="lagoon"])`) and warm-paper
+    (`:root[data-theme="paper"]`) mapping in `frontend/src/styles/themes.css`, and inspect the
+    screen in all four themes before opening a PR.
+- **No AI-slop decorative icons:** do not use `Sparkles`, `Wand2`, or `WandSparkles` from
+  `lucide-react` in new or updated UI (eyebrow pills, section headings, badges, buttons, empty
+  states). Use concrete domain icons instead (`Compass`, `BookOpen`, `Layers`, `Target`, `Award`,
+  `GraduationCap`, `CheckCircle2`, `MessageSquare`, `Cpu`, `SlidersHorizontal`). Enforced by
+  `npm run test:quality`.
 - Use `@/` imports, strict TypeScript, double quotes/semicolons as formatted by Prettier,
   and the existing error/loading/empty/unavailable components.
 

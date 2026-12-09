@@ -53,7 +53,16 @@ function bendPath(d: string, phase: number, amp: number) {
 }
 
 /** Bends every `data-bend` path of a swimming Phin with one shared wave. */
-function useSoftTail(svg: RefObject<SVGSVGElement | null>, active: boolean) {
+function useSoftTail(
+  svg: RefObject<SVGSVGElement | null>,
+  active: boolean,
+  speed = 0.9,
+) {
+  const speedRef = useRef(speed);
+  useEffect(() => {
+    speedRef.current = speed;
+  }, [speed]);
+
   useEffect(() => {
     const el = svg.current;
     if (
@@ -74,8 +83,11 @@ function useSoftTail(svg: RefObject<SVGSVGElement | null>, active: boolean) {
     const step = (now: number) => {
       const dt = Math.min((now - last) / 1000, 0.05);
       last = now;
-      phase += dt * Math.PI * 2 * 0.9;
-      for (const n of nodes) n.node.setAttribute("d", bendPath(n.d, phase, 9));
+      const currentSpeed = speedRef.current;
+      phase += dt * Math.PI * 2 * currentSpeed;
+      const amp = 8 + Math.min(currentSpeed, 2) * 1.4;
+      for (const n of nodes)
+        n.node.setAttribute("d", bendPath(n.d, phase, amp));
     };
     const loop = (now: number) => {
       step(now);
@@ -103,23 +115,29 @@ export type PhinMood = "happy" | "excited" | "worried" | "sleepy";
 export function DolphinMascot({
   size = 120,
   swim = false,
+  swimSpeed = 0.9,
   mood = "happy",
   pop = false,
+  popSize = "md",
   className,
   title,
 }: {
   size?: number;
   swim?: boolean;
+  /** Tail wave speed multiplier (cycles per second). Smoothly adjusts without resetting phase. */
+  swimSpeed?: number;
   /** Facial expression, so Phin can react to what is going on. */
   mood?: PhinMood;
-  /** White outline and soft shadow so Phin stands out on blue backgrounds. */
+  /** White outline and soft shadow so Phin stands out on light and dark backgrounds. */
   pop?: boolean;
+  /** Compact sticker outline for smaller floating mascots. */
+  popSize?: "md" | "sm";
   className?: string;
   /** Accessible name; omit when the mascot is decorative. */
   title?: string;
 }) {
   const svg = useRef<SVGSVGElement>(null);
-  useSoftTail(svg, swim);
+  useSoftTail(svg, swim, swimSpeed);
   const bent = (d: string, props: SVGProps<SVGPathElement>) => (
     <path d={d} data-bend={d} {...props} />
   );
@@ -132,7 +150,7 @@ export function DolphinMascot({
       className={cn(
         "phin",
         swim && "phin--swim",
-        pop && "phin--pop",
+        pop && (popSize === "sm" ? "phin--pop-sm" : "phin--pop"),
         className,
       )}
       role={title ? "img" : undefined}
@@ -145,6 +163,7 @@ export function DolphinMascot({
         .phin .phin-eye{transform-origin:128px 44px}
         .phin .phin-bubble{opacity:0}
         .phin--pop{overflow:visible;filter:drop-shadow(0 2px 0 #fff) drop-shadow(0 -2px 0 #fff) drop-shadow(2px 0 0 #fff) drop-shadow(-2px 0 0 #fff) drop-shadow(0 10px 14px rgb(8 46 79 / .28))}
+        .phin--pop-sm{overflow:visible;filter:drop-shadow(0 1.4px 0 rgb(255 255 255 / .94)) drop-shadow(0 -1.4px 0 rgb(255 255 255 / .94)) drop-shadow(1.4px 0 0 rgb(255 255 255 / .94)) drop-shadow(-1.4px 0 0 rgb(255 255 255 / .94)) drop-shadow(0 7px 12px rgb(8 46 79 / .24))}
         .phin .phin-zzz{opacity:0}
         @media (prefers-reduced-motion:no-preference){
           .phin .phin-zzz{animation:phin-zzz 2.8s ease-out infinite}

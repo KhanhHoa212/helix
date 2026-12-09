@@ -12,6 +12,12 @@ import type {
   AiSessionSummary,
 } from "../types";
 
+/** The call a start or restart opened, and whether it is a conversation picked up again rather than a new one. */
+export interface StartedSession {
+  session: AiPracticeSession;
+  isResumed: boolean;
+}
+
 export function useAiRoleplaySession() {
   const queryClient = useQueryClient();
   const [currentSession, setCurrentSession] =
@@ -53,8 +59,11 @@ export function useAiRoleplaySession() {
   }, []);
 
   const startSession = useCallback(
-    async (scenario: AiScenarioPreset, options?: { forceNew?: boolean }) => {
-      if (isLoadingSession) return;
+    async (
+      scenario: AiScenarioPreset,
+      options?: { forceNew?: boolean },
+    ): Promise<StartedSession | null> => {
+      if (isLoadingSession) return null;
       setIsLoadingSession(true);
       setSessionError(null);
 
@@ -83,6 +92,7 @@ export function useAiRoleplaySession() {
         if (isResumed) {
           toast.info("Resumed your ongoing conversation.");
         }
+        return { session, isResumed };
       } catch (err) {
         const message = getApiErrorMessage(
           err,
@@ -208,10 +218,10 @@ export function useAiRoleplaySession() {
     [createLocalAudioUrl, currentSession, isSendingTurn, releaseLocalAudioUrl],
   );
 
-  const resetSession = useCallback(async () => {
-    if (!selectedScenario) return;
+  const resetSession = useCallback(async (): Promise<StartedSession | null> => {
+    if (!selectedScenario) return null;
     setSessionSummary(null);
-    await startSession(selectedScenario, { forceNew: true });
+    return startSession(selectedScenario, { forceNew: true });
   }, [selectedScenario, startSession]);
 
   const completeSession = useCallback(async () => {

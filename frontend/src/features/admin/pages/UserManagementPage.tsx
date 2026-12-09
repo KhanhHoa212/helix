@@ -62,7 +62,7 @@ import {
   text,
   useUrlListState,
 } from "@/features/admin/hooks/useUrlListState";
-import { useDebounce } from "@/shared/hooks/useDebounce";
+import { useUrlSearchInput } from "@/features/admin/hooks/useUrlSearchInput";
 import { pageCount, pageItems } from "@/shared/hooks/useApiResource";
 import { formatDate } from "@/shared/utils/date";
 import type { FeedbackMessage } from "@/shared/types/api";
@@ -134,7 +134,10 @@ export default function UserManagementPage() {
   const { user: authUser } = useAuth();
   const list = useUrlListState(USER_FILTER_PARSERS, USER_FILTER_DEFAULTS);
   const { filters } = list;
-  const debouncedSearchTerm = useDebounce(filters.searchTerm, 300);
+  const [searchDraft, setSearchDraft] = useUrlSearchInput(
+    filters.searchTerm,
+    (value) => list.setFilters({ searchTerm: value }),
+  );
   const [searchParams, setSearchParams] = useSearchParams();
   const [showCreate, setShowCreate] = useState(false);
   const isCreateOpen = showCreate || searchParams.get("create") === "true";
@@ -190,7 +193,7 @@ export default function UserManagementPage() {
   const usersQuery = useUsers({
     role: filters.role || undefined,
     status: filters.status || undefined,
-    searchTerm: debouncedSearchTerm.trim() || undefined,
+    searchTerm: filters.searchTerm.trim() || undefined,
     createdFrom: toVietnamDayBoundaryUtc(filters.createdFrom),
     createdTo: dateRangeInvalid
       ? undefined
@@ -476,8 +479,8 @@ export default function UserManagementPage() {
         <div className="mb-[18px] flex flex-wrap items-center gap-2.5 max-sm:[&>*]:w-full">
           <SearchField
             size="sm"
-            value={filters.searchTerm}
-            onChange={(value) => changeFilter("searchTerm", value)}
+            value={searchDraft}
+            onChange={setSearchDraft}
             placeholder={t("users.searchPlaceholder")}
           />
           <RoleFilterDropdown

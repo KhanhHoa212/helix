@@ -489,7 +489,7 @@ export function ClassAssignmentsView({
             onRetry={() => void refetch()}
           />
         ) : assignments.length === 0 ? (
-          <div className="p-12 text-center border border-dashed border-line rounded-2xl bg-surface-2/30 my-4">
+          <div className="p-12 text-center border border-dashed border-line rounded-2xl bg-surface-muted/30 my-4">
             <BookOpen className="h-10 w-10 text-ink-muted mx-auto mb-3" />
             <h3 className="text-base font-bold text-ink">
               {mentorText("noAssignmentsFound")}{" "}

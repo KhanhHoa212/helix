@@ -85,7 +85,9 @@ export default function PondPage() {
   };
 
   const dolphin = pond.state?.dolphin ?? null;
-  const fedToday = dolphin ? dolphin.dailyBurnGrams <= 0 : false;
+  const fedToday = dolphin
+    ? (dolphin.fedToday ?? (!dolphin.hungry && dolphin.dailyBurnGrams <= 0))
+    : false;
 
   return (
     <div className="pond-page pb-6 text-sm text-ink">
@@ -252,7 +254,7 @@ const GrowthPath = memo(function GrowthPath({ dolphin }: { dolphin: Dolphin }) {
             >
               <div
                 className={cn(
-                  "relative flex h-13 w-full items-end justify-center overflow-hidden rounded-xl pb-1 transition-colors",
+                  "relative flex h-[52px] w-full items-end justify-center overflow-hidden rounded-xl pb-1 transition-colors",
                   isCurrent
                     ? "bg-brand-50 ring-2 ring-brand-500"
                     : locked

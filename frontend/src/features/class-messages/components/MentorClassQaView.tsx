@@ -31,9 +31,15 @@ export function MentorClassQaView({
   const { t: tc } = useTranslation("classSpace");
   const now = useNow();
   const [search, setSearch] = useState("");
-  const [pickedStudentId, setPickedStudentId] = useState<number | null>(
-    initialStudentId ?? null,
-  );
+  const baseStudentId = initialStudentId ?? null;
+  const [pickedOverride, setPickedOverride] = useState<{
+    base: number | null;
+    studentId: number;
+  } | null>(null);
+  const pickedStudentId =
+    pickedOverride && pickedOverride.base === baseStudentId
+      ? pickedOverride.studentId
+      : baseStudentId;
 
   const dayLabels = useMemo(
     () => ({
@@ -115,7 +121,12 @@ export function MentorClassQaView({
                   <button
                     key={item.studentId}
                     type="button"
-                    onClick={() => setPickedStudentId(item.studentId)}
+                    onClick={() =>
+                      setPickedOverride({
+                        base: baseStudentId,
+                        studentId: item.studentId,
+                      })
+                    }
                     className={cn(
                       "flex w-full cursor-pointer items-center gap-3 px-3.5 py-3 text-left transition-colors",
                       selected ? "bg-brand-50" : "hover:bg-surface-hover",

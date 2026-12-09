@@ -401,7 +401,7 @@ export function ShopPanel({
                 }}
                 aria-pressed={active}
                 className={cn(
-                  "inline-flex h-8.5 cursor-pointer items-center justify-center gap-1.5 rounded-xl border px-2.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 lg:shrink-0 lg:justify-start",
+                  "inline-flex h-[34px] cursor-pointer items-center justify-center gap-1.5 rounded-xl border px-2.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 lg:shrink-0 lg:justify-start",
                   active
                     ? "border-brand-600 bg-brand-600 text-white"
                     : "border-line bg-surface-muted/60 text-ink-muted hover:bg-surface-hover hover:text-ink",
@@ -1238,7 +1238,7 @@ export const LeaderboardPanel = memo(function LeaderboardPanel({
                     <span className="hidden rounded-lg bg-surface-muted/80 px-2 py-0.5 text-[11px] font-medium text-ink-muted sm:inline-flex">
                       {t("gearCount", { count: gear.length })}
                     </span>
-                    <span className="w-18 shrink-0 text-right sm:w-22">
+                    <span className="w-[72px] shrink-0 text-right sm:w-[88px]">
                       <span className="block text-sm font-bold tabular-nums text-ink sm:text-base">
                         {formatKg(score)}
                       </span>

@@ -36,45 +36,50 @@ public sealed class GetClassMessageThreadsQueryHandler
             .Select(e => new { e.StudentId, e.Student.FullName, e.Student.Email })
             .ToListAsync(cancellationToken);
 
-        var messages = await _context.ClassMessages.AsNoTracking()
+        var groupedSummaries = await _context.ClassMessages.AsNoTracking()
             .Where(m => m.ClassId == classId)
-            .Select(m => new
+            .GroupBy(m => m.StudentId)
+            .Select(g => new
             {
-                m.StudentId,
-                StudentName = m.Student.FullName,
-                StudentEmail = m.Student.Email,
-                m.SenderId,
-                m.Content,
-                m.CreatedAt,
-                m.ReadAt,
-                HasAttachments = m.Attachments.Any()
+                StudentId = g.Key,
+                MessageCount = g.Count(),
+                UnreadCount = g.Count(m => m.SenderId != actor.Id && m.ReadAt == null),
+                Latest = g.OrderByDescending(m => m.CreatedAt).ThenByDescending(m => m.Id)
+                    .Select(m => new
+                    {
+                        StudentName = m.Student.FullName,
+                        StudentEmail = m.Student.Email,
+                        m.Content,
+                        m.CreatedAt,
+                        HasAttachments = m.Attachments.Any()
+                    })
+                    .FirstOrDefault()
             })
             .ToListAsync(cancellationToken);
 
-        var grouped = messages
-            .GroupBy(m => m.StudentId)
-            .ToDictionary(g => g.Key, g => g.OrderByDescending(x => x.CreatedAt).ToList());
+        var statsByStudent = groupedSummaries
+            .Where(g => g.Latest != null)
+            .ToDictionary(g => g.StudentId);
 
         var studentMap = new Dictionary<long, (string Name, string Email)>();
         foreach (var s in enrolledStudents)
         {
             studentMap[s.StudentId] = (s.FullName, s.Email);
         }
-        foreach (var kv in grouped)
+        foreach (var kv in statsByStudent)
         {
             if (!studentMap.ContainsKey(kv.Key))
             {
-                var first = kv.Value[0];
-                studentMap[kv.Key] = (first.StudentName, first.StudentEmail);
+                var latest = kv.Value.Latest!;
+                studentMap[kv.Key] = (latest.StudentName, latest.StudentEmail);
             }
         }
 
         return studentMap
             .Select(kv =>
             {
-                grouped.TryGetValue(kv.Key, out var items);
-                var latest = items?.FirstOrDefault();
-                var unread = items?.Count(m => m.SenderId != actor.Id && m.ReadAt == null) ?? 0;
+                statsByStudent.TryGetValue(kv.Key, out var stat);
+                var latest = stat?.Latest;
                 var preview = latest is null
                     ? null
                     : string.IsNullOrWhiteSpace(latest.Content)
@@ -87,8 +92,8 @@ public sealed class GetClassMessageThreadsQueryHandler
                     kv.Key,
                     kv.Value.Name,
                     kv.Value.Email,
-                    items?.Count ?? 0,
-                    unread,
+                    stat?.MessageCount ?? 0,
+                    stat?.UnreadCount ?? 0,
                     preview,
                     latest?.HasAttachments ?? false,
                     latest?.CreatedAt);

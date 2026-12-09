@@ -254,7 +254,8 @@ public sealed class GoogleCalendarService(ApplicationDbContext db, GoogleCalenda
             await SaveOwnedAsync(row, lease, token);
         }
         var now = Now;
-        if (!meetSupportedCalendars.TryGetValue(row.CalendarId, out var cachedUntil) || cachedUntil <= now)
+        var meetCacheKey = $"{row.ConnectionKey}:{row.CalendarId}";
+        if (!meetSupportedCalendars.TryGetValue(meetCacheKey, out var cachedUntil) || cachedUntil <= now)
         {
             if (!await google.SupportsMeetAsync(row.CalendarId, access, token))
             {
@@ -262,7 +263,7 @@ public sealed class GoogleCalendarService(ApplicationDbContext db, GoogleCalenda
                 await SaveOwnedAsync(row, lease, token);
                 return new(null, false, "UnsupportedAccount");
             }
-            meetSupportedCalendars[row.CalendarId] = now.Add(MeetSupportCacheTtl);
+            meetSupportedCalendars[meetCacheKey] = now.Add(MeetSupportCacheTtl);
         }
         var managed = JsonSerializer.Deserialize<Dictionary<string, ManagedCalendarEvent>>(row.ManagedEventsJson) ?? new();
         var id = GoogleCalendarEvent.Id(row.ConnectionKey, lesson.Id);

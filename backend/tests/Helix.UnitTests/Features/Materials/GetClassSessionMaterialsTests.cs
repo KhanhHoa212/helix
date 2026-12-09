@@ -47,6 +47,33 @@ public class GetClassSessionMaterialsTests
     }
 
     [Fact]
+    public async Task Handle_SubstituteMentor_ReturnsOnlyOwnSessionMaterials()
+    {
+        var subMentor = new User { Id = 77, Role = UserRole.Mentor, Status = UserStatus.Active };
+        var skill = new SkillArea { Id = 1, Name = "Speaking" };
+        var classEntity = new Class { Id = 43, Name = "AWR-01", MentorId = 2 };
+
+        var ownSession = new Session { Id = 201, ClassId = 43, MentorId = 77, SessionDate = new DateOnly(2026, 10, 1), StartTime = new TimeOnly(9, 0), Status = SessionStatus.Upcoming };
+        var otherSession = new Session { Id = 202, ClassId = 43, MentorId = 2, SessionDate = new DateOnly(2026, 10, 2), StartTime = new TimeOnly(9, 0), Status = SessionStatus.Upcoming };
+
+        var m1 = new Material { Id = 11, Title = "Sub Slide", FileType = FileType.Pdf, SkillAreaId = 1, SkillArea = skill, ClassId = 43, UploadedBy = 77 };
+        var m2 = new Material { Id = 12, Title = "Primary Slide", FileType = FileType.Pdf, SkillAreaId = 1, SkillArea = skill, ClassId = 43, UploadedBy = 2 };
+
+        ownSession.SessionMaterials.Add(new SessionMaterial { SessionId = 201, Session = ownSession, MaterialId = 11, Material = m1, DisplayOrder = 0 });
+        otherSession.SessionMaterials.Add(new SessionMaterial { SessionId = 202, Session = otherSession, MaterialId = 12, Material = m2, DisplayOrder = 0 });
+        classEntity.Sessions.Add(ownSession);
+        classEntity.Sessions.Add(otherSession);
+
+        var handler = CreateHandler(subMentor, new List<Class> { classEntity });
+
+        var result = await handler.Handle(new GetClassSessionMaterialsQuery(43), CancellationToken.None);
+
+        var single = Assert.Single(result);
+        Assert.Equal(201, single.SessionId);
+        Assert.Equal("Sub Slide", single.Material.Title);
+    }
+
+    [Fact]
     public async Task Handle_UnenrolledStudent_ThrowsForbidden()
     {
         var student = new User { Id = 99, Role = UserRole.Student, Status = UserStatus.Active };

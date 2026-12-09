@@ -827,7 +827,7 @@ export default function AdminLayout({
                         {t("notifications")}
                       </span>
                       {unreadNotificationsCount > 0 && (
-                        <span className="py-0.2 rounded-full border border-rose-200/60 bg-rose-50 px-1.5 text-[10px] font-bold text-rose-600">
+                        <span className="py-0.5 rounded-full border border-rose-200/60 bg-rose-50 px-1.5 text-[10px] font-bold text-rose-600">
                           {unreadNotificationsCount}
                         </span>
                       )}

@@ -12,6 +12,7 @@ import {
   ErrorState,
   SkeletonState,
 } from "@/components/common/AsyncStates";
+import { ClassQaPanel } from "@/features/class-messages/components/ClassQaPanel";
 import { ClassCoursework } from "@/features/student/components/ClassCoursework";
 import { sessionInstant } from "@/features/student/home/homeTime";
 import type { Session } from "@/features/sessions/types";
@@ -104,15 +105,17 @@ export default function ClassEntryPage() {
   const taskList = tasks.data;
   const detail = classDetail.data;
   const fallbackSection =
-    view === "attendance" || requestedTab === "attendance"
-      ? "attendance"
-      : view === "materials" || requestedTab === "materials"
-        ? "materials"
-        : tab === "grades"
-          ? "grades"
-          : "tasks";
+    view === "messages" || requestedTab === "messages"
+      ? "messages"
+      : view === "attendance" || requestedTab === "attendance"
+        ? "attendance"
+        : view === "materials" || requestedTab === "materials"
+          ? "materials"
+          : tab === "grades"
+            ? "grades"
+            : "tasks";
   return (
-    <section className="mx-auto max-w-6xl overflow-hidden rounded-2xl border border-line bg-white">
+    <section className="mx-auto max-w-6xl overflow-hidden rounded-2xl border border-line bg-surface">
       <header className="border-b border-line p-5">
         <h1 className="text-xl font-semibold">
           {detail?.name || taskList[0]?.className || t("workspaceClasses")}
@@ -133,12 +136,22 @@ export default function ClassEntryPage() {
             { key: "tasks", label: t("workspaceAssignments") },
             { key: "grades", label: t("workspaceGrades") },
             { key: "materials", label: t("classSpace:tab.materials") },
+            { key: "messages", label: t("classSpace:askMentor") },
             { key: "attendance", label: t("workspaceAttendance") },
           ]}
           onChange={(value) => setParams({ tab: value }, { replace: true })}
         />
       </div>
-      {fallbackSection === "attendance" ? (
+      {fallbackSection === "messages" ? (
+        <div className="p-5">
+          <ClassQaPanel
+            classId={classId}
+            role="student"
+            partnerName={detail?.mentor?.fullName}
+            classNameLabel={detail?.name || taskList[0]?.className}
+          />
+        </div>
+      ) : fallbackSection === "attendance" ? (
         <div className="p-5">
           <EmptyState
             title={t("classSpace:attendanceNoSessions")}

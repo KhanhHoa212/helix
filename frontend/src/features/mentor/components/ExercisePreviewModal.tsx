@@ -209,7 +209,7 @@ export function ExercisePreviewModal({
         </div>
 
         {/* Modal Footer */}
-        <div className="flex items-center justify-between px-6 py-3.5 border-t border-line bg-surface-2/40 shrink-0">
+        <div className="flex items-center justify-between px-6 py-3.5 border-t border-line bg-surface-muted/40 shrink-0">
           <span className="text-xs text-ink-3">
             {questions.length} {mentorText("questionsInThisExercise")}{" "}
           </span>

@@ -625,6 +625,7 @@ export function useClassAssistant(language: AssistantLanguage) {
       void queryClient.invalidateQueries({ queryKey: ["classes"] });
       void queryClient.invalidateQueries({ queryKey: ["courses"] });
       void queryClient.invalidateQueries({ queryKey: ["programs"] });
+      void queryClient.invalidateQueries({ queryKey: ["sessions"] });
       return created;
     } catch (raw) {
       fail(raw, targetId);

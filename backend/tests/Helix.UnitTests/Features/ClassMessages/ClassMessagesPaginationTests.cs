@@ -2,6 +2,7 @@ using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
 using Helix.Application.Features.ClassMessages.Queries.GetClassMessageInbox;
 using Helix.Application.Features.ClassMessages.Queries.GetClassMessages;
+using Helix.Application.Features.ClassMessages.Queries.GetClassMessageThreads;
 using Helix.Application.Features.ClassMessages.Queries.GetClassMessageUnreadCount;
 using Helix.Domain.Entities;
 using Helix.Domain.Enums;
@@ -105,6 +106,24 @@ public class ClassMessagesPaginationTests
         Assert.Equal(72, mentorCls.ClassId);
         Assert.Equal(2, mentorCls.UnreadCount);
         Assert.Equal(10, mentorCls.LastStudentId);
+    }
+
+    [Fact]
+    public async Task GetThreads_Mentor_AggregatesPerStudentCountsAndLatestWithoutLoadingAllRows()
+    {
+        var (context, currentUser, _) = CreateFixture(messageCount: 4, includeImageOnLast: true);
+        currentUser.SetupGet(u => u.UserId).Returns("2");
+        var handler = new GetClassMessageThreadsQueryHandler(context.Object, currentUser.Object);
+
+        var threads = await handler.Handle(new GetClassMessageThreadsQuery(72), CancellationToken.None);
+
+        var thread = Assert.Single(threads);
+        Assert.Equal(10, thread.StudentId);
+        Assert.Equal("Student One", thread.StudentName);
+        Assert.Equal(4, thread.MessageCount);
+        Assert.Equal(2, thread.UnreadCount);
+        Assert.Equal("Message #4", thread.LastMessagePreview);
+        Assert.True(thread.LastHasAttachments);
     }
 
     private static (Mock<IApplicationDbContext>, Mock<ICurrentUserService>, Mock<IFileStorageService>) CreateFixture(

@@ -447,6 +447,26 @@ public sealed class GoogleCalendarTests
         Assert.Equal("GoogleUnavailable", error.Reason);
     }
 
+    [Fact]
+    public async Task UpsertWithMeet_recreates_event_with_Meet_when_existing_event_was_deleted_remotely()
+    {
+        var transport = new FakeHttp(req =>
+        {
+            if (req.Method == HttpMethod.Patch)
+                return Json(HttpStatusCode.NotFound, """{"error":{"code":404}}""");
+            if (req.Method == HttpMethod.Post)
+                return Json(HttpStatusCode.OK, """{"etag":"e-recreated","hangoutLink":"https://meet.google.com/abc-defg-hij"}""");
+            throw new InvalidOperationException("Unexpected method: " + req.Method);
+        });
+        using var http = new HttpClient(transport);
+        var client = new GoogleCalendarClient(http, Options);
+        var result = await client.UpsertWithMeetAsync("cal-1", "evt-1", new { id = "evt-1" }, new { summary = "A" }, exists: true, "access-token", default);
+
+        Assert.Equal("e-recreated", result.ETag);
+        Assert.Equal("https://meet.google.com/abc-defg-hij", result.Meet.Url);
+        Assert.Equal([HttpMethod.Patch, HttpMethod.Post], transport.Methods);
+    }
+
     private static HttpResponseMessage Json(HttpStatusCode code, string json) => new(code) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
     private sealed class FakeHttp(Func<HttpRequestMessage,HttpResponseMessage> respond) : HttpMessageHandler
     {

@@ -224,12 +224,13 @@ public static class PondStateReader
         var weight = CurrentWeight(d, today);
         var stored = PondCatalog.SettledMass(d, today).Stored;
         var total = weight + stored;
+        var fedToday = d.LastFedOn == today;
         return new DolphinDto(
             d.Id, d.Name, d.Species, weight, PondCatalog.Stage(d), d.CoinBalance,
             d.CoinsEarnedTotal, d.CheckInStreak, d.LastCheckInDate == today, d.CreatedAt, Equipment(d),
-            PondCatalog.IsHungry(d.LastFedOn, today), PondCatalog.DailyBurnGrams(total, d.LastFedOn == today),
+            PondCatalog.IsHungry(d.LastFedOn, today), PondCatalog.DailyBurnGrams(total, fedToday),
             PondCatalog.FoodEfficiencyPercent(total), PondCatalog.Level(d), 100, d.UpgradeAttempts,
-            stored, d.FeedingCycle, d.DietHistory, d.UpdatedAt);
+            stored, d.FeedingCycle, d.DietHistory, d.UpdatedAt, fedToday);
     }
 
     private static PondItemDto ToItem(PondItem item, int quantity, IReadOnlySet<string> deals, StudentDolphin? dolphin, int weightGrams)

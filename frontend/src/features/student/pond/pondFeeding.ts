@@ -19,6 +19,7 @@ export function planMeal(dolphin: PondDolphin, food: PondItem) {
     feedingCycle: 0,
     dietHistory: "",
     hungry: false,
+    fedToday: true,
     dailyBurnGrams: dailyBurnGrams(total + added, true),
     foodEfficiencyPercent: foodEfficiencyPercent(total + added),
   };

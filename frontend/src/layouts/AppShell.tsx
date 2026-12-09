@@ -1496,7 +1496,7 @@ export default function AppShell({
                         {t("notifications")}
                       </span>
                       {unreadNotificationsCount > 0 && (
-                        <span className="rounded-full bg-rose-50 px-1.5 py-0.2 text-[10px] font-bold text-rose-600 border border-rose-200/60">
+                        <span className="rounded-full bg-rose-50 px-1.5 py-0.5 text-[10px] font-bold text-rose-600 border border-rose-200/60">
                           {unreadNotificationsCount}
                         </span>
                       )}

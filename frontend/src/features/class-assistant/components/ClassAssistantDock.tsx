@@ -198,7 +198,7 @@ export default function ClassAssistantDock({
         onClick={() => setOpen(true)}
         aria-label={t("launcher")}
         title={t("launcher")}
-        className="group fixed bottom-5 right-5 z-[65] inline-flex h-13 w-13 cursor-pointer items-center justify-center rounded-2xl border border-line bg-surface text-ink shadow-xl transition-all duration-200 hover:-translate-y-0.5 hover:border-brand-300 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2 max-md:bottom-[84px] max-md:right-4"
+        className="group fixed bottom-5 right-5 z-[65] inline-flex h-[52px] w-[52px] cursor-pointer items-center justify-center rounded-2xl border border-line bg-surface text-ink shadow-xl transition-all duration-200 hover:-translate-y-0.5 hover:border-brand-300 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2 max-md:bottom-[84px] max-md:right-4"
       >
         <DolphinMascot
           size={32}

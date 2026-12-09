@@ -272,7 +272,8 @@ function ClassSessionSpace({
   const hasMeetingLink = isMeetingLink(current.meetingLink);
   const hasOnlineRoom = Boolean(current.hasMeetingLink) || hasMeetingLink;
   const hasRecordingLink = isMeetingLink(current.recordingLink);
-  const joinable = hasMeetingLink && !ended;
+  const cancelled = current.status === "Cancelled";
+  const joinable = hasMeetingLink && !ended && !cancelled;
   const index = slots.findIndex((s) => s.id === current.id);
   const number = current.classSessionNumber ?? (index >= 0 ? index + 1 : null);
   const total = slots.length || 1;
@@ -662,16 +663,22 @@ function ClassSessionSpace({
                           </a>
                           <span>
                             {" · "}
-                            {ended
-                              ? t("status.ended")
-                              : live
-                                ? t("status.live")
-                                : t("status.upcoming")}
+                            {cancelled
+                              ? t("status.cancelled")
+                              : ended
+                                ? t("status.ended")
+                                : live
+                                  ? t("status.live")
+                                  : t("status.upcoming")}
                           </span>
                         </>
                       ) : hasOnlineRoom ? (
                         `${t("online")} · ${
-                          ended ? t("status.ended") : t("status.upcoming")
+                          cancelled
+                            ? t("status.cancelled")
+                            : ended
+                              ? t("status.ended")
+                              : t("status.upcoming")
                         }`
                       ) : (
                         t("googleMeetWaiting")
@@ -695,7 +702,7 @@ function ClassSessionSpace({
                       {t("watchRecording")}
                     </a>
                   )}
-                  {hasOnlineRoom && !ended ? (
+                  {hasOnlineRoom && !ended && !cancelled ? (
                     <button
                       type="button"
                       disabled={!joinable}

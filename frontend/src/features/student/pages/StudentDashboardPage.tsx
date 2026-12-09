@@ -9,6 +9,7 @@ import type { ClassRecord } from "@/features/coordinator/types";
 import { sessionsApi } from "@/features/sessions/api/sessionsApi";
 import { assignmentsApi } from "@/features/assignments/api/assignmentsApi";
 import { aiPracticeApi } from "@/features/student/ai-practice/api/aiPracticeApi";
+import { dictationPracticeApi } from "@/features/student/dictation-practice/api/dictationPracticeApi";
 import { selfStudyApi } from "@/features/student/self-study/api/selfStudyApi";
 import { VOCAB_KEY, vocabApi } from "@/features/student/vocab/vocabApi";
 import type { Session } from "@/features/sessions/types";
@@ -162,7 +163,9 @@ export default function StudentDashboardPage() {
   const pond = usePond({ loadLeaderboard: false });
   const dolphin = pond.state?.dolphin ?? null;
   const dolphinStreak = dolphin?.checkInStreak ?? 0;
-  const fedToday = dolphin ? dolphin.dailyBurnGrams <= 0 : false;
+  const fedToday = dolphin
+    ? (dolphin.fedToday ?? (!dolphin.hungry && dolphin.dailyBurnGrams <= 0))
+    : false;
 
   // Lightweight cached queries for real CEFR level + live daily quest completion
   const aiResource = useQuery({
@@ -181,6 +184,19 @@ export default function StudentDashboardPage() {
     staleTime: 60_000,
     retry: false,
   });
+  const listeningResultsResource = useQuery({
+    queryKey: ["ai-practice", "listening-quiz-results"],
+    queryFn: () => aiPracticeApi.getListeningQuizResults(),
+    staleTime: 60_000,
+    retry: false,
+  });
+  const dictationHistoryResource = useQuery({
+    queryKey: ["dictation-practice", "history", 1, 5],
+    queryFn: ({ signal }) =>
+      dictationPracticeApi.getHistory({ pageNumber: 1, pageSize: 5 }, { signal }),
+    staleTime: 60_000,
+    retry: false,
+  });
 
   const {
     classes = [],
@@ -190,6 +206,9 @@ export default function StudentDashboardPage() {
   const aiContext = aiResource.data ?? null;
   const vocabOverview = vocabResource.data ?? null;
   const dailyPlan = dailyPlanResource.data ?? null;
+  const listeningResults = listeningResultsResource.data ?? null;
+  const dictationHistory = dictationHistoryResource.data ?? null;
+  const recentPondEntries = pond.state?.recentEntries ?? null;
 
   const currentLevel =
     aiContext?.placementLevel ??
@@ -266,6 +285,28 @@ export default function StudentDashboardPage() {
     const aiDoneToday = Boolean(
       aiContext?.weeklyActiveDays?.includes(todayWeekdayIdx),
     );
+    const listeningDoneToday = Boolean(
+      listeningResults?.some(
+        (item) =>
+          item.lastAttemptAt &&
+          vnDateKey(Date.parse(item.lastAttemptAt)) === today,
+      ),
+    );
+    const gamesDoneToday =
+      Boolean(
+        dictationHistory?.items?.some(
+          (item) =>
+            item.completedAt &&
+            vnDateKey(Date.parse(item.completedAt)) === today,
+        ),
+      ) ||
+      Boolean(
+        recentPondEntries?.some(
+          (entry) =>
+            entry.sourceType === "ArcadeGame" &&
+            vnDateKey(Date.parse(entry.createdAt)) === today,
+        ),
+      );
 
     return [
       {
@@ -310,7 +351,7 @@ export default function StudentDashboardPage() {
         hint: t("dailyQuest.listeningHint", {
           level: currentLevel ?? "A1",
         }),
-        done: false,
+        done: listeningDoneToday,
         to: "/student/learning?category=listening",
         zone: "practice",
       },
@@ -319,7 +360,7 @@ export default function StudentDashboardPage() {
         icon: "games",
         title: t("dailyQuest.gamesTitle"),
         hint: t("dailyQuest.gamesHint"),
-        done: false,
+        done: gamesDoneToday,
         to: "/student/games",
         zone: "practice",
       },
@@ -342,6 +383,10 @@ export default function StudentDashboardPage() {
     currentLevel,
     speakingLevel,
     aiContext,
+    listeningResults,
+    dictationHistory,
+    recentPondEntries,
+    today,
     todayWeekdayIdx,
     dolphinStreak,
     fedToday,
@@ -489,7 +534,7 @@ export default function StudentDashboardPage() {
   return (
     <>
       <style>{`
-        .rise>section,.rise>div>section,.rise>div>button{height:100%}
+        .rise>section,.rise>div:not([data-stack-column])>section,.rise>div>button{height:100%}
         @media (prefers-reduced-motion:no-preference){
           .rise{animation:home-rise .6s cubic-bezier(.2,.8,.3,1) both;animation-delay:calc(var(--i) * 70ms)}
         }

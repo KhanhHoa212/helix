@@ -154,7 +154,14 @@ public sealed class GoogleCalendarClient(HttpClient http, GoogleCalendarOptions 
             }
         }
         var eventPath = $"{basePath}/{eventId}";
-        using var patchRes = await SendAsync(HttpMethod.Patch, eventPath + "?conferenceDataVersion=1", access, patchBody, token, missingReason: "GoogleUnavailable");
+        using var patchRes = await SendAsync(HttpMethod.Patch, eventPath + "?conferenceDataVersion=1", access, patchBody, token, allowMissing: exists, missingReason: "GoogleUnavailable");
+        if (exists && patchRes.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Gone)
+        {
+            using var recreated = await SendAsync(HttpMethod.Post, basePath + "?conferenceDataVersion=1", access, createBodyWithMeet, token, missingReason: "GoogleUnavailable");
+            using var recreatedJson = await JsonDocument.ParseAsync(await recreated.Content.ReadAsStreamAsync(token), cancellationToken: token);
+            var recreatedEtag = recreatedJson.RootElement.GetProperty("etag").GetString()!;
+            return new(recreatedEtag, ReadMeet(recreatedJson.RootElement));
+        }
         using var patchJson = await JsonDocument.ParseAsync(await patchRes.Content.ReadAsStreamAsync(token), cancellationToken: token);
         var updatedEtag = patchJson.RootElement.GetProperty("etag").GetString()!;
         var meet = ReadMeet(patchJson.RootElement);

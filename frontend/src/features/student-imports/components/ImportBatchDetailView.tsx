@@ -801,13 +801,13 @@ export default function ImportBatchDetailView({
                     </div>
 
                     {row.matchedUserId ? (
-                      <span className="inline-flex w-fit items-center gap-1 rounded bg-slate-100 px-1.5 py-0.2 text-[10px] font-semibold text-slate-700">
+                      <span className="inline-flex w-fit items-center gap-1 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-700">
                         {t("imports:existingAccountBadge", {
                           id: row.matchedUserId,
                         })}
                       </span>
                     ) : row.createdUserId ? (
-                      <span className="inline-flex w-fit items-center gap-1 rounded bg-emerald-50 px-1.5 py-0.2 text-[10px] font-semibold text-emerald-800">
+                      <span className="inline-flex w-fit items-center gap-1 rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-800">
                         {t("imports:newAccountBadge", {
                           id: row.createdUserId,
                         })}

@@ -40,6 +40,8 @@ public class BulkImportUsersCommandHandlerTests
             .Callback<BulkImportRequest>(request => _importRequests.Add(request));
         _contextMock.Setup(c => c.BulkImportRequests).Returns(requestDbSetMock.Object);
 
+        _contextMock.Setup(c => c.ImportBatchRows).Returns(new List<ImportBatchRow>().BuildMockDbSet().Object);
+
         _currentUserMock.SetupGet(c => c.IsAuthenticated).Returns(true);
         _currentUserMock.SetupGet(c => c.UserId).Returns(ActorId.ToString());
 
@@ -66,6 +68,7 @@ public class BulkImportUsersCommandHandlerTests
             _auditScopeMock.Object,
             _urlMock.Object,
             clockMock.Object,
+            Mock.Of<IAppNotificationPublisher>(),
             Mock.Of<ILogger<BulkImportUsersCommandHandler>>());
     }
 
@@ -148,6 +151,7 @@ public class BulkImportUsersCommandHandlerTests
             auditScope,
             _urlMock.Object,
             Mock.Of<IDateTimeService>(),
+            Mock.Of<IAppNotificationPublisher>(),
             Mock.Of<ILogger<BulkImportUsersCommandHandler>>());
 
         _contextMock.Setup(c => c.Users).Returns(UsersWithAdmin().BuildMockDbSet().Object);
@@ -278,6 +282,7 @@ public class BulkImportUsersCommandHandlerTests
             new AuditScope { Current = auditLog },
             _urlMock.Object,
             BuildClock(),
+            Mock.Of<IAppNotificationPublisher>(),
             Mock.Of<ILogger<BulkImportUsersCommandHandler>>());
 
         var rows = new List<BulkImportUserRow>

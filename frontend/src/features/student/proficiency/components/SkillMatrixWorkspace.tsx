@@ -9,10 +9,10 @@ import {
   Headphones,
   Languages,
   LayoutList,
+  MessageSquare,
   Mic,
   PenLine,
   ShieldCheck,
-  Sparkles,
   SpellCheck,
   Target,
   TrendingUp,
@@ -305,9 +305,12 @@ export function SkillMatrixWorkspace({
               <p className="text-[11px] font-medium text-slate-500">
                 {row.level &&
                 row.level !== selfStudyBySkill.get(row.skill)!.practiceLevel
-                  ? `${row.level} → ${t("assessments:adaptive.profile.practisingTag", {
-                      level: selfStudyBySkill.get(row.skill)!.practiceLevel,
-                    })}`
+                  ? `${row.level} → ${t(
+                      "assessments:adaptive.profile.practisingTag",
+                      {
+                        level: selfStudyBySkill.get(row.skill)!.practiceLevel,
+                      },
+                    )}`
                   : t("assessments:adaptive.profile.practisingTag", {
                       level: selfStudyBySkill.get(row.skill)!.practiceLevel,
                     })}
@@ -549,452 +552,466 @@ export function SkillMatrixWorkspace({
           </div>
         </div>
       ) : (
-      /* Single Unified Split-Pane Card: crisp hairline border, compact balanced height */
-      <div className="grid lg:grid-cols-12 lg:min-h-[430px] rounded-2xl border border-slate-900/[0.08] bg-white shadow-[0_1px_2px_rgb(8,46,79,0.03)] overflow-hidden">
-        {/* Left Master List: Assessed rows + compact 2x2 unmeasured chip grid + coverage footer */}
-        <div className="lg:col-span-4 flex flex-col justify-between bg-slate-50/75 border-b lg:border-b-0 lg:border-r border-slate-100">
-          <div>
-            {measuredRows.length > 0 && (
-              <div>
-                <div className="flex items-center justify-between px-4 py-2 border-b border-slate-200/50">
-                  <span className="text-[11px] font-medium uppercase tracking-[0.06em] text-slate-400">
-                    {t("assessments:adaptive.profile.measuredGroup")}
-                  </span>
-                  <span className="text-[11px] font-semibold text-slate-500 tabular-nums">
-                    {measuredRows.length}
-                  </span>
-                </div>
-                <div className="divide-y divide-slate-200/45">
-                  {measuredRows.map((row) => renderMasterRow(row, false))}
-                </div>
-              </div>
-            )}
-
-            {otherRows.length > 0 && (
-              <div data-other-skills>
-                <div className="flex items-center justify-between px-4 py-2 border-y border-dashed border-slate-200/80">
-                  <span className="text-[11px] font-medium uppercase tracking-[0.06em] text-slate-400">
-                    {t("assessments:adaptive.profile.unmeasuredGroup")}
-                  </span>
-                  <span className="text-[11px] font-semibold text-slate-400 tabular-nums">
-                    {otherRows.length}
-                  </span>
-                </div>
-                <div className="grid grid-cols-2 gap-1.5 p-2.5">
-                  {otherRows.map((row) => renderOtherChip(row))}
-                </div>
-              </div>
-            )}
-          </div>
-
-          <div className="mt-auto border-t border-slate-200/60 bg-slate-50/90 px-4 py-3.5 space-y-2">
-            <div className="flex items-center justify-between text-xs">
-              <span className="font-medium text-slate-500">
-                {t("assessments:adaptive.profile.matrixCoverageTitle")}
-              </span>
-              <span className="font-semibold text-slate-800 tabular-nums">
-                {assessedCount}/{allRows.length}
-              </span>
-            </div>
-            <div className="flex items-center gap-1" aria-hidden>
-              {allRows.map((row) => (
-                <span
-                  key={row.skill}
-                  className={cn(
-                    "h-1.5 flex-1 rounded-full transition-colors",
-                    row.state === "measured" || row.state === "holding"
-                      ? "bg-brand-600"
-                      : row.state === "gathering"
-                        ? "bg-sky-300"
-                        : "bg-slate-200/90",
-                  )}
-                />
-              ))}
-            </div>
-            <p className="text-[11px] leading-4 text-slate-400">
-              {remainingCount > 0
-                ? t("assessments:adaptive.profile.matrixCoverageHint", {
-                    count: remainingCount,
-                  })
-                : t("assessments:adaptive.profile.matrixCoverageComplete")}
-            </p>
-          </div>
-        </div>
-
-        {/* Right Detail Inspector: Full breakdown seamlessly fills pane height */}
-        <article
-          key={activeRow.skill}
-          data-skill-detail={activeRow.skill}
-          className="lg:col-span-8 flex flex-col justify-between bg-white p-6 space-y-5"
-        >
-          {/* Detail Header */}
-          <div className="flex flex-wrap items-start justify-between gap-3 pb-4 border-b border-slate-100">
-            <div className="flex items-center gap-3.5 min-w-0">
-              <span
-                className={cn(
-                  "grid size-11 shrink-0 place-items-center rounded-xl",
-                  activeTheme.iconBg,
-                  activeTheme.iconColor,
-                )}
-              >
-                <ActiveIcon size={20} strokeWidth={1.75} aria-hidden />
-              </span>
-              <div className="min-w-0 space-y-0.5">
-                <div className="flex flex-wrap items-center gap-2.5">
-                  <h3 className="text-lg sm:text-xl font-bold tracking-[-0.02em] text-slate-950">
-                    {activeName}
-                  </h3>
-                  {activeRow.level && activeRow.state !== "gathering" && (
-                    <span className="rounded-md bg-brand-600 px-2 py-0.5 text-xs font-bold text-white tabular-nums">
-                      {activeRow.level}
+        /* Single Unified Split-Pane Card: crisp hairline border, compact balanced height */
+        <div className="grid lg:grid-cols-12 lg:min-h-[430px] rounded-2xl border border-slate-900/[0.08] bg-white shadow-[0_1px_2px_rgb(8,46,79,0.03)] overflow-hidden">
+          {/* Left Master List: Assessed rows + compact 2x2 unmeasured chip grid + coverage footer */}
+          <div className="lg:col-span-4 flex flex-col justify-between bg-slate-50/75 border-b lg:border-b-0 lg:border-r border-slate-100">
+            <div>
+              {measuredRows.length > 0 && (
+                <div>
+                  <div className="flex items-center justify-between px-4 py-2 border-b border-slate-200/50">
+                    <span className="text-[11px] font-medium uppercase tracking-[0.06em] text-slate-400">
+                      {t("assessments:adaptive.profile.measuredGroup")}
                     </span>
+                    <span className="text-[11px] font-semibold text-slate-500 tabular-nums">
+                      {measuredRows.length}
+                    </span>
+                  </div>
+                  <div className="divide-y divide-slate-200/45">
+                    {measuredRows.map((row) => renderMasterRow(row, false))}
+                  </div>
+                </div>
+              )}
+
+              {otherRows.length > 0 && (
+                <div data-other-skills>
+                  <div className="flex items-center justify-between px-4 py-2 border-y border-dashed border-slate-200/80">
+                    <span className="text-[11px] font-medium uppercase tracking-[0.06em] text-slate-400">
+                      {t("assessments:adaptive.profile.unmeasuredGroup")}
+                    </span>
+                    <span className="text-[11px] font-semibold text-slate-400 tabular-nums">
+                      {otherRows.length}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-1.5 p-2.5">
+                    {otherRows.map((row) => renderOtherChip(row))}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div className="mt-auto border-t border-slate-200/60 bg-slate-50/90 px-4 py-3.5 space-y-2">
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-medium text-slate-500">
+                  {t("assessments:adaptive.profile.matrixCoverageTitle")}
+                </span>
+                <span className="font-semibold text-slate-800 tabular-nums">
+                  {assessedCount}/{allRows.length}
+                </span>
+              </div>
+              <div className="flex items-center gap-1" aria-hidden>
+                {allRows.map((row) => (
+                  <span
+                    key={row.skill}
+                    className={cn(
+                      "h-1.5 flex-1 rounded-full transition-colors",
+                      row.state === "measured" || row.state === "holding"
+                        ? "bg-brand-600"
+                        : row.state === "gathering"
+                          ? "bg-sky-300"
+                          : "bg-slate-200/90",
+                    )}
+                  />
+                ))}
+              </div>
+              <p className="text-[11px] leading-4 text-slate-400">
+                {remainingCount > 0
+                  ? t("assessments:adaptive.profile.matrixCoverageHint", {
+                      count: remainingCount,
+                    })
+                  : t("assessments:adaptive.profile.matrixCoverageComplete")}
+              </p>
+            </div>
+          </div>
+
+          {/* Right Detail Inspector: Full breakdown seamlessly fills pane height */}
+          <article
+            key={activeRow.skill}
+            data-skill-detail={activeRow.skill}
+            className="lg:col-span-8 flex flex-col justify-between bg-white p-6 space-y-5"
+          >
+            {/* Detail Header */}
+            <div className="flex flex-wrap items-start justify-between gap-3 pb-4 border-b border-slate-100">
+              <div className="flex items-center gap-3.5 min-w-0">
+                <span
+                  className={cn(
+                    "grid size-11 shrink-0 place-items-center rounded-xl",
+                    activeTheme.iconBg,
+                    activeTheme.iconColor,
                   )}
-                  {activeRow.state === "measured" && activeBasis ? (
-                    <VerdictBadge verdict={activeBasis.verdict} />
-                  ) : (
-                    <span
-                      className={cn(
-                        "inline-flex items-center gap-1.5 text-xs font-medium",
-                        STATE_STYLE[activeRow.state].text,
-                      )}
-                    >
+                >
+                  <ActiveIcon size={20} strokeWidth={1.75} aria-hidden />
+                </span>
+                <div className="min-w-0 space-y-0.5">
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <h3 className="text-lg sm:text-xl font-bold tracking-[-0.02em] text-slate-950">
+                      {activeName}
+                    </h3>
+                    {activeRow.level && activeRow.state !== "gathering" && (
+                      <span className="rounded-md bg-brand-600 px-2 py-0.5 text-xs font-bold text-white tabular-nums">
+                        {activeRow.level}
+                      </span>
+                    )}
+                    {activeRow.state === "measured" && activeBasis ? (
+                      <VerdictBadge verdict={activeBasis.verdict} />
+                    ) : (
                       <span
                         className={cn(
-                          "size-1.5 shrink-0 rounded-full",
-                          STATE_STYLE[activeRow.state].dot,
+                          "inline-flex items-center gap-1.5 text-xs font-medium",
+                          STATE_STYLE[activeRow.state].text,
                         )}
-                        aria-hidden
-                      />
-                      <span>
-                        {t(
-                          `assessments:adaptive.profile.state.${activeRow.state}`,
-                        )}
+                      >
+                        <span
+                          className={cn(
+                            "size-1.5 shrink-0 rounded-full",
+                            STATE_STYLE[activeRow.state].dot,
+                          )}
+                          aria-hidden
+                        />
+                        <span>
+                          {t(
+                            `assessments:adaptive.profile.state.${activeRow.state}`,
+                          )}
+                        </span>
                       </span>
-                    </span>
+                    )}
+                  </div>
+                  {activeRow.level && (
+                    <p className="text-xs font-medium text-slate-400">
+                      {t(
+                        `assessments:adaptive.profile.levelTitle.${activeRow.level}`,
+                        { defaultValue: activeRow.level },
+                      )}
+                    </p>
                   )}
                 </div>
-                {activeRow.level && (
-                  <p className="text-xs font-medium text-slate-400">
-                    {t(
-                      `assessments:adaptive.profile.levelTitle.${activeRow.level}`,
-                      { defaultValue: activeRow.level },
-                    )}
-                  </p>
-                )}
               </div>
-            </div>
 
-            {/* Only show header CTA for measured skills; unmeasured skills have a single centered CTA below */}
-            {activeRow.level &&
-              activePracticeTo &&
-              activePracticeLabelKey &&
-              (() => {
-                const selfStudyState = selfStudyBySkill.get(activeRow.skill);
-                if (
-                  selfStudyState?.available &&
-                  onStartPractice &&
-                  (activeRow.skill === "Grammar" ||
-                    activeRow.skill === "Vocabulary" ||
-                    activeRow.skill === "Reading")
-                ) {
-                  const targetSkill = activeRow.skill;
-                  const busy = startingSkill === targetSkill;
+              {/* Only show header CTA for measured skills; unmeasured skills have a single centered CTA below */}
+              {activeRow.level &&
+                activePracticeTo &&
+                activePracticeLabelKey &&
+                (() => {
+                  const selfStudyState = selfStudyBySkill.get(activeRow.skill);
+                  if (
+                    selfStudyState?.available &&
+                    onStartPractice &&
+                    (activeRow.skill === "Grammar" ||
+                      activeRow.skill === "Vocabulary" ||
+                      activeRow.skill === "Reading")
+                  ) {
+                    const targetSkill = activeRow.skill;
+                    const busy = startingSkill === targetSkill;
+                    return (
+                      <button
+                        type="button"
+                        disabled={Boolean(startingSkill)}
+                        onClick={() => onStartPractice(targetSkill)}
+                        className="group inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg bg-brand-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-brand-700 active:scale-[0.985] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/35 disabled:opacity-60"
+                      >
+                        <span>{t(activePracticeLabelKey)}</span>
+                        <ArrowRight
+                          size={13}
+                          strokeWidth={1.75}
+                          className={cn(
+                            "transition-transform duration-150 group-hover:translate-x-0.5",
+                            busy && "animate-pulse",
+                          )}
+                          aria-hidden
+                        />
+                      </button>
+                    );
+                  }
                   return (
-                    <button
-                      type="button"
-                      disabled={Boolean(startingSkill)}
-                      onClick={() => onStartPractice(targetSkill)}
-                      className="group inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg bg-brand-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-brand-700 active:scale-[0.985] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/35 disabled:opacity-60"
+                    <Link
+                      to={activePracticeTo}
+                      className="group inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-slate-200/90 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 hover:border-brand-300 hover:text-brand-700 active:scale-[0.985] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/35"
                     >
                       <span>{t(activePracticeLabelKey)}</span>
                       <ArrowRight
                         size={13}
                         strokeWidth={1.75}
-                        className={cn(
-                          "transition-transform duration-150 group-hover:translate-x-0.5",
-                          busy && "animate-pulse",
-                        )}
+                        className="transition-transform duration-150 group-hover:translate-x-0.5"
                         aria-hidden
                       />
-                    </button>
+                    </Link>
                   );
-                }
-                return (
-                  <Link
-                    to={activePracticeTo}
-                    className="group inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-slate-200/90 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 hover:border-brand-300 hover:text-brand-700 active:scale-[0.985] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/35"
-                  >
-                    <span>{t(activePracticeLabelKey)}</span>
-                    <ArrowRight
-                      size={13}
-                      strokeWidth={1.75}
-                      className="transition-transform duration-150 group-hover:translate-x-0.5"
-                      aria-hidden
-                    />
-                  </Link>
-                );
-              })()}
-          </div>
+                })()}
+            </div>
 
-          {/* Detail Body — 3 clean visual zones instead of 7 stacked borders */}
-          {activeRow.level ? (
-            <div className="flex-1 space-y-4">
-              {/* Zone 1: Side-by-side Assessed Level vs Self-Study Progress */}
-              {(() => {
-                const selfStudyState = selfStudyBySkill.get(activeRow.skill);
-                const hasPractice = Boolean(
-                  selfStudyState?.available && selfStudyState.levelProgress,
-                );
-                const visual = hasPractice
-                  ? computeLevelProgressVisual(selfStudyState!.levelProgress!)
-                  : null;
-                const skillTheme = hasPractice
-                  ? SELF_STUDY_SKILL_THEMES[
-                      selfStudyState!.skill as SelfStudySkill
-                    ]
-                  : null;
-                const barFill =
-                  visual?.tone === "amber"
-                    ? "bg-amber-500"
-                    : visual?.tone === "emerald"
-                      ? "bg-emerald-500"
-                      : (skillTheme?.barFill ?? "bg-brand-600");
-                const isRetakeReady = Boolean(
-                  selfStudyState?.levelProgress?.readyForPlacementRetake,
-                );
+            {/* Detail Body — 3 clean visual zones instead of 7 stacked borders */}
+            {activeRow.level ? (
+              <div className="flex-1 space-y-4">
+                {/* Zone 1: Side-by-side Assessed Level vs Self-Study Progress */}
+                {(() => {
+                  const selfStudyState = selfStudyBySkill.get(activeRow.skill);
+                  const hasPractice = Boolean(
+                    selfStudyState?.available && selfStudyState.levelProgress,
+                  );
+                  const visual = hasPractice
+                    ? computeLevelProgressVisual(selfStudyState!.levelProgress!)
+                    : null;
+                  const skillTheme = hasPractice
+                    ? SELF_STUDY_SKILL_THEMES[
+                        selfStudyState!.skill as SelfStudySkill
+                      ]
+                    : null;
+                  const barFill =
+                    visual?.tone === "amber"
+                      ? "bg-amber-500"
+                      : visual?.tone === "emerald"
+                        ? "bg-emerald-500"
+                        : (skillTheme?.barFill ?? "bg-brand-600");
+                  const isRetakeReady = Boolean(
+                    selfStudyState?.levelProgress?.readyForPlacementRetake,
+                  );
 
-                return (
-                  <div
-                    className={cn(
-                      "grid gap-3",
-                      hasPractice ? "md:grid-cols-2" : "grid-cols-1",
-                    )}
-                  >
-                    {/* Left tile: Assessed placement level + evidence date */}
-                    <div className="flex flex-col justify-between gap-2.5 rounded-xl border border-slate-200/75 bg-slate-50/55 p-3.5">
-                      <div className="space-y-2">
-                        <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                          {t("assessments:adaptive.profile.assessedLevelLabel")}
-                        </p>
-                        <SkillLevelTrack
-                          level={activeRow.level}
-                          label={activeTrackLabel}
-                          announce={false}
-                        />
-                      </div>
-
-                      <div className="flex items-center gap-1.5 pt-1 text-[11px] text-slate-500 min-w-0">
-                        <ShieldCheck
-                          size={13}
-                          strokeWidth={1.75}
-                          className="shrink-0 text-emerald-600"
-                          aria-hidden
-                        />
-                        <span className="truncate font-medium">
-                          {t(
-                            `assessments:adaptive.profile.evidence.${confidenceStep(activeRow.confidence)}`,
-                          )}
-                          {activeSource && activeRow.measuredAt
-                            ? ` · ${t("assessments:adaptive.profile.measuredBy", {
-                                source: activeSource,
-                                date: formatDate(activeRow.measuredAt),
-                              })}`
-                            : ""}
-                        </span>
-                      </div>
-                    </div>
-
-                    {/* Right tile: Independent self-study level progress */}
-                    {hasPractice && selfStudyState?.levelProgress && visual && (
-                      <div
-                        className={cn(
-                          "flex flex-col justify-between gap-2 rounded-xl border p-3.5 text-xs",
-                          isRetakeReady
-                            ? "border-amber-200/90 bg-amber-50/60 text-amber-950"
-                            : "border-sky-200/70 bg-sky-50/45 text-slate-700",
-                        )}
-                      >
+                  return (
+                    <div
+                      className={cn(
+                        "grid gap-3",
+                        hasPractice ? "md:grid-cols-2" : "grid-cols-1",
+                      )}
+                    >
+                      {/* Left tile: Assessed placement level + evidence date */}
+                      <div className="flex flex-col justify-between gap-2.5 rounded-xl border border-slate-200/75 bg-slate-50/55 p-3.5">
                         <div className="space-y-2">
-                          <div className="flex flex-wrap items-center justify-between gap-1.5">
-                            <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-brand-900">
-                              <TrendingUp
-                                size={13}
-                                strokeWidth={1.75}
-                                className={
-                                  isRetakeReady
-                                    ? "shrink-0 text-amber-600"
-                                    : "shrink-0 text-brand-600"
-                                }
-                                aria-hidden
-                              />
-                              <span>
-                                {t(
-                                  "assessments:adaptive.profile.practiceProgressTitle",
-                                )}
-                              </span>
-                            </span>
-                            <span
-                              className={cn(
-                                "rounded-full border px-2 py-0.5 text-[11px] font-bold tabular-nums",
-                                skillTheme
-                                  ? cn(skillTheme.badgeBg, skillTheme.badgeText)
-                                  : "border-brand-200 bg-white text-brand-800",
-                              )}
-                            >
-                              {t("assessments:adaptive.profile.practisingTag", {
-                                level: selfStudyState.practiceLevel,
-                              })}
-                            </span>
-                          </div>
-
-                          <div
-                            aria-hidden
-                            className="h-1.5 w-full overflow-hidden rounded-full bg-white/90 border border-slate-200/50"
-                          >
-                            <div
-                              className={cn(
-                                "h-full rounded-full transition-all duration-300",
-                                barFill,
-                              )}
-                              style={{
-                                width: `${Math.max(visual.percent, visual.percent > 0 ? 6 : 0)}%`,
-                              }}
-                            />
-                          </div>
-
-                          <p className="text-[11px] leading-4 text-slate-600">
-                            {levelProgressText(
-                              selfStudyState.levelProgress,
-                              (key, options) => t(key, options),
+                          <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                            {t(
+                              "assessments:adaptive.profile.assessedLevelLabel",
                             )}
                           </p>
+                          <SkillLevelTrack
+                            level={activeRow.level}
+                            label={activeTrackLabel}
+                            announce={false}
+                          />
                         </div>
 
-                        <p
-                          className={cn(
-                            "text-[11px] font-semibold tabular-nums",
-                            isRetakeReady
-                              ? "text-amber-800"
-                              : "text-brand-700",
-                          )}
-                        >
-                          {t(visual.labelKey, visual.values)}
-                        </p>
+                        <div className="flex items-center gap-1.5 pt-1 text-[11px] text-slate-500 min-w-0">
+                          <ShieldCheck
+                            size={13}
+                            strokeWidth={1.75}
+                            className="shrink-0 text-emerald-600"
+                            aria-hidden
+                          />
+                          <span className="truncate font-medium">
+                            {t(
+                              `assessments:adaptive.profile.evidence.${confidenceStep(activeRow.confidence)}`,
+                            )}
+                            {activeSource && activeRow.measuredAt
+                              ? ` · ${t(
+                                  "assessments:adaptive.profile.measuredBy",
+                                  {
+                                    source: activeSource,
+                                    date: formatDate(activeRow.measuredAt),
+                                  },
+                                )}`
+                              : ""}
+                          </span>
+                        </div>
                       </div>
-                    )}
-                  </div>
-                );
-              })()}
 
-              {activeRow.state === "holding" && activeRow.heldLevel && (
-                <p className="flex items-start sm:items-center gap-2.5 rounded-xl border-l-[3px] border-l-amber-400 bg-amber-50/70 px-3.5 py-2.5 text-xs text-amber-950">
-                  <Clock
-                    size={14}
-                    strokeWidth={1.75}
-                    className="mt-0.5 sm:mt-0 shrink-0 text-amber-600"
-                    aria-hidden
-                  />
-                  <span className="font-medium leading-5">
-                    {t("assessments:adaptive.profile.heldNote", {
-                      level: activeRow.heldLevel,
-                    })}
-                  </span>
-                </p>
-              )}
+                      {/* Right tile: Independent self-study level progress */}
+                      {hasPractice &&
+                        selfStudyState?.levelProgress &&
+                        visual && (
+                          <div
+                            className={cn(
+                              "flex flex-col justify-between gap-2 rounded-xl border p-3.5 text-xs",
+                              isRetakeReady
+                                ? "border-amber-200/90 bg-amber-50/60 text-amber-950"
+                                : "border-sky-200/70 bg-sky-50/45 text-slate-700",
+                            )}
+                          >
+                            <div className="space-y-2">
+                              <div className="flex flex-wrap items-center justify-between gap-1.5">
+                                <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-brand-900">
+                                  <TrendingUp
+                                    size={13}
+                                    strokeWidth={1.75}
+                                    className={
+                                      isRetakeReady
+                                        ? "shrink-0 text-amber-600"
+                                        : "shrink-0 text-brand-600"
+                                    }
+                                    aria-hidden
+                                  />
+                                  <span>
+                                    {t(
+                                      "assessments:adaptive.profile.practiceProgressTitle",
+                                    )}
+                                  </span>
+                                </span>
+                                <span
+                                  className={cn(
+                                    "rounded-full border px-2 py-0.5 text-[11px] font-bold tabular-nums",
+                                    skillTheme
+                                      ? cn(
+                                          skillTheme.badgeBg,
+                                          skillTheme.badgeText,
+                                        )
+                                      : "border-brand-200 bg-white text-brand-800",
+                                  )}
+                                >
+                                  {t(
+                                    "assessments:adaptive.profile.practisingTag",
+                                    {
+                                      level: selfStudyState.practiceLevel,
+                                    },
+                                  )}
+                                </span>
+                              </div>
 
-              {/* Zone 2: Unified flat editorial assessment */}
-              <SkillAssessment
-                assessment={activeAssessment}
-                basis={activeBasis}
-                writing={writing}
-              />
+                              <div
+                                aria-hidden
+                                className="h-1.5 w-full overflow-hidden rounded-full bg-white/90 border border-slate-200/50"
+                              >
+                                <div
+                                  className={cn(
+                                    "h-full rounded-full transition-all duration-300",
+                                    barFill,
+                                  )}
+                                  style={{
+                                    width: `${Math.max(visual.percent, visual.percent > 0 ? 6 : 0)}%`,
+                                  }}
+                                />
+                              </div>
 
-              {/* Zone 3: Collapsible technical evidence breakdown */}
-              <SkillBasisPanel
-                basis={activeBasis}
-                currentLevel={activeRow.level}
-                defaultOpen={false}
-              />
-            </div>
-          ) : (
-            <div className="flex-1 flex flex-col items-center justify-center rounded-xl bg-slate-50/70 px-6 py-8 text-center space-y-5">
-              <span
-                className={cn(
-                  "grid size-12 place-items-center rounded-xl",
-                  activeTheme.iconBg,
-                  activeTheme.iconColor,
-                )}
-              >
-                <Sparkles size={20} strokeWidth={1.75} aria-hidden />
-              </span>
-              <div className="space-y-1.5 max-w-md mx-auto">
-                <p className="text-sm font-semibold text-slate-900">
-                  {activeRow.state === "gathering"
-                    ? t("assessments:adaptive.profile.gatheringNote")
-                    : t("assessments:adaptive.profile.unmeasuredNote")}
-                </p>
-                <p className="text-xs leading-5 text-slate-500">
-                  {t("assessments:adaptive.profile.unlockSkillHint")}
-                </p>
-              </div>
+                              <p className="text-[11px] leading-4 text-slate-600">
+                                {levelProgressText(
+                                  selfStudyState.levelProgress,
+                                  (key, options) => t(key, options),
+                                )}
+                              </p>
+                            </div>
 
-              <div className="grid w-full max-w-lg grid-cols-1 gap-2 sm:grid-cols-3">
-                <div className="flex items-center justify-center gap-2 rounded-lg bg-white px-3 py-2.5 text-xs font-medium text-slate-600 shadow-[0_1px_2px_rgb(8,46,79,0.04)]">
-                  <Award
-                    size={14}
-                    strokeWidth={1.75}
-                    className="shrink-0 text-brand-600"
-                    aria-hidden
-                  />
-                  <span>
-                    {t("assessments:adaptive.profile.unlockBenefits.cefr")}
-                  </span>
-                </div>
-                <div className="flex items-center justify-center gap-2 rounded-lg bg-white px-3 py-2.5 text-xs font-medium text-slate-600 shadow-[0_1px_2px_rgb(8,46,79,0.04)]">
-                  <Sparkles
-                    size={14}
-                    strokeWidth={1.75}
-                    className="shrink-0 text-sky-600"
-                    aria-hidden
-                  />
-                  <span>
-                    {t("assessments:adaptive.profile.unlockBenefits.feedback")}
-                  </span>
-                </div>
-                <div className="flex items-center justify-center gap-2 rounded-lg bg-white px-3 py-2.5 text-xs font-medium text-slate-600 shadow-[0_1px_2px_rgb(8,46,79,0.04)]">
-                  <Target
-                    size={14}
-                    strokeWidth={1.75}
-                    className="shrink-0 text-amber-600"
-                    aria-hidden
-                  />
-                  <span>
-                    {t("assessments:adaptive.profile.unlockBenefits.topics")}
-                  </span>
-                </div>
-              </div>
+                            <p
+                              className={cn(
+                                "text-[11px] font-semibold tabular-nums",
+                                isRetakeReady
+                                  ? "text-amber-800"
+                                  : "text-brand-700",
+                              )}
+                            >
+                              {t(visual.labelKey, visual.values)}
+                            </p>
+                          </div>
+                        )}
+                    </div>
+                  );
+                })()}
 
-              {activePracticeTo && activePracticeLabelKey && (
-                <div className="pt-0.5">
-                  <Link
-                    to={activePracticeTo}
-                    className="group inline-flex items-center gap-1.5 rounded-xl bg-brand-600 px-5 py-2.5 text-xs font-semibold text-white shadow-xs hover:bg-brand-700 active:scale-[0.985] transition-all"
-                  >
-                    <span>{t(activePracticeLabelKey)}</span>
-                    <ArrowRight
-                      size={13}
+                {activeRow.state === "holding" && activeRow.heldLevel && (
+                  <p className="flex items-start sm:items-center gap-2.5 rounded-xl border-l-[3px] border-l-amber-400 bg-amber-50/70 px-3.5 py-2.5 text-xs text-amber-950">
+                    <Clock
+                      size={14}
                       strokeWidth={1.75}
-                      className="transition-transform duration-150 group-hover:translate-x-0.5"
+                      className="mt-0.5 sm:mt-0 shrink-0 text-amber-600"
                       aria-hidden
                     />
-                  </Link>
-                </div>
-              )}
-            </div>
-          )}
+                    <span className="font-medium leading-5">
+                      {t("assessments:adaptive.profile.heldNote", {
+                        level: activeRow.heldLevel,
+                      })}
+                    </span>
+                  </p>
+                )}
 
-        </article>
-      </div>
+                {/* Zone 2: Unified flat editorial assessment */}
+                <SkillAssessment
+                  assessment={activeAssessment}
+                  basis={activeBasis}
+                  writing={writing}
+                />
+
+                {/* Zone 3: Collapsible technical evidence breakdown */}
+                <SkillBasisPanel
+                  basis={activeBasis}
+                  currentLevel={activeRow.level}
+                  defaultOpen={false}
+                />
+              </div>
+            ) : (
+              <div className="flex-1 flex flex-col items-center justify-center rounded-xl bg-slate-50/70 px-6 py-8 text-center space-y-5">
+                <span
+                  className={cn(
+                    "grid size-12 place-items-center rounded-xl",
+                    activeTheme.iconBg,
+                    activeTheme.iconColor,
+                  )}
+                >
+                  <Compass size={20} strokeWidth={1.75} aria-hidden />
+                </span>
+                <div className="space-y-1.5 max-w-md mx-auto">
+                  <p className="text-sm font-semibold text-slate-900">
+                    {activeRow.state === "gathering"
+                      ? t("assessments:adaptive.profile.gatheringNote")
+                      : t("assessments:adaptive.profile.unmeasuredNote")}
+                  </p>
+                  <p className="text-xs leading-5 text-slate-500">
+                    {t("assessments:adaptive.profile.unlockSkillHint")}
+                  </p>
+                </div>
+
+                <div className="grid w-full max-w-lg grid-cols-1 gap-2 sm:grid-cols-3">
+                  <div className="flex items-center justify-center gap-2 rounded-lg bg-white px-3 py-2.5 text-xs font-medium text-slate-600 shadow-[0_1px_2px_rgb(8,46,79,0.04)]">
+                    <Award
+                      size={14}
+                      strokeWidth={1.75}
+                      className="shrink-0 text-brand-600"
+                      aria-hidden
+                    />
+                    <span>
+                      {t("assessments:adaptive.profile.unlockBenefits.cefr")}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-center gap-2 rounded-lg bg-white px-3 py-2.5 text-xs font-medium text-slate-600 shadow-[0_1px_2px_rgb(8,46,79,0.04)]">
+                    <MessageSquare
+                      size={14}
+                      strokeWidth={1.75}
+                      className="shrink-0 text-sky-600"
+                      aria-hidden
+                    />
+                    <span>
+                      {t(
+                        "assessments:adaptive.profile.unlockBenefits.feedback",
+                      )}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-center gap-2 rounded-lg bg-white px-3 py-2.5 text-xs font-medium text-slate-600 shadow-[0_1px_2px_rgb(8,46,79,0.04)]">
+                    <Target
+                      size={14}
+                      strokeWidth={1.75}
+                      className="shrink-0 text-amber-600"
+                      aria-hidden
+                    />
+                    <span>
+                      {t("assessments:adaptive.profile.unlockBenefits.topics")}
+                    </span>
+                  </div>
+                </div>
+
+                {activePracticeTo && activePracticeLabelKey && (
+                  <div className="pt-0.5">
+                    <Link
+                      to={activePracticeTo}
+                      className="group inline-flex items-center gap-1.5 rounded-xl bg-brand-600 px-5 py-2.5 text-xs font-semibold text-white shadow-xs hover:bg-brand-700 active:scale-[0.985] transition-all"
+                    >
+                      <span>{t(activePracticeLabelKey)}</span>
+                      <ArrowRight
+                        size={13}
+                        strokeWidth={1.75}
+                        className="transition-transform duration-150 group-hover:translate-x-0.5"
+                        aria-hidden
+                      />
+                    </Link>
+                  </div>
+                )}
+              </div>
+            )}
+          </article>
+        </div>
       )}
     </section>
   );

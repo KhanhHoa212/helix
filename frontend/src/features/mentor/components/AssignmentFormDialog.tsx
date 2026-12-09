@@ -19,7 +19,7 @@ import {
   CheckCircle2,
   FileDown,
   AlertCircle,
-  Sparkles,
+  FileSearch,
   Minus,
   Plus,
 } from "lucide-react";
@@ -1054,7 +1054,7 @@ export default function AssignmentFormDialog({
                     />
 
                     <p className="flex items-start gap-1.5 text-xs leading-5 text-ink-muted">
-                      <Sparkles
+                      <FileSearch
                         className="mt-0.5 h-3.5 w-3.5 shrink-0 text-brand-700"
                         aria-hidden="true"
                       />
@@ -1079,7 +1079,7 @@ export default function AssignmentFormDialog({
                   <div className="min-h-[110px] rounded-xl border border-line bg-surface-muted p-3 space-y-2.5">
                     <div className="flex items-center justify-between gap-3">
                       <div className="flex items-center gap-2.5 min-w-0">
-                        <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-white border border-brand-200 text-brand-700 shrink-0 shadow-2xs">
+                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-brand-200 bg-surface text-brand-700">
                           <FileText className="h-5 w-5" />
                         </div>
                         <div className="min-w-0">
@@ -1099,7 +1099,7 @@ export default function AssignmentFormDialog({
                           type="button"
                           disabled={busy}
                           onClick={() => handleFileSelect(null)}
-                          className="p-1.5 rounded-lg hover:bg-white text-ink-muted hover:text-red-700 transition-colors cursor-pointer"
+                          className="cursor-pointer rounded-lg p-1.5 text-ink-muted transition-colors hover:bg-surface hover:text-red-700"
                           title={mentorText("removeFile")}
                         >
                           <X className="h-4 w-4" />
@@ -1320,7 +1320,7 @@ export default function AssignmentFormDialog({
             {!publishedEditing && (
               <>
                 <div className="pt-2 border-t border-line/60">
-                  <div className="rounded-xl border border-line bg-surface-2/70 divide-y divide-line/70">
+                  <div className="rounded-xl border border-line bg-surface-muted/70 divide-y divide-line/70">
                     <SettingSwitchRow
                       id="assignment-allow-resubmission"
                       label={mentorText("allowResubmissionBeforeDeadline")}
@@ -1337,7 +1337,7 @@ export default function AssignmentFormDialog({
                       }
                     >
                       {form.allowResubmission && (
-                        <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line bg-white px-3 py-2">
+                        <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-surface px-3 py-2">
                           <label
                             htmlFor="assignment-max-resubmissions"
                             className="text-xs font-medium text-ink"
@@ -1347,7 +1347,7 @@ export default function AssignmentFormDialog({
                               ({MIN_RESUBMISSIONS}–{MAX_RESUBMISSIONS})
                             </span>
                           </label>
-                          <div className="inline-flex items-center overflow-hidden rounded-lg border border-line-dark bg-white shadow-2xs">
+                          <div className="inline-flex items-center overflow-hidden rounded-xl border border-line-dark bg-surface">
                             <button
                               type="button"
                               aria-label={mentorText(

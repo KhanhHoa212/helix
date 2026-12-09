@@ -1,15 +1,17 @@
 import {
   forwardRef,
+  useEffect,
   useImperativeHandle,
   useRef,
   useState,
   type KeyboardEvent,
 } from "react";
-import { Send, Square } from "lucide-react";
+import { ArrowUp, Square } from "lucide-react";
 import { useTranslation } from "@/shared/i18n";
 import { cn } from "@/shared/utils/cn";
 
 export const MAX_MESSAGE_LENGTH = 1000;
+const SHOW_COUNTER_FROM = 700;
 
 export interface AssistantComposerHandle {
   fill(value: string): void;
@@ -18,33 +20,48 @@ export interface AssistantComposerHandle {
 const AssistantComposer = forwardRef<
   AssistantComposerHandle,
   {
-    /** A turn is running: the box is read-only until it ends. */
+    /** A turn is running: input stays editable so the user can draft their next prompt while waiting. */
     busy: boolean;
     /** The conversation cannot take another message (class already created, server not configured). */
     locked: boolean;
     lockedHint?: string;
+    placeholderOverride?: string;
     /** Resolves true when the message went through; only then is the text cleared. */
     onSend(text: string): Promise<boolean>;
-    /** Present while the running turn can be cancelled: the send button is then a stop button. */
+    /** Present while the running turn can be cancelled: the action button turns into a Stop button. */
     onStop?: () => void;
   }
 >(function AssistantComposer(
-  { busy, locked, lockedHint, onSend, onStop },
+  { busy, locked, lockedHint, placeholderOverride, onSend, onStop },
   ref,
 ) {
   const { t } = useTranslation("classAssistant");
   const [text, setText] = useState("");
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
+  // Auto-grow textarea cleanly from 1 line up to max-h-40 (160px).
+  useEffect(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
+  }, [text]);
+
   useImperativeHandle(ref, () => ({
     fill(value: string) {
       setText(value);
-      inputRef.current?.focus();
+      window.requestAnimationFrame(() => {
+        const el = inputRef.current;
+        if (!el) return;
+        el.focus();
+        el.setSelectionRange(value.length, value.length);
+      });
     },
   }));
 
   const length = text.length;
   const tooLong = length > MAX_MESSAGE_LENGTH;
+  const showCounter = length >= SHOW_COUNTER_FROM || tooLong;
   const canSend = !busy && !locked && !tooLong && text.trim().length > 0;
 
   const submit = async () => {
@@ -69,41 +86,45 @@ const AssistantComposer = forwardRef<
   };
 
   return (
-    <div className="border-t border-brand-100/90 bg-white px-3.5 pb-3 pt-2.5">
+    <div className="shrink-0 border-t border-line bg-surface px-3.5 py-3">
       {locked && lockedHint ? (
-        <p className="mb-2 text-xs font-medium text-ink-muted" role="status">
+        <p
+          className="m-0 mb-2 text-xs font-medium text-ink-muted"
+          role="status"
+        >
           {lockedHint}
         </p>
       ) : null}
+
       <div
         className={cn(
-          "flex items-end gap-2 rounded-2xl border border-slate-200/90 bg-slate-50/70 p-2 transition-all duration-150 focus-within:border-brand-400 focus-within:bg-white focus-within:shadow-[0_2px_10px_rgb(13_121_199_/_0.08)] focus-within:ring-2 focus-within:ring-brand-500/20",
+          "flex items-end gap-2 rounded-2xl border border-line-dark bg-surface-muted/50 p-1.5 transition-all duration-150 focus-within:border-brand-500 focus-within:bg-surface focus-within:ring-2 focus-within:ring-brand-500/20",
           tooLong &&
-            "border-red-300 bg-[#fff7f6] focus-within:border-red-400 focus-within:ring-red-500/20",
-          locked && "bg-slate-100/80 opacity-85",
+            "border-rose-500/60 bg-rose-500/[0.06] focus-within:border-rose-500 focus-within:ring-rose-500/20",
+          locked && "opacity-70",
         )}
       >
         <textarea
           ref={inputRef}
           value={text}
-          rows={2}
-          readOnly={busy}
+          rows={1}
           disabled={locked}
           aria-label={t("composer.label")}
-          placeholder={t("composer.placeholder")}
+          placeholder={placeholderOverride ?? t("composer.placeholder")}
           onChange={(event) => setText(event.target.value)}
           onKeyDown={onKeyDown}
-          className="max-h-32 min-h-[44px] flex-1 resize-none border-0 bg-transparent px-1.5 py-1 text-sm text-ink outline-none placeholder:text-ink-subtle disabled:cursor-not-allowed"
+          className="max-h-40 min-h-[36px] flex-1 resize-none border-0 bg-transparent px-2.5 py-1.5 text-sm leading-6 text-ink outline-none placeholder:text-ink-subtle disabled:cursor-not-allowed"
         />
+
         {busy && onStop ? (
           <button
             type="button"
             onClick={onStop}
             aria-label={t("composer.stop")}
             title={t("composer.stop")}
-            className="grid h-10 w-10 shrink-0 cursor-pointer place-items-center rounded-xl border border-slate-300 bg-white text-ink shadow-2xs transition-all duration-150 hover:border-red-300 hover:bg-[#fff7f6] hover:text-[var(--red-700)] active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2"
+            className="grid size-9 shrink-0 cursor-pointer place-items-center rounded-xl bg-ink text-surface transition-opacity hover:opacity-85 active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-1"
           >
-            <Square size={14} fill="currentColor" aria-hidden="true" />
+            <Square size={13} fill="currentColor" aria-hidden="true" />
           </button>
         ) : (
           <button
@@ -111,20 +132,24 @@ const AssistantComposer = forwardRef<
             onClick={() => void submit()}
             disabled={!canSend}
             aria-label={t("composer.send")}
-            className="grid h-10 w-10 shrink-0 cursor-pointer place-items-center rounded-xl hero-blue text-white shadow-[0_4px_12px_rgb(13_121_199_/_0.26)] transition-all duration-150 hover:brightness-105 active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-40 disabled:shadow-none"
+            title={t("composer.send")}
+            className="grid size-9 shrink-0 cursor-pointer place-items-center rounded-xl bg-brand-600 text-white transition-all hover:bg-brand-700 active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-30"
           >
-            <Send size={17} aria-hidden="true" />
+            <ArrowUp size={16} strokeWidth={2.25} aria-hidden="true" />
           </button>
         )}
       </div>
-      <p
-        className={cn(
-          "mt-1.5 text-right text-[11px] tabular-nums",
-          tooLong ? "font-semibold text-[var(--red-700)]" : "text-ink-subtle",
-        )}
-      >
-        {length}/{MAX_MESSAGE_LENGTH}
-      </p>
+
+      {showCounter ? (
+        <p
+          className={cn(
+            "m-0 mt-1 text-right text-[11px] tabular-nums",
+            tooLong ? "font-semibold text-rose-600" : "text-ink-subtle",
+          )}
+        >
+          {length}/{MAX_MESSAGE_LENGTH}
+        </p>
+      ) : null}
     </div>
   );
 });

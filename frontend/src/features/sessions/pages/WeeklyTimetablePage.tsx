@@ -11,24 +11,28 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams, Link } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import {
+  ArrowUpRight,
   CalendarDays,
   ChevronLeft,
   ChevronRight,
+  ExternalLink,
+  List,
   Plus,
+  RotateCcw,
   Settings2,
+  Video,
 } from "lucide-react";
 import {
   Button,
-  Badge,
   Field,
   formatStatusLabel,
   InlineNotice,
   Modal,
   StatusBadge,
-  statusTone,
   Toast,
 } from "@/components/ui";
 import { ErrorState, SkeletonState } from "@/components/common/AsyncStates";
+import { WorkspacePageHeader } from "@/components/common/WorkspacePageHeader";
 import CancelSessionDialog from "@/features/sessions/components/CancelSessionDialog";
 import TimetableConfigurationDialog from "@/features/sessions/components/TimetableConfigurationDialog";
 import TimetableSlotSelect from "@/features/sessions/components/TimetableSlotSelect";
@@ -42,11 +46,12 @@ import { sessionsApi } from "@/features/sessions/api/sessionsApi";
 import type { Session, SessionInput } from "@/features/sessions/types";
 import { useApiResource } from "@/shared/hooks/useApiResource";
 import { normalizeApiError } from "@/shared/api/apiError";
+import { cn } from "@/shared/utils/cn";
 import { dayjs } from "@/shared/utils/date";
 import {
   buildTimetableRows,
   findSessionTimetableRow,
-  hasOnlineMeeting,
+  isOnlineSession,
 } from "@/features/sessions/timetableModel";
 
 type PortalRole = "Admin" | "Coordinator" | "Mentor" | "Student";
@@ -68,14 +73,27 @@ const emptyForm: Form = {
   meetingLink: "",
   notes: "",
 };
-function vietnamToday() {
-  return new Date(Date.now() + 7 * 60 * 60 * 1000).toISOString().slice(0, 10);
+
+function vietnamClock() {
+  const vn = new Date(Date.now() + 7 * 60 * 60 * 1000).toISOString();
+  return { date: vn.slice(0, 10), time: vn.slice(11, 16) };
 }
+
 function accessibleDate(value: string) {
   return getLanguage() === "en"
     ? value
     : dayjs(value).locale(getLanguage()).format("D MMMM YYYY");
 }
+
+function displayHostPath(url: string) {
+  try {
+    const parsed = new URL(url);
+    return `${parsed.host}${parsed.pathname}`.replace(/\/$/, "");
+  } catch {
+    return url;
+  }
+}
+
 const titles = {
   Coordinator: "schoolTitle",
   Mentor: "mentorTitle",
@@ -86,9 +104,11 @@ const titles = {
 function SessionCard({
   session,
   onSelect,
+  clock,
 }: {
   session: Session;
   onSelect: (session: Session) => void;
+  clock: { date: string; time: string };
 }) {
   const { t } = useTranslation();
   const slotNumber = session.classSessionNumber ?? null;
@@ -96,64 +116,98 @@ function SessionCard({
     slotNumber !== null
       ? t("timetable:classSession", { number: formatNumber(slotNumber) })
       : null;
-  const online = hasOnlineMeeting(session.meetingLink);
+  const online = isOnlineSession(session);
+  const start = slotTime(session.startTime);
+  const end = slotTime(session.endTime);
+  const isDone = session.status === "Done";
+  const isLive =
+    session.status === "Upcoming" &&
+    session.sessionDate === clock.date &&
+    start <= clock.time &&
+    clock.time < end;
+
   const description = t("timetable:cardLabel", {
     className: session.className,
     session: slotLabel ?? t("timetable:session"),
     date: accessibleDate(session.sessionDate),
-    start: slotTime(session.startTime),
-    end: slotTime(session.endTime),
+    start,
+    end,
   });
+
   return (
     <button
       type="button"
       onClick={() => onSelect(session)}
       aria-label={
-        online
-          ? t("timetable:cardOnline", { description: description })
-          : description
+        online ? t("timetable:cardOnline", { description }) : description
       }
-      className="grid w-full min-w-0 content-start gap-1 rounded-xl border border-line bg-brand-50 p-2.5 text-left transition-colors hover:bg-surface-muted"
+      className={cn(
+        "group/card grid w-full min-w-0 content-start gap-1 rounded-xl border px-2.5 py-2 text-left transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600",
+        isLive
+          ? "border-emerald-300 bg-emerald-50/75 hover:border-emerald-400 hover:bg-emerald-50"
+          : isDone
+            ? "border-line bg-surface-muted/55 hover:border-line-dark hover:bg-surface-muted/90"
+            : "border-brand-200/80 bg-brand-50/55 hover:border-brand-300 hover:bg-brand-50/90",
+      )}
     >
       {slotLabel || online ? (
-        <span className="flex min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs leading-4">
+        <span className="flex min-w-0 items-center justify-between gap-1.5 text-[11px] leading-4">
           {slotLabel ? (
-            <span className="font-semibold text-brand-800">{slotLabel}</span>
+            <span
+              className={cn(
+                "truncate font-semibold tabular-nums",
+                isLive
+                  ? "text-emerald-700"
+                  : isDone
+                    ? "text-ink-muted"
+                    : "text-brand-700",
+              )}
+            >
+              {slotLabel}
+            </span>
           ) : null}
           {online ? (
-            <span className="ml-auto inline-flex shrink-0 items-center gap-1 font-medium text-[var(--green-700)]">
-              <span
-                aria-hidden="true"
-                className="h-1.5 w-1.5 rounded-full bg-[var(--green-700)]"
-              />
+            <span className="ml-auto inline-flex shrink-0 items-center gap-1 font-semibold text-emerald-700">
+              <Video size={11} aria-hidden="true" className="shrink-0" />
               {t("timetable:online")}
             </span>
           ) : null}
         </span>
       ) : null}
-      <span className="grid min-w-0 gap-0.5">
-        <strong className="min-w-0 whitespace-normal break-words text-[13px] font-semibold leading-[18px] text-ink [overflow-wrap:anywhere]">
+
+      <span className="grid min-w-0">
+        <strong className="min-w-0 truncate text-[13px] font-bold leading-[18px] text-ink transition-colors group-hover/card:text-brand-700">
           {session.className}
         </strong>
         {session.title ? (
-          <span className="min-w-0 break-words text-xs leading-4 text-ink-muted [overflow-wrap:anywhere]">
+          <span className="min-w-0 truncate text-[11px] leading-4 text-ink-muted">
             {session.title}
           </span>
         ) : null}
-        <span className="min-w-0 break-words text-xs leading-4 text-ink-muted [overflow-wrap:anywhere]">
+        <span className="min-w-0 truncate text-[11px] leading-4 text-ink-muted">
           {session.mentorName}
         </span>
       </span>
-      <span className="mt-0.5 flex min-w-0 flex-wrap items-center justify-between gap-x-1 gap-y-1">
-        <time className="text-xs font-medium leading-4 tabular-nums text-brand-800">
-          {slotTime(session.startTime)}–{slotTime(session.endTime)}
+
+      <span className="mt-0.5 flex min-w-0 flex-wrap items-center justify-between gap-x-1.5 gap-y-0.5 text-[10px] leading-4">
+        <time className="font-semibold tabular-nums text-ink-muted">
+          {start}–{end}
         </time>
-        <Badge
-          tone={statusTone(session.status)}
-          className="min-h-5 px-1 py-0.5 text-[10px] font-semibold"
+        <span
+          className={cn(
+            "inline-flex shrink-0 items-center gap-1 font-semibold",
+            isLive || isDone ? "text-emerald-700" : "text-amber-700",
+          )}
         >
+          <span
+            aria-hidden="true"
+            className={cn(
+              "h-1.5 w-1.5 rounded-full",
+              isLive || isDone ? "bg-emerald-500" : "bg-amber-500",
+            )}
+          />
           {formatStatusLabel(session.status)}
-        </Badge>
+        </span>
       </span>
     </button>
   );
@@ -184,11 +238,14 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
   const pending = useRef(false);
   const [error, setError] = useState<UiError>(null);
   const [feedback, setFeedback] = useState<UiMessage | null>(null);
-  const [today, setToday] = useState(vietnamToday);
+  const [clock, setClock] = useState(vietnamClock);
+  const today = clock.date;
+
   useEffect(() => {
-    const timer = window.setInterval(() => setToday(vietnamToday()), 60_000);
+    const timer = window.setInterval(() => setClock(vietnamClock()), 60_000);
     return () => window.clearInterval(timer);
   }, []);
+
   const requested = search.get("week");
   const date =
     requested &&
@@ -197,10 +254,21 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
       ? dayjs(requested).locale(getLanguage())
       : dayjs(today).locale(getLanguage());
   const monday = date.subtract((date.day() + 6) % 7, "day");
+  const sunday = monday.add(6, "day");
   const weekKey = monday.format("YYYY-MM-DD");
+  const todayMondayKey = dayjs(today)
+    .subtract((dayjs(today).day() + 6) % 7, "day")
+    .format("YYYY-MM-DD");
+  const isCurrentWeek = weekKey === todayMondayKey;
   const days = Array.from({ length: 7 }, (_, index) =>
     monday.add(index, "day"),
   );
+
+  const weekRangeLabel =
+    monday.month() === sunday.month() && monday.year() === sunday.year()
+      ? `${monday.format("D")} – ${sunday.format("D MMM, YYYY")}`
+      : `${monday.format("D MMM")} – ${sunday.format("D MMM, YYYY")}`;
+
   const filter = (name: string) =>
     coordinator && Number(search.get(name)) > 0
       ? Number(search.get(name))
@@ -209,6 +277,10 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
     courseId = filter("courseId"),
     programId = filter("programId"),
     mentorId = filter("mentorId");
+  const hasActiveFilters = Boolean(
+    programId || courseId || classId || mentorId,
+  );
+
   const sessions = useApiResource(
     (signal) =>
       sessionsApi.listAll(
@@ -218,7 +290,7 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
           programId,
           mentorId,
           fromDate: weekKey,
-          toDate: monday.add(6, "day").format("YYYY-MM-DD"),
+          toDate: sunday.format("YYYY-MM-DD"),
           excludeCancelled: true,
         },
         { signal },
@@ -257,6 +329,17 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
         ),
     [sessions.data],
   );
+  const onlineCount = useMemo(
+    () => all.filter((session) => isOnlineSession(session)).length,
+    [all],
+  );
+  const countByDay = useMemo(() => {
+    const map = new Map<string, number>();
+    all.forEach((session) => {
+      map.set(session.sessionDate, (map.get(session.sessionDate) ?? 0) + 1);
+    });
+    return map;
+  }, [all]);
   const rows = useMemo(() => buildTimetableRows(slots, all), [slots, all]);
   const rowBySession = useMemo(
     () =>
@@ -268,7 +351,15 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
       ),
     [all, rows],
   );
+  const activeRowKeys = useMemo(() => {
+    const set = new Set<string>();
+    rowBySession.forEach((rowKey) => {
+      if (rowKey) set.add(rowKey);
+    });
+    return set;
+  }, [rowBySession]);
   const outsideHours = all.filter((session) => !rowBySession.get(session.id));
+
   const changeWeek = (value: string) => {
     const nextSearch = new URLSearchParams(search);
     nextSearch.set("week", value);
@@ -287,6 +378,20 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
     [...children, "programName", "courseName", "className", "returnTo"].forEach(
       (key) => nextSearch.delete(key),
     );
+    setSearch(nextSearch);
+  };
+  const clearAllFilters = () => {
+    const nextSearch = new URLSearchParams(search);
+    [
+      "programId",
+      "courseId",
+      "classId",
+      "mentorId",
+      "programName",
+      "courseName",
+      "className",
+      "returnTo",
+    ].forEach((key) => nextSearch.delete(key));
     setSearch(nextSearch);
   };
   const openSession = (session: Session) => {
@@ -370,7 +475,7 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
         (programId && assignedClass?.programId !== programId);
       const outsideWeek =
         form.sessionDate < weekKey ||
-        form.sessionDate > monday.add(6, "day").format("YYYY-MM-DD");
+        form.sessionDate > sunday.format("YYYY-MM-DD");
       if (outsideFilters || outsideWeek) {
         const nextSearch = new URLSearchParams(search);
         if (outsideFilters)
@@ -460,51 +565,67 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
     );
 
   return (
-    <div className="w-full min-w-0 space-y-5 text-ink">
-      <header className="flex flex-wrap items-start justify-between gap-4">
-        <div className="min-w-0">
-          {coordinator && classId ? (
+    <div className="w-full min-w-0 space-y-4 text-ink">
+      <WorkspacePageHeader
+        backLink={
+          coordinator && classId ? (
             <Link
               to={"/coordinator/classes/" + classId + "/sessions"}
-              className="mb-3 inline-flex items-center gap-1 text-sm text-brand-700"
+              className="inline-flex items-center gap-1 text-xs font-medium text-ink-muted transition-colors hover:text-brand-700"
             >
-              <ChevronLeft size={16} /> {t("timetable:backClass")}
+              <ChevronLeft size={15} /> {t("timetable:backClass")}
             </Link>
-          ) : null}
-          <h1 className="m-0 text-xl font-bold">
-            {t(`timetable:${titles[role]}`)}
-          </h1>
-          <p className="mb-0 mt-2 text-sm text-ink-muted">
-            {coordinator
-              ? t("timetable:manageDescription")
-              : t("timetable:ownDescription")}
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <GoogleCalendarConnection />
-          {coordinator ? (
-            <div className="flex flex-wrap gap-2">
-              <Button
-                variant="outline"
-                icon={Settings2}
-                disabled={configuration.loading || Boolean(configuration.error)}
-                onClick={() => setSettingsOpen(true)}
-              >
-                {t("timetable:configure")}
-              </Button>
-              <Button
-                icon={Plus}
-                disabled={
-                  !canSchedule || options.loading || Boolean(options.error)
-                }
-                onClick={() => openCreate()}
-              >
-                {t("timetable:create")}
-              </Button>
-            </div>
-          ) : null}
-        </div>
-      </header>
+          ) : undefined
+        }
+        title={t(`timetable:${titles[role]}`)}
+        count={
+          !sessions.loading && all.length > 0
+            ? t("timetable:summarySessions", {
+                count: formatNumber(all.length),
+              })
+            : null
+        }
+        badge={
+          !sessions.loading && onlineCount > 0 ? (
+            <span className="inline-flex h-6 items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 text-xs font-semibold tabular-nums text-emerald-700">
+              <Video size={12} aria-hidden="true" />
+              {t("timetable:summaryOnline", {
+                count: formatNumber(onlineCount),
+              })}
+            </span>
+          ) : undefined
+        }
+        actions={
+          <>
+            <GoogleCalendarConnection />
+            {coordinator ? (
+              <>
+                <Button
+                  variant="secondary"
+                  icon={Settings2}
+                  disabled={
+                    configuration.loading || Boolean(configuration.error)
+                  }
+                  onClick={() => setSettingsOpen(true)}
+                  className="h-10 rounded-xl px-3.5"
+                >
+                  {t("timetable:configure")}
+                </Button>
+                <Button
+                  icon={Plus}
+                  disabled={
+                    !canSchedule || options.loading || Boolean(options.error)
+                  }
+                  onClick={() => openCreate()}
+                  className="h-10 rounded-xl px-4"
+                >
+                  {t("timetable:create")}
+                </Button>
+              </>
+            ) : null}
+          </>
+        }
+      />
 
       {configuration.error ? (
         <InlineNotice tone="warning" title={t("timetable:slotsFailed")}>
@@ -521,69 +642,89 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
 
       {coordinator ? (
         <section
-          className="grid gap-3 rounded-2xl border border-line bg-white p-4 sm:grid-cols-2 xl:grid-cols-4"
+          className="rounded-2xl border border-line bg-surface p-3.5 shadow-xs sm:px-4"
           aria-label={t("timetable:filters")}
         >
-          <Field label={t("timetable:program")}>
-            <select
-              value={programId ?? ""}
-              disabled={options.loading || Boolean(options.error)}
-              onChange={(event) =>
-                changeFilter("programId", event.target.value)
-              }
-            >
-              <option value="">{t("timetable:allPrograms")}</option>
-              {programs.map(([id, name]) => (
-                <option key={id} value={id}>
-                  {name}
-                </option>
-              ))}
-            </select>
-          </Field>
-          <Field label={t("timetable:course")}>
-            <select
-              value={courseId ?? ""}
-              disabled={options.loading || Boolean(options.error)}
-              onChange={(event) => changeFilter("courseId", event.target.value)}
-            >
-              <option value="">{t("timetable:allCourses")}</option>
-              {courses.map(([id, name]) => (
-                <option key={id} value={id}>
-                  {name}
-                </option>
-              ))}
-            </select>
-          </Field>
-          <Field label={t("timetable:class")}>
-            <select
-              value={classId ?? ""}
-              disabled={options.loading || Boolean(options.error)}
-              onChange={(event) => changeFilter("classId", event.target.value)}
-            >
-              <option value="">{t("timetable:allClasses")}</option>
-              {filteredClasses.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.name}
-                </option>
-              ))}
-            </select>
-          </Field>
-          <Field label={t("timetable:mentor")}>
-            <select
-              value={mentorId ?? ""}
-              disabled={options.loading || Boolean(options.error)}
-              onChange={(event) => changeFilter("mentorId", event.target.value)}
-            >
-              <option value="">{t("timetable:allMentors")}</option>
-              {options.data?.mentors.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.name}
-                </option>
-              ))}
-            </select>
-          </Field>
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            <Field label={t("timetable:program")}>
+              <select
+                value={programId ?? ""}
+                disabled={options.loading || Boolean(options.error)}
+                onChange={(event) =>
+                  changeFilter("programId", event.target.value)
+                }
+              >
+                <option value="">{t("timetable:allPrograms")}</option>
+                {programs.map(([id, name]) => (
+                  <option key={id} value={id}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field label={t("timetable:course")}>
+              <select
+                value={courseId ?? ""}
+                disabled={options.loading || Boolean(options.error)}
+                onChange={(event) =>
+                  changeFilter("courseId", event.target.value)
+                }
+              >
+                <option value="">{t("timetable:allCourses")}</option>
+                {courses.map(([id, name]) => (
+                  <option key={id} value={id}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field label={t("timetable:class")}>
+              <select
+                value={classId ?? ""}
+                disabled={options.loading || Boolean(options.error)}
+                onChange={(event) =>
+                  changeFilter("classId", event.target.value)
+                }
+              >
+                <option value="">{t("timetable:allClasses")}</option>
+                {filteredClasses.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.name}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field label={t("timetable:mentor")}>
+              <select
+                value={mentorId ?? ""}
+                disabled={options.loading || Boolean(options.error)}
+                onChange={(event) =>
+                  changeFilter("mentorId", event.target.value)
+                }
+              >
+                <option value="">{t("timetable:allMentors")}</option>
+                {options.data?.mentors.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.name}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          </div>
+          {hasActiveFilters ? (
+            <div className="mt-2.5 flex justify-end border-t border-line/60 pt-2.5">
+              <button
+                type="button"
+                onClick={clearAllFilters}
+                className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold text-ink-muted transition-colors hover:bg-surface-muted hover:text-brand-700"
+              >
+                <RotateCcw size={13} aria-hidden="true" />
+                {t("timetable:clearFilters")}
+              </button>
+            </div>
+          ) : null}
           {options.error ? (
-            <div className="sm:col-span-2 xl:col-span-4">
+            <div className="mt-3">
               <InlineNotice tone="warning" title={t("timetable:optionsFailed")}>
                 <Button variant="outline" size="sm" onClick={options.reload}>
                   {t("common:actions.retry")}
@@ -595,68 +736,100 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
       ) : null}
 
       <section
-        className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-line bg-white p-4"
+        className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-surface px-3.5 py-2.5 shadow-xs"
         aria-label={t("timetable:navigation")}
       >
-        <div className="flex min-w-0 flex-wrap items-center gap-2 sm:gap-3">
-          <Button
-            variant="outline"
-            aria-label={t("timetable:previousWeek")}
-            onClick={() =>
-              changeWeek(monday.subtract(7, "day").format("YYYY-MM-DD"))
-            }
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <div className="inline-flex items-center rounded-xl border border-line bg-surface-muted/45 p-0.5">
+            <button
+              type="button"
+              aria-label={t("timetable:previousWeek")}
+              onClick={() =>
+                changeWeek(monday.subtract(7, "day").format("YYYY-MM-DD"))
+              }
+              className="grid h-8 w-8 place-items-center rounded-lg text-ink-muted transition-colors hover:bg-surface hover:text-brand-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-600"
+            >
+              <ChevronLeft size={16} aria-hidden="true" />
+            </button>
+            <strong className="px-3 text-sm font-bold tracking-tight tabular-nums text-ink sm:text-[15px]">
+              {weekRangeLabel}
+            </strong>
+            <button
+              type="button"
+              aria-label={t("timetable:nextWeek")}
+              onClick={() =>
+                changeWeek(monday.add(7, "day").format("YYYY-MM-DD"))
+              }
+              className="grid h-8 w-8 place-items-center rounded-lg text-ink-muted transition-colors hover:bg-surface hover:text-brand-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-600"
+            >
+              <ChevronRight size={16} aria-hidden="true" />
+            </button>
+          </div>
+          <button
+            type="button"
+            onClick={() => changeWeek(today)}
+            className={cn(
+              "inline-flex h-9 items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-600",
+              isCurrentWeek
+                ? "border-brand-200 bg-brand-50 text-brand-700"
+                : "border-line bg-surface text-ink hover:border-brand-300 hover:text-brand-700",
+            )}
           >
-            <ChevronLeft size={16} />
-          </Button>
-          <strong className="text-sm font-semibold tabular-nums sm:text-base">
-            {monday.format("D MMM")} –{" "}
-            {monday.add(6, "day").format("D MMM YYYY")}
-          </strong>
-          <Button
-            variant="outline"
-            aria-label={t("timetable:nextWeek")}
-            onClick={() =>
-              changeWeek(monday.add(7, "day").format("YYYY-MM-DD"))
-            }
-          >
-            <ChevronRight size={16} />
-          </Button>
-        </div>
-        <div className="flex items-center gap-2">
-          <Button variant="outline" onClick={() => changeWeek(today)}>
+            <span
+              aria-hidden="true"
+              className={cn(
+                "h-1.5 w-1.5 rounded-full",
+                isCurrentWeek ? "bg-brand-600" : "bg-ink-subtle",
+              )}
+            />
             {t("timetable:today")}
-          </Button>
+          </button>
+        </div>
+
+        <div className="flex items-center gap-2">
           <label className="sr-only" htmlFor="timetable-week">
             {t("timetable:chooseWeek")}
           </label>
           <input
             id="timetable-week"
-            className="hidden w-36 min-w-0 text-sm sm:block"
+            className="hidden h-9 w-[142px] min-w-0 rounded-xl border border-line bg-surface px-2.5 text-xs font-medium tabular-nums text-ink transition-colors hover:border-line-dark sm:block"
             type="date"
             value={weekKey}
             onChange={(event) => {
               if (event.target.value) changeWeek(event.target.value);
             }}
           />
-          <div className="flex gap-1 rounded-xl border border-line p-1">
-            <Button
-              variant={view === "grid" ? "secondary" : "ghost"}
-              size="sm"
+          <div className="inline-flex items-center gap-0.5 rounded-xl border border-line bg-surface-muted/70 p-0.5">
+            <button
+              type="button"
               aria-pressed={view === "grid"}
               aria-label={t("timetable:gridView")}
               onClick={() => setView("grid")}
+              className={cn(
+                "inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition-all",
+                view === "grid"
+                  ? "bg-surface text-brand-700 shadow-xs"
+                  : "text-ink-muted hover:text-ink",
+              )}
             >
+              <CalendarDays size={14} aria-hidden="true" />
               {t("timetable:week")}
-            </Button>
-            <Button
-              variant={view === "table" ? "secondary" : "ghost"}
-              size="sm"
+            </button>
+            <button
+              type="button"
               aria-pressed={view === "table"}
               aria-label={t("timetable:tableView")}
               onClick={() => setView("table")}
+              className={cn(
+                "inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition-all",
+                view === "table"
+                  ? "bg-surface text-brand-700 shadow-xs"
+                  : "text-ink-muted hover:text-ink",
+              )}
             >
+              <List size={14} aria-hidden="true" />
               {t("timetable:list")}
-            </Button>
+            </button>
           </div>
         </div>
       </section>
@@ -666,19 +839,25 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
       ) : sessions.error ? (
         <ErrorState error={sessions.error} onRetry={sessions.reload} />
       ) : !all.length && (!slots.length || view === "table") ? (
-        <div className="rounded-2xl border border-line bg-white px-5 py-16 text-center">
-          <CalendarDays size={28} className="mx-auto mb-4 text-brand-700" />
-          <h2 className="text-base font-semibold">{t("timetable:empty")}</h2>
-          <p className="text-sm text-ink-muted">{t("timetable:emptyHelp")}</p>
+        <div className="rounded-2xl border border-line bg-surface px-5 py-14 text-center shadow-xs">
+          <div className="mx-auto mb-3 grid h-12 w-12 place-items-center rounded-2xl bg-brand-50 text-brand-700">
+            <CalendarDays size={22} aria-hidden="true" />
+          </div>
+          <h2 className="m-0 text-base font-bold text-ink">
+            {t("timetable:empty")}
+          </h2>
+          <p className="mt-1 text-sm text-ink-muted">
+            {t("timetable:emptyHelp")}
+          </p>
         </div>
       ) : view === "table" ? (
         <section
-          className="overflow-hidden rounded-2xl border border-line bg-white"
+          className="overflow-hidden rounded-2xl border border-line bg-surface shadow-xs"
           aria-label={t("timetable:weeklySessions")}
         >
           <div className="hidden overflow-x-auto md:block">
             <table className="w-full table-fixed text-left text-sm">
-              <thead className="border-b border-line bg-surface-muted text-ink-muted">
+              <thead className="border-b border-line bg-surface-muted/65 text-xs font-semibold uppercase tracking-wider text-ink-muted">
                 <tr>
                   {[
                     t("timetable:date"),
@@ -689,9 +868,10 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
                     "",
                   ].map((text, index) => (
                     <th
-                      className={
-                        "px-4 py-3 font-medium " + (index === 5 ? "w-24" : "")
-                      }
+                      className={cn(
+                        "px-4 py-3 font-semibold",
+                        index === 5 ? "w-28 text-right" : "",
+                      )}
                       key={index}
                     >
                       {text}
@@ -699,62 +879,97 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
                   ))}
                 </tr>
               </thead>
-              <tbody>
-                {all.map((session) => (
-                  <tr
-                    key={session.id}
-                    className="border-b border-line last:border-0"
-                  >
-                    <td className="px-4 py-4 tabular-nums">
-                      {dayjs(session.sessionDate)
-                        .locale(getLanguage())
-                        .format("ddd, D MMM")}
-                    </td>
-                    <td className="px-4 py-4">
-                      <div className="text-xs text-ink-muted">
-                        {session.classSessionNumber != null
-                          ? t("timetable:classSession", {
-                              number: formatNumber(session.classSessionNumber),
-                            })
-                          : null}
-                      </div>
-                      <span className="tabular-nums">
-                        {slotTime(session.startTime)}–
-                        {slotTime(session.endTime)}
-                      </span>
-                    </td>
-                    <td className="break-words px-4 py-4 font-semibold [overflow-wrap:anywhere]">
-                      {session.className}
-                    </td>
-                    <td className="break-words px-4 py-4 [overflow-wrap:anywhere]">
-                      {session.mentorName}
-                    </td>
-                    <td className="px-4 py-4">
-                      <StatusBadge status={session.status} />
-                    </td>
-                    <td className="px-3 py-4">
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => openSession(session)}
-                      >
-                        {t("timetable:open")}
-                      </Button>
-                    </td>
-                  </tr>
-                ))}
+              <tbody className="divide-y divide-line">
+                {all.map((session) => {
+                  const online = isOnlineSession(session);
+                  const isTodayRow = session.sessionDate === today;
+                  return (
+                    <tr
+                      key={session.id}
+                      className={cn(
+                        "transition-colors hover:bg-surface-hover",
+                        isTodayRow ? "bg-brand-50/25" : "",
+                      )}
+                    >
+                      <td className="px-4 py-3.5 tabular-nums">
+                        <span className="font-semibold text-ink">
+                          {dayjs(session.sessionDate)
+                            .locale(getLanguage())
+                            .format("ddd, D MMM")}
+                        </span>
+                        {isTodayRow ? (
+                          <span className="ml-2 inline-flex rounded-full bg-brand-600 px-2 py-0.5 text-[10px] font-bold text-white">
+                            {t("timetable:today")}
+                          </span>
+                        ) : null}
+                      </td>
+                      <td className="px-4 py-3.5">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {session.classSessionNumber != null ? (
+                            <span className="rounded-md bg-brand-50 px-1.5 py-0.5 text-[11px] font-bold text-brand-700 tabular-nums">
+                              {t("timetable:classSession", {
+                                number: formatNumber(
+                                  session.classSessionNumber,
+                                ),
+                              })}
+                            </span>
+                          ) : null}
+                          {online ? (
+                            <span className="inline-flex items-center gap-1 rounded-md bg-emerald-50 px-1.5 py-0.5 text-[11px] font-semibold text-emerald-700">
+                              <Video size={11} aria-hidden="true" />
+                              {t("timetable:online")}
+                            </span>
+                          ) : null}
+                        </div>
+                        <span className="mt-1 block text-xs font-medium tabular-nums text-ink-muted">
+                          {slotTime(session.startTime)}–
+                          {slotTime(session.endTime)}
+                        </span>
+                      </td>
+                      <td className="break-words px-4 py-3.5 [overflow-wrap:anywhere]">
+                        <span className="block font-bold text-ink">
+                          {session.className}
+                        </span>
+                        {session.title ? (
+                          <span className="mt-0.5 block text-xs text-ink-muted">
+                            {session.title}
+                          </span>
+                        ) : null}
+                      </td>
+                      <td className="break-words px-4 py-3.5 text-ink-muted [overflow-wrap:anywhere]">
+                        {session.mentorName}
+                      </td>
+                      <td className="px-4 py-3.5">
+                        <StatusBadge status={session.status} />
+                      </td>
+                      <td className="px-4 py-3.5 text-right">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => openSession(session)}
+                        >
+                          {t("timetable:open")}
+                        </Button>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
           <div className="grid gap-3 p-3 md:hidden">
             {all.map((session) => (
               <div key={session.id}>
-                <p className="mb-2 mt-0 text-xs font-semibold">
+                <p className="mb-1.5 mt-0 text-xs font-bold text-ink-muted">
                   {dayjs(session.sessionDate)
                     .locale(getLanguage())
                     .format("ddd, D MMM")}
                 </p>
-                <SessionCard session={session} onSelect={openSession} />
+                <SessionCard
+                  session={session}
+                  onSelect={openSession}
+                  clock={clock}
+                />
               </div>
             ))}
           </div>
@@ -762,204 +977,354 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
       ) : (
         <>
           <div
-            className="hidden overflow-hidden rounded-2xl border border-line bg-white min-[1100px]:block"
+            className="hidden overflow-hidden rounded-2xl border border-line bg-surface shadow-xs min-[1100px]:block"
             data-testid="timetable-desktop"
           >
             <section
-              className="grid grid-cols-[116px_repeat(7,minmax(0,1fr))]"
+              className="grid grid-cols-[120px_repeat(7,minmax(0,1fr))]"
               aria-label={t(`timetable:${titles[role]}`)}
             >
-              <div className="grid content-center border-b border-line bg-surface-muted px-3 py-4 text-xs text-ink-muted">
-                {t("timetable:schoolSlots")}
+              <div className="flex flex-col justify-center gap-0.5 border-b border-line bg-surface-muted/65 px-3.5 py-3">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-ink-muted">
+                  {t("timetable:schoolSlots")}
+                </span>
               </div>
-              {days.map((day, index) => (
-                <header
-                  key={index}
-                  className={
-                    "border-b border-line px-2 py-4 text-center " +
-                    (day.format("YYYY-MM-DD") === today
-                      ? "bg-brand-50"
-                      : "bg-surface-muted")
-                  }
-                >
-                  <span className="block text-xs text-ink-muted">
-                    {day.format("ddd")}
-                  </span>
-                  <strong
-                    className={
-                      "mt-1 block text-lg font-semibold tabular-nums " +
-                      (day.format("YYYY-MM-DD") === today
-                        ? "text-brand-700"
-                        : "")
-                    }
+              {days.map((day, index) => {
+                const dayKey = day.format("YYYY-MM-DD");
+                const isToday = dayKey === today;
+                const dayCount = countByDay.get(dayKey) ?? 0;
+                return (
+                  <header
+                    key={index}
+                    className={cn(
+                      "border-b border-l border-line px-2 py-2.5 text-center transition-colors",
+                      isToday ? "bg-brand-50/70" : "bg-surface-muted/65",
+                    )}
                   >
-                    {day.format("D MMM")}
-                  </strong>
-                </header>
-              ))}
-              {rows.map((row) => (
-                <div className="contents" key={row.key}>
-                  <div className="grid content-start gap-1 border-b border-line px-3 py-5 text-xs text-ink-muted">
-                    <strong className="whitespace-nowrap font-semibold">
-                      {t("timetable:schoolSlot", {
-                        number: formatNumber(row.number),
-                      })}
-                    </strong>
-                    <span className="whitespace-nowrap tabular-nums">
-                      {slotTime(row.startTime)}
-                    </span>
-                    <span className="whitespace-nowrap tabular-nums">
-                      {slotTime(row.endTime)}
-                    </span>
-                  </div>
-                  {days.map((day) => {
-                    const cell = all.filter(
-                      (session) =>
-                        session.sessionDate === day.format("YYYY-MM-DD") &&
-                        rowBySession.get(session.id) === row.key,
-                    );
-                    return (
-                      <div
-                        key={day.format("YYYY-MM-DD")}
-                        className={
-                          "grid min-w-0 content-start gap-2 border-b border-l border-line p-2 " +
-                          (canSchedule ? "cursor-pointer" : "")
-                        }
-                        onClick={
-                          canSchedule
-                            ? (event) => {
-                                if (event.target === event.currentTarget)
-                                  openCreate(day.format("YYYY-MM-DD"), row);
-                              }
-                            : undefined
-                        }
+                    <div className="flex items-center justify-center gap-1.5">
+                      <span
+                        className={cn(
+                          "text-[11px] font-bold uppercase tracking-wider",
+                          isToday ? "text-brand-700" : "text-ink-muted",
+                        )}
                       >
-                        {cell.length ? (
-                          cell.map((session) => (
-                            <SessionCard
-                              key={session.id}
-                              session={session}
-                              onSelect={openSession}
-                            />
-                          ))
-                        ) : !canSchedule ? (
-                          <span
-                            aria-hidden="true"
-                            className="grid min-h-20 place-content-center text-xs text-ink-subtle"
-                          >
-                            —
-                          </span>
-                        ) : null}
-                        {canSchedule ? (
-                          <Button
-                            className={
-                              cell.length
-                                ? "w-full min-w-0 text-xs"
-                                : "min-h-20 w-full text-xs"
-                            }
-                            variant="ghost"
-                            size="sm"
-                            aria-label={t("timetable:assignLabel", {
-                              date: accessibleDate(day.format("YYYY-MM-DD")),
-                              slot: t("timetable:schoolSlot", {
-                                number: formatNumber(row.number),
-                              }),
-                            })}
-                            onClick={() =>
-                              openCreate(day.format("YYYY-MM-DD"), row)
-                            }
-                          >
-                            <Plus size={16} />
-                            <span>{t("timetable:assign")}</span>
-                          </Button>
-                        ) : null}
-                      </div>
-                    );
-                  })}
-                </div>
-              ))}
+                        {day.format("ddd")}
+                      </span>
+                      {dayCount > 0 ? (
+                        <span
+                          className={cn(
+                            "inline-flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] font-bold tabular-nums",
+                            isToday
+                              ? "bg-brand-600/15 text-brand-800"
+                              : "bg-surface text-ink-muted ring-1 ring-line",
+                          )}
+                        >
+                          {formatNumber(dayCount)}
+                        </span>
+                      ) : null}
+                    </div>
+                    <strong
+                      className={cn(
+                        "mt-1.5 inline-flex items-center justify-center text-[15px] font-bold tabular-nums leading-6",
+                        isToday
+                          ? "rounded-full bg-brand-600 px-2.5 py-0.5 text-sm text-white shadow-xs"
+                          : "text-ink",
+                      )}
+                    >
+                      {day.format("D MMM")}
+                    </strong>
+                  </header>
+                );
+              })}
+
+              {rows.map((row, rowIndex) => {
+                const rowHasSessions = activeRowKeys.has(row.key);
+                const isLastRow = rowIndex === rows.length - 1;
+                return (
+                  <div className="contents" key={row.key}>
+                    <div
+                      className={cn(
+                        "flex flex-col px-3.5 transition-colors",
+                        !isLastRow && "border-b border-line",
+                        rowHasSessions
+                          ? "justify-start gap-1 bg-surface py-2.5"
+                          : "justify-center gap-0.5 bg-surface-muted/30 py-1.5",
+                      )}
+                    >
+                      <strong
+                        className={cn(
+                          "whitespace-nowrap leading-tight",
+                          rowHasSessions
+                            ? "text-xs font-bold text-ink"
+                            : "text-[11px] font-semibold text-ink-muted/85",
+                        )}
+                      >
+                        {t("timetable:schoolSlot", {
+                          number: formatNumber(row.number),
+                        })}
+                      </strong>
+                      <span
+                        className={cn(
+                          "whitespace-nowrap tabular-nums",
+                          rowHasSessions
+                            ? "inline-flex w-fit items-center rounded-md bg-surface-muted px-1.5 py-0.5 text-[11px] font-semibold text-ink-muted"
+                            : "text-[11px] text-ink-subtle",
+                        )}
+                      >
+                        {slotTime(row.startTime)}–{slotTime(row.endTime)}
+                      </span>
+                    </div>
+
+                    {days.map((day) => {
+                      const dayKey = day.format("YYYY-MM-DD");
+                      const isToday = dayKey === today;
+                      const cell = all.filter(
+                        (session) =>
+                          session.sessionDate === dayKey &&
+                          rowBySession.get(session.id) === row.key,
+                      );
+                      return (
+                        <div
+                          key={dayKey}
+                          className={cn(
+                            "group/cell grid min-w-0 border-l border-line transition-colors",
+                            !isLastRow && "border-b border-line",
+                            rowHasSessions
+                              ? "min-h-[84px] content-start gap-1.5 p-1.5"
+                              : "min-h-[40px] content-center p-1",
+                            isToday
+                              ? rowHasSessions
+                                ? "bg-brand-50/25"
+                                : "bg-brand-50/15"
+                              : rowHasSessions
+                                ? "bg-surface"
+                                : "bg-surface-muted/20",
+                            canSchedule && "cursor-pointer",
+                          )}
+                          onClick={
+                            canSchedule
+                              ? (event) => {
+                                  if (event.target === event.currentTarget)
+                                    openCreate(dayKey, row);
+                                }
+                              : undefined
+                          }
+                        >
+                          {cell.length ? (
+                            cell.map((session) => (
+                              <SessionCard
+                                key={session.id}
+                                session={session}
+                                onSelect={openSession}
+                                clock={clock}
+                              />
+                            ))
+                          ) : !canSchedule ? (
+                            <span
+                              aria-hidden="true"
+                              className={cn(
+                                "grid place-content-center",
+                                rowHasSessions
+                                  ? "min-h-[70px]"
+                                  : "min-h-[30px]",
+                              )}
+                            >
+                              <span
+                                className={cn(
+                                  "rounded-full bg-line-dark",
+                                  rowHasSessions
+                                    ? "h-1 w-1 opacity-60"
+                                    : "h-1 w-1 opacity-40",
+                                )}
+                              />
+                            </span>
+                          ) : null}
+
+                          {canSchedule ? (
+                            <button
+                              type="button"
+                              aria-label={t("timetable:assignLabel", {
+                                date: accessibleDate(dayKey),
+                                slot: t("timetable:schoolSlot", {
+                                  number: formatNumber(row.number),
+                                }),
+                              })}
+                              onClick={() => openCreate(dayKey, row)}
+                              className={cn(
+                                "inline-flex w-full min-w-0 items-center justify-center gap-1 rounded-xl border border-dashed border-transparent text-xs font-medium transition-all hover:border-brand-300 hover:bg-brand-50/70 hover:text-brand-700 focus-visible:border-brand-400 focus-visible:bg-brand-50/70 focus-visible:text-brand-700 focus-visible:outline-none",
+                                cell.length
+                                  ? "h-6 text-[11px] text-ink-subtle"
+                                  : rowHasSessions
+                                    ? "min-h-[70px] text-ink-subtle/75"
+                                    : "min-h-[30px] text-[11px] text-ink-subtle/55",
+                              )}
+                            >
+                              <Plus size={14} aria-hidden="true" />
+                              <span
+                                className={cn(
+                                  !cell.length &&
+                                    "hidden group-hover/cell:inline group-focus-within/cell:inline",
+                                )}
+                              >
+                                {t("timetable:assign")}
+                              </span>
+                            </button>
+                          ) : null}
+                        </div>
+                      );
+                    })}
+                  </div>
+                );
+              })}
             </section>
           </div>
+
           {outsideHours.length ? (
             <section
-              className="hidden rounded-2xl border border-line bg-white p-4 min-[1100px]:block"
+              className="hidden rounded-2xl border border-line bg-surface p-4 shadow-xs min-[1100px]:block"
               aria-label={t("timetable:outside")}
             >
-              <h2 className="mb-1 mt-0 text-sm font-semibold">
-                {t("timetable:outside")}
-              </h2>
-              <p className="mb-4 mt-0 text-sm text-ink-muted">
-                {t("timetable:outsideHelp")}
-              </p>
+              <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+                <h2 className="m-0 text-sm font-bold text-ink">
+                  {t("timetable:outside")}
+                </h2>
+                <p className="m-0 text-xs text-ink-muted">
+                  {t("timetable:outsideHelp")}
+                </p>
+              </div>
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
                 {outsideHours.map((session) => (
                   <div key={session.id}>
-                    <p className="mb-2 mt-0 text-xs text-ink-muted">
+                    <p className="mb-1.5 mt-0 text-xs font-semibold text-ink-muted">
                       {dayjs(session.sessionDate)
                         .locale(getLanguage())
                         .format("ddd, D MMM")}
                     </p>
-                    <SessionCard session={session} onSelect={openSession} />
+                    <SessionCard
+                      session={session}
+                      onSelect={openSession}
+                      clock={clock}
+                    />
                   </div>
                 ))}
               </div>
             </section>
           ) : null}
+
           <section
-            className="grid gap-3 min-[1100px]:hidden"
+            className="grid gap-2.5 min-[1100px]:hidden"
             aria-label={t("timetable:mobileView", {
               title: t(`timetable:${titles[role]}`),
             })}
             data-testid="timetable-mobile"
           >
             {days.map((day) => {
+              const dayKey = day.format("YYYY-MM-DD");
+              const isToday = dayKey === today;
               const daily = all.filter(
-                (session) => session.sessionDate === day.format("YYYY-MM-DD"),
+                (session) => session.sessionDate === dayKey,
               );
+              const hasDaily = daily.length > 0;
               return (
                 <article
-                  className="rounded-2xl border border-line bg-white p-4"
-                  key={day.format("YYYY-MM-DD")}
+                  key={dayKey}
+                  className={cn(
+                    "border transition-colors",
+                    hasDaily
+                      ? "rounded-2xl bg-surface p-3.5 shadow-xs"
+                      : "rounded-xl bg-surface-muted/35 px-3.5 py-2.5",
+                    isToday ? "border-brand-300" : "border-line",
+                  )}
                 >
-                  <header className="mb-3 flex items-center justify-between gap-3">
-                    <h2 className="m-0 text-sm font-semibold">
-                      {day.format("dddd, D MMM")}
-                    </h2>
-                    {canSchedule ? (
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        aria-label={t("timetable:createOnDate", {
-                          date: accessibleDate(day.format("YYYY-MM-DD")),
-                        })}
-                        onClick={() => openCreate(day.format("YYYY-MM-DD"))}
+                  <header
+                    className={cn(
+                      "flex items-center justify-between gap-3",
+                      hasDaily ? "mb-3" : "",
+                    )}
+                  >
+                    <div className="flex min-w-0 items-center gap-2">
+                      <h2
+                        className={cn(
+                          "m-0 truncate capitalize",
+                          hasDaily
+                            ? "text-sm font-bold text-ink"
+                            : "text-xs font-semibold text-ink-muted",
+                        )}
                       >
-                        <Plus size={16} />
-                      </Button>
-                    ) : null}
+                        {day.format("dddd, D MMM")}
+                      </h2>
+                      {isToday ? (
+                        <span className="inline-flex shrink-0 rounded-full bg-brand-600 px-2 py-0.5 text-[10px] font-bold text-white">
+                          {t("timetable:today")}
+                        </span>
+                      ) : null}
+                    </div>
+                    <div className="flex shrink-0 items-center gap-2">
+                      {!hasDaily ? (
+                        <span className="text-xs text-ink-subtle">
+                          {t("timetable:noScheduled")}
+                        </span>
+                      ) : null}
+                      {canSchedule ? (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          aria-label={t("timetable:createOnDate", {
+                            date: accessibleDate(dayKey),
+                          })}
+                          onClick={() => openCreate(dayKey)}
+                        >
+                          <Plus size={16} />
+                        </Button>
+                      ) : null}
+                    </div>
                   </header>
-                  <div className="grid gap-3">
-                    {daily.length ? (
-                      daily.map((session) => (
+                  {hasDaily ? (
+                    <div className="grid gap-2.5">
+                      {daily.map((session) => (
                         <SessionCard
                           key={session.id}
                           session={session}
                           onSelect={openSession}
+                          clock={clock}
                         />
-                      ))
-                    ) : (
-                      <p className="m-0 text-sm text-ink-muted">
-                        {t("timetable:noScheduled")}
-                      </p>
-                    )}
-                  </div>
+                      ))}
+                    </div>
+                  ) : null}
                 </article>
               );
             })}
           </section>
         </>
       )}
-      <p className="m-0 text-xs text-ink-muted">{t("timetable:slotHelp")}</p>
+
+      {!sessions.loading && !sessions.error ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 px-1 text-xs text-ink-muted">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
+            <span className="inline-flex items-center gap-1.5">
+              <span
+                aria-hidden="true"
+                className="h-2 w-2 rounded-full bg-amber-500"
+              />
+              {formatStatusLabel("Upcoming")}
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span
+                aria-hidden="true"
+                className="h-2 w-2 rounded-full bg-emerald-500"
+              />
+              {formatStatusLabel("Done")}
+            </span>
+            <span className="inline-flex items-center gap-1 font-medium text-emerald-700">
+              <Video size={13} aria-hidden="true" />
+              {t("timetable:online")}
+            </span>
+          </div>
+          <span className="text-ink-subtle">
+            {t("timetable:slotLegendHint")}
+          </span>
+        </div>
+      ) : null}
 
       <Modal
         open={Boolean(selected)}
@@ -992,7 +1357,7 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
             ) : null}
             {selected ? (
               <Link
-                className="inline-flex min-h-10 items-center rounded-xl border border-line px-4 text-sm font-semibold text-brand-700"
+                className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-brand-600 px-4 text-sm font-semibold text-white transition-colors hover:bg-brand-700"
                 to={
                   (role === "Admin" ? "/admin/academic" : "/coordinator") +
                   "/classes/" +
@@ -1001,6 +1366,7 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
                 }
               >
                 {t("timetable:openClass")}
+                <ArrowUpRight size={15} aria-hidden="true" />
               </Link>
             ) : null}
             <Button variant="outline" onClick={() => setSelected(null)}>
@@ -1011,46 +1377,108 @@ export default function WeeklyTimetablePage({ role }: { role: PortalRole }) {
       >
         {selected ? (
           <div className="grid min-w-0 gap-4 text-sm">
-            <p className="m-0 font-semibold">
-              {dayjs(selected.sessionDate)
-                .locale(getLanguage())
-                .format("dddd, D MMMM YYYY")}{" "}
-              · {slotTime(selected.startTime)}–{slotTime(selected.endTime)}
-            </p>
-            <StatusBadge status={selected.status} />
-            <p className="m-0 break-words text-ink-muted">
-              {t("timetable:mentorName", { name: selected.mentorName })}
-            </p>
-            {selected.title ? (
-              <p className="m-0 break-words font-semibold">{selected.title}</p>
+            <div className="flex flex-wrap items-center gap-2">
+              {selected.classSessionNumber != null ? (
+                <span className="rounded-lg bg-brand-50 px-2.5 py-1 text-xs font-bold text-brand-700 tabular-nums">
+                  {t("timetable:classSession", {
+                    number: formatNumber(selected.classSessionNumber),
+                  })}
+                </span>
+              ) : null}
+              <StatusBadge status={selected.status} />
+              {isOnlineSession(selected) ? (
+                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700">
+                  <Video size={12} aria-hidden="true" />
+                  {t("timetable:online")}
+                </span>
+              ) : null}
+            </div>
+
+            <div className="grid gap-2.5 rounded-xl border border-line bg-surface-muted/45 p-3.5 sm:grid-cols-3">
+              <div className="min-w-0">
+                <span className="block text-[11px] font-semibold uppercase tracking-wide text-ink-subtle">
+                  {t("timetable:date")}
+                </span>
+                <p className="m-0 mt-0.5 text-sm font-semibold text-ink">
+                  {dayjs(selected.sessionDate)
+                    .locale(getLanguage())
+                    .format("ddd, D MMM YYYY")}
+                </p>
+              </div>
+              <div className="min-w-0">
+                <span className="block text-[11px] font-semibold uppercase tracking-wide text-ink-subtle">
+                  {t("timetable:schoolSlots")}
+                </span>
+                <p className="m-0 mt-0.5 text-sm font-semibold tabular-nums text-ink">
+                  {slotTime(selected.startTime)}–{slotTime(selected.endTime)}
+                </p>
+              </div>
+              <div className="min-w-0">
+                <span className="block text-[11px] font-semibold uppercase tracking-wide text-ink-subtle">
+                  {t("timetable:mentor")}
+                </span>
+                <p className="m-0 mt-0.5 truncate text-sm font-semibold text-ink">
+                  {selected.mentorName}
+                </p>
+              </div>
+            </div>
+
+            {selected.title || selected.notes ? (
+              <div className="space-y-1.5 rounded-xl border border-line bg-surface p-3.5">
+                {selected.title ? (
+                  <p className="m-0 break-words font-semibold text-ink">
+                    {selected.title}
+                  </p>
+                ) : null}
+                {selected.notes ? (
+                  <p className="m-0 whitespace-pre-wrap break-words text-sm text-ink-muted [overflow-wrap:anywhere]">
+                    {selected.notes}
+                  </p>
+                ) : null}
+              </div>
             ) : null}
-            {selected.notes ? (
-              <p className="m-0 whitespace-pre-wrap break-words text-ink-muted [overflow-wrap:anywhere]">
-                {selected.notes}
-              </p>
-            ) : null}
+
             {selected.meetingLink &&
             /^https?:\/\//i.test(selected.meetingLink) ? (
-              <a
-                className="break-all text-brand-700 underline"
-                href={selected.meetingLink}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                {t("timetable:meeting")}
-              </a>
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50/45 p-3.5">
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-emerald-600 text-white">
+                    <Video size={16} aria-hidden="true" />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="m-0 text-xs font-bold text-ink">
+                      {t("timetable:meetingReady")}
+                    </p>
+                    <p className="m-0 truncate text-xs text-ink-muted">
+                      {displayHostPath(selected.meetingLink)}
+                    </p>
+                  </div>
+                </div>
+                <a
+                  className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 text-xs font-semibold text-white transition-colors hover:bg-emerald-700"
+                  href={selected.meetingLink}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  {t("timetable:meeting")}
+                  <ExternalLink size={13} aria-hidden="true" />
+                </a>
+              </div>
             ) : null}
+
             {editable(selected) ? (
-              <Button
-                className="justify-self-start"
-                variant="danger"
-                onClick={() => {
-                  setCancelling(selected);
-                  setSelected(null);
-                }}
-              >
-                {t("timetable:cancelSession")}
-              </Button>
+              <div className="border-t border-line pt-3">
+                <Button
+                  variant="danger"
+                  size="sm"
+                  onClick={() => {
+                    setCancelling(selected);
+                    setSelected(null);
+                  }}
+                >
+                  {t("timetable:cancelSession")}
+                </Button>
+              </div>
             ) : null}
           </div>
         ) : null}

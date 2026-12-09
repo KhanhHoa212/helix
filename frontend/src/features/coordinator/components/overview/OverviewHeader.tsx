@@ -1,7 +1,7 @@
-import { vietnamHour } from "@/shared/utils/vietnamTime";
-import { useTranslation } from "@/shared/i18n";
-import { RefreshCw, CheckCircle2, AlertTriangle, Plus } from "lucide-react";
+import { Plus, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui";
+import { useTranslation } from "@/shared/i18n";
+import { vietnamHour } from "@/shared/utils/vietnamTime";
 
 export function OverviewHeader({
   userName,
@@ -27,7 +27,6 @@ export function OverviewHeader({
   onCreateProgram?: () => void;
 }) {
   const { t } = useTranslation();
-  const firstName = userName ? userName.trim().split(" ").pop() : "";
 
   const hour = vietnamHour();
   const greeting =
@@ -37,116 +36,90 @@ export function OverviewHeader({
         ? t("overview:greeting.afternoon")
         : t("overview:greeting.evening");
 
-  const hasIssues = attentionCount > 0;
+  const displayName = userName?.trim() || t("academic:programs.coordinator");
+
+  const sessionSummary = !statusKnown
+    ? statusLoading
+      ? t("overview:checking")
+      : t("overview:unavailable")
+    : sessionsToday > 0
+      ? t("overview:sessionsToday", { count: sessionsToday })
+      : t("overview:noToday");
+
+  const readinessSummary = !statusKnown
+    ? null
+    : attentionCount > 0
+      ? t("overview:needAttention", { count: attentionCount })
+      : operationalClassesCount === 0
+        ? t("overview:noOperational")
+        : t("overview:noGaps");
 
   return (
-    <div className="relative overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-[0_2px_16px_rgb(6,43,74,0.05)]">
-      {/* Decorative left accent stripe */}
-      <div className="absolute inset-y-0 left-0 w-1 bg-gradient-to-b from-brand-500 to-brand-700 rounded-l-2xl" />
+    <section
+      aria-labelledby="coordinator-dashboard-title"
+      aria-busy={refreshing}
+      className="relative overflow-hidden rounded-2xl border border-line bg-brand-900"
+    >
+      {/* Full-bleed photo + single continuous theme-aware scrim — zero split seam across all 4 themes */}
+      <img
+        src="/assets/roles/coordinator-dashboard.jpg"
+        alt={t("overview:heroAlt")}
+        decoding="async"
+        fetchPriority="high"
+        className="pointer-events-none absolute inset-0 h-full w-full object-cover object-[78%_28%]"
+      />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 bg-slate-950/60 sm:hidden"
+      />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 hidden bg-gradient-to-r from-brand-900 from-30% via-brand-900/80 via-52% to-transparent sm:block"
+      />
 
-      {/* Subtle background texture */}
-      <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,_rgb(239_246_255_/_0.6)_0%,_transparent_65%)] pointer-events-none" />
+      <div className="relative z-10 flex min-h-[176px] flex-col justify-center gap-3 px-6 py-5 sm:min-h-[196px] sm:px-8 sm:py-6">
+        <span className="inline-flex items-center gap-2 text-xs font-semibold text-brand-100">
+          <span className="h-px w-5 bg-brand-300" aria-hidden="true" />
+          {t("overview:eyebrow")}
+        </span>
 
-      <div className="relative flex flex-col gap-5 px-7 py-5 sm:flex-row sm:items-center sm:justify-between">
-        {/* Left: Greeting block */}
-        <div className="min-w-0">
-          {/* Eyebrow label */}
-          <p className="mb-1 text-[11px] font-semibold uppercase tracking-widest text-brand-600/80">
-            {t("overview:eyebrow")}
-          </p>
-
-          {/* Headline greeting */}
-          <h1 className="text-2xl font-extrabold tracking-tight text-slate-900 sm:text-[1.75rem]">
-            {greeting}
-            {firstName ? (
-              <>
-                , <span className="text-brand-700">{firstName}</span>
-              </>
-            ) : (
-              ""
-            )}
+        <div className="max-w-lg">
+          <h1
+            id="coordinator-dashboard-title"
+            className="m-0 text-xl font-bold leading-snug tracking-tight text-white sm:text-2xl"
+          >
+            <span className="font-medium text-white/80">{greeting}, </span>
+            <span>{displayName}</span>
           </h1>
-
-          {/* Operational pulse row */}
-          <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1.5">
-            {/* Sessions pulse */}
-            <span className="inline-flex items-center gap-1.5 text-sm text-slate-600">
-              <span className="relative flex h-2 w-2 shrink-0">
-                <span
-                  className={`absolute inline-flex h-full w-full rounded-full opacity-75 motion-safe:animate-ping ${
-                    sessionsToday > 0 ? "bg-emerald-400" : "bg-slate-300"
-                  }`}
-                />
-                <span
-                  className={`relative inline-flex h-2 w-2 rounded-full ${
-                    sessionsToday > 0 ? "bg-emerald-500" : "bg-slate-400"
-                  }`}
-                />
-              </span>
-              <span className="font-medium">
-                {!statusKnown
-                  ? statusLoading
-                    ? t("overview:checking")
-                    : t("overview:unavailable")
-                  : sessionsToday > 0
-                    ? t("overview:sessionsToday", { count: sessionsToday })
-                    : t("overview:noToday")}
-              </span>
-            </span>
-
-            {/* Divider */}
-            <span
-              className="hidden text-slate-200 sm:inline"
-              aria-hidden="true"
-            >
-              |
-            </span>
-
-            {/* Setup health indicator */}
-            {!statusKnown ? null : hasIssues ? (
-              <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-amber-700">
-                <AlertTriangle size={14} className="text-amber-500 shrink-0" />
-                {t("overview:needAttention", { count: attentionCount })}
-              </span>
-            ) : (
-              <span className="inline-flex items-center gap-1.5 text-sm font-medium text-emerald-700">
-                <CheckCircle2 size={14} className="text-emerald-500 shrink-0" />
-                {operationalClassesCount === 0
-                  ? t("overview:noOperational")
-                  : t("overview:noGaps")}
-              </span>
-            )}
-          </div>
+          <p className="mt-1 text-sm text-white/80">
+            {sessionSummary}
+            {readinessSummary ? ` · ${readinessSummary}` : ""}
+          </p>
         </div>
 
-        {/* Right: CTA cluster */}
-        <div className="flex flex-wrap items-center gap-2.5 self-start sm:self-center">
-          <Button
-            variant="secondary"
-            size="sm"
-            icon={RefreshCw}
-            disabled={refreshing}
-            onClick={onRefresh}
-            className={`rounded-xl border-slate-200 bg-white/80 shadow-2xs hover:border-brand-300 hover:bg-white transition-all ${
-              refreshing ? "opacity-60" : ""
-            }`}
-          >
-            {refreshing ? t("overview:refreshing") : t("overview:refresh")}
-          </Button>
-
-          {onCreateProgram && (
+        <div className="flex flex-wrap items-center gap-2 pt-0.5">
+          {onCreateProgram ? (
             <Button
-              variant="primary"
               size="sm"
               icon={Plus}
               onClick={onCreateProgram}
-              className="rounded-xl shadow-sm transition-all hover:shadow-md hover:-translate-y-px active:translate-y-0 active:shadow-xs"
+              className="h-9 rounded-xl px-3.5"
             >
-              <span>{t("overview:newProgram")}</span>
+              {t("overview:newProgram")}
             </Button>
-          )}
+          ) : null}
+          <Button
+            size="sm"
+            variant="ghost"
+            icon={RefreshCw}
+            disabled={refreshing}
+            onClick={onRefresh}
+            className="h-9 rounded-xl px-3 text-white/90 hover:bg-white/15 hover:text-white"
+          >
+            {refreshing ? t("overview:refreshing") : t("overview:refresh")}
+          </Button>
         </div>
       </div>
-    </div>
+    </section>
   );
 }

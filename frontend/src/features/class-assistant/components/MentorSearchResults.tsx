@@ -87,12 +87,12 @@ export default function MentorSearchResults({
               aria-describedby={mentor.conflict ? hintId : undefined}
               onClick={() => onPick(mentor.id)}
               className={cn(
-                "flex cursor-pointer flex-col rounded-xl border px-3 py-1.5 text-left text-xs font-semibold shadow-2xs transition-all duration-150 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 disabled:cursor-not-allowed disabled:opacity-60",
+                "flex cursor-pointer flex-col rounded-xl border px-3 py-1.5 text-left text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 disabled:cursor-not-allowed disabled:opacity-60",
                 !mentor.available
-                  ? "border-line bg-slate-50 text-ink-muted"
+                  ? "border-line bg-surface-muted text-ink-muted"
                   : current
-                    ? "border-brand-400 bg-brand-50 text-brand-900"
-                    : "border-brand-200/90 bg-white text-brand-800 hover:border-brand-300 hover:bg-brand-50",
+                    ? "border-brand-500 bg-brand-50 text-brand-800"
+                    : "border-line-dark bg-surface text-ink hover:border-brand-400 hover:bg-surface-hover",
               )}
             >
               <span>{mentor.fullName}</span>

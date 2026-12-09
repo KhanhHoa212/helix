@@ -306,6 +306,39 @@ public class GetSessionsQueryHandlerTests
         context.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
 
+    [Fact]
+    public async Task GetSessions_WhenStudentViewsFutureOnlineSession_ReturnsMeetingLinkImmediatelyAndHidesCancelledLink()
+    {
+        var student = new User { Id = 3, Role = UserRole.Student, Status = UserStatus.Active };
+        var mentor = new User { Id = 2, FullName = "Mentor A" };
+        var group = CreateClass(10, "Class A", programCoordinatorId: 1);
+        group.Enrollments.Add(new Enrollment { ClassId = group.Id, StudentId = student.Id, Status = EnrollmentStatus.Active });
+        var onlineFuture = CreateSession(1, group, mentor, new DateOnly(2026, 9, 15));
+        onlineFuture.MeetingLink = "https://meet.google.com/abc-defg-hij";
+        var offlineFuture = CreateSession(2, group, mentor, new DateOnly(2026, 9, 16));
+        var cancelledWithLink = CreateSession(3, group, mentor, new DateOnly(2026, 9, 17));
+        cancelledWithLink.Status = SessionStatus.Cancelled;
+        cancelledWithLink.MeetingLink = "https://meet.google.com/old-room-xyz";
+
+        var context = new Mock<IApplicationDbContext>();
+        context.SetupGet(c => c.Users).Returns(MockDbSetFactory.Create<User>([student]).Object);
+        context.SetupGet(c => c.Sessions).Returns(MockDbSetFactory.Create<Session>([onlineFuture, offlineFuture, cancelledWithLink]).Object);
+        var current = new Mock<ICurrentUserService>();
+        current.SetupGet(c => c.IsAuthenticated).Returns(true);
+        current.SetupGet(c => c.UserId).Returns("3");
+        var clock = new Mock<IDateTimeService>();
+        clock.SetupGet(c => c.UtcNow).Returns(new DateTime(2026, 9, 10, 8, 0, 0, DateTimeKind.Utc));
+
+        var handler = new GetSessionsQueryHandler(context.Object, current.Object, clock.Object);
+        var result = await handler.Handle(new(ClassId: 10), default);
+        Assert.Equal("https://meet.google.com/abc-defg-hij", result.Items.Single(x => x.Id == 1).MeetingLink);
+        Assert.True(result.Items.Single(x => x.Id == 1).HasMeetingLink);
+        Assert.Null(result.Items.Single(x => x.Id == 2).MeetingLink);
+        Assert.False(result.Items.Single(x => x.Id == 2).HasMeetingLink);
+        Assert.Null(result.Items.Single(x => x.Id == 3).MeetingLink);
+        Assert.False(result.Items.Single(x => x.Id == 3).HasMeetingLink);
+    }
+
     private static Class CreateClass(long id, string name, long programCoordinatorId)
     {
         var program = new Helix.Domain.Entities.Program

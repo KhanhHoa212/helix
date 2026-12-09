@@ -1,9 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import {
   ArrowRight,
+  Compass,
   Flame,
   Lightbulb,
-  Sparkles,
   TrendingUp,
 } from "lucide-react";
 import { Badge } from "@/components/ui";
@@ -95,7 +95,7 @@ export function CompanionRail({
           <div className="min-w-0 space-y-0.5">
             <div className="flex flex-wrap items-center gap-1.5">
               <span className="inline-flex items-center gap-1 rounded-full border border-sky-200 bg-sky-50 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-sky-900">
-                <Sparkles size={10} className="text-amber-500" aria-hidden />
+                <Compass size={10} className="text-brand-600" aria-hidden />
                 {t("studentHome:practice.companionTitle")}
               </span>
               {streak > 0 && (
@@ -163,7 +163,7 @@ export function CompanionRail({
       <div className={cn(PRACTICE_CARD, "space-y-4 p-5")}>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="inline-flex items-center gap-1.5 rounded-full border border-sky-200 bg-sky-50 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-sky-900">
-            <Sparkles size={11} className="text-amber-500" aria-hidden />
+            <Compass size={11} className="text-brand-600" aria-hidden />
             {t("studentHome:practice.companionTitle")}
           </p>
           {streak > 0 && (

@@ -1338,7 +1338,7 @@ export function WordShooterArena({
             entity.variant === "amber"
               ? "bg-amber-950/92 border-amber-300/90 shadow-lg shadow-slate-950/40"
               : entity.variant === "violet"
-                ? "bg-indigo-950/92 border-violet-300/90 shadow-lg shadow-slate-950/40"
+                ? "bg-indigo-950/92 border-violet-300 shadow-lg shadow-slate-950/40"
                 : "bg-slate-900/92 border-emerald-400/90 shadow-lg shadow-slate-950/40";
 
           return (
@@ -1392,7 +1392,7 @@ export function WordShooterArena({
                     isLocked
                       ? "ring-4 ring-amber-300/80 scale-105"
                       : prioritySoundCard?.uid === entity.uid
-                        ? "ring-2 ring-amber-300/70"
+                        ? "ring-2 ring-amber-300/80"
                         : "opacity-95"
                   }`}
                 >
@@ -1449,7 +1449,7 @@ export function WordShooterArena({
                   <div
                     className={`relative z-20 flex flex-col items-center rounded-2xl border-2 bg-slate-950/95 px-5 py-2.5 backdrop-blur-md transition-transform shadow-xl ${
                       priorityMeteor?.uid === entity.uid
-                        ? "border-amber-300 ring-2 ring-amber-300/75 scale-105"
+                        ? "border-amber-300 ring-2 ring-amber-300/80 scale-105"
                         : "border-amber-500/60 opacity-95"
                     }`}
                   >
@@ -1494,7 +1494,7 @@ export function WordShooterArena({
             }}
             className={`pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 rounded-full border px-2.5 py-0.5 text-xs font-black shadow-md transition-opacity ${
               popup.isHit
-                ? "border-emerald-300/80 bg-emerald-950/90 text-emerald-200"
+                ? "border-emerald-300 bg-emerald-950/90 text-emerald-200"
                 : "border-rose-400/80 bg-rose-950/90 text-rose-200"
             }`}
           >

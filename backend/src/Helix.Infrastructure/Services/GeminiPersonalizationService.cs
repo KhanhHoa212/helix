@@ -725,7 +725,7 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService, IA
         try
         {
             return await ExecuteWithRetryAsync(
-                () => SendGeminiAttemptAsync<TResult>(model, attemptTimeout, effectiveTemperature, systemInstruction, userParts, responseSchema, apiKey, kind.ToString(), cancellationToken),
+                () => SendGeminiAttemptAsync<TResult>(model, attemptTimeout, effectiveTemperature, systemInstruction, userParts, responseSchema, apiKey, kind.ToString(), cancellationToken, modelAwareThinking: !string.IsNullOrWhiteSpace(modelOverride)),
                 cancellationToken);
         }
         catch (GeminiTransientException ex)
@@ -1016,6 +1016,16 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService, IA
     }
 
     /// <summary>
+    /// Used only by the assignment-feedback calls (those passing <c>modelOverride: EffectiveFeedbackModel</c>).
+    /// Verified against the API: gemini-2.5-flash* accepts thinkingBudget 0 and gemini-3* rejects it with 400
+    /// (it takes thinkingLevel "minimal" instead); other models get no thinkingConfig, which every model accepts.
+    /// </summary>
+    internal static object? ThinkingConfigFor(string model) =>
+        model.StartsWith("gemini-2.5-flash", StringComparison.OrdinalIgnoreCase) ? new { thinkingBudget = 0 }
+        : model.StartsWith("gemini-3", StringComparison.OrdinalIgnoreCase) ? new { thinkingLevel = "minimal" }
+        : null;
+
+    /// <summary>
     /// One request to Gemini. With <paramref name="onText"/> it streams (<c>streamGenerateContent</c>, SSE)
     /// and reports the JSON text received so far after every chunk; otherwise it waits for the whole answer.
     /// Token usage is logged either way, so cost and implicit-cache hits can be measured.
@@ -1030,26 +1040,36 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService, IA
         string apiKey,
         string callLabel,
         CancellationToken cancellationToken,
-        Func<string, Task>? onText = null)
+        Func<string, Task>? onText = null,
+        bool modelAwareThinking = false)
     {
         var streaming = onText is not null;
         var endpoint = streaming
             ? $"https://generativelanguage.googleapis.com/v1beta/models/{model}:streamGenerateContent?alt=sse"
             : $"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent";
 
+        var generationConfig = new Dictionary<string, object>
+        {
+            ["temperature"] = temperature,
+            ["responseMimeType"] = "application/json",
+            ["responseSchema"] = responseSchema
+        };
+        if (!modelAwareThinking)
+        {
+            // Verified on gemini-3.1-flash-lite: budget 0 is accepted and produces no thought tokens.
+            generationConfig["thinkingConfig"] = new { thinkingBudget = 0 };
+        }
+        else if (ThinkingConfigFor(model) is { } thinkingConfig)
+        {
+            generationConfig["thinkingConfig"] = thinkingConfig;
+        }
+
         // The fixed system instruction goes first so Gemini's implicit prefix caching can reuse it.
         var payload = new
         {
             system_instruction = new { parts = new[] { new { text = systemInstruction } } },
             contents = new[] { new { role = "user", parts = userParts } },
-            generationConfig = new
-            {
-                temperature,
-                responseMimeType = "application/json",
-                responseSchema,
-                // Verified on gemini-3.1-flash-lite: budget 0 is accepted and produces no thought tokens.
-                thinkingConfig = new { thinkingBudget = 0 }
-            }
+            generationConfig
         };
 
         using var attemptCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);

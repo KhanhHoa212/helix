@@ -23,37 +23,37 @@ const THEME_STYLES: Record<
   amber: {
     container: "bg-amber-950/75",
     border: "border-amber-400/70",
-    elevation: "shadow-md ring-1 ring-amber-300/20",
+    elevation: "shadow-md",
     badge: "bg-amber-400/20 border-amber-300/40 text-amber-100",
   },
   orange: {
     container: "bg-orange-950/75",
     border: "border-orange-400/70",
-    elevation: "shadow-md ring-1 ring-orange-300/20",
+    elevation: "shadow-md",
     badge: "bg-orange-400/20 border-orange-300/40 text-orange-100",
   },
   emerald: {
     container: "bg-emerald-950/75",
     border: "border-emerald-400/70",
-    elevation: "shadow-md ring-1 ring-emerald-300/20",
+    elevation: "shadow-md",
     badge: "bg-emerald-400/20 border-emerald-300/40 text-emerald-100",
   },
   sky: {
     container: "bg-sky-950/75",
     border: "border-sky-400/70",
-    elevation: "shadow-md ring-1 ring-sky-300/20",
+    elevation: "shadow-md",
     badge: "bg-sky-400/20 border-sky-300/40 text-sky-100",
   },
   violet: {
     container: "bg-violet-950/75",
     border: "border-violet-400/70",
-    elevation: "shadow-md ring-1 ring-violet-300/20",
+    elevation: "shadow-md",
     badge: "bg-violet-400/20 border-violet-300/40 text-violet-100",
   },
   rose: {
     container: "bg-rose-950/75",
     border: "border-rose-400/70",
-    elevation: "shadow-md ring-1 ring-rose-300/20",
+    elevation: "shadow-md",
     badge: "bg-rose-400/20 border-rose-300/40 text-rose-100",
   },
 };

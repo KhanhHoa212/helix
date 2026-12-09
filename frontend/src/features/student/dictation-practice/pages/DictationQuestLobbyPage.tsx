@@ -606,7 +606,7 @@ export default function DictationQuestLobbyPage({
                       onClick={() => launchDeck(deck.id)}
                       className={`group flex cursor-pointer flex-col justify-between rounded-[22px] border p-4 text-left shadow-[0_1px_2px_rgb(8,46,79,0.04),0_10px_30px_rgb(8,46,79,0.05)] transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2 ${
                         isStarter
-                          ? "border-emerald-200 bg-emerald-50/35 hover:-translate-y-0.5 hover:border-emerald-400"
+                          ? "border-emerald-200 bg-emerald-50 hover:-translate-y-0.5 hover:border-emerald-400"
                           : isCustom
                             ? "border-brand-300 bg-brand-50/40 hover:-translate-y-0.5 hover:border-brand-500"
                             : "border-[var(--blue-100)] bg-white hover:-translate-y-0.5 hover:border-brand-400"

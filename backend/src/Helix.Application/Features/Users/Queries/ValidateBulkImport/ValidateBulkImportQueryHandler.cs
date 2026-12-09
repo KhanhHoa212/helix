@@ -1,6 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Features.Users.DTOs;
+using Helix.Domain.Enums;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 
@@ -50,15 +51,39 @@ public class ValidateBulkImportQueryHandler
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
 
-        var existingEmails = allEmails.Count > 0
+        var normalizedEmails = allEmails.Select(e => e.Trim().ToLowerInvariant()).Distinct().ToList();
+        var withClass = request.ClassId is > 0;
+
+        // Without a class an existing email is an error; with a class the account itself is needed.
+        var existingUsers = normalizedEmails.Count > 0
             ? await _context.Users
                 .AsNoTracking()
-                .Where(u => allEmails.Contains(u.Email.ToLower()))
-                .Select(u => u.Email.ToLower())
+                .Where(u => normalizedEmails.Contains(u.Email.ToLower()))
                 .ToListAsync(cancellationToken)
             : [];
+        var existingByEmail = existingUsers
+            .GroupBy(u => u.Email.ToLowerInvariant())
+            .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+        var existingEmailSet = new HashSet<string>(existingByEmail.Keys, StringComparer.OrdinalIgnoreCase);
 
-        var existingEmailSet = new HashSet<string>(existingEmails, StringComparer.OrdinalIgnoreCase);
+        var enrolledInClass = withClass && existingUsers.Count > 0
+            ? (await _context.Enrollments.AsNoTracking()
+                .Where(e => e.ClassId == request.ClassId!.Value && e.Status == EnrollmentStatus.Active)
+                .Select(e => e.StudentId)
+                .ToListAsync(cancellationToken)).ToHashSet()
+            : [];
+
+        // A NEW email reserved by a pending Hope School import must not be created here.
+        var pendingEmails = withClass && normalizedEmails.Count > 0
+            ? await _context.ImportBatchRows
+                .AsNoTracking()
+                .Where(r => r.PendingEmail != null && normalizedEmails.Contains(r.PendingEmail))
+                .Select(r => r.PendingEmail!)
+                .ToListAsync(cancellationToken)
+            : [];
+        var pendingNewEmails = pendingEmails
+            .Where(e => !existingEmailSet.Contains(e))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
         // ── Step 4: Validate each row ─────────────────────────────────
         var validatedRows = new List<ImportRowDto>(rows.Count);
@@ -67,6 +92,7 @@ public class ValidateBulkImportQueryHandler
         {
             var row = rows[i];
             var errors = new List<ImportRowErrorDto>();
+            string? accountStatus = null;
 
             // Check if row exceeds 500 limit
             if (i >= 500)
@@ -99,7 +125,7 @@ public class ValidateBulkImportQueryHandler
                 {
                     errors.Add(new ImportRowErrorDto("email", "Định dạng email không hợp lệ (ví dụ: student@example.com).", "IMPORT_EMAIL_FORMAT"));
                 }
-                else if (existingEmailSet.Contains(row.Email))
+                else if (!withClass && existingEmailSet.Contains(row.Email))
                 {
                     errors.Add(new ImportRowErrorDto("email", "Email này đã tồn tại trên hệ thống (đã có tài khoản).", "IMPORT_EMAIL_EXISTS"));
                 }
@@ -110,6 +136,27 @@ public class ValidateBulkImportQueryHandler
                 else
                 {
                     fileEmails[row.Email] = row.RowNumber;
+
+                    if (withClass)
+                    {
+                        if (pendingNewEmails.Contains(row.Email))
+                        {
+                            errors.Add(new ImportRowErrorDto("email", "Email is already included in a pending import.", "IMPORT_EMAIL_PENDING"));
+                        }
+                        else
+                        {
+                            existingByEmail.TryGetValue(row.Email, out var existingUser);
+                            var classified = ImportAccountClassifier.Classify(existingUser, enrolledInClass);
+                            if (classified == ImportAccountClassifier.NotStudent)
+                            {
+                                errors.Add(new ImportRowErrorDto("email", "This email belongs to a non-student account and cannot be imported.", "IMPORT_EMAIL_NOT_STUDENT"));
+                            }
+                            else
+                            {
+                                accountStatus = classified;
+                            }
+                        }
+                    }
                 }
             }
 
@@ -129,7 +176,8 @@ public class ValidateBulkImportQueryHandler
             validatedRows.Add(row with
             {
                 IsValid = errors.Count == 0,
-                Errors = errors
+                Errors = errors,
+                AccountStatus = errors.Count == 0 ? accountStatus : null
             });
         }
 

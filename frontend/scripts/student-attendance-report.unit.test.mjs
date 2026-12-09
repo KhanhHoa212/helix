@@ -17,35 +17,16 @@ const source = readFileSync(
 const code = ts.transpileModule(source, {
   compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
 }).outputText;
-function render(records) {
+
+function render(records, options = {}) {
   const module = { exports: {} };
   const h = React.createElement;
+  const byClass = new Map([[8, records]]);
   const imports = {
     "react-router-dom": {
       Link: ({ to, children, ...props }) =>
         h("a", { ...props, href: to }, children),
     },
-    "@/components/ui": {
-      DataTable: ({ rows, columns }) =>
-        h(
-          "table",
-          null,
-          h(
-            "tbody",
-            null,
-            rows.map((row) =>
-              h(
-                "tr",
-                { key: row.id },
-                columns.map((column) =>
-                  h("td", { key: column.key }, column.render(row)),
-                ),
-              ),
-            ),
-          ),
-        ),
-    },
-    "@/components/common/SelectControl": { SelectControl: () => null },
     "@/components/common/AsyncStates": {
       EmptyState: () => h("p", null, "empty"),
       ErrorState: () => h("p", null, "error"),
@@ -54,7 +35,7 @@ function render(records) {
     "@/features/attendance/api/attendanceApi": { attendanceApi: {} },
     "@/features/auth/AuthContext": { useAuth: () => ({ user: { id: 1 } }) },
     "@/shared/hooks/useApiResource": {
-      useApiResource: () => ({ data: records, loading: false, error: null }),
+      useApiResource: () => ({ data: byClass, loading: false, error: null }),
     },
     "@/shared/api/collectPagedItems": {},
     "@/shared/i18n": {
@@ -62,6 +43,9 @@ function render(records) {
         t: (key, values) =>
           key === "sessionShort" ? `Lesson ${values.number}` : key,
       }),
+    },
+    "@/shared/utils/cn": {
+      cn: (...parts) => parts.filter(Boolean).join(" "),
     },
     "@/shared/utils/date": { formatDate: (date) => date },
   };
@@ -87,9 +71,13 @@ function render(records) {
           })),
         },
       ],
+      initialClassId: 8,
+      showClassFilter: true,
+      ...options,
     }),
   );
 }
+
 test("recorded absences show red crosses and presence shows a green tick", () => {
   const html = render(
     new Map([
@@ -97,28 +85,38 @@ test("recorded absences show red crosses and presence shows a green tick", () =>
       [2, { status: "Present" }],
     ]),
   );
-  assert.match(html, /bg-red-50 text-red-700/);
+  assert.match(html, /text-red-700/);
   assert.match(html, /lucide-x/);
-  assert.match(html, /bg-emerald-50 text-emerald-700/);
+  assert.match(html, /text-emerald-700/);
   assert.equal((html.match(/lucide-check/g) ?? []).length, 1);
-  assert.match(html, /attendance\.pending/);
+  assert.match(html, /attendancePendingShort/);
   assert.match(html, /href="\/student\/classes\/8\/sessions\/3"/);
 });
+
 test("elapsed and Done lessons without saved attendance never become present or absent", () => {
   const html = render(new Map());
   assert.equal((html.match(/lucide-check|lucide-x/g) ?? []).length, 0);
-  assert.doesNotMatch(
-    html,
-    /bg-red-50 text-red-700|bg-emerald-50 text-emerald-700/,
-  );
   assert.doesNotMatch(html, /attendance\.Late|attendance\.Excused/);
 });
+
 test("legacy Late records display as Present with no Late or Excused summary filter", () => {
   const html = render(new Map([[1, { status: "Late" }]]));
   assert.match(html, /attendance\.Present/);
   assert.match(html, /lucide-check/);
-  assert.doesNotMatch(
-    html,
-    /attendance\.Late|attendance\.Excused|lucide-clock/,
-  );
+  assert.doesNotMatch(html, /attendance\.Late|attendance\.Excused/);
+});
+
+test("single-class tab collapses session rows until clicked and all-classes mode renders donut cards", () => {
+  const collapsedHtml = render(new Map([[1, { status: "Present" }]]), {
+    showClassFilter: false,
+  });
+  assert.match(collapsedHtml, /aria-expanded="false"/);
+  assert.doesNotMatch(collapsedHtml, /<ul /);
+
+  const overviewHtml = render(new Map([[1, { status: "Present" }]]), {
+    initialClassId: null,
+    showClassFilter: true,
+  });
+  assert.match(overviewHtml, /Class 8/);
+  assert.match(overviewHtml, /100%/);
 });

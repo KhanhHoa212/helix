@@ -15,18 +15,21 @@ import {
   ArrowRight,
   Award,
   AlertTriangle,
+  Check,
   CheckCircle2,
   ChevronDown,
+  Clock,
   Eye,
   ListChecks,
   Lock,
   Save,
   Send,
   Star,
+  X,
   XCircle,
 } from "lucide-react";
-import { Button, buttonClassName } from "@/components/ui";
-import { ErrorState, LoadingState } from "@/components/common/AsyncStates";
+import { Button } from "@/components/ui";
+import { ErrorState, SkeletonState } from "@/components/common/AsyncStates";
 import ConfirmDialog from "@/components/common/ConfirmDialog";
 import AnswerQuestion from "@/components/common/AnswerQuestion";
 import { exercisesApi } from "@/features/exercises/api/exercisesApi";
@@ -48,6 +51,11 @@ import { formatDateTime } from "@/shared/utils/date";
 import { cn } from "@/shared/utils/cn";
 import { useUnsavedChanges } from "@/shared/hooks/useUnsavedChanges";
 import { assignmentsApi } from "@/features/assignments/api/assignmentsApi";
+import {
+  findCachedAssignment,
+  invalidateAssignmentCaches,
+  studentClassKeys,
+} from "@/features/student/api/studentClassQueries";
 import { studentSlotPath } from "@/features/student/assignmentNavigation";
 import { PostSubmissionFeedback } from "@/features/student/components/PostSubmissionFeedback";
 import { DolphinSpinner } from "@/components/common/DolphinMascot";
@@ -60,51 +68,95 @@ export default function ExercisePage({
   useTranslation("studentAssignments");
   const { assignmentId } = useParams();
   const id = Number(assignmentId);
+  const validId =
+    /^\d+$/.test(assignmentId ?? "") && Number.isSafeInteger(id) && id > 0;
   const queryClient = useQueryClient();
+
+  const cached = validId ? findCachedAssignment(queryClient, id) : null;
+
   const context = useQuery({
-    queryKey: ["student-assignment-context", id],
-    queryFn: ({ signal }) =>
-      assignmentsApi.list({ assignmentId: id, pageSize: 1 }, { signal }),
+    queryKey: studentClassKeys.assignment(id),
+    queryFn: async ({ signal }) => {
+      const page = await assignmentsApi.list(
+        { assignmentId: id, pageSize: 1 },
+        { signal },
+      );
+      return page.items.find((item) => item.id === id) ?? null;
+    },
+    enabled: validId,
+    staleTime: 60_000,
+    initialData: cached?.data,
+    initialDataUpdatedAt: cached?.updatedAt,
   });
-  const assignment = context.data?.items.find((item) => item.id === id);
+
+  const assignment = context.data ?? undefined;
   const slotPath = assignment?.sessionId
-    ? `${studentSlotPath(assignment.classId, assignment.sessionId)}?tab=tasks`
+    ? `${studentSlotPath(assignment.classId, assignment.sessionId)}?view=tasks`
     : assignment
-      ? `/student/classes/${assignment.classId}?tab=tasks`
+      ? `/student/classes/${assignment.classId}?view=tasks`
       : undefined;
+
   const query = useQuery({
     queryKey: ["student-exercise", id],
     queryFn: ({ signal }) => exercisesApi.student(id, signal),
-    refetchOnMount: "always",
+    enabled: validId,
+    staleTime: 30_000,
   });
-  if (query.isPending)
-    return <LoadingState label={studentText("loadingExercise")} />;
-  if (!query.data)
+
+  // Start fetching exercise review in parallel when submissionId is already known from cached assignment.
+  const knownSubmissionId =
+    query.data?.submissionId ??
+    (assignment?.currentSubmission &&
+    assignment.currentSubmission.status !== "NotSubmitted"
+      ? assignment.currentSubmission.id
+      : undefined);
+
+  useQuery<SubmissionExerciseReview>({
+    queryKey: ["submission-exercise-review", knownSubmissionId],
+    queryFn: ({ signal }) =>
+      submissionAiFeedbackApi.getExerciseReview(knownSubmissionId!, signal),
+    enabled: Boolean(knownSubmissionId),
+    staleTime: 30_000,
+  });
+
+  if (!validId) {
+    return (
+      <ErrorState error={{ message: studentText("assignmentNotFound") }} />
+    );
+  }
+  if (query.isPending) {
+    return (
+      <main className="mx-auto min-w-0 max-w-[1440px]">
+        <SkeletonState rows={5} />
+      </main>
+    );
+  }
+  if (!query.data) {
     return (
       <ErrorState
         error={normalizeApiError(query.error)}
         onRetry={() => void query.refetch()}
       />
     );
-  // The review is only open once the score is (same rule as the server): while it is hidden the
-  // student stays on the summary, which says the results come after the mentor returns the work.
+  }
+
   const scoreHidden =
     query.data.showScoreImmediately === false &&
     query.data.submissionStatus !== "Returned";
   if (mode === "review" && (!query.data.submissionId || scoreHidden)) {
     return <Navigate to={`/student/assignments/${id}/exercise`} replace />;
   }
+
   return (
     <ExerciseForm
       key={`${id}-${query.data.submissionId ?? "draft"}`}
       data={query.data}
       mode={mode}
+      className={assignment?.className}
       assignmentMaxScore={assignment?.maxScore}
       slotPath={slotPath}
       onSubmitted={async () => {
-        await queryClient.invalidateQueries({
-          queryKey: ["student-assignment-context", id],
-        });
+        invalidateAssignmentCaches(queryClient, id, assignment?.classId);
         await queryClient.invalidateQueries({
           queryKey: ["submission-exercise-review"],
         });
@@ -115,15 +167,69 @@ export default function ExercisePage({
   );
 }
 
+function ScoreRing({
+  percent,
+  tone,
+}: {
+  percent: number;
+  tone: "emerald" | "brand" | "amber";
+}) {
+  const safe = Math.max(0, Math.min(100, percent));
+  const radius = 38;
+  const circumference = 2 * Math.PI * radius;
+  const dashOffset = circumference * (1 - safe / 100);
+  const strokeClass =
+    tone === "emerald"
+      ? "stroke-emerald-600"
+      : tone === "amber"
+        ? "stroke-amber-500"
+        : "stroke-brand-600";
+
+  return (
+    <div className="relative grid h-24 w-24 shrink-0 place-items-center">
+      <svg
+        viewBox="0 0 96 96"
+        className="h-24 w-24 -rotate-90"
+        aria-hidden="true"
+      >
+        <circle
+          cx="48"
+          cy="48"
+          r={radius}
+          fill="none"
+          strokeWidth="8"
+          className="stroke-line"
+        />
+        <circle
+          cx="48"
+          cy="48"
+          r={radius}
+          fill="none"
+          strokeWidth="8"
+          strokeLinecap="round"
+          strokeDasharray={circumference}
+          strokeDashoffset={dashOffset}
+          className={cn("transition-all duration-500", strokeClass)}
+        />
+      </svg>
+      <span className="absolute text-lg font-extrabold tabular-nums text-ink">
+        {safe}%
+      </span>
+    </div>
+  );
+}
+
 function ExerciseForm({
   data,
   mode,
+  className: courseClassName,
   assignmentMaxScore,
   onSubmitted,
   slotPath,
 }: {
   data: StudentExercise;
   mode: "summary" | "review";
+  className?: string;
   assignmentMaxScore?: number;
   onSubmitted: () => Promise<StudentExercise>;
   slotPath?: string;
@@ -167,16 +273,16 @@ function ExerciseForm({
     queryFn: ({ signal }) =>
       submissionAiFeedbackApi.getExerciseReview(submissionId!, signal),
     enabled: Boolean(submissionId),
-    refetchOnMount: "always",
+    staleTime: 30_000,
   });
   const review = reviewQuery.data;
 
-  // F-26: Single source of polling with hard cap at 20 attempts (~60s), resets when submissionId changes
   const { data: aiFeedback } = useQuery<SubmissionAiFeedback>({
     queryKey: ["submission-ai-feedback", submissionId],
     queryFn: ({ signal }) =>
       submissionAiFeedbackApi.getAiFeedback(submissionId!, signal),
     enabled: Boolean(submissionId),
+    staleTime: 30_000,
     refetchInterval: (query) => {
       const status = query.state.data?.generationStatus;
       if (status !== "Pending" && status !== "Processing") return false;
@@ -199,9 +305,7 @@ function ExerciseForm({
     return new Map(review.questions.map((q) => [q.questionId, q]));
   }, [review]);
 
-  // After submitting, the page is a read-only review: answering aids are hidden.
   const reviewing = Boolean(submissionId);
-
   const isReturned = data.submissionStatus === "Returned";
   const scoreVisible =
     review?.scoreVisible ?? (isReturned || (data.showScoreImmediately ?? true));
@@ -266,6 +370,7 @@ function ExerciseForm({
       );
     }
   }
+
   const question =
     data.questions[Math.min(selected, data.questions.length - 1)];
   const [busy, setBusy] = useState(false);
@@ -293,11 +398,17 @@ function ExerciseForm({
   const answered = data.questions.filter((q) =>
     (values[q.id] ?? "").trim(),
   ).length;
+  const answerPercent = data.questions.length
+    ? Math.round((answered / data.questions.length) * 100)
+    : 0;
+
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(timer);
   }, []);
+
   const navigation = useUnsavedChanges(dirty || commentDirty || busy);
+
   const save = useCallback(async (): Promise<boolean> => {
     if (
       saving.current ||
@@ -356,6 +467,7 @@ function ExerciseForm({
     serverOffset,
     submissionConfirmed,
   ]);
+
   useEffect(() => {
     if (!dirty || closed || confirmReload) return;
     const timer = window.setInterval(() => {
@@ -363,6 +475,7 @@ function ExerciseForm({
     }, 1800);
     return () => window.clearInterval(timer);
   }, [values, dirty, closed, confirmReload, save]);
+
   function change(id: string, value: string) {
     autoSavePaused.current = false;
     const next = { ...currentValues.current, [id]: value };
@@ -371,6 +484,7 @@ function ExerciseForm({
     setDirty(true);
     setSaveStatus(studentMessage("unsavedChanges"));
   }
+
   async function submit() {
     if (submitting.current || closed) return;
     if (pendingImages.length) {
@@ -413,6 +527,7 @@ function ExerciseForm({
       setBusy(false);
     }
   }
+
   async function withdraw() {
     if (
       submitting.current ||
@@ -442,6 +557,7 @@ function ExerciseForm({
       setBusy(false);
     }
   }
+
   async function reloadState() {
     if (saving.current || submitting.current) {
       setError(studentMessage("savingOrSubmittingPleaseWaitBeforeReloading"));
@@ -471,6 +587,7 @@ function ExerciseForm({
       setBusy(false);
     }
   }
+
   async function refreshImages() {
     setRefreshingImages(true);
     try {
@@ -481,8 +598,22 @@ function ExerciseForm({
       setRefreshingImages(false);
     }
   }
+
+  const backHref =
+    data.submissionId && mode === "review"
+      ? `/student/assignments/${data.assignmentId}/exercise`
+      : slotPath || "/student/courses";
+  const backLabel =
+    data.submissionId && mode === "review"
+      ? studentText("backToScoreSummary")
+      : slotPath
+        ? studentText("backToSlot")
+        : studentText("myAssignments");
+
+  const currentQuestionReview = question ? reviewMap.get(question.id) : null;
+
   return (
-    <div className="space-y-6">
+    <main className="mx-auto min-w-0 max-w-[1440px] space-y-5 pb-20 lg:pb-8">
       <ConfirmDialog
         open={confirmReload}
         title={studentText("reloadSavedAnswers")}
@@ -505,72 +636,149 @@ function ExerciseForm({
         onCancel={() => navigation.state === "blocked" && navigation.reset()}
         onConfirm={() => navigation.state === "blocked" && navigation.proceed()}
       />
-      <Link
-        to={
-          data.submissionId && mode === "review"
-            ? `/student/assignments/${data.assignmentId}/exercise`
-            : slotPath || "/student/courses"
-        }
-        className={buttonClassName({
-          variant: "outline",
-          size: "sm",
-          className: "self-start bg-white",
-        })}
-      >
-        <ArrowLeft size={16} />{" "}
-        {data.submissionId && mode === "review"
-          ? studentText("backToScoreSummary")
-          : slotPath
-            ? studentText("backToSlot")
-            : studentText("myAssignments")}
-      </Link>
-      <div className="grid min-w-0 items-start gap-3 lg:grid-cols-[minmax(0,1fr)_auto]">
-        <div className="min-w-0 [&_h1]:break-words [&_h1]:[overflow-wrap:anywhere]">
-          <header>
-            <h1 className="break-words text-xl font-bold text-[var(--blue-950)]">
+
+      {/* 1 · Clean Unified Header (matches AssignmentDetailPage & SessionWorkspacePage) */}
+      <header className="space-y-2.5">
+        <div className="flex flex-wrap items-center gap-2 text-xs text-ink-muted">
+          <Link
+            to={backHref}
+            className="inline-flex min-h-8 items-center gap-1.5 rounded-lg pr-2 font-medium text-ink-muted transition-colors hover:text-brand-700"
+          >
+            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+            <span>{backLabel}</span>
+          </Link>
+          {courseClassName && (
+            <>
+              <span aria-hidden="true" className="text-ink-subtle">
+                ·
+              </span>
+              <span className="font-semibold text-ink">{courseClassName}</span>
+            </>
+          )}
+        </div>
+
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0 space-y-1">
+            <h1 className="break-words text-2xl font-bold tracking-tight text-ink">
               {data.title}
             </h1>
-            <p className="mt-1 text-sm text-ink-muted">
-              {studentText("due2", { time: formatDateTime(data.deadline) })}
+            <p className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-ink-muted sm:text-sm">
+              <span className="inline-flex items-center gap-1.5 tabular-nums">
+                <Clock className="h-3.5 w-3.5 text-ink-subtle" aria-hidden />
+                {studentText("due2", { time: formatDateTime(data.deadline) })}
+              </span>
+              {!data.submissionId && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span className="tabular-nums font-medium text-ink">
+                    {answered}/{data.questions.length}{" "}
+                    {studentText("questions")}
+                  </span>
+                </>
+              )}
             </p>
-          </header>
-        </div>
-        {!data.submissionId && (
-          <div
-            aria-label={studentText("exerciseActions")}
-            className="flex min-w-0 flex-wrap items-center gap-2 lg:max-w-sm lg:justify-end"
-          >
-            <p className="text-xs leading-5 text-ink-muted" role="status">
-              <StudentNotice message={saveStatus} />
-            </p>
-            <Button
-              variant="secondary"
-              icon={Save}
-              className="min-h-10"
-              disabled={closed || busy}
-              onClick={() => void save()}
-            >
-              {studentText("saveDraft")}
-            </Button>
-            <Button
-              icon={Send}
-              className="min-h-10"
-              disabled={closed || busy || pendingImages.length > 0}
-              onClick={() => setConfirm(true)}
-            >
-              {busy
-                ? studentText("submitting2")
-                : studentText("submitExercise")}
-            </Button>
           </div>
-        )}
-      </div>
+
+          {/* Right Header Actions: Save & Submit (Do-Mode) OR Filter & Score (Review-Mode) */}
+          {!data.submissionId ? (
+            <div
+              aria-label={studentText("exerciseActions")}
+              className="flex min-w-0 flex-wrap items-center gap-2"
+            >
+              <p className="text-xs leading-5 text-ink-muted" role="status">
+                <StudentNotice message={saveStatus} />
+              </p>
+              <Button
+                size="sm"
+                variant="secondary"
+                icon={Save}
+                className="h-9"
+                disabled={closed || busy}
+                onClick={() => void save()}
+              >
+                {studentText("saveDraft")}
+              </Button>
+              <Button
+                size="sm"
+                icon={Send}
+                className="h-9"
+                disabled={closed || busy || pendingImages.length > 0}
+                onClick={() => setConfirm(true)}
+              >
+                {busy
+                  ? studentText("submitting2")
+                  : studentText("submitExercise")}
+              </Button>
+            </div>
+          ) : mode === "review" ? (
+            <div className="flex flex-wrap items-center gap-2.5">
+              {scoreVisible && review ? (
+                <>
+                  <div
+                    role="group"
+                    aria-label={studentText("questionList2")}
+                    className="inline-flex items-center gap-1 rounded-xl border border-line bg-surface p-1"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => setReviewFilter("all")}
+                      aria-pressed={reviewFilter === "all"}
+                      className={cn(
+                        "inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition-colors",
+                        reviewFilter === "all"
+                          ? "bg-brand-600 text-white shadow-2xs"
+                          : "text-ink-muted hover:text-ink",
+                      )}
+                    >
+                      <ListChecks size={14} aria-hidden />
+                      {studentText("allQuestionsFilter", {
+                        count: data.questions.length,
+                      })}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setReviewFilter("wrong")}
+                      aria-pressed={reviewFilter === "wrong"}
+                      className={cn(
+                        "inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition-colors",
+                        reviewFilter === "wrong"
+                          ? "bg-rose-600 text-white shadow-2xs"
+                          : "text-rose-700 hover:bg-rose-50",
+                      )}
+                    >
+                      <XCircle size={14} aria-hidden />
+                      {studentText("wrongAnswersFilter", {
+                        count: wrongQuestions.length,
+                      })}
+                    </button>
+                  </div>
+
+                  {displayPossible > 0 && (
+                    <span className="inline-flex items-center gap-1.5 rounded-xl border border-brand-200 bg-brand-50 px-3 py-1.5 text-xs font-bold tabular-nums text-brand-800">
+                      <span>
+                        {displayEarned} / {displayPossible} {studentText("pts")}
+                      </span>
+                      <span className="text-brand-700/80">
+                        ({displayPercent}%)
+                      </span>
+                    </span>
+                  )}
+                </>
+              ) : (
+                <span className="text-xs font-semibold text-ink-muted">
+                  {studentText("scoresAfterReturn")}
+                </span>
+              )}
+            </div>
+          ) : null}
+        </div>
+      </header>
+
+      {/* 2 · Refined Result Summary Card (Clean, 4-theme native — zero gaudy gradient slab) */}
       {data.submissionId && mode === "summary" && (
-        // Result screen right after submitting: the score when the mentor allows it, otherwise a
-        // clear notice that this exercise does not show scores, with the submission details.
         <section
           aria-label={studentText("evaluationResult")}
-          className="mx-auto w-full max-w-2xl overflow-hidden rounded-[22px] border border-[var(--blue-100)] bg-white shadow-[0_1px_2px_rgb(8,46,79,0.04),0_10px_30px_rgb(8,46,79,0.05)]"
+          className="mx-auto w-full max-w-3xl overflow-hidden rounded-2xl border border-line bg-surface"
         >
           {(() => {
             const hidden = !scoreVisible;
@@ -582,89 +790,82 @@ function ExerciseForm({
               (review?.earnedPoints == null ||
                 (review.requiresManualGrading &&
                   autoGradedPossiblePoints === 0));
-            const tone = hidden
-              ? "from-slate-700 to-slate-900"
-              : hasOfficialScore || !review?.requiresManualGrading
-                ? "from-brand-600 to-brand-800"
-                : "from-amber-500 to-amber-700";
             const answeredCount = data.questions.filter((q) =>
               (values[q.id] ?? "").trim(),
             ).length;
             const submittedAt = review?.submittedAt ?? data.submissionUpdatedAt;
+            const ringTone = hasOfficialScore
+              ? "emerald"
+              : review?.requiresManualGrading
+                ? "amber"
+                : "brand";
+
             return (
-              <>
-                <div
-                  className={`bg-gradient-to-br ${tone} px-6 py-7 text-center text-white sm:px-8`}
-                >
-                  <span className="mx-auto grid size-14 place-items-center rounded-full bg-white/15 ring-4 ring-white/10">
+              <div className="space-y-6 p-6 sm:p-7">
+                {/* Score & Status Hero Row */}
+                <div className="flex flex-col items-center gap-5 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="flex flex-col items-center gap-4 text-center sm:flex-row sm:text-left">
                     {hidden ? (
-                      <Lock size={26} aria-hidden />
-                    ) : (
-                      <CheckCircle2 size={28} aria-hidden />
-                    )}
-                  </span>
-                  <h2 className="mt-4 text-xl font-bold sm:text-2xl">
-                    {hidden
-                      ? studentText("resultHiddenTitle")
-                      : data.submissionStatus === "Returned"
-                        ? studentText("gradeReturned2")
-                        : studentText("resultSubmittedTitle")}
-                  </h2>
-                  {loadingScore ? (
-                    <p className="mt-3 text-sm text-white/80">
-                      {studentText("loadingScoreSummary")}
-                    </p>
-                  ) : hidden ? (
-                    <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-white/85 text-pretty">
-                      {studentText("resultHiddenBody")}
-                    </p>
-                  ) : awaitingMentor ? (
-                    <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-white/85 text-pretty">
-                      {studentText("resultAwaitingMentorBody")}
-                    </p>
-                  ) : (
-                    <div className="mt-4">
-                      <span className="block text-xs font-semibold uppercase tracking-wider text-white/75">
-                        {hasOfficialScore
-                          ? studentText("resultOfficialScore")
-                          : review?.requiresManualGrading
-                            ? studentText("resultProvisionalScore")
-                            : studentText("resultScore")}
+                      <span className="grid h-16 w-16 shrink-0 place-items-center rounded-2xl bg-surface-muted text-ink-muted">
+                        <Lock size={28} aria-hidden />
                       </span>
-                      <strong className="mt-1 block text-5xl font-extrabold tabular-nums">
-                        {displayEarned}
-                        <span className="text-2xl font-bold text-white/70">
-                          {" "}
-                          / {displayPossible}
-                        </span>
-                      </strong>
-                      {displayPossible > 0 && (
-                        <span className="mt-2 inline-block rounded-full bg-white/15 px-3 py-1 text-sm font-bold tabular-nums">
-                          {displayPercent}%
-                        </span>
+                    ) : loadingScore || awaitingMentor ? (
+                      <span className="grid h-16 w-16 shrink-0 place-items-center rounded-2xl bg-emerald-600 text-white shadow-xs">
+                        <CheckCircle2 size={30} aria-hidden />
+                      </span>
+                    ) : (
+                      <ScoreRing percent={displayPercent} tone={ringTone} />
+                    )}
+
+                    <div className="space-y-1">
+                      <span className="block text-xs font-bold uppercase tracking-wider text-ink-subtle">
+                        {hidden
+                          ? studentText("resultStatus")
+                          : hasOfficialScore
+                            ? studentText("resultOfficialScore")
+                            : review?.requiresManualGrading
+                              ? studentText("resultProvisionalScore")
+                              : studentText("resultScore")}
+                      </span>
+                      <h2 className="text-xl font-bold text-ink">
+                        {hidden
+                          ? studentText("resultHiddenTitle")
+                          : data.submissionStatus === "Returned"
+                            ? studentText("gradeReturned2")
+                            : studentText("resultSubmittedTitle")}
+                      </h2>
+                      {loadingScore ? (
+                        <p className="text-sm text-ink-muted">
+                          {studentText("loadingScoreSummary")}
+                        </p>
+                      ) : hidden ? (
+                        <p className="max-w-md text-sm leading-relaxed text-ink-muted">
+                          {studentText("resultHiddenBody")}
+                        </p>
+                      ) : awaitingMentor ? (
+                        <p className="max-w-md text-sm leading-relaxed text-ink-muted">
+                          {studentText("resultAwaitingMentorBody")}
+                        </p>
+                      ) : (
+                        <p className="text-sm font-semibold tabular-nums text-ink">
+                          <span className="text-2xl font-extrabold text-brand-700">
+                            {displayEarned}
+                          </span>{" "}
+                          <span className="text-ink-muted">
+                            / {displayPossible} {studentText("pts")}
+                          </span>
+                        </p>
                       )}
                     </div>
-                  )}
-                </div>
+                  </div>
 
-                <div className="space-y-5 px-6 py-6 sm:px-8">
-                  {reviewQuery.isError && !hidden && (
-                    <ErrorState
-                      error={{
-                        ...normalizeApiError(reviewQuery.error),
-                        message:
-                          normalizeApiError(reviewQuery.error).message ||
-                          studentText("scoreLoadFailed"),
-                      }}
-                      onRetry={() => void reviewQuery.refetch()}
-                    />
-                  )}
+                  {/* Breakdown pills */}
                   {!hidden && !loadingScore && !awaitingMentor && review && (
-                    <div className="flex flex-wrap justify-center gap-2 text-xs font-semibold">
-                      <span className="rounded-full bg-emerald-50 px-3 py-1 text-emerald-800">
+                    <div className="flex flex-wrap justify-center gap-2 text-xs font-semibold sm:justify-end">
+                      <span className="rounded-full bg-emerald-50 px-3 py-1 tabular-nums text-emerald-800">
                         {studentText("resultCorrect", { count: correctCount })}
                       </span>
-                      <span className="rounded-full bg-rose-50 px-3 py-1 text-rose-800">
+                      <span className="rounded-full bg-rose-50 px-3 py-1 tabular-nums text-rose-800">
                         {studentText("resultIncorrect", {
                           count: wrongQuestions.length,
                         })}
@@ -672,7 +873,7 @@ function ExerciseForm({
                       {!hasOfficialScore &&
                         review.requiresManualGrading &&
                         manualPendingCount > 0 && (
-                          <span className="rounded-full bg-amber-50 px-3 py-1 text-amber-800">
+                          <span className="rounded-full bg-amber-50 px-3 py-1 tabular-nums text-amber-800">
                             {studentText("resultPendingCount", {
                               count: manualPendingCount,
                             })}
@@ -680,115 +881,129 @@ function ExerciseForm({
                         )}
                     </div>
                   )}
-
-                  <dl className="grid gap-3 text-sm sm:grid-cols-3">
-                    <div className="rounded-xl bg-surface-2 px-4 py-3">
-                      <dt className="text-xs text-ink-muted">
-                        {studentText("resultSubmittedAt")}
-                      </dt>
-                      <dd className="mt-0.5 font-semibold tabular-nums text-ink">
-                        {submittedAt ? formatDateTime(submittedAt) : "—"}
-                      </dd>
-                    </div>
-                    <div className="rounded-xl bg-surface-2 px-4 py-3">
-                      <dt className="text-xs text-ink-muted">
-                        {studentText("resultAnswered")}
-                      </dt>
-                      <dd className="mt-0.5 font-semibold tabular-nums text-ink">
-                        {studentText("resultAnsweredValue", {
-                          answered: answeredCount,
-                          total: data.questions.length,
-                        })}
-                      </dd>
-                    </div>
-                    <div className="rounded-xl bg-surface-2 px-4 py-3">
-                      <dt className="text-xs text-ink-muted">
-                        {studentText("resultStatus")}
-                      </dt>
-                      <dd className="mt-0.5 font-semibold text-ink">
-                        {data.submissionStatus === "Returned"
-                          ? studentText("gradeReturned2")
-                          : data.submissionStatus === "Graded"
-                            ? studentText("gradedAwaitingRelease")
-                            : studentText("submittedStatus")}
-                      </dd>
-                    </div>
-                  </dl>
-
-                  {hasOfficialScore && review?.mentorFeedback && (
-                    <div className="rounded-xl border border-emerald-200 bg-emerald-50/60 px-4 py-3 text-sm text-emerald-950">
-                      <span className="block text-xs font-semibold text-emerald-800">
-                        {studentText("mentorFeedback")}
-                      </span>
-                      <p className="mt-1 whitespace-pre-wrap leading-relaxed">
-                        {review.mentorFeedback}
-                      </p>
-                    </div>
-                  )}
-
-                  <div className="flex flex-wrap items-center justify-center gap-2 border-t border-line pt-5">
-                    {scoreVisible && (
-                      <Button
-                        icon={Eye}
-                        onClick={() =>
-                          navigate(
-                            `/student/assignments/${data.assignmentId}/exercise/review`,
-                          )
-                        }
-                      >
-                        {studentText("resultReview")}
-                      </Button>
-                    )}
-                    {data.submissionStatus === "Returned" && (
-                      <Button
-                        variant="secondary"
-                        icon={Award}
-                        onClick={() =>
-                          navigate(`/student/grades/${data.assignmentId}`)
-                        }
-                      >
-                        {studentText("viewMentorFeedback")}
-                      </Button>
-                    )}
-                    {data.canWithdraw &&
-                      now + serverOffset < Date.parse(data.deadline) && (
-                        <Button
-                          variant="secondary"
-                          disabled={busy}
-                          onClick={() => setConfirmWithdraw(true)}
-                        >
-                          {studentText("withdrawToEdit")}
-                        </Button>
-                      )}
-                    <Button
-                      variant="ghost"
-                      onClick={() => navigate(slotPath || "/student/courses")}
-                    >
-                      {slotPath
-                        ? studentText("backToSlot")
-                        : studentText("resultBackToList")}
-                    </Button>
-                  </div>
                 </div>
-              </>
+
+                {reviewQuery.isError && !hidden && (
+                  <ErrorState
+                    error={{
+                      ...normalizeApiError(reviewQuery.error),
+                      message:
+                        normalizeApiError(reviewQuery.error).message ||
+                        studentText("scoreLoadFailed"),
+                    }}
+                    onRetry={() => void reviewQuery.refetch()}
+                  />
+                )}
+
+                {/* Concise 3-metric metadata strip */}
+                <dl className="grid gap-3 text-sm sm:grid-cols-3">
+                  <div className="rounded-xl border border-line bg-surface-muted/50 px-4 py-3">
+                    <dt className="text-xs text-ink-muted">
+                      {studentText("resultSubmittedAt")}
+                    </dt>
+                    <dd className="mt-1 font-semibold tabular-nums text-ink">
+                      {submittedAt ? formatDateTime(submittedAt) : "—"}
+                    </dd>
+                  </div>
+                  <div className="rounded-xl border border-line bg-surface-muted/50 px-4 py-3">
+                    <dt className="text-xs text-ink-muted">
+                      {studentText("resultAnswered")}
+                    </dt>
+                    <dd className="mt-1 font-semibold tabular-nums text-ink">
+                      {studentText("resultAnsweredValue", {
+                        answered: answeredCount,
+                        total: data.questions.length,
+                      })}
+                    </dd>
+                  </div>
+                  <div className="rounded-xl border border-line bg-surface-muted/50 px-4 py-3">
+                    <dt className="text-xs text-ink-muted">
+                      {studentText("resultStatus")}
+                    </dt>
+                    <dd className="mt-1 font-semibold text-ink">
+                      {data.submissionStatus === "Returned"
+                        ? studentText("gradeReturned2")
+                        : data.submissionStatus === "Graded"
+                          ? studentText("gradedAwaitingRelease")
+                          : studentText("submittedStatus")}
+                    </dd>
+                  </div>
+                </dl>
+
+                {hasOfficialScore && review?.mentorFeedback && (
+                  <div className="rounded-xl border border-emerald-200/80 bg-emerald-50/45 px-4 py-3.5 text-sm text-ink">
+                    <span className="block text-xs font-bold uppercase tracking-wider text-emerald-700">
+                      {studentText("mentorFeedback")}
+                    </span>
+                    <p className="mt-1.5 whitespace-pre-wrap leading-relaxed">
+                      {review.mentorFeedback}
+                    </p>
+                  </div>
+                )}
+
+                {/* Clean single action bar (no duplicate Back to slot button) */}
+                <div className="flex flex-wrap items-center justify-end gap-2 border-t border-line pt-4">
+                  {data.canWithdraw &&
+                    now + serverOffset < Date.parse(data.deadline) && (
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        disabled={busy}
+                        onClick={() => setConfirmWithdraw(true)}
+                      >
+                        {studentText("withdrawToEdit")}
+                      </Button>
+                    )}
+                  {data.submissionStatus === "Returned" && (
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      icon={Award}
+                      onClick={() =>
+                        navigate(`/student/grades/${data.assignmentId}`)
+                      }
+                    >
+                      {studentText("viewMentorFeedback")}
+                    </Button>
+                  )}
+                  {scoreVisible && (
+                    <Button
+                      size="sm"
+                      icon={Eye}
+                      onClick={() =>
+                        navigate(
+                          `/student/assignments/${data.assignmentId}/exercise/review`,
+                        )
+                      }
+                    >
+                      {studentText("resultReview")}
+                    </Button>
+                  )}
+                </div>
+              </div>
             );
           })()}
         </section>
       )}
+
+      {/* Alerts */}
       {closed && !data.submissionId && !submissionConfirmed && (
-        <p role="alert" className="rounded-xl bg-amber-50 p-4">
+        <p
+          role="alert"
+          className="rounded-xl border border-amber-200/80 bg-amber-50/70 px-4 py-3 text-sm font-medium text-amber-900"
+        >
           {studentText("thisAssignmentIsClosedOnlyTheTeacherCan")}
         </p>
       )}
       {error && (
         <p
           role="alert"
-          className="rounded-xl bg-red-50 p-4 text-sm text-red-800"
+          className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800"
         >
           <StudentNotice message={error} />
           <button
             type="button"
-            className="ml-2 underline"
+            className="ml-2 font-semibold underline"
             disabled={busy}
             onClick={() =>
               dirty ? setConfirmReload(true) : void reloadState()
@@ -798,80 +1013,25 @@ function ExerciseForm({
           </button>
         </p>
       )}
-      {data.submissionId && mode === "review" && (
-        <div className="rounded-2xl border border-line bg-surface p-4 shadow-2xs flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-2">
-            {scoreVisible && review ? (
-              <>
-                <button
-                  type="button"
-                  onClick={() => setReviewFilter("all")}
-                  aria-pressed={reviewFilter === "all"}
-                  className={cn(
-                    "inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-bold transition-colors cursor-pointer",
-                    reviewFilter === "all"
-                      ? "border-brand-600 bg-brand-600 text-white shadow-2xs"
-                      : "border-line bg-surface text-ink-muted hover:bg-surface-muted hover:text-ink",
-                  )}
-                >
-                  <ListChecks size={14} />
-                  {studentText("allQuestionsFilter", {
-                    count: data.questions.length,
-                  })}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setReviewFilter("wrong")}
-                  aria-pressed={reviewFilter === "wrong"}
-                  className={cn(
-                    "inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-bold transition-colors cursor-pointer",
-                    reviewFilter === "wrong"
-                      ? "border-rose-600 bg-rose-600 text-white shadow-2xs"
-                      : "border-line bg-surface text-rose-700 hover:bg-rose-50",
-                  )}
-                >
-                  <XCircle size={14} />
-                  {studentText("wrongAnswersFilter", {
-                    count: wrongQuestions.length,
-                  })}
-                </button>
-              </>
-            ) : (
-              <span className="text-xs font-semibold text-ink-muted">
-                {studentText("scoresAfterReturn")}
-              </span>
-            )}
-          </div>
 
-          {scoreVisible && review && displayPossible > 0 && (
-            <div className="flex items-center gap-2 text-xs font-bold">
-              <span className="text-ink-muted">
-                {hasOfficialScore
-                  ? studentText("officialScoreLabel")
-                  : review.requiresManualGrading
-                    ? studentText("autoGradedScoreLabel")
-                    : studentText("submissionScoreLabel")}
-              </span>
-              <span className="rounded-lg border border-brand-200 bg-brand-50 px-2.5 py-1 text-brand-900 tabular-nums">
-                {displayEarned} / {displayPossible} pts ({displayPercent}%)
-              </span>
-            </div>
-          )}
-        </div>
-      )}
+      {/* 3 · Incorrect-Only Review List */}
       {data.submissionId &&
         mode === "review" &&
         scoreVisible &&
         reviewFilter === "wrong" && (
           <div className="space-y-4">
             {wrongQuestions.length === 0 ? (
-              <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-6 text-center space-y-3">
-                <CheckCircle2 size={32} className="mx-auto text-emerald-600" />
+              <div className="space-y-3 rounded-2xl border border-emerald-200/80 bg-surface p-8 text-center">
+                <CheckCircle2
+                  size={32}
+                  className="mx-auto text-emerald-600"
+                  aria-hidden
+                />
                 <div className="space-y-1">
-                  <h2 className="text-base font-bold text-emerald-950">
+                  <h2 className="text-base font-bold text-ink">
                     {studentText("noWrongAnswersTitle")}
                   </h2>
-                  <p className="text-xs text-emerald-900">
+                  <p className="text-xs text-ink-muted">
                     {studentText("noWrongAnswersDesc")}
                   </p>
                 </div>
@@ -889,13 +1049,13 @@ function ExerciseForm({
                 return (
                   <div key={wrongQ.id} className="space-y-3">
                     <div className="flex items-center justify-between px-1">
-                      <span className="inline-flex items-center gap-1.5 rounded-lg bg-rose-50 border border-rose-200 px-2.5 py-1 text-xs font-bold text-rose-800">
-                        <XCircle size={14} />
+                      <span className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1 text-xs font-bold text-rose-800">
+                        <XCircle size={14} aria-hidden />
                         {studentText("wrongAnswerCardTitle", {
                           number: questionNumber,
                         })}
                       </span>
-                      <span className="text-xs font-semibold text-ink-muted">
+                      <span className="text-xs font-semibold tabular-nums text-ink-muted">
                         0 / {wrongQ.points}{" "}
                         {studentText("pointUnit", { count: wrongQ.points })}
                       </span>
@@ -942,185 +1102,117 @@ function ExerciseForm({
             )}
           </div>
         )}
+
+      {/* 4 · Ergonomic Split Question Workspace (Navigator left · Focused Question + Bottom Prev/Next right) */}
       {(!data.submissionId ||
         (mode === "review" && (!scoreVisible || reviewFilter === "all"))) && (
-        <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,7fr)]">
+        <div className="grid items-start gap-5 lg:grid-cols-[296px_minmax(0,1fr)]">
+          {/* Left Sticky Question Map */}
           <aside
             id="exercise-controls"
-            className="order-1 min-w-0 space-y-3 rounded-2xl border border-line bg-surface p-4 lg:sticky lg:top-24 lg:p-5"
+            className="order-1 min-w-0 space-y-4 rounded-2xl border border-line bg-surface p-4 lg:sticky lg:top-20"
           >
             {pendingImages.length > 0 && (
               <div
                 role="alert"
-                className="space-y-2 rounded-xl bg-amber-50 p-3 text-sm"
+                className="space-y-2 rounded-xl border border-amber-200/80 bg-amber-50/70 p-3 text-xs text-ink"
               >
                 <p>{studentText("openEachQuestionToViewItsImagesBefore")}</p>
-                <Button
-                  variant="secondary"
-                  onClick={() =>
-                    selectQuestion(
-                      data.questions.findIndex(
-                        (q) => q.id === pendingImages[0],
-                      ),
-                    )
-                  }
-                >
-                  {studentText("viewNextImage")}
-                </Button>
-                <Button
-                  variant="secondary"
-                  disabled={refreshingImages}
-                  onClick={() => void refreshImages()}
-                >
-                  {refreshingImages
-                    ? studentText("reloading")
-                    : studentText("reloadImages")}
-                </Button>
+                <div className="flex flex-wrap gap-1.5">
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() =>
+                      selectQuestion(
+                        data.questions.findIndex(
+                          (q) => q.id === pendingImages[0],
+                        ),
+                      )
+                    }
+                  >
+                    {studentText("viewNextImage")}
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    disabled={refreshingImages}
+                    onClick={() => void refreshImages()}
+                  >
+                    {refreshingImages
+                      ? studentText("reloading")
+                      : studentText("reloadImages")}
+                  </Button>
+                </div>
               </div>
             )}
-            <div className="flex items-start justify-between gap-2">
-              <div>
-                <h2 className="text-lg font-bold">
-                  {studentText("question")} {selected + 1} /{" "}
-                  {data.questions.length}
-                </h2>
-                {/* The single place for the question's number, points and answer hint. */}
-                <p className="text-sm text-ink-muted">
-                  {question
-                    ? `${question.points} ${studentText("pointUnit", { count: question.points })}`
-                    : null}
-                  {!reviewing && question
-                    ? ` · ${
-                        question.options.length
-                          ? question.kind === "MultipleChoice"
-                            ? studentText("chooseAllAnswersThatApply")
-                            : studentText("chooseOneAnswer")
-                          : studentText("writeYourAnswer")
-                      }`
-                    : null}
-                </p>
-              </div>
-              {question && !reviewing && (
-                <button
-                  type="button"
-                  onClick={() => toggleStar(question.id)}
-                  className={cn(
-                    "inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-bold transition-all cursor-pointer",
-                    starred[question.id]
-                      ? "border-amber-400 bg-amber-50 text-amber-900 shadow-xs"
-                      : "border-line bg-surface text-ink-muted hover:border-amber-300 hover:text-amber-800",
-                  )}
-                  title={
-                    starred[question.id]
-                      ? studentText("removeReviewBookmark")
-                      : studentText("markQuestionForReview")
-                  }
-                  aria-pressed={Boolean(starred[question.id])}
-                >
-                  <Star
-                    size={15}
-                    className={cn(
-                      "transition-colors",
-                      starred[question.id]
-                        ? "fill-amber-400 text-amber-500"
-                        : "text-ink-subtle",
-                    )}
-                  />
-                  <span>
-                    {starred[question.id]
-                      ? studentText("markedForReview2")
-                      : studentText("markForReview")}
-                  </span>
-                </button>
-              )}
-            </div>
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <Button
-                variant="secondary"
-                icon={ArrowLeft}
-                aria-label={studentText("previousQuestion")}
-                disabled={selected === 0}
-                onClick={() => selectQuestion(selected - 1)}
-              >
-                {studentText("previous")}
-              </Button>
-              <Button
-                variant="secondary"
-                icon={ArrowRight}
-                aria-label={studentText("nextQuestion")}
-                disabled={selected >= data.questions.length - 1}
-                onClick={() => selectQuestion(selected + 1)}
-              >
-                {studentText("next")}
-              </Button>
-            </div>
+
+            {/* Mobile toggle */}
             <button
               type="button"
               aria-expanded={showQuestionList}
               aria-controls="exercise-question-list"
               onClick={() => setShowQuestionList((shown) => !shown)}
-              className="flex w-full items-center justify-between border-t border-line pt-3 text-sm font-semibold lg:hidden"
+              className="flex w-full items-center justify-between text-sm font-semibold text-ink lg:hidden"
             >
               <span>
-                {studentText("questionList")} {answered}/{data.questions.length}{" "}
-                {studentText("answered")}
+                {studentText("questionList")} {selected + 1}/
+                {data.questions.length}
               </span>
               <ChevronDown
                 size={18}
                 className={cn(
-                  "transition-transform",
+                  "transition-transform text-ink-muted",
                   showQuestionList && "rotate-180",
                 )}
               />
             </button>
+
             <div
               id="exercise-question-list"
               className={cn(
-                "space-y-3",
+                "space-y-4",
                 showQuestionList ? "block" : "hidden",
                 "lg:block",
               )}
             >
-              <p className="hidden border-t border-line pt-4 text-sm font-semibold lg:block">
-                {studentText("questionList2")}
-              </p>
-              {data.instructions && (
-                <details className="whitespace-pre-wrap rounded-xl border border-line bg-surface p-4 leading-7">
-                  <summary className="cursor-pointer font-semibold">
-                    {studentText("instructions")}
-                  </summary>
-                  {data.instructions}
-                </details>
-              )}
-              {/* Answer progress only matters while answering; the score card covers results. */}
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-xs font-bold uppercase tracking-wider text-ink-subtle">
+                  {studentText("questionList2")}
+                </h2>
+                {!reviewing ? (
+                  <span className="text-xs font-semibold tabular-nums text-ink">
+                    {answered}/{data.questions.length}
+                  </span>
+                ) : (
+                  <span className="text-xs font-semibold tabular-nums text-ink-muted">
+                    {selected + 1}/{data.questions.length}
+                  </span>
+                )}
+              </div>
+
               {!reviewing && (
-                <>
-                  <div className="flex items-center justify-between text-sm">
-                    <span>
-                      {studentText("answered2")} {answered}/
-                      {data.questions.length} {studentText("questions")}
-                    </span>
-                    {starredCount > 0 && (
-                      <span className="inline-flex items-center gap-1 text-xs font-semibold text-amber-800">
-                        <Star
-                          size={12}
-                          className="fill-amber-400 text-amber-500"
-                        />{" "}
-                        {starredCount} {studentText("review2")}
-                      </span>
-                    )}
+                <div className="space-y-1.5">
+                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-surface-muted">
+                    <div
+                      className="h-full rounded-full bg-brand-600 transition-all duration-300"
+                      style={{ width: `${answerPercent}%` }}
+                    />
                   </div>
-                  <progress
-                    aria-label={studentText("answerProgress")}
-                    max={data.questions.length}
-                    value={answered}
-                    className="h-2 w-full accent-brand-700"
-                  />
-                </>
+                  {starredCount > 0 && (
+                    <span className="inline-flex items-center gap-1 text-xs font-semibold text-amber-700">
+                      <Star
+                        size={12}
+                        className="fill-amber-400 text-amber-500"
+                      />
+                      {starredCount} {studentText("review2")}
+                    </span>
+                  )}
+                </div>
               )}
+
               <nav
                 aria-label={studentText("questionNavigation")}
-                className="grid max-h-60 grid-cols-5 gap-1.5 overflow-y-auto p-1 sm:grid-cols-6 lg:max-h-[380px] lg:grid-cols-5"
+                className="scrollbar-hover grid max-h-60 grid-cols-5 gap-2 overflow-y-auto p-0.5 sm:grid-cols-6 lg:max-h-[380px] lg:grid-cols-5"
               >
                 {data.questions.map((q, index) => {
                   const isAnswered = Boolean(values[q.id]?.trim());
@@ -1128,86 +1220,68 @@ function ExerciseForm({
                   const isStarred = Boolean(starred[q.id]);
                   const qReview = reviewMap.get(q.id);
 
-                  let buttonClass = "border-line bg-surface hover:bg-brand-50";
+                  let buttonClass =
+                    "border-line bg-surface text-ink hover:border-brand-300 hover:bg-surface-hover";
                   let statusBadge = null;
 
                   if (submissionId && qReview && scoreVisible) {
                     if (qReview.isCorrect === true) {
                       buttonClass = isCurrent
-                        ? "border-emerald-700 bg-emerald-700 text-white ring-2 ring-emerald-700 ring-offset-1 font-bold"
+                        ? "border-emerald-700 bg-emerald-600 text-white font-bold shadow-xs"
                         : "border-emerald-300 bg-emerald-50 text-emerald-900 hover:bg-emerald-100 font-semibold";
                       statusBadge = (
-                        <span
-                          aria-hidden="true"
+                        <Check
                           className={cn(
-                            "inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[10px] font-bold",
-                            isCurrent
-                              ? "bg-white text-emerald-800"
-                              : "bg-emerald-600 text-white",
+                            "h-3 w-3 shrink-0 stroke-[2.75]",
+                            isCurrent ? "text-white" : "text-emerald-600",
                           )}
-                        >
-                          ✓
-                        </span>
+                          aria-hidden="true"
+                        />
                       );
                     } else if (qReview.isCorrect === false) {
                       buttonClass = isCurrent
-                        ? "border-rose-700 bg-rose-700 text-white ring-2 ring-rose-700 ring-offset-1 font-bold"
+                        ? "border-rose-700 bg-rose-600 text-white font-bold shadow-xs"
                         : "border-rose-300 bg-rose-50 text-rose-900 hover:bg-rose-100 font-semibold";
                       statusBadge = (
-                        <span
-                          aria-hidden="true"
+                        <X
                           className={cn(
-                            "inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[10px] font-bold",
-                            isCurrent
-                              ? "bg-white text-rose-800"
-                              : "bg-rose-600 text-white",
+                            "h-3 w-3 shrink-0 stroke-[2.75]",
+                            isCurrent ? "text-white" : "text-rose-600",
                           )}
-                        >
-                          ✕
-                        </span>
+                          aria-hidden="true"
+                        />
                       );
                     } else {
                       buttonClass = isCurrent
-                        ? "border-blue-700 bg-blue-700 text-white ring-2 ring-blue-700 ring-offset-1 font-bold"
-                        : "border-blue-300 bg-blue-50 text-blue-900 hover:bg-blue-100 font-semibold";
+                        ? "border-sky-700 bg-sky-600 text-white font-bold shadow-xs"
+                        : "border-sky-300 bg-sky-50 text-sky-900 hover:bg-sky-100 font-semibold";
                       statusBadge = (
-                        <span
-                          aria-hidden="true"
+                        <Clock
                           className={cn(
-                            "inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[10px] font-bold",
-                            isCurrent
-                              ? "bg-white text-blue-800"
-                              : "bg-blue-500 text-white",
+                            "h-3 w-3 shrink-0",
+                            isCurrent ? "text-white" : "text-sky-600",
                           )}
-                        >
-                          ⏳
-                        </span>
+                          aria-hidden="true"
+                        />
                       );
                     }
                   } else {
                     if (isCurrent) {
                       buttonClass =
-                        "border-brand-700 bg-brand-700 text-white ring-2 ring-brand-700 ring-offset-1";
+                        "border-brand-600 bg-brand-600 text-white font-bold shadow-xs";
                     } else if (isStarred) {
                       buttonClass =
-                        "border-amber-400 bg-amber-50/90 text-amber-950 font-bold";
+                        "border-amber-400 bg-amber-50 text-amber-900 font-bold";
                     } else if (isAnswered) {
                       buttonClass =
-                        "border-green-400 bg-green-50 text-green-900";
+                        "border-emerald-300 bg-emerald-50 text-emerald-900 font-semibold";
                     }
-                    if (isAnswered) {
+                    if (isAnswered && !isCurrent) {
                       statusBadge = (
-                        <span
+                        <Check
+                          className="h-3 w-3 shrink-0 stroke-[2.75] text-emerald-600"
                           aria-hidden="true"
-                          className={cn(
-                            "inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[10px] font-bold",
-                            isCurrent
-                              ? "bg-white text-brand-700"
-                              : "bg-green-600 text-white",
-                          )}
-                        >
-                          ✓
-                        </span>
+                        />
                       );
                     }
                   }
@@ -1226,20 +1300,20 @@ function ExerciseForm({
                       aria-current={isCurrent ? "step" : undefined}
                       onClick={() => selectQuestion(index)}
                       className={cn(
-                        "relative flex min-h-11 items-center justify-center gap-1.5 rounded-lg border px-2 text-sm transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700 cursor-pointer",
+                        "relative flex h-10 cursor-pointer items-center justify-center gap-1 rounded-xl border text-xs tabular-nums transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600",
                         buttonClass,
                       )}
                     >
                       {isStarred && (
                         <Star
-                          size={13}
+                          size={11}
                           className={cn(
                             "shrink-0",
                             isCurrent
                               ? "fill-amber-300 text-amber-300"
                               : "fill-amber-400 text-amber-500",
                           )}
-                          aria-label={studentText("markedForReview2")}
+                          aria-hidden="true"
                         />
                       )}
                       <span>{index + 1}</span>
@@ -1248,119 +1322,211 @@ function ExerciseForm({
                   );
                 })}
               </nav>
+
+              {/* 100% Localized Legend with crisp icons (zero raw emojis, zero hardcoded English) */}
               {submissionId ? (
-                <div className="flex flex-wrap items-center gap-3 text-xs text-ink-muted">
-                  <span className="inline-flex items-center gap-1 font-medium text-emerald-800">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-line pt-3 text-xs text-ink-muted">
+                  <span className="inline-flex items-center gap-1.5">
                     <span
-                      className="inline-flex h-3.5 w-3.5 items-center justify-center rounded bg-emerald-600 text-[9px] font-bold text-white"
+                      className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-emerald-600 text-white"
                       aria-hidden="true"
                     >
-                      ✓
-                    </span>{" "}
-                    Correct
+                      <Check className="h-2.5 w-2.5 stroke-[3]" />
+                    </span>
+                    {studentText("exerciseLegendCorrect")}
                   </span>
-                  <span className="inline-flex items-center gap-1 font-medium text-rose-800">
+                  <span className="inline-flex items-center gap-1.5">
                     <span
-                      className="inline-flex h-3.5 w-3.5 items-center justify-center rounded bg-rose-600 text-[9px] font-bold text-white"
+                      className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-rose-600 text-white"
                       aria-hidden="true"
                     >
-                      ✕
-                    </span>{" "}
-                    Incorrect
+                      <X className="h-2.5 w-2.5 stroke-[3]" />
+                    </span>
+                    {studentText("exerciseLegendIncorrect")}
                   </span>
-                  <span className="inline-flex items-center gap-1 font-medium text-blue-800">
+                  <span className="inline-flex items-center gap-1.5">
                     <span
-                      className="inline-flex h-3.5 w-3.5 items-center justify-center rounded bg-blue-500 text-[9px] font-bold text-white"
+                      className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-sky-600 text-white"
                       aria-hidden="true"
                     >
-                      ⏳
-                    </span>{" "}
-                    Pending
+                      <Clock className="h-2.5 w-2.5" />
+                    </span>
+                    {studentText("exerciseLegendPending")}
                   </span>
                 </div>
               ) : (
-                <div className="flex flex-wrap items-center gap-3 text-xs text-ink-muted">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-line pt-3 text-xs text-ink-muted">
                   <span className="inline-flex items-center gap-1.5">
                     <span
-                      className="inline-block h-3 w-3 rounded bg-brand-700"
+                      className="inline-block h-3 w-3 rounded bg-brand-600"
                       aria-hidden="true"
-                    />{" "}
-                    Current
+                    />
+                    {studentText("exerciseLegendCurrent")}
                   </span>
                   <span className="inline-flex items-center gap-1.5">
                     <span
-                      className="inline-flex h-3.5 w-3.5 items-center justify-center rounded bg-green-600 text-[9px] font-bold text-white"
+                      className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-emerald-600 text-white"
                       aria-hidden="true"
                     >
-                      ✓
-                    </span>{" "}
-                    Answered
+                      <Check className="h-2.5 w-2.5 stroke-[3]" />
+                    </span>
+                    {studentText("exerciseLegendAnswered")}
                   </span>
                   <span className="inline-flex items-center gap-1.5">
                     <Star
-                      size={13}
+                      size={12}
                       className="fill-amber-400 text-amber-500"
                       aria-hidden="true"
-                    />{" "}
-                    Review
+                    />
+                    {studentText("exerciseLegendReview")}
                   </span>
                   <span className="inline-flex items-center gap-1.5">
                     <span
-                      className="inline-block h-3 w-3 rounded border border-line bg-surface"
+                      className="inline-block h-3 w-3 rounded border border-line-dark bg-surface"
                       aria-hidden="true"
-                    />{" "}
-                    Unanswered
+                    />
+                    {studentText("exerciseLegendUnanswered")}
                   </span>
                 </div>
               )}
+
+              {data.instructions && (
+                <details className="rounded-xl border border-line bg-surface-muted/45 p-3 text-xs">
+                  <summary className="cursor-pointer font-semibold text-ink">
+                    {studentText("instructions")}
+                  </summary>
+                  <p className="mt-2 whitespace-pre-wrap leading-relaxed text-ink-muted">
+                    {data.instructions}
+                  </p>
+                </details>
+              )}
+
               {!reviewing && (
-                <p className="text-xs leading-5 text-ink-muted">
+                <p className="text-xs leading-relaxed text-ink-muted">
                   {studentText("submitBeforeTheDeadlineSavingIsNotSubmitting")}
                 </p>
               )}
             </div>
           </aside>
+
+          {/* Right Focused Question Panel */}
           <section
             ref={questionPanel}
             aria-label={studentText("currentQuestion")}
             className="order-2 min-w-0 scroll-mt-24 space-y-4"
           >
+            {/* Question Context Strip (Question Number, Points, Hint, Star/Result) */}
+            {question && (
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-surface px-4 py-3 sm:px-5">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <span className="inline-flex h-7 items-center rounded-lg bg-brand-50 px-2.5 text-xs font-bold tabular-nums text-brand-700">
+                    {studentText("question")} {selected + 1} /{" "}
+                    {data.questions.length}
+                  </span>
+                  <span className="text-xs font-semibold tabular-nums text-ink-muted">
+                    {question.points}{" "}
+                    {studentText("pointUnit", { count: question.points })}
+                  </span>
+                  {!reviewing && (
+                    <span className="text-xs text-ink-muted">
+                      ·{" "}
+                      {question.options.length
+                        ? question.kind === "MultipleChoice"
+                          ? studentText("chooseAllAnswersThatApply")
+                          : studentText("chooseOneAnswer")
+                        : studentText("writeYourAnswer")}
+                    </span>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-2">
+                  {!reviewing ? (
+                    <button
+                      type="button"
+                      onClick={() => toggleStar(question.id)}
+                      className={cn(
+                        "inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-xl border px-2.5 text-xs font-semibold transition-colors",
+                        starred[question.id]
+                          ? "border-amber-400 bg-amber-50 text-amber-900"
+                          : "border-line bg-surface text-ink-muted hover:border-amber-300 hover:text-amber-800",
+                      )}
+                      title={
+                        starred[question.id]
+                          ? studentText("removeReviewBookmark")
+                          : studentText("markQuestionForReview")
+                      }
+                      aria-pressed={Boolean(starred[question.id])}
+                    >
+                      <Star
+                        size={14}
+                        className={cn(
+                          starred[question.id]
+                            ? "fill-amber-400 text-amber-500"
+                            : "text-ink-subtle",
+                        )}
+                      />
+                      <span>
+                        {starred[question.id]
+                          ? studentText("markedForReview2")
+                          : studentText("markForReview")}
+                      </span>
+                    </button>
+                  ) : scoreVisible && currentQuestionReview ? (
+                    currentQuestionReview.isCorrect === true ? (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-700">
+                        <CheckCircle2 className="h-3.5 w-3.5" aria-hidden />
+                        {studentText("exerciseLegendCorrect")}
+                      </span>
+                    ) : currentQuestionReview.isCorrect === false ? (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-rose-50 px-2.5 py-1 text-xs font-bold text-rose-700">
+                        <XCircle className="h-3.5 w-3.5" aria-hidden />
+                        {studentText("exerciseLegendIncorrect")}
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-sky-50 px-2.5 py-1 text-xs font-bold text-sky-700">
+                        <Clock className="h-3.5 w-3.5" aria-hidden />
+                        {studentText("exerciseLegendPending")}
+                      </span>
+                    )
+                  ) : null}
+                </div>
+              </div>
+            )}
+
             {submissionId &&
               feedbackVisible &&
               (aiFeedback?.generationStatus === "Pending" ||
                 aiFeedback?.generationStatus === "Processing") && (
                 <div
                   className={cn(
-                    "inline-flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-full border",
+                    "inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs",
                     pollExhausted
-                      ? "text-amber-800 bg-amber-50 border-amber-200"
-                      : "text-blue-800 bg-blue-50 border-blue-200",
+                      ? "border-amber-200 bg-amber-50 text-amber-800"
+                      : "border-sky-200 bg-sky-50 text-sky-800",
                   )}
                 >
                   {pollExhausted ? (
                     <>
                       <AlertTriangle
                         size={13}
-                        className="text-amber-600 shrink-0"
+                        className="shrink-0 text-amber-600"
                       />
                       <span>
-                        AI analysis is taking longer than expected. Refresh
-                        later.
+                        {studentText("exerciseAiTakingLongerRefresh")}
                       </span>
                     </>
                   ) : (
                     <>
                       <DolphinSpinner
                         size={13}
-                        className="text-blue-600 shrink-0"
+                        className="shrink-0 text-sky-600"
                       />
-                      <span>AI analyzing Essay questions...</span>
+                      <span>{studentText("exerciseAiAnalyzing")}</span>
                     </>
                   )}
                 </div>
               )}
 
-            {/* Listening audio (from develop) stays; the duplicate question bar is removed. */}
             {question?.hasAudio && (
               <ExerciseAudioPlayer
                 key={`audio-${question.id}`}
@@ -1368,13 +1534,13 @@ function ExerciseForm({
                 questionId={question.id}
               />
             )}
+
             {question && (
               <AnswerQuestion
                 key={question.id}
                 {...question}
                 number={data.questions.indexOf(question) + 1}
                 contextLabel={(() => {
-                  // Name the questions that share this passage so students know when it changes.
                   if (!question.context.trim()) return undefined;
                   const numbers = data.questions
                     .map((q, index) =>
@@ -1416,7 +1582,6 @@ function ExerciseForm({
                   scoreVisible
                 }
                 acceptedAnswers={question.acceptedAnswers}
-                // The result card below already says Correct/Incorrect for this question.
                 hideOptionResultNote={
                   reviewing && scoreVisible && reviewMap.has(question.id)
                 }
@@ -1441,9 +1606,57 @@ function ExerciseForm({
                 )}
               />
             )}
+
+            {/* Ergonomic Bottom Navigation Bar right below the question */}
+            <div className="flex items-center justify-between gap-3 rounded-2xl border border-line bg-surface px-4 py-3 sm:px-5">
+              <Button
+                size="sm"
+                variant="secondary"
+                icon={ArrowLeft}
+                aria-label={studentText("previousQuestion")}
+                disabled={selected === 0}
+                onClick={() => selectQuestion(selected - 1)}
+              >
+                {studentText("previous")}
+              </Button>
+              <span className="text-xs font-semibold tabular-nums text-ink-muted">
+                {selected + 1} / {data.questions.length}
+              </span>
+              {selected < data.questions.length - 1 ? (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  trailingIcon={<ArrowRight size={16} aria-hidden="true" />}
+                  aria-label={studentText("nextQuestion")}
+                  onClick={() => selectQuestion(selected + 1)}
+                >
+                  {studentText("next")}
+                </Button>
+              ) : !data.submissionId && !closed ? (
+                <Button
+                  size="sm"
+                  icon={Send}
+                  disabled={busy || pendingImages.length > 0}
+                  onClick={() => setConfirm(true)}
+                >
+                  {studentText("submitExercise")}
+                </Button>
+              ) : (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  trailingIcon={<ArrowRight size={16} aria-hidden="true" />}
+                  aria-label={studentText("nextQuestion")}
+                  disabled
+                >
+                  {studentText("next")}
+                </Button>
+              )}
+            </div>
           </section>
         </div>
       )}
+
       {data.submissionStatus === "Returned" && data.submissionId && (
         <SubmissionComments
           key={data.submissionId}
@@ -1452,6 +1665,7 @@ function ExerciseForm({
           onBusyChange={setCommentPosting}
         />
       )}
+
       <ConfirmDialog
         open={confirmWithdraw}
         cancelLabel={studentText("cancel")}
@@ -1480,6 +1694,6 @@ function ExerciseForm({
         onConfirm={() => void submit()}
         onCancel={() => setConfirm(false)}
       />
-    </div>
+    </main>
   );
 }

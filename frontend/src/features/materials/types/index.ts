@@ -29,6 +29,10 @@ export interface SessionMaterial {
   isPostSession?: boolean;
 }
 
+export interface ClassSessionMaterial extends SessionMaterial {
+  sessionId: number;
+}
+
 export interface MaterialListParams extends PaginationParams {
   search?: string;
   skillAreaId?: number;

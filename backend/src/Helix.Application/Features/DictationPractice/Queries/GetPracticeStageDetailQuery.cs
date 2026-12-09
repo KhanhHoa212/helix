@@ -96,8 +96,6 @@ public sealed class GetPracticeStageDetailQueryHandler
             BestStarsMeaning: meaningAttempts.Count > 0 ? meaningAttempts.Max(a => a.StarsEarned) : 0,
             BestAccuracyMeaning: meaningAttempts.Count > 0 ? meaningAttempts.Max(a => a.AccuracyPercent) : 0,
             Items: items,
-            GradeBand: string.IsNullOrWhiteSpace(deck.GradeBand)
-                ? DictationGameScoringHelper.DeriveGradeBand(deck.CefrLevel)
-                : deck.GradeBand);
+            GradeBand: DictationGameScoringHelper.DeriveGradeBand(deck.CefrLevel));
     }
 }

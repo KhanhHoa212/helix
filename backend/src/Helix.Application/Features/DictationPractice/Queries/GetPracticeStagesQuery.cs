@@ -90,7 +90,14 @@ public sealed class GetPracticeStagesQueryHandler
             var band = DictationGameScoringHelper.NormalizeGradeBandFilter(request.GradeBand);
             if (band is not null)
             {
-                filteredQuery = filteredQuery.Where(d => d.GradeBand == band);
+                filteredQuery = band switch
+                {
+                    "Cap1" => filteredQuery.Where(d => d.CefrLevel == "A1"),
+                    "Cap2" => filteredQuery.Where(d => d.CefrLevel == "A2"),
+                    "Cap3" => filteredQuery.Where(d =>
+                        d.CefrLevel == "B1" || d.CefrLevel == "B2" || d.CefrLevel == "C1" || d.CefrLevel == "C2"),
+                    _ => filteredQuery
+                };
                 hasFilter = true;
             }
         }
@@ -137,7 +144,6 @@ public sealed class GetPracticeStagesQueryHandler
                 d.Description,
                 d.Category,
                 d.CefrLevel,
-                d.GradeBand,
                 d.TopicTag,
                 d.EstimatedMinutes,
                 ItemCount = d.Items.Count,
@@ -207,9 +213,7 @@ public sealed class GetPracticeStagesQueryHandler
                 AttemptsCount: deckAttempts?.Count ?? 0,
                 LastPlayedAt: deckAttempts is { Count: > 0 } ? deckAttempts.Max(a => a.CompletedAt) : null,
                 TodayCoinsEarned: todayCoinsEarned,
-                GradeBand: string.IsNullOrWhiteSpace(d.GradeBand)
-                    ? DictationGameScoringHelper.DeriveGradeBand(d.CefrLevel)
-                    : d.GradeBand);
+                GradeBand: DictationGameScoringHelper.DeriveGradeBand(d.CefrLevel));
         }).ToList();
 
         var stats = DictationGameScoringHelper.ComputePlayerStats(

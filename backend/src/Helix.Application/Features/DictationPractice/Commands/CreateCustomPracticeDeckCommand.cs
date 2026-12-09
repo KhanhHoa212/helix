@@ -138,7 +138,6 @@ public sealed partial class CreateCustomPracticeDeckCommandHandler
             Description = $"Custom grammar & vocabulary deck ({practiceItems.Count} items).",
             Category = "CustomGrammar",
             CefrLevel = cefr,
-            GradeBand = DictationGameScoringHelper.DeriveGradeBand(cefr),
             TopicTag = "Custom",
             EstimatedMinutes = Math.Max(1, (int)Math.Ceiling(practiceItems.Count * 0.7)),
             SortOrder = 0,
@@ -178,7 +177,7 @@ public sealed partial class CreateCustomPracticeDeckCommandHandler
                     i.DifficultyRank,
                     DictationGameScoringHelper.ParseFocusWords(i.FocusWordsJson)))
                 .ToList(),
-            GradeBand: deck.GradeBand);
+            GradeBand: DictationGameScoringHelper.DeriveGradeBand(deck.CefrLevel));
     }
 
     private static List<FocusWordDto> ExtractFocusWords(string englishText, string vietnameseMeaning)

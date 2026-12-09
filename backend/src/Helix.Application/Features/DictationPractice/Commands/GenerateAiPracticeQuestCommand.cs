@@ -111,7 +111,6 @@ public sealed class GenerateAiPracticeQuestCommandHandler
             Description = description,
             Category = category,
             CefrLevel = cefr,
-            GradeBand = DictationGameScoringHelper.DeriveGradeBand(cefr),
             TopicTag = topicTag,
             EstimatedMinutes = Math.Max(2, (generated.Items.Count + 1) / 2),
             SortOrder = 0,
@@ -165,7 +164,7 @@ public sealed class GenerateAiPracticeQuestCommandHandler
                     i.DifficultyRank,
                     DictationGameScoringHelper.ParseFocusWords(i.FocusWordsJson)))
                 .ToList(),
-            GradeBand: deck.GradeBand);
+            GradeBand: DictationGameScoringHelper.DeriveGradeBand(deck.CefrLevel));
     }
 
     private static string NormalizeCategory(string? category)

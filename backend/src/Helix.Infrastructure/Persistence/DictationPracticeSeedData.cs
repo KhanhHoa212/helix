@@ -118,7 +118,6 @@ internal static class DictationPracticeSeedData
                     Description = Truncate(seed.Description, 600),
                     Category = Truncate(seed.Category, 60),
                     CefrLevel = NormalizeCefr(seed.CefrLevel),
-                    GradeBand = DictationGameScoringHelper.DeriveGradeBand(NormalizeCefr(seed.CefrLevel)),
                     TopicTag = Truncate(seed.TopicTag, 80),
                     EstimatedMinutes = Math.Max(1, seed.EstimatedMinutes),
                     SortOrder = i + 1,
@@ -160,7 +159,6 @@ internal static class DictationPracticeSeedData
                 }
 
                 existingDeck.EstimatedMinutes = Math.Max(existingDeck.EstimatedMinutes, seed.EstimatedMinutes);
-                existingDeck.GradeBand = DictationGameScoringHelper.DeriveGradeBand(existingDeck.CefrLevel);
                 existingDeck.SortOrder = i + 1;
             }
         }
@@ -234,7 +232,6 @@ internal static class DictationPracticeSeedData
                     : Truncate(pack.Description, 600),
                 Category = "CustomGrammar",
                 CefrLevel = NormalizeCefr(pack.CefrLevel),
-                GradeBand = DictationGameScoringHelper.DeriveGradeBand(NormalizeCefr(pack.CefrLevel)),
                 TopicTag = string.IsNullOrWhiteSpace(pack.TopicTag) ? "Custom" : Truncate(pack.TopicTag, 80),
                 EstimatedMinutes = Math.Max(1, (int)Math.Ceiling(items.Length * 0.7)),
                 SortOrder = 0,

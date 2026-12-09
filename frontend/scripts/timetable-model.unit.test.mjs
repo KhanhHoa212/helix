@@ -26,6 +26,7 @@ const {
   buildTimetableRows,
   matchesSlot,
   hasOnlineMeeting,
+  isOnlineSession,
   findSessionTimetableRow,
 } = module.exports;
 const slots = [
@@ -102,4 +103,19 @@ test("Online mode follows a valid meeting link and never depends on session stat
   ]) {
     assert.equal(hasOnlineMeeting(value), false);
   }
+  assert.equal(
+    isOnlineSession({ meetingLink: null, hasMeetingLink: true }),
+    true,
+  );
+  assert.equal(
+    isOnlineSession({
+      meetingLink: "https://meet.google.com/abc-defg-hij",
+      hasMeetingLink: false,
+    }),
+    true,
+  );
+  assert.equal(
+    isOnlineSession({ meetingLink: null, hasMeetingLink: false }),
+    false,
+  );
 });

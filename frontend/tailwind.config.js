@@ -35,13 +35,17 @@ export default {
         },
         ink: {
           DEFAULT: "var(--ink)",
+          2: "var(--ink-2)",
+          3: "var(--ink-3)",
           muted: "var(--ink-2)",
           subtle: "var(--ink-3)",
         },
         canvas: "var(--canvas)",
         surface: {
           DEFAULT: "var(--surface)",
+          2: "var(--surface-2)",
           muted: "var(--surface-2)",
+          hover: "var(--surface-hover)",
         },
         line: {
           DEFAULT: "var(--line)",
@@ -107,8 +111,17 @@ export default {
         lg: "var(--radius-lg)",
       },
       boxShadow: {
+        "2xs": "0 1px 1px 0 rgb(0 0 0 / 0.04)",
+        xs: "0 1px 2px 0 rgb(0 0 0 / 0.05)",
         sm: "var(--shadow-sm)",
         md: "var(--shadow-md)",
+      },
+      backdropBlur: {
+        xs: "2px",
+      },
+      opacity: {
+        12: "0.12",
+        14: "0.14",
       },
       fontFamily: {
         sans: ["var(--app-font)"],

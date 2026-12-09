@@ -195,7 +195,6 @@ for (const file of sourceFiles.filter((file) =>
 const aiSlopIconBacklog = new Set([
   "features/admin/components/monitoring/WorkerAndAiHealth.tsx",
   "features/admin/components/UserFormModal.tsx",
-  "features/class-assistant/components/ClassAssistantDock.tsx",
   "features/exercises/components/ExerciseAiFeedbackListView.tsx",
   "features/exercises/components/FeedbackHistoryModal.tsx",
   "features/mentor/components/AssignmentCard.tsx",

@@ -289,12 +289,14 @@ function ClassNavItem({
 interface ClassNavigatorPaneProps {
   selectedClassId: number | null;
   onSelect: (id: number) => void;
+  onAutoSelectFirst?: (id: number) => void;
   onCreateNew: () => void;
 }
 
 export default function ClassNavigatorPane({
   selectedClassId,
   onSelect,
+  onAutoSelectFirst,
   onCreateNew,
 }: ClassNavigatorPaneProps) {
   const { t } = useTranslation();
@@ -412,6 +414,25 @@ export default function ClassNavigatorPane({
 
   const classes = data ? pageItems(data) : [];
   const totalCount = data?.totalCount ?? 0;
+  const firstClassId = classes[0]?.id ?? null;
+
+  useEffect(() => {
+    if (
+      selectedClassId ||
+      loading ||
+      error ||
+      !firstClassId ||
+      !onAutoSelectFirst
+    ) {
+      return;
+    }
+    if (
+      typeof window !== "undefined" &&
+      window.matchMedia("(min-width: 768px)").matches
+    ) {
+      onAutoSelectFirst(firstClassId);
+    }
+  }, [selectedClassId, loading, error, firstClassId, onAutoSelectFirst]);
   const selectionNotice = getClassNavigatorNotice({
     selectedClassId,
     pageNumber,
@@ -455,7 +476,7 @@ export default function ClassNavigatorPane({
     <div
       role="region"
       aria-label={t("academic:classNav.directory")}
-      className="flex h-full min-h-0 flex-col overflow-hidden bg-white md:rounded-2xl md:border md:border-line/70"
+      className="flex h-full min-h-0 flex-col overflow-hidden bg-surface md:rounded-2xl md:border md:border-line"
     >
       {/* ── Header ── */}
       <div className="flex items-center justify-between gap-3 px-4 pb-2 pt-3">

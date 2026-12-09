@@ -42,6 +42,7 @@ export interface PondDolphin {
   updatedAt?: string;
   equipment: PondEquipment;
   hungry: boolean;
+  fedToday?: boolean;
   dailyBurnGrams: number;
   foodEfficiencyPercent: number;
   growthLevel?: number;

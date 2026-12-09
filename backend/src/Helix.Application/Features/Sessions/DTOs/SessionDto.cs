@@ -20,4 +20,5 @@ public record SessionDto(
     string? Title = null,
     int MaterialsCount = 0,
     int AssignmentsCount = 0,
-    int? ClassSessionNumber = null);
+    int? ClassSessionNumber = null,
+    bool HasMeetingLink = false);

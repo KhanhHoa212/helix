@@ -43,6 +43,7 @@ import { NotificationPopover } from "@/features/notifications/components/Notific
 import { NotificationErrorBoundary } from "@/features/notifications/components/NotificationErrorBoundary";
 import { useAuth } from "@/features/auth/AuthContext";
 import ClassAssistantDock from "@/features/class-assistant/components/ClassAssistantDock";
+import GlobalPhinDock from "@/features/phin-dock/GlobalPhinDock";
 import { invalidateAcademicOperations } from "@/features/coordinator/queryKeys";
 import { useAcademicCalendarRefresh } from "@/features/coordinator/hooks/useAcademicCalendarRefresh";
 import type { UserRole } from "@/features/auth/types";
@@ -175,7 +176,7 @@ function buildNavigation(
             label: t("programs"),
             icon: Layers3,
             description: t("programsDescription"),
-            accent: "indigo",
+            accent: "blue",
           },
           {
             to: "/coordinator/courses",
@@ -217,7 +218,7 @@ function buildNavigation(
             label: t("importReviews"),
             icon: FileCheck2,
             description: t("reviewPendingDescription"),
-            accent: "purple",
+            accent: "teal",
           },
         ],
       },
@@ -1495,7 +1496,7 @@ export default function AppShell({
                         {t("notifications")}
                       </span>
                       {unreadNotificationsCount > 0 && (
-                        <span className="rounded-full bg-rose-50 px-1.5 py-0.2 text-[10px] font-bold text-rose-600 border border-rose-200/60">
+                        <span className="rounded-full bg-rose-50 px-1.5 py-0.5 text-[10px] font-bold text-rose-600 border border-rose-200/60">
                           {unreadNotificationsCount}
                         </span>
                       )}
@@ -1699,6 +1700,7 @@ export default function AppShell({
 
       {role === "coordinator" ? (
         <ClassAssistantDock
+          hideLauncher
           links={{
             program: (id) => `/coordinator/programs/${id}`,
             course: (id) => `/coordinator/courses/${id}`,
@@ -1706,7 +1708,19 @@ export default function AppShell({
           }}
           onCreated={() => void invalidateAcademicOperations(queryClient)}
         />
+      ) : role === "admin" ? (
+        <ClassAssistantDock
+          hideLauncher
+          links={{
+            program: (id) => `/admin/academic/programs/${id}`,
+            course: (id) => `/admin/academic/courses/${id}`,
+            class: (id) => `/admin/academic/classes/${id}`,
+          }}
+          onCreated={() => void invalidateAcademicOperations(queryClient)}
+        />
       ) : null}
+
+      <GlobalPhinDock />
     </div>
   );
 }

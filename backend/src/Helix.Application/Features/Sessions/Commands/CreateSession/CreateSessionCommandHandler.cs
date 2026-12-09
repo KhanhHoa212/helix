@@ -159,6 +159,7 @@ public class CreateSessionCommandHandler : IRequestHandler<CreateSessionCommand,
             session.RecordingLink,
             session.Notes,
             session.CreatedAt,
-            session.UpdatedAt);
+            session.UpdatedAt,
+            HasMeetingLink: session.Status != SessionStatus.Cancelled && !string.IsNullOrWhiteSpace(session.MeetingLink));
     }
 }

@@ -35,7 +35,7 @@ export default function CourseAttendancePolicySection({
     !archived && (user?.role === "Coordinator" || user?.role === "Admin");
 
   return (
-    <div className="rounded-xl border border-slate-200/90 bg-slate-50/70 p-3 transition-all">
+    <div className="rounded-xl border border-line bg-surface-muted/60 p-3 transition-all">
       {editingPolicy && canManage ? (
         <InlinePolicyEditor
           policy={editingPolicy}
@@ -67,14 +67,18 @@ export default function CourseAttendancePolicySection({
               <ShieldCheck size={14} />
             </div>
             <div className="min-w-0">
-              <span className="text-xs font-bold text-slate-800 truncate block group-hover:text-brand-900">
+              <span className="text-xs font-bold text-ink truncate block group-hover:text-brand-700">
                 {t("academic:attendance.title")}
               </span>
               <div className="text-[11.5px] mt-0.5">
                 {resource.loading ? (
-                  <span className="text-slate-400">{t("common:states.loading")}</span>
+                  <span className="text-slate-400">
+                    {t("common:states.loading")}
+                  </span>
                 ) : resource.error ? (
-                  <span className="text-rose-600 font-medium">{t("common:states.loadFailed")}</span>
+                  <span className="text-rose-600 font-medium">
+                    {t("common:states.loadFailed")}
+                  </span>
                 ) : resource.data ? (
                   resource.data.maxAbsences === null ? (
                     <span className="text-slate-500 italic">
@@ -100,7 +104,7 @@ export default function CourseAttendancePolicySection({
             <Button
               size="sm"
               variant="secondary"
-              className="shrink-0 h-7 text-xs font-semibold px-2.5 rounded-lg border-slate-200 bg-white hover:bg-slate-50 shadow-2xs"
+              className="shrink-0 h-7 text-xs font-semibold px-2.5 rounded-lg"
               onClick={() => {
                 setSaved(false);
                 setEditingPolicy(resource.data);
@@ -194,7 +198,7 @@ function InlinePolicyEditor({
         </div>
         <label
           htmlFor={inputId}
-          className="text-xs font-bold text-slate-800 cursor-pointer"
+          className="text-xs font-bold text-ink cursor-pointer"
         >
           {t("academic:attendance.maximum")}
         </label>
@@ -212,7 +216,7 @@ function InlinePolicyEditor({
             aria-label={t("academic:attendance.maximum")}
             title={t("academic:attendance.inputHint")}
             placeholder={t("academic:attendance.noLimit")}
-            className="h-8 w-24 px-2.5 py-1 text-xs font-bold text-slate-900 bg-white border border-brand-300 rounded-lg shadow-2xs focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-600"
+            className="h-9 w-24 px-3 py-1 text-xs font-bold text-ink bg-surface border border-line-dark rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-600"
             value={value}
             disabled={busy}
             onChange={(event) => {
@@ -232,10 +236,12 @@ function InlinePolicyEditor({
           <Button
             type="submit"
             size="sm"
-            className="h-8 bg-brand-900 text-white hover:bg-brand-950 text-xs px-3 font-bold rounded-lg shadow-2xs"
+            className="h-9 text-xs px-3 font-bold rounded-xl"
             disabled={busy || !valid || conflict}
           >
-            {busy ? t("academic:actions.saving") : t("academic:attendance.save")}
+            {busy
+              ? t("academic:actions.saving")
+              : t("academic:attendance.save")}
           </Button>
           <Button
             type="button"
@@ -243,7 +249,7 @@ function InlinePolicyEditor({
             variant="secondary"
             disabled={busy}
             onClick={onCancel}
-            className="h-8 text-xs px-2.5 rounded-lg border-slate-200 bg-white hover:bg-slate-50"
+            className="h-9 text-xs px-3 rounded-xl"
           >
             {t("academic:actions.cancel")}
           </Button>
@@ -253,7 +259,9 @@ function InlinePolicyEditor({
       {(!valid || error) && (
         <div className="pt-1 border-t border-slate-200/60 pl-9">
           <p role="alert" className="text-xs font-semibold text-rose-700">
-            {!valid ? t("academic:attendance.invalid") : getErrorMessage(error!)}
+            {!valid
+              ? t("academic:attendance.invalid")
+              : getErrorMessage(error!)}
             {conflict && t("academic:attendance.conflict")}
           </p>
         </div>

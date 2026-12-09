@@ -1,6 +1,19 @@
-import { useEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Check, Gamepad2, Hammer, Lock, RefreshCw } from "lucide-react";
+import {
+  Award,
+  Check,
+  CheckCircle2,
+  Coins,
+  Gamepad2,
+  Hammer,
+  History,
+  Lock,
+  RefreshCw,
+  Shirt,
+  ShoppingBag,
+  UtensilsCrossed,
+} from "lucide-react";
 import { Button, buttonClassName, Modal } from "@/components/ui";
 import { ErrorState } from "@/components/common/AsyncStates";
 import { DolphinLoader } from "@/components/common/DolphinMascot";
@@ -46,17 +59,16 @@ const POND_CSS = `
   .pond-coin{animation:pond-coin .9s ease-out forwards}
   .pond-mythic-frame{animation:pond-frame 3s linear infinite}
 }
-.pond-grade-sss{background:linear-gradient(120deg,#9f1239,#92400e,#6b21a8,#155e75,#9f1239);background-size:300% 300%;text-shadow:0 1px 2px rgba(0,0,0,.2)}
+.pond-grade-sss{background:linear-gradient(120deg,#9f1239,#92400e,#0369a1,#155e75,#9f1239);background-size:300% 300%;text-shadow:0 1px 2px rgba(0,0,0,.2)}
 @media (prefers-reduced-motion:no-preference){.pond-grade-sss{animation:pond-frame 3s linear infinite}}
-.pond-mythic-frame{background:linear-gradient(120deg,#f43f5e,#f59e0b,#a855f7,#22d3ee,#f43f5e);background-size:300% 300%}
+.pond-mythic-frame{background:linear-gradient(120deg,#f43f5e,#f59e0b,#0ea5e9,#22d3ee,#f43f5e);background-size:300% 300%}
 @keyframes pond-frame{to{background-position:300% 0}}
 @keyframes pond-pop{0%{transform:translateY(0) scale(.8);opacity:0}15%{opacity:1;transform:translateY(-6px) scale(1.1)}100%{transform:translateY(-54px);opacity:0}}
 @keyframes pond-coin{0%{transform:translate(0,0) scale(.6);opacity:1}100%{transform:translate(var(--dx),var(--dy)) scale(1);opacity:0}}
 `;
 
-type Tab = "upgrade" | "shop" | "wardrobe" | "collection" | "earn";
+type Tab = "shop" | "wardrobe" | "upgrade" | "collection" | "earn";
 
-// Actions no longer wait for the server, so no item is ever shown as busy.
 const NO_BUSY_ITEMS: ReadonlySet<string> = new Set();
 
 export default function PondPage() {
@@ -65,41 +77,80 @@ export default function PondPage() {
   const navigate = useNavigate();
   const [changing, setChanging] = useState<Dolphin | null>(null);
   const [changeBusy, setChangeBusy] = useState(false);
+  const [ledgerOpen, setLedgerOpen] = useState(false);
+
   const closeChange = () => {
     setChanging(null);
     pond.retry();
   };
 
+  const dolphin = pond.state?.dolphin ?? null;
+  const fedToday = dolphin
+    ? (dolphin.fedToday ?? (!dolphin.hungry && dolphin.dailyBurnGrams <= 0))
+    : false;
+
   return (
-    <div className="pond-page pb-6 text-sm">
+    <div className="pond-page pb-6 text-sm text-ink">
       <style>{POND_CSS + POND_ART_CSS + POND_TANK_CSS}</style>
-      <header className="flex flex-wrap items-start justify-between gap-2 pb-3">
-        <div>
-          <h1 className="text-xl font-bold text-slate-900">{t("title")}</h1>
-          <p className="mt-1 max-w-[68ch] text-sm leading-5 text-slate-600">
-            {t("subtitle")}
-          </p>
+
+      {/* Compact single-row kid-friendly header (zero paragraph walls) */}
+      <header className="mb-3 flex flex-wrap items-center justify-between gap-2.5">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <h1 className="m-0 text-xl font-bold tracking-tight text-ink">
+            {t("title")}
+          </h1>
+          {dolphin ? (
+            <span
+              className={cn(
+                "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold",
+                fedToday
+                  ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700"
+                  : "border-amber-500/35 bg-amber-500/10 text-amber-700",
+              )}
+            >
+              {fedToday ? (
+                <CheckCircle2 className="size-3.5 shrink-0" aria-hidden />
+              ) : (
+                <UtensilsCrossed className="size-3.5 shrink-0" aria-hidden />
+              )}
+              {fedToday
+                ? t("feeding.fedTodayBadge")
+                : t("feeding.notFedTodayBadge")}
+            </span>
+          ) : null}
         </div>
+
         <div className="flex flex-wrap items-center gap-2">
           <Link
             to="/student/games"
             className={buttonClassName({
               variant: "outline",
               size: "sm",
-              className: "bg-white hover:bg-slate-100",
+              className: "bg-surface hover:bg-surface-hover",
             })}
           >
-            <Gamepad2 className="size-4 shrink-0" aria-hidden />
+            <Gamepad2 className="size-4 shrink-0 text-sky-600" aria-hidden />
             {t("games.title")}
           </Link>
           <PondLeaderboardLink />
-          {pond.mode === "live" && pond.state?.dolphin && (
+          {dolphin ? (
+            <Button
+              variant="outline"
+              size="sm"
+              icon={History}
+              className="bg-surface hover:bg-surface-hover"
+              onClick={() => setLedgerOpen(true)}
+            >
+              {t("ledgerTitle")}
+            </Button>
+          ) : null}
+          {pond.mode === "live" && dolphin && (
             <Button
               variant="outline"
               size="sm"
               icon={RefreshCw}
-              className="hover:bg-slate-200"
-              onClick={() => setChanging(pond.state!.dolphin)}
+              className="bg-surface hover:bg-surface-hover"
+              onClick={() => setChanging(dolphin)}
             >
               {t("change.open")}
             </Button>
@@ -113,16 +164,33 @@ export default function PondPage() {
         <div className="grid min-h-[50vh] place-items-center">
           <DolphinLoader label={t("loading")} />
         </div>
-      ) : pond.state.dolphin ? (
+      ) : dolphin ? (
         <PondHome
-          key={`${pond.state.dolphin.id}:${pond.state.dolphin.species}`}
+          key={`${dolphin.id}:${dolphin.species}`}
           pond={pond}
-          dolphin={pond.state.dolphin}
+          dolphin={dolphin}
           onRank={() => navigate("/student/pond/leaderboard")}
         />
       ) : (
         <PondAdoptionForm pond={pond} />
       )}
+
+      {/* Coin History Modal (keeps the main Pond screen clean and focused on playing) */}
+      <Modal
+        open={ledgerOpen && Boolean(dolphin)}
+        title={t("ledgerTitle")}
+        onClose={() => setLedgerOpen(false)}
+        size="lg"
+      >
+        {dolphin ? (
+          <PondLedgerCard
+            pond={pond}
+            earned={dolphin.coinsEarnedTotal}
+            embedded
+          />
+        ) : null}
+      </Modal>
+
       <Modal
         open={Boolean(changing)}
         title={t("change.title")}
@@ -143,35 +211,37 @@ export default function PondPage() {
   );
 }
 
-/* ------------------------------------------------------------- adopt */
-
 /* -------------------------------------------------------------- home */
 
 const GROWTH_WIDTH: Record<PondStage, number> = {
-  baby: 42,
-  juvenile: 50,
-  adult: 60,
-  legend: 70,
-  ancient: 80,
+  baby: 36,
+  juvenile: 44,
+  adult: 52,
+  legend: 60,
+  ancient: 68,
 };
 
-/** Five sizes side by side, so the student sees what the dolphin grows into. */
-function GrowthPath({ dolphin }: { dolphin: Dolphin }) {
+/** Compact 5-stage visual growth path directly below the dolphin tank. */
+const GrowthPath = memo(function GrowthPath({ dolphin }: { dolphin: Dolphin }) {
   const { t } = useTranslation("pond");
   const current = STAGES.findIndex((s) => s.stage === dolphin.stage);
   const { ratio } = stageProgress(dolphin.weightGrams, dolphin.stage);
   return (
     <section
-      className="rounded-2xl bg-white p-3 ring-1 ring-slate-100"
+      className="rounded-2xl border border-line bg-surface p-3"
       aria-label={t("growthTitle")}
     >
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="text-sm font-semibold text-slate-900">
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <h2 className="m-0 text-xs font-bold uppercase tracking-wide text-ink-muted">
           {t("growthTitle")}
         </h2>
-        <p className="text-xs text-slate-500">{t("growthHint")}</p>
+        {current < STAGES.length - 1 ? (
+          <span className="text-xs font-semibold tabular-nums text-brand-700">
+            {Math.round(ratio * 100)}%
+          </span>
+        ) : null}
       </div>
-      <ol className="mt-2 grid grid-cols-5 items-stretch gap-2 max-sm:flex max-sm:snap-x max-sm:overflow-x-auto max-sm:pb-2">
+      <ol className="m-0 grid list-none grid-cols-5 items-stretch gap-2 p-0 max-sm:flex max-sm:snap-x max-sm:overflow-x-auto max-sm:pb-1">
         {STAGES.map((s, i) => {
           const reached = i <= current;
           const isCurrent = i === current;
@@ -180,25 +250,16 @@ function GrowthPath({ dolphin }: { dolphin: Dolphin }) {
           return (
             <li
               key={s.stage}
-              className="relative flex min-w-[112px] sm:min-w-0 snap-start flex-col items-center text-center"
+              className="relative flex min-w-[96px] snap-start flex-col items-center text-center sm:min-w-0"
             >
-              {i > 0 && (
-                <span
-                  aria-hidden="true"
-                  className={cn(
-                    "absolute -left-2 top-12 z-10 h-0.5 w-2 max-md:hidden",
-                    reached ? "bg-blue-500" : "bg-slate-200",
-                  )}
-                />
-              )}
               <div
                 className={cn(
-                  "relative flex h-16 w-full items-end justify-center overflow-hidden rounded-lg pb-1",
+                  "relative flex h-[52px] w-full items-end justify-center overflow-hidden rounded-xl pb-1 transition-colors",
                   isCurrent
-                    ? "bg-gradient-to-b from-blue-50 to-sky-100 ring-2 ring-blue-500"
+                    ? "bg-brand-50 ring-2 ring-brand-500"
                     : locked
-                      ? "bg-slate-100"
-                      : "bg-gradient-to-b from-white to-sky-50 ring-1 ring-sky-100",
+                      ? "bg-surface-muted"
+                      : "bg-surface-muted/60 ring-1 ring-line",
                 )}
               >
                 <PondDolphin
@@ -210,69 +271,88 @@ function GrowthPath({ dolphin }: { dolphin: Dolphin }) {
                   }
                   stage={s.stage}
                   width={GROWTH_WIDTH[s.stage]}
-                  swim={isCurrent}
                   lit={!locked}
                   className="h-auto max-w-full"
                   style={
                     locked
-                      ? { filter: "brightness(0)", opacity: 0.18 }
+                      ? { filter: "brightness(0)", opacity: 0.16 }
                       : undefined
                   }
                 />
                 {locked && (
-                  <span className="absolute right-1.5 top-1.5 grid size-7 place-items-center rounded-full bg-white text-slate-600 shadow ring-1 ring-slate-200">
-                    <Lock className="size-3.5" aria-hidden="true" />
+                  <span className="absolute right-1 top-1 grid size-5 place-items-center rounded-full bg-surface text-ink-subtle ring-1 ring-line">
+                    <Lock className="size-2.5" aria-hidden="true" />
                   </span>
                 )}
                 {reached && !isCurrent && (
-                  <span className="absolute right-2 top-2 grid size-6 place-items-center rounded-full bg-emerald-500 text-white shadow">
-                    <Check className="size-3.5" aria-hidden="true" />
-                  </span>
-                )}
-                {isCurrent && (
-                  <span className="absolute left-2 top-2 rounded-full bg-blue-600 px-2 py-0.5 text-[11px] font-bold text-white">
-                    {t("growthHere")}
+                  <span className="absolute right-1 top-1 grid size-5 place-items-center rounded-full bg-emerald-500 text-white">
+                    <Check className="size-3" aria-hidden="true" />
                   </span>
                 )}
               </div>
               <p
                 className={cn(
-                  "mt-1 flex min-h-8 items-center gap-1 text-xs font-medium leading-4",
-                  locked ? "text-slate-500" : "text-slate-800",
+                  "m-0 mt-1 truncate text-[11px] font-semibold leading-4",
+                  isCurrent
+                    ? "text-brand-700"
+                    : locked
+                      ? "text-ink-subtle"
+                      : "text-ink",
                 )}
               >
                 {t(`stages.${s.stage}`)}
               </p>
-              <p className="text-[11px] text-slate-500">
-                {t("fromKg", { kg: s.fromGrams / 1000 })}
+              <p className="m-0 text-[10px] tabular-nums text-ink-muted">
+                {locked && remaining > 0
+                  ? t("growthNeed", { kg: formatKg(remaining) })
+                  : `${s.fromGrams / 1000} kg`}
               </p>
-              {locked && (
-                <p className="mt-1 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-600">
-                  {remaining > 0
-                    ? t("growthNeed", { kg: formatKg(remaining) })
-                    : t("growthReady")}
-                </p>
-              )}
-              {isCurrent && i < STAGES.length - 1 && (
-                <div className="mt-1.5 w-4/5">
-                  <div className="h-1.5 overflow-hidden rounded-full bg-slate-200">
-                    <div
-                      className="h-full rounded-full bg-blue-600"
-                      style={{ width: `${Math.round(ratio * 100)}%` }}
-                    />
-                  </div>
-                  <p className="mt-1 text-[11px] font-semibold text-blue-700">
-                    {Math.round(ratio * 100)}%
-                  </p>
+              {isCurrent && i < STAGES.length - 1 ? (
+                <div className="mt-1 h-1 w-4/5 overflow-hidden rounded-full bg-surface-muted">
+                  <div
+                    className="h-full rounded-full bg-brand-600"
+                    style={{ width: `${Math.round(ratio * 100)}%` }}
+                  />
                 </div>
-              )}
+              ) : null}
             </li>
           );
         })}
       </ol>
     </section>
   );
-}
+});
+
+const TAB_STYLE: Record<
+  Tab,
+  { icon: typeof ShoppingBag; iconBg: string; activePill: string }
+> = {
+  shop: {
+    icon: ShoppingBag,
+    iconBg: "bg-brand-600 text-white",
+    activePill: "border-brand-500/50 bg-brand-50 text-brand-700",
+  },
+  wardrobe: {
+    icon: Shirt,
+    iconBg: "bg-sky-600 text-white",
+    activePill: "border-sky-500/45 bg-sky-500/12 text-ink",
+  },
+  upgrade: {
+    icon: Hammer,
+    iconBg: "bg-amber-500 text-white",
+    activePill: "border-amber-500/45 bg-amber-500/12 text-ink",
+  },
+  collection: {
+    icon: Award,
+    iconBg: "bg-emerald-600 text-white",
+    activePill: "border-emerald-500/45 bg-emerald-500/12 text-ink",
+  },
+  earn: {
+    icon: Coins,
+    iconBg: "bg-cyan-600 text-white",
+    activePill: "border-cyan-500/45 bg-cyan-500/12 text-ink",
+  },
+};
 
 function PondHome({
   pond,
@@ -287,6 +367,8 @@ function PondHome({
   const state = pond.state!;
   const [tab, setTab] = useState<Tab>("shop");
   const [tryOn, setTryOn] = useState<PondItem | null>(null);
+  const [tankInView, setTankInView] = useState(true);
+  const sceneRef = useRef<HTMLDivElement>(null);
   const panels = useRef<HTMLElement>(null);
   const [fx, setFx] = useState<{
     id: number;
@@ -294,10 +376,22 @@ function PondHome({
     coins: boolean;
   } | null>(null);
   const [foods, setFoods] = useState<FoodDrop[]>([]);
-  const pendingMeals = useRef(new Map<number, FoodDrop>());
-  const [reservedMeals, setReservedMeals] = useState<
-    ReadonlyMap<number, FoodDrop>
+  // Separate water-queued drops (not yet sent) from in-flight API calls so locker count never flickers or double-sends.
+  const queuedMeals = useRef(new Map<number, FoodDrop>());
+  const inFlightMeals = useRef(new Map<number, FoodDrop>());
+  const [reservedCountByKey, setReservedCountByKey] = useState<
+    ReadonlyMap<string, number>
   >(new Map());
+  const syncReserved = useCallback(() => {
+    const counts = new Map<string, number>();
+    for (const drop of queuedMeals.current.values()) {
+      counts.set(drop.itemKey, (counts.get(drop.itemKey) ?? 0) + 1);
+    }
+    for (const drop of inFlightMeals.current.values()) {
+      counts.set(drop.itemKey, (counts.get(drop.itemKey) ?? 0) + 1);
+    }
+    setReservedCountByKey(counts);
+  }, []);
   const consumeQueue = useRef(Promise.resolve());
   const current = useRef({ pond, dolphin });
   useEffect(() => {
@@ -306,11 +400,28 @@ function PondHome({
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
-    const pending = pendingMeals.current;
+    const queued = queuedMeals.current;
     return () => {
       mounted.current = false;
-      pending.clear();
+      // Flush any dropped food that has not finished its brief dash yet so navigating away never loses a meal.
+      if (queued.size > 0) {
+        const leftover = [...queued.values()];
+        queued.clear();
+        for (const meal of leftover) {
+          void current.current.pond.feed(meal.itemKey).catch(() => undefined);
+        }
+      }
     };
+  }, []);
+  useEffect(() => {
+    const el = sceneRef.current;
+    if (!el) return;
+    const observer = new IntersectionObserver(
+      ([entry]) => setTankInView(entry.isIntersecting),
+      { threshold: 0.2 },
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
   }, []);
   const [celebrate, setCelebrate] = useState(0);
   const [happy, setHappy] = useState(false);
@@ -324,7 +435,6 @@ function PondHome({
   );
 
   const autoClaimed = useRef(false);
-  // Repeated care actions update one short toast instead of filling the app queue.
   const feedback = {
     id: `pond-feedback:${pond.mode}:${dolphin.id}`,
     duration: 1600,
@@ -332,7 +442,8 @@ function PondHome({
   };
   const gate = state.nextUpgrade ?? nextUpgrade(dolphin.stage);
   const needsUpgrade = Boolean(gate && dolphin.weightGrams >= gate.weightGrams);
-  const openPanelTab = (target: Tab) => {
+
+  const openPanelTab = useCallback((target: Tab) => {
     setTab(target);
     panels.current?.scrollIntoView({
       behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
@@ -340,15 +451,19 @@ function PondHome({
         : "smooth",
       block: "start",
     });
-  };
-  const openUpgrade = () => openPanelTab("upgrade");
-  const openEarn = () => openPanelTab("earn");
+  }, []);
+  const openUpgrade = useCallback(
+    () => openPanelTab("upgrade"),
+    [openPanelTab],
+  );
+  const openEarn = useCallback(() => openPanelTab("earn"), [openPanelTab]);
+  const openShop = useCallback(() => openPanelTab("shop"), [openPanelTab]);
 
-  const cheer = () => {
+  const cheer = useCallback(() => {
     if (cheerTimer.current) window.clearTimeout(cheerTimer.current);
     setHappy(true);
-    cheerTimer.current = window.setTimeout(() => setHappy(false), 2400);
-  };
+    cheerTimer.current = window.setTimeout(() => setHappy(false), 2000);
+  }, []);
 
   const fail = (e: unknown) =>
     toast.error(
@@ -396,8 +511,6 @@ function PondHome({
     }
   };
 
-  // Coins are collected automatically: on entering the pond and whenever the
-  // student comes back to this tab (for example after an AI practice session).
   useEffect(() => {
     if (pond.mode !== "live") return;
     if (!autoClaimed.current) {
@@ -420,9 +533,6 @@ function PondHome({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pond.mode]);
 
-  // The purchase shows at once (coins, inventory, outfit) and is confirmed in the
-  // background. A wearable is put on in the same queue right behind its purchase. If the
-  // server refuses, the view rolls back on its own and the student is told why.
   const buy = (item: PondItem, quantity = 1): Promise<boolean> => {
     const name = t(`items.${item.key}`, { defaultValue: item.key });
     const purchase = pond.buy(item.key, quantity);
@@ -467,7 +577,6 @@ function PondHome({
           });
         }),
       (e) => {
-        // The queued "wear" fails too once the purchase is refused; one message is enough.
         wearing?.catch(() => undefined);
         if (mounted.current) fail(e);
       },
@@ -475,119 +584,153 @@ function PondHome({
     return Promise.resolve(true);
   };
 
-  // Reserve locally on drop; only the mouth collision consumes server inventory.
-  // Closing/reloading the pond returns uneaten portions, since they were never spent.
-  const feed = (item: PondItem) => {
-    const stock = current.current.pond.state?.items.find(
-      (i) => i.key === item.key,
-    );
-    const reserved = [...pendingMeals.current.values()].filter(
-      (f) => f.itemKey === item.key,
-    ).length;
-    if (!stock || (stock.quantity ?? 0) <= reserved || stock.growthGrams === 0)
-      return;
-    if (pendingMeals.current.size >= 24) {
-      toast.info(t("feeding.waitForFood"), { ...feedback, duration: 1200 });
-      return;
-    }
-    const drop = { id: ++foodSequence.current, itemKey: item.key };
-    pendingMeals.current.set(drop.id, drop);
-    setReservedMeals(new Map(pendingMeals.current));
-    setFoods((previous) => [...previous, drop]);
-    cheer();
-  };
-
-  const eat = (id: number) => {
-    const meal = pendingMeals.current.get(id);
-    if (!meal) return;
-    setFoods((previous) => previous.filter((drop) => drop.id !== id));
-    cheer();
-    // Collisions can happen in the same frame. Keep server meals in eating order,
-    // with reservations held until each confirmed inventory snapshot arrives.
-    consumeQueue.current = consumeQueue.current.then(async () => {
-      if (!mounted.current || !pendingMeals.current.has(id)) return;
-      try {
-        const next = await current.current.pond.feed(meal.itemKey);
-        if (!mounted.current) return;
-        if (next.dolphin) remindGrowth(next.dolphin);
-        if (
-          next.items
-            .filter((item) => item.category === "food")
-            .every((item) => item.growthGrams === 0)
-        )
-          pendingMeals.current.clear();
-      } catch (error) {
-        if (mounted.current) {
-          // Reconcile once and return all unspent portions instead of hammering a
-          // disconnected server or repeatedly consuming stock changed in another tab.
-          pendingMeals.current.clear();
-          current.current.pond.retry();
-          fail(error);
-        }
-      } finally {
-        pendingMeals.current.delete(id);
-        if (mounted.current) {
-          setReservedMeals(new Map(pendingMeals.current));
-          setFoods((previous) =>
-            previous.filter((drop) => pendingMeals.current.has(drop.id)),
-          );
-        }
+  const feed = useCallback(
+    (item: PondItem) => {
+      const stock = current.current.pond.state?.items.find(
+        (i) => i.key === item.key,
+      );
+      let reserved = 0;
+      for (const f of queuedMeals.current.values()) {
+        if (f.itemKey === item.key) reserved += 1;
       }
-    });
-  };
-
-  const lockerItems = state.items.map((item) =>
-    item.category === "food"
-      ? {
-          ...item,
-          quantity: Math.max(
-            0,
-            (item.quantity ?? 0) -
-              [...reservedMeals.values()].filter((f) => f.itemKey === item.key)
-                .length,
-          ),
-        }
-      : item,
+      for (const f of inFlightMeals.current.values()) {
+        if (f.itemKey === item.key) reserved += 1;
+      }
+      if (
+        !stock ||
+        (stock.quantity ?? 0) <= reserved ||
+        stock.growthGrams === 0
+      )
+        return;
+      if (queuedMeals.current.size + inFlightMeals.current.size >= 24) {
+        toast.info(t("feeding.waitForFood"), { ...feedback, duration: 1200 });
+        return;
+      }
+      const drop = { id: ++foodSequence.current, itemKey: item.key };
+      queuedMeals.current.set(drop.id, drop);
+      syncReserved();
+      setFoods((previous) => [...previous, drop]);
+      cheer();
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [cheer, syncReserved, t],
   );
 
-  // Wearing and removing items show at once; the server confirms in the background.
-  const equip = (slot: WearSlot, key: string | null) => {
-    toast.success(
-      t(key ? "notifications.equippedItem" : "notifications.removedItem", {
-        item: key
-          ? t(`items.${key}`, { defaultValue: key })
-          : t(`categories.${slot}`),
-      }),
-      feedback,
-    );
-    void pond.equip(slot, key).catch((e) => {
-      if (mounted.current) fail(e);
-    });
-  };
+  const eat = useCallback(
+    (id: number) => {
+      const meal = queuedMeals.current.get(id);
+      if (!meal) return;
+      // Move queued -> inFlight so locker count stays decremented until server HTTP 200 confirms stock.
+      queuedMeals.current.delete(id);
+      inFlightMeals.current.set(id, meal);
+      setFoods((previous) => previous.filter((drop) => drop.id !== id));
+      const matched = current.current.pond.state?.items.find(
+        (item) => item.key === meal.itemKey,
+      );
+      if (matched && matched.growthGrams > 0) {
+        setFx({
+          id: Date.now() + id,
+          value: `+${formatKg(matched.growthGrams)} kg`,
+          coins: false,
+        });
+      }
+      cheer();
+      consumeQueue.current = consumeQueue.current.then(async () => {
+        try {
+          const next = await current.current.pond.feed(meal.itemKey);
+          if (!mounted.current) return;
+          if (next.dolphin) remindGrowth(next.dolphin);
+          if (
+            next.items
+              .filter((item) => item.category === "food")
+              .every((item) => item.growthGrams === 0)
+          ) {
+            queuedMeals.current.clear();
+          }
+        } catch (error) {
+          if (mounted.current) {
+            queuedMeals.current.clear();
+            current.current.pond.retry();
+            fail(error);
+          }
+        } finally {
+          inFlightMeals.current.delete(id);
+          if (mounted.current) {
+            syncReserved();
+            setFoods((previous) =>
+              previous.filter((drop) => queuedMeals.current.has(drop.id)),
+            );
+          }
+        }
+      });
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [cheer, syncReserved],
+  );
 
-  const shown: PondEquipment =
-    tryOn && tryOn.category !== "food" && tryOn.category !== "material"
-      ? { ...dolphin.equipment, [tryOn.category]: tryOn.key }
-      : dolphin.equipment;
+  const lockerItems = useMemo(
+    () =>
+      state.items.map((item) =>
+        item.category === "food"
+          ? {
+              ...item,
+              quantity: Math.max(
+                0,
+                (item.quantity ?? 0) - (reservedCountByKey.get(item.key) ?? 0),
+              ),
+            }
+          : item,
+      ),
+    [state.items, reservedCountByKey],
+  );
+
+  const equip = useCallback(
+    (slot: WearSlot, key: string | null) => {
+      toast.success(
+        t(key ? "notifications.equippedItem" : "notifications.removedItem", {
+          item: key
+            ? t(`items.${key}`, { defaultValue: key })
+            : t(`categories.${slot}`),
+        }),
+        feedback,
+      );
+      void current.current.pond.equip(slot, key).catch((e) => {
+        if (mounted.current) fail(e);
+      });
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [t],
+  );
+
+  const shown: PondEquipment = useMemo(
+    () =>
+      tryOn && tryOn.category !== "food" && tryOn.category !== "material"
+        ? { ...dolphin.equipment, [tryOn.category]: tryOn.key }
+        : dolphin.equipment,
+    [tryOn, dolphin.equipment],
+  );
   const mood =
     foods.length > 0 || happy ? "excited" : dolphin.hungry ? "hungry" : "happy";
-  const tabs: { id: Tab; label: string }[] = [
-    { id: "upgrade", label: t("tabs.upgrade") },
+
+  const tabs: { id: Tab; label: string; ariaLabel?: string }[] = [
     { id: "shop", label: t("tabs.shop") },
     { id: "wardrobe", label: t("tabs.wardrobe") },
+    { id: "upgrade", label: t("tabs.upgrade") },
     { id: "collection", label: t("tabs.collection") },
-    { id: "earn", label: t("tabs.earn") },
+    { id: "earn", label: t("tabs.earnShort"), ariaLabel: t("tabs.earn") },
   ];
 
   return (
-    <div className="min-w-0 space-y-3">
+    <div className="min-w-0 space-y-4">
+      {/* FULL-WIDTH HERO AQUARIUM TANK */}
       <section
         aria-label={t("pondLabel", { name: dolphin.name })}
         className="min-w-0"
       >
         <div
+          ref={sceneRef}
           data-pond-scene
-          className="relative h-[380px] min-w-0 overflow-hidden rounded-2xl ring-1 ring-black/5 sm:h-[clamp(24rem,58vh,34rem)]"
+          className="relative h-[320px] min-w-0 overflow-hidden rounded-2xl border border-line sm:h-[380px] lg:h-[420px]"
         >
           <PondTank
             species={dolphin.species}
@@ -614,13 +757,13 @@ function PondHome({
             dolphin={dolphin}
             items={lockerItems}
             busyKey={null}
-            onFeed={(item) => void feed(item)}
-            onShop={() => setTab("shop")}
+            onFeed={feed}
+            onShop={openShop}
           />
 
           <div className="absolute bottom-3 right-3 flex flex-col items-end gap-2">
             {tryOn && (
-              <span className="rounded-full bg-slate-900/70 px-3 py-1 text-xs font-semibold text-white">
+              <span className="rounded-full border border-white/25 bg-slate-950/75 px-3 py-1 text-xs font-semibold text-white">
                 {t("tryingOn")}
               </span>
             )}
@@ -631,7 +774,7 @@ function PondHome({
                   className="pointer-events-none absolute inset-0"
                   aria-hidden
                 >
-                  <span className="pond-pop absolute -top-8 left-1/2 -translate-x-1/2 whitespace-nowrap text-2xl font-black text-amber-300 [text-shadow:0_2px_0_#92400e]">
+                  <span className="pond-pop absolute -top-8 right-2 whitespace-nowrap text-xl font-black text-amber-300 [text-shadow:0_2px_0_#92400e] sm:text-2xl">
                     {fx.value}
                   </span>
                   {fx.coins &&
@@ -652,68 +795,87 @@ function PondHome({
               )}
             </div>
           </div>
-          <p className="pointer-events-none absolute left-1/2 top-4 hidden -translate-x-1/2 text-[11px] font-medium text-white/85 [text-shadow:0_1px_2px_rgba(15,23,42,.6)] lg:block">
-            {t("tapHint")}
-          </p>
         </div>
       </section>
 
       {needsUpgrade && (
         <div
           data-pond-growth-reminder
-          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-amber-950"
+          className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-amber-500/35 bg-amber-500/10 px-4 py-2.5 text-ink"
         >
-          <div className="flex min-w-0 items-start gap-2">
-            <Hammer className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
-            <div>
-              <p className="text-sm font-semibold">
-                {t("notifications.upgradeReady", {
-                  name: dolphin.name,
-                  kg: formatKg(gate!.weightGrams),
-                })}
-              </p>
-              <p className="mt-0.5 text-xs leading-5">
-                {t("notifications.upgradeHint")}
-              </p>
-            </div>
+          <div className="flex min-w-0 items-center gap-2">
+            <Hammer className="size-4 shrink-0 text-amber-600" aria-hidden />
+            <p className="m-0 text-xs font-semibold sm:text-sm">
+              {t("notifications.upgradeReady", {
+                name: dolphin.name,
+                kg: formatKg(gate!.weightGrams),
+              })}
+            </p>
           </div>
           <button
             type="button"
             onClick={openUpgrade}
-            className="min-h-8 shrink-0 rounded-lg bg-amber-200 px-3 text-xs font-semibold hover:bg-amber-300 disabled:opacity-50"
+            className="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1 rounded-xl bg-amber-500 px-3 text-xs font-bold text-white transition-colors hover:bg-amber-600"
           >
             {t("tabs.upgrade")}
           </button>
         </div>
       )}
 
+      {/* FULL-WIDTH 5-STAGE GROWTH BAR */}
+      <GrowthPath dolphin={dolphin} />
+
+      {/* FULL-WIDTH PLAY DOCK: Spacious HELIX Squircle Tabs + Zero Clipped Content */}
       <section
         ref={panels}
-        className="min-w-0 scroll-mt-24 rounded-[22px] border border-[var(--blue-100)] bg-white p-4 shadow-[0_1px_2px_rgb(8,46,79,0.04),0_10px_30px_rgb(8,46,79,0.05)]"
+        className="min-w-0 scroll-mt-20 rounded-2xl border border-line bg-surface p-3.5 sm:p-5"
       >
         <div
           role="tablist"
           aria-label={t("title")}
-          className="mb-3 flex gap-0.5 overflow-x-auto rounded-xl bg-slate-100 p-1"
+          className="mb-4 grid grid-cols-5 gap-1.5 sm:flex sm:flex-wrap sm:items-center sm:gap-2"
         >
-          {tabs.map(({ id, label }) => (
-            <button
-              key={id}
-              role="tab"
-              type="button"
-              aria-selected={tab === id}
-              onClick={() => setTab(id)}
-              className={cn(
-                "flex-1 whitespace-nowrap rounded-lg px-2 py-1.5 text-xs font-semibold transition-colors",
-                tab === id
-                  ? "bg-white text-blue-700 shadow-sm"
-                  : "text-slate-500 hover:text-slate-700",
-              )}
-            >
-              {label}
-            </button>
-          ))}
+          {tabs.map(({ id, label, ariaLabel }) => {
+            const isActive = tab === id;
+            const style = TAB_STYLE[id];
+            const Icon = style.icon;
+            return (
+              <button
+                key={id}
+                role="tab"
+                type="button"
+                aria-selected={isActive}
+                aria-label={ariaLabel}
+                onClick={() => setTab(id)}
+                className={cn(
+                  "relative flex min-w-0 cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border px-1 py-2 text-center transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 sm:inline-flex sm:h-11 sm:flex-row sm:gap-2.5 sm:px-3.5 sm:py-0",
+                  isActive
+                    ? cn(style.activePill, "shadow-xs")
+                    : "border-line bg-surface text-ink-muted hover:bg-surface-hover hover:text-ink",
+                )}
+              >
+                <span
+                  className={cn(
+                    "grid size-7 shrink-0 place-items-center rounded-lg sm:rounded-xl",
+                    style.iconBg,
+                  )}
+                >
+                  <Icon className="size-3.5 sm:size-4" aria-hidden="true" />
+                </span>
+                <span className="w-full truncate text-[10px] font-bold leading-tight sm:w-auto sm:text-sm sm:font-semibold">
+                  {label}
+                </span>
+                {id === "upgrade" && needsUpgrade ? (
+                  <span
+                    aria-hidden="true"
+                    className="absolute right-1.5 top-1.5 size-2 rounded-full bg-amber-500 ring-2 ring-surface sm:static sm:ring-0"
+                  />
+                ) : null}
+              </button>
+            );
+          })}
         </div>
+
         <div role="tabpanel">
           {tab === "upgrade" && (
             <PondUpgradePanel
@@ -749,9 +911,30 @@ function PondHome({
         </div>
       </section>
 
-      <GrowthPath dolphin={dolphin} />
-
-      <PondLedgerCard pond={pond} earned={dolphin.coinsEarnedTotal} />
+      {/* Lightweight live try-on preview bubble when hovering a cosmetic item while scrolled down */}
+      {tryOn && !tankInView ? (
+        <div
+          aria-live="polite"
+          className="pointer-events-none fixed bottom-5 right-5 z-40 flex items-center gap-3 rounded-2xl border border-brand-400/50 bg-surface px-3.5 py-2.5 shadow-lg"
+        >
+          <div className="grid size-16 place-items-center overflow-hidden rounded-xl bg-sky-500/15">
+            <PondDolphin
+              species={dolphin.species}
+              equipment={shown}
+              stage={dolphin.stage}
+              width={86}
+            />
+          </div>
+          <div className="min-w-0 pr-1">
+            <p className="m-0 text-[11px] font-bold uppercase tracking-wide text-brand-700">
+              {t("tryingOn")}
+            </p>
+            <p className="m-0 max-w-[140px] truncate text-sm font-bold text-ink">
+              {t(`items.${tryOn.key}`, { defaultValue: tryOn.key })}
+            </p>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

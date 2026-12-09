@@ -1,33 +1,43 @@
-import { useId, useMemo, useRef, useState } from "react";
+import { memo, useId, useMemo, useRef, useState } from "react";
 import {
+  BookOpen,
+  BookOpenCheck,
   CalendarCheck,
   Check,
+  ChevronDown,
+  ChevronRight,
   Coins,
   Crown,
+  Fish,
   Flame,
+  Gamepad2,
+  Gem,
   Gift,
+  Glasses,
   GraduationCap,
   Hammer,
-  RefreshCw,
+  HelpCircle,
+  Image,
   Lock,
   MessageCircle,
   NotebookPen,
+  Palette,
+  RefreshCw,
+  Ribbon,
+  Rocket,
   ShoppingBag,
   Star,
+  Trees,
   TrendingDown,
   UtensilsCrossed,
+  Wind,
   X,
-  BookOpen,
-  BookOpenCheck,
-  ChevronRight,
-  Gamepad2,
 } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useTranslation } from "@/shared/i18n";
 import { cn } from "@/shared/utils/cn";
 import { Modal } from "@/components/ui";
 import { StreakFlame } from "@/features/student/components/StreakFlame";
-import { PondFeedingGuide } from "./PondFeedingGuide";
 import { ItemPreview, PondDolphin, RarityHalo } from "./PondArt";
 import {
   CATEGORY_ORDER,
@@ -64,23 +74,42 @@ const WEAR_SLOTS: SingleSlot[] = [
   "background",
 ];
 
+const CATEGORY_ICON: Record<PondCategory, typeof Fish> = {
+  food: Fish,
+  material: Gem,
+  skin: Palette,
+  hat: Crown,
+  glasses: Glasses,
+  neck: Ribbon,
+  back: Rocket,
+  effect: Wind,
+  decor: Trees,
+  background: Image,
+};
+
 export const RARITY_STYLE: Record<PondRarity, { ring: string; chip: string }> =
   {
-    common: { ring: "ring-slate-200", chip: "bg-slate-100 text-slate-600" },
-    rare: { ring: "ring-sky-300", chip: "bg-sky-100 text-sky-700" },
-    epic: { ring: "ring-violet-300", chip: "bg-violet-100 text-violet-700" },
-    legendary: { ring: "ring-amber-300", chip: "bg-amber-100 text-amber-800" },
+    common: { ring: "border-line", chip: "bg-surface-muted text-ink-muted" },
+    rare: { ring: "border-sky-500/40", chip: "bg-sky-500/15 text-sky-700" },
+    epic: {
+      ring: "border-cyan-500/45",
+      chip: "bg-cyan-500/15 text-cyan-700",
+    },
+    legendary: {
+      ring: "border-amber-500/50",
+      chip: "bg-amber-500/15 text-amber-700",
+    },
     mythic: {
-      ring: "ring-rose-400",
-      chip: "bg-gradient-to-r from-rose-700 to-amber-800 text-white",
+      ring: "border-rose-500/50",
+      chip: "bg-gradient-to-r from-rose-700 to-amber-700 text-white",
     },
   };
 
 const GRADE_STYLE: Record<PondRarity, string> = {
-  common: "bg-slate-500 text-white",
-  rare: "bg-gradient-to-br from-sky-700 to-blue-800 text-white",
-  epic: "bg-gradient-to-br from-violet-700 to-purple-900 text-white",
-  legendary: "bg-gradient-to-br from-amber-700 to-orange-800 text-white",
+  common: "bg-slate-600 text-white",
+  rare: "bg-sky-700 text-white",
+  epic: "bg-cyan-700 text-white",
+  legendary: "bg-amber-600 text-white",
   mythic: "pond-grade-sss text-white",
 };
 
@@ -95,8 +124,8 @@ export function GradeBadge({
   return (
     <span
       className={cn(
-        "inline-grid shrink-0 place-items-center rounded-lg font-black italic leading-none tracking-tight shadow-sm ring-1 ring-white/40",
-        large ? "h-10 min-w-10 px-2 text-xl" : "h-6 min-w-6 px-1.5 text-xs",
+        "inline-grid shrink-0 place-items-center rounded-md font-black italic leading-none tracking-tight",
+        large ? "h-9 min-w-9 px-2 text-lg" : "h-5 min-w-5 px-1 text-[10px]",
         GRADE_STYLE[rarity],
       )}
     >
@@ -118,8 +147,8 @@ function PriceTag({
   quantity?: number;
 }) {
   return (
-    <span className="inline-flex items-center gap-1">
-      <Coins className="h-4 w-4" aria-hidden />
+    <span className="inline-flex items-center gap-1 tabular-nums">
+      <Coins className="size-3.5" aria-hidden />
       {Number.isSafeInteger(quantity) && quantity > 0
         ? (item.price * quantity).toLocaleString()
         : "—"}
@@ -147,13 +176,13 @@ function BuyButton({
     return (
       <span
         className={cn(
-          "flex min-h-8 items-center justify-center gap-1.5 rounded-lg text-xs font-medium",
+          "flex h-9 items-center justify-center gap-1 rounded-xl text-xs font-bold",
           dark
             ? "bg-white/10 text-emerald-300"
-            : "bg-emerald-50 text-emerald-700",
+            : "bg-emerald-500/10 text-emerald-700",
         )}
       >
-        <Check className="h-4 w-4" aria-hidden />
+        <Check className="size-3.5" aria-hidden />
         {t("owned")}
       </span>
     );
@@ -161,14 +190,16 @@ function BuyButton({
     return (
       <span
         className={cn(
-          "flex min-h-8 items-center justify-center gap-1.5 rounded-lg px-2 py-1 text-center text-xs font-medium",
-          dark ? "bg-white/10 text-white/70" : "bg-slate-100 text-slate-500",
+          "flex h-9 items-center justify-center gap-1 rounded-xl px-2 text-center text-[11px] font-semibold",
+          dark
+            ? "bg-white/10 text-white/70"
+            : "bg-surface-muted text-ink-muted",
         )}
       >
-        <Lock className="h-3.5 w-3.5 shrink-0" aria-hidden />
-        {t("needsStage", {
-          stage: t(`stages.${item.requiredStage ?? "adult"}`),
-        })}
+        <Lock className="size-3 shrink-0" aria-hidden />
+        <span className="truncate">
+          {t(`stages.${item.requiredStage ?? "adult"}`)}
+        </span>
       </span>
     );
   const affordable =
@@ -192,12 +223,12 @@ function BuyButton({
         count: quantity,
       })}
       className={cn(
-        "flex min-h-8 w-full items-center justify-center gap-1.5 rounded-lg text-sm font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-500",
+        "flex h-9 w-full cursor-pointer items-center justify-center gap-1 rounded-xl text-xs font-bold transition-all active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500",
         affordable
           ? "bg-orange-500 text-white hover:bg-orange-600"
           : dark
-            ? "cursor-not-allowed bg-white/10 text-white/50"
-            : "cursor-not-allowed bg-slate-100 text-slate-400",
+            ? "cursor-not-allowed bg-white/10 text-white/45"
+            : "cursor-not-allowed bg-surface-muted text-ink-subtle",
       )}
     >
       {busy ? t("buying") : <PriceTag item={item} quantity={quantity} />}
@@ -205,6 +236,7 @@ function BuyButton({
   );
 }
 
+/** Compact kid-friendly quantity stepper + 1-tap buy button (no extra text labels). */
 function StackPurchase({
   item,
   dolphin,
@@ -233,19 +265,13 @@ function StackPurchase({
   const name = t(`items.${item.key}`, { defaultValue: item.key });
   return (
     <div className="space-y-1.5">
-      <label
-        htmlFor={id}
-        className="block text-[11px] font-medium text-slate-600"
-      >
-        {t("purchase.quantity")}
-      </label>
-      <div className="flex h-8 overflow-hidden rounded-lg border border-slate-200 bg-white">
+      <div className="flex h-8 overflow-hidden rounded-xl border border-line bg-surface">
         <button
           type="button"
           aria-label={t("purchase.decrease", { item: name })}
           disabled={busy || !valid || quantity <= 1}
           onClick={() => setValue(String(quantity - 1))}
-          className="grid w-8 shrink-0 place-items-center text-slate-600 hover:bg-slate-50 disabled:opacity-40"
+          className="grid w-8 shrink-0 cursor-pointer place-items-center text-sm font-bold text-ink-muted transition-colors hover:bg-surface-hover hover:text-ink disabled:cursor-not-allowed disabled:opacity-35"
         >
           −
         </button>
@@ -261,8 +287,7 @@ function StackPurchase({
           disabled={busy || room === 0}
           aria-label={t("purchase.quantityFor", { item: name })}
           aria-invalid={!valid}
-          aria-describedby={!affordable ? `${id}-hint` : undefined}
-          className="min-w-0 flex-1 border-x border-slate-200 bg-white px-1 text-center text-xs font-semibold tabular-nums text-slate-800 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+          className="min-w-0 flex-1 border-x border-line bg-transparent px-1 text-center text-xs font-bold tabular-nums text-ink outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
         />
         <button
           type="button"
@@ -274,25 +299,20 @@ function StackPurchase({
             (quantity + 1) * item.price > dolphin.coinBalance
           }
           onClick={() => setValue(String(quantity + 1))}
-          className="grid w-8 shrink-0 place-items-center text-slate-600 hover:bg-slate-50 disabled:opacity-40"
+          className="grid w-8 shrink-0 cursor-pointer place-items-center text-sm font-bold text-ink-muted transition-colors hover:bg-surface-hover hover:text-ink disabled:cursor-not-allowed disabled:opacity-35"
         >
           +
         </button>
       </div>
-      {!affordable && (
-        <p id={`${id}-hint`} className="text-[11px] leading-4 text-amber-800">
+      {!affordable && room === 0 ? (
+        <p className="m-0 text-center text-[10px] font-semibold text-amber-700">
           {t(
-            room === 0
-              ? item.category === "food"
-                ? "errors.foodFull"
-                : "errors.materialFull"
-              : !valid
-                ? "purchase.limit"
-                : "errors.notEnoughCoins",
-            { max: room },
+            item.category === "food"
+              ? "errors.foodFullShort"
+              : "errors.materialFullShort",
           )}
         </p>
-      )}
+      ) : null}
       <BuyButton
         item={item}
         dolphin={dolphin}
@@ -328,6 +348,8 @@ export function ShopPanel({
   const [category, setCategory] = useState<PondCategory>("food");
   const [grade, setGrade] = useState<PondRarity | "all">("all");
   const [showcase, setShowcase] = useState<PondItem | null>(null);
+  const [tipOpen, setTipOpen] = useState(false);
+
   const inCategory = items.filter(
     (i) =>
       i.category === category &&
@@ -355,59 +377,70 @@ export function ShopPanel({
   });
 
   return (
-    <div>
-      <div className="mb-3 border-b border-slate-100 pb-2">
-        <PondFeedingGuide dolphin={dolphin} />
-      </div>
-
+    <div className="space-y-3">
+      {/* Clean symmetrical category strip: single straight row on desktop, neat 2x5 / 5x2 grid on smaller widths */}
       <div
         data-pond-shop-toolbar
-        className="sticky top-16 z-10 flex flex-wrap items-center justify-between gap-2 bg-white py-2"
+        className="space-y-2.5 border-b border-line pb-3"
       >
         <div
-          className="flex flex-wrap gap-1.5"
+          className="grid grid-cols-2 gap-1.5 sm:grid-cols-5 lg:flex lg:flex-nowrap lg:items-center lg:gap-1.5"
           role="group"
           aria-label={t("shopFilter")}
         >
-          {CATEGORY_ORDER.map((c) => (
-            <button
-              key={c}
-              type="button"
-              onClick={() => {
-                setCategory(c);
-                setGrade("all");
-              }}
-              aria-pressed={category === c}
-              className={cn(
-                "min-h-8 rounded-lg px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500",
-                category === c
-                  ? c === "skin"
-                    ? "bg-gradient-to-r from-violet-600 to-rose-500 text-white shadow-sm"
-                    : "bg-blue-600 text-white shadow-sm"
-                  : c === "skin"
-                    ? "bg-violet-50 text-violet-700 hover:bg-violet-100"
-                    : "bg-slate-100 text-slate-600 hover:bg-slate-200",
-              )}
-            >
-              {t(`categories.${c}`)}
-            </button>
-          ))}
+          {CATEGORY_ORDER.map((c) => {
+            const Icon = CATEGORY_ICON[c];
+            const active = category === c;
+            return (
+              <button
+                key={c}
+                type="button"
+                onClick={() => {
+                  setCategory(c);
+                  setGrade("all");
+                }}
+                aria-pressed={active}
+                className={cn(
+                  "inline-flex h-[34px] cursor-pointer items-center justify-center gap-1.5 rounded-xl border px-2.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 lg:shrink-0 lg:justify-start",
+                  active
+                    ? "border-brand-600 bg-brand-600 text-white"
+                    : "border-line bg-surface-muted/60 text-ink-muted hover:bg-surface-hover hover:text-ink",
+                )}
+              >
+                <Icon className="size-3.5 shrink-0" aria-hidden />
+                <span className="truncate whitespace-nowrap">
+                  {t(`categories.${c}`)}
+                </span>
+              </button>
+            );
+          })}
         </div>
-        <div className="flex flex-wrap items-center gap-3">
-          <span
-            data-pond-shop-balance
-            aria-label={t("coinsLabel", { coins: dolphin.coinBalance })}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-amber-50 px-2.5 py-1.5 text-sm font-bold tabular-nums text-amber-800"
-          >
-            <Coins className="h-4 w-4" aria-hidden />
-            {dolphin.coinBalance.toLocaleString()}
-            <span className="hidden text-xs font-medium sm:inline">
-              {t("shopBalance")}
+
+        {/* Balance + compact grade filter + optional help tip toggle */}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <span
+              data-pond-shop-balance
+              aria-label={t("coinsLabel", { coins: dolphin.coinBalance })}
+              className="inline-flex h-7 items-center gap-1.5 rounded-lg border border-amber-500/30 bg-amber-500/10 px-2.5 text-xs font-bold tabular-nums text-amber-700"
+            >
+              <Coins className="size-3.5" aria-hidden />
+              {dolphin.coinBalance.toLocaleString()}
             </span>
-          </span>
+            <button
+              type="button"
+              onClick={() => setTipOpen((prev) => !prev)}
+              aria-expanded={tipOpen}
+              className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-lg px-2 text-xs font-medium text-ink-muted transition-colors hover:bg-surface-hover hover:text-ink"
+            >
+              <HelpCircle className="size-3.5" aria-hidden />
+              {t("shopTipToggle")}
+            </button>
+          </div>
+
           {grades.length > 1 && (
             <div
-              className="flex flex-wrap items-center gap-1.5"
+              className="flex flex-wrap items-center gap-1"
               role="group"
               aria-label={t("gradeFilter")}
             >
@@ -416,10 +449,10 @@ export function ShopPanel({
                 onClick={() => setGrade("all")}
                 aria-pressed={grade === "all"}
                 className={cn(
-                  "h-7 rounded-lg px-2.5 text-xs font-bold",
+                  "h-6 cursor-pointer rounded-md px-2 text-[11px] font-bold transition-colors",
                   grade === "all"
-                    ? "bg-slate-800 text-white"
-                    : "bg-slate-100 text-slate-600 hover:bg-slate-200",
+                    ? "bg-ink text-surface"
+                    : "bg-surface-muted text-ink-muted hover:text-ink",
                 )}
               >
                 {t("allGrades")}
@@ -432,10 +465,10 @@ export function ShopPanel({
                   aria-pressed={grade === r}
                   aria-label={t("gradeLabel", { grade: GRADE[r] })}
                   className={cn(
-                    "rounded-lg p-0.5 transition",
+                    "cursor-pointer rounded-md p-0.5 transition",
                     grade === r
-                      ? "ring-2 ring-slate-800"
-                      : "opacity-80 hover:opacity-100",
+                      ? "ring-2 ring-ink"
+                      : "opacity-75 hover:opacity-100",
                   )}
                 >
                   <GradeBadge rarity={r} />
@@ -444,121 +477,121 @@ export function ShopPanel({
             </div>
           )}
         </div>
+
+        {tipOpen ? (
+          <p className="m-0 rounded-xl border border-line bg-surface-muted/60 px-3 py-2 text-xs leading-5 text-ink-muted">
+            {category === "food"
+              ? t("locker.shortTip")
+              : category === "skin"
+                ? t("skinHint")
+                : category === "decor"
+                  ? t("decorHint")
+                  : t("tryOnHint")}
+          </p>
+        ) : null}
       </div>
 
-      {category === "food" && (
-        <p
-          role="note"
-          data-food-forecast-hint
-          className="mt-2 text-xs leading-5 text-slate-600"
-        >
-          {t("locker.estimateHint")}
-        </p>
-      )}
+      {/* Full-width picture-first item grid */}
       <ul
         data-pond-shop-items
-        className="mt-3 grid grid-cols-[repeat(auto-fill,minmax(min(100%,8.5rem),1fr))] gap-2"
+        className="m-0 grid list-none grid-cols-2 gap-3 p-0 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5"
       >
-        {shown.map((item) => (
-          <li
-            key={item.key}
-            data-shop-item={item.key}
-            {...hover(item)}
-            className={cn(
-              "group relative flex min-w-0 flex-col rounded-xl bg-white p-2.5 ring-1 transition-colors",
-              RARITY_STYLE[item.rarity].ring,
-            )}
-          >
-            <RarityHalo rarity={item.rarity}>
-              {item.category === "skin" ? (
-                <button
-                  type="button"
-                  onClick={() => setShowcase(item)}
-                  aria-label={t("showcaseOpen", { item: itemName(item.key) })}
-                  className="rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-500"
-                >
-                  <ItemPreview
-                    item={item}
-                    species={dolphin.species}
-                    equipment={dolphin.equipment}
-                    width={88}
-                  />
-                </button>
-              ) : (
-                <ItemPreview
-                  item={item}
-                  species={dolphin.species}
-                  equipment={dolphin.equipment}
-                  width={64}
-                />
+        {shown.map((item) => {
+          const isStack =
+            item.category === "food" || item.category === "material";
+          const stockCount = item.quantity ?? 0;
+          return (
+            <li
+              key={item.key}
+              data-shop-item={item.key}
+              {...hover(item)}
+              className={cn(
+                "group relative flex min-w-0 flex-col rounded-2xl border bg-surface p-2.5 transition-colors hover:border-brand-400",
+                RARITY_STYLE[item.rarity].ring,
               )}
-            </RarityHalo>
-            <div className="mt-2 flex min-h-8 items-start justify-between gap-1.5">
-              <p className="min-w-0 text-sm font-semibold leading-4 text-slate-800 [overflow-wrap:anywhere]">
-                {itemName(item.key)}
-              </p>
-              <GradeBadge rarity={item.rarity} />
-            </div>
-            {item.category === "material" && (
-              <p className="mb-1 text-xs text-slate-600">
-                {t("upgrade.ownedQuantity", { count: item.quantity ?? 0 })}
-              </p>
-            )}
-            {item.category === "food" && (
-              <div className="mb-1 space-y-0.5 text-xs">
-                <p className="text-slate-600">
-                  {t("locker.count", { count: item.quantity ?? 0 })}
-                </p>
-                <p
-                  data-food-forecast
-                  className="text-[11px] leading-4 text-slate-600"
-                >
-                  {t(
-                    item.growthGrams > 0
-                      ? "locker.estimate"
-                      : "locker.nutritionCap",
-                    {
-                      kg: formatKg(item.growthGrams),
-                    },
+            >
+              {/* Visual preview stage with corner badges */}
+              <div className="relative">
+                {isStack && stockCount > 0 ? (
+                  <span className="absolute left-1.5 top-1.5 z-10 rounded-full bg-surface/90 px-1.5 py-0.5 text-[10px] font-bold tabular-nums text-ink ring-1 ring-line">
+                    ×{stockCount}
+                  </span>
+                ) : null}
+                <span className="absolute right-1.5 top-1.5 z-10">
+                  <GradeBadge rarity={item.rarity} />
+                </span>
+                <RarityHalo rarity={item.rarity}>
+                  {item.category === "skin" ? (
+                    <button
+                      type="button"
+                      onClick={() => setShowcase(item)}
+                      aria-label={t("showcaseOpen", {
+                        item: itemName(item.key),
+                      })}
+                      className="cursor-pointer rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600"
+                    >
+                      <ItemPreview
+                        item={item}
+                        species={dolphin.species}
+                        equipment={dolphin.equipment}
+                        width={84}
+                      />
+                    </button>
+                  ) : (
+                    <ItemPreview
+                      item={item}
+                      species={dolphin.species}
+                      equipment={dolphin.equipment}
+                      width={64}
+                    />
                   )}
-                </p>
+                </RarityHalo>
               </div>
-            )}
-            <div className="mt-auto pt-1">
-              {["material", "food"].includes(item.category) ? (
-                <StackPurchase
-                  item={item}
-                  dolphin={dolphin}
-                  busy={busyKeys.has(item.key)}
-                  onBuy={onBuy}
-                />
-              ) : (
-                <BuyButton
-                  item={item}
-                  dolphin={dolphin}
-                  busy={busyKeys.has(item.key)}
-                  onBuy={onBuy}
-                />
-              )}
-            </div>
-          </li>
-        ))}
+
+              {/* Clean 1-line title + compact stat chip for food */}
+              <div className="mt-2 flex items-center justify-between gap-1.5">
+                <p className="m-0 min-w-0 truncate text-xs font-bold text-ink sm:text-sm">
+                  {itemName(item.key)}
+                </p>
+                {item.category === "food" ? (
+                  <span
+                    data-food-forecast
+                    className={cn(
+                      "shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-bold tabular-nums",
+                      item.growthGrams > 0
+                        ? "bg-emerald-500/12 text-emerald-700"
+                        : "bg-amber-500/15 text-amber-700",
+                    )}
+                  >
+                    {item.growthGrams > 0
+                      ? `+${formatKg(item.growthGrams)} kg`
+                      : t("upgrade.atCap")}
+                  </span>
+                ) : null}
+              </div>
+
+              <div className="mt-auto pt-2">
+                {isStack ? (
+                  <StackPurchase
+                    item={item}
+                    dolphin={dolphin}
+                    busy={busyKeys.has(item.key)}
+                    onBuy={onBuy}
+                  />
+                ) : (
+                  <BuyButton
+                    item={item}
+                    dolphin={dolphin}
+                    busy={busyKeys.has(item.key)}
+                    onBuy={onBuy}
+                  />
+                )}
+              </div>
+            </li>
+          );
+        })}
       </ul>
 
-      <p className="mt-3 text-xs leading-5 text-slate-500">
-        {category === "food"
-          ? t("locker.purchaseHint")
-          : category === "skin"
-            ? t("skinHint")
-            : category === "decor"
-              ? t("decorHint")
-              : t("tryOnHint")}
-      </p>
-      {category === "food" && (
-        <p className="mt-1 text-xs leading-5 text-slate-500">
-          {t("feeding.gateHint")}
-        </p>
-      )}
       {showcase && (
         <SkinShowcase
           item={items.find((i) => i.key === showcase.key) ?? showcase}
@@ -573,11 +606,11 @@ export function ShopPanel({
 }
 
 const SKIN_STAGE: Record<PondRarity, string> = {
-  common: "from-sky-100 to-white",
+  common: "from-sky-900 to-slate-900",
   rare: "from-sky-900 via-sky-800 to-slate-900",
-  epic: "from-violet-950 via-indigo-900 to-slate-950",
+  epic: "from-cyan-950 via-sky-900 to-slate-950",
   legendary: "from-amber-900 via-orange-950 to-slate-950",
-  mythic: "from-rose-950 via-fuchsia-950 to-slate-950",
+  mythic: "from-rose-950 via-amber-950 to-slate-950",
 };
 
 function SkinShowcase({
@@ -622,14 +655,14 @@ function SkinShowcase({
         ref={close}
         type="button"
         onClick={onClose}
-        className="absolute right-4 top-4 z-10 grid h-9 w-9 place-items-center rounded-full bg-white/10 hover:bg-white/20"
+        className="absolute right-4 top-4 z-10 grid size-9 cursor-pointer place-items-center rounded-full bg-white/10 hover:bg-white/20"
         aria-label={t("showcaseClose")}
       >
-        <X className="h-5 w-5" aria-hidden />
+        <X className="size-5" aria-hidden />
       </button>
       <div className="relative flex items-center gap-3 pr-12">
         <GradeBadge rarity={item.rarity} large />
-        <p className="text-sm font-bold text-white/70">
+        <p className="m-0 text-sm font-bold text-white/75">
           {t(`rarity.${item.rarity}`)}
         </p>
       </div>
@@ -638,7 +671,7 @@ function SkinShowcase({
         <PondDolphin
           species={dolphin.species}
           equipment={{ ...dolphin.equipment, skin: item.key }}
-          width={460}
+          width={420}
           swim
           mood="excited"
           className="h-auto max-w-full"
@@ -662,6 +695,8 @@ function SkinShowcase({
 
 /* ------------------------------------------------------------ wardrobe */
 
+type WardrobeFilter = "all" | "decor" | SingleSlot;
+
 export function WardrobePanel({
   dolphin,
   items,
@@ -677,166 +712,234 @@ export function WardrobePanel({
 }) {
   const { t } = useTranslation("pond");
   const itemName = useItemName();
+  const [filter, setFilter] = useState<WardrobeFilter>("all");
   const ownedCount = items.filter((i) => i.owned && i.originalPrice > 0).length;
 
+  const decorOwned = items.filter((i) => i.category === "decor" && i.owned);
+  const availableGroups: { key: "decor" | SingleSlot; count: number }[] = [
+    ...(decorOwned.length > 0
+      ? [{ key: "decor" as const, count: decorOwned.length }]
+      : []),
+    ...WEAR_SLOTS.map((slot) => ({
+      key: slot,
+      count: items.filter((i) => i.category === slot && i.owned).length,
+    })).filter((g) => g.count > 0),
+  ];
+
+  const activeFilter: WardrobeFilter =
+    filter === "all" || availableGroups.some((g) => g.key === filter)
+      ? filter
+      : "all";
+
   return (
-    <div
-      data-pond-wardrobe
-      className="flex min-w-0 flex-wrap items-start gap-x-6 gap-y-4"
-    >
+    <div data-pond-wardrobe className="min-w-0 space-y-3">
       {ownedCount === 0 && (
-        <div className="flex basis-full flex-wrap items-center justify-between gap-3 rounded-xl bg-blue-50 px-3 py-2.5">
-          <p className="text-sm text-blue-900">{t("wardrobeEmpty")}</p>
+        <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-brand-500/30 bg-brand-50/70 px-3.5 py-2.5">
+          <p className="m-0 text-xs font-medium text-ink">
+            {t("wardrobeEmpty")}
+          </p>
           <button
             type="button"
             onClick={onOpenShop}
-            className="rounded-xl bg-blue-600 px-3.5 py-2 text-sm font-semibold text-white hover:bg-blue-700"
+            className="h-8 cursor-pointer rounded-xl bg-brand-600 px-3 text-xs font-bold text-white hover:bg-brand-700"
           >
             {t("openShop")}
           </button>
         </div>
       )}
-      {items.some((i) => i.category === "decor" && i.owned) && (
-        <section data-wardrobe-group="decor" className="min-w-0 max-w-full">
-          <div className="flex items-baseline justify-between gap-2">
-            <h3 className="text-sm font-bold text-slate-700">
-              {t("categories.decor")}
-            </h3>
-            <p className="text-xs font-semibold text-slate-500">
-              {t("decorPlaced", {
-                placed: dolphin.equipment.decor.length,
-              })}
-            </p>
-          </div>
-          <div className="mt-2 flex flex-wrap gap-2">
-            {items
-              .filter((i) => i.category === "decor" && i.owned)
-              .map((item) => {
-                const on = dolphin.equipment.decor.includes(item.key);
-                return (
-                  <button
-                    key={item.key}
-                    data-wardrobe-item={item.key}
-                    type="button"
-                    disabled={busyKey !== null || (item.locked && !on)}
-                    title={item.locked ? t("change.lockedItem") : undefined}
-                    onClick={() => onEquip("decor", item.key)}
-                    aria-pressed={on}
-                    className={cn(
-                      "relative flex min-h-[104px] w-28 shrink-0 flex-col items-center rounded-xl border-2 bg-white p-2 transition-colors disabled:opacity-50",
-                      on
-                        ? "border-blue-500 bg-blue-50/40"
-                        : "border-slate-200 hover:border-blue-300",
-                    )}
-                  >
-                    {item.locked && (
-                      <Lock
-                        className="absolute left-1 top-1 size-3 text-slate-500"
-                        aria-label={t("change.lockedItem")}
-                      />
-                    )}
-                    {on && (
-                      <span className="pointer-events-none absolute right-1 top-1 z-10 grid h-4 w-4 place-items-center rounded-full bg-blue-600 text-white">
-                        <Check className="h-2.5 w-2.5" aria-hidden />
-                      </span>
-                    )}
-                    <span className="grid h-12 w-full place-items-center overflow-hidden rounded-lg [&>svg]:h-auto [&>svg]:max-h-full [&>svg]:w-auto [&>svg]:max-w-full">
-                      <ItemPreview
-                        item={item}
-                        species={dolphin.species}
-                        equipment={dolphin.equipment}
-                        width={64}
-                      />
-                    </span>
-                    <span className="mt-1 flex min-h-8 w-full items-center justify-center text-center text-xs font-semibold leading-4 text-slate-700 [overflow-wrap:anywhere]">
-                      {itemName(item.key)}
-                    </span>
-                  </button>
-                );
-              })}
-          </div>
-        </section>
-      )}
-      {WEAR_SLOTS.map((slot) => {
-        const owned = items.filter((i) => i.category === slot && i.owned);
-        const current = dolphin.equipment[slot];
-        const optional = slot !== "skin" && slot !== "background";
-        if (owned.length === 0) return null;
-        return (
-          <section
-            key={slot}
-            data-wardrobe-group={slot}
-            className="min-w-0 max-w-full"
+
+      {/* Compact category filter pills so kids don't scroll past 20 items */}
+      {availableGroups.length > 1 ? (
+        <div className="flex flex-wrap gap-1.5">
+          <button
+            type="button"
+            onClick={() => setFilter("all")}
+            aria-pressed={activeFilter === "all"}
+            className={cn(
+              "inline-flex h-8 shrink-0 cursor-pointer items-center gap-1 rounded-xl border px-2.5 text-xs font-semibold transition-colors",
+              activeFilter === "all"
+                ? "border-brand-600 bg-brand-600 text-white"
+                : "border-line bg-surface-muted/60 text-ink-muted hover:text-ink",
+            )}
           >
-            <h3 className="text-sm font-bold text-slate-700">
-              {t(`categories.${slot}`)}
-            </h3>
-            <div className="mt-2 flex flex-wrap gap-2">
-              {optional && (
-                <button
-                  type="button"
-                  onClick={() => onEquip(slot, null)}
-                  disabled={busyKey !== null}
-                  aria-pressed={current === null}
+            {t("allGrades")}
+          </button>
+          {availableGroups.map(({ key, count }) => {
+            const Icon = CATEGORY_ICON[key];
+            const active = activeFilter === key;
+            return (
+              <button
+                key={key}
+                type="button"
+                onClick={() => setFilter(key)}
+                aria-pressed={active}
+                className={cn(
+                  "inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-xl border px-2.5 text-xs font-semibold transition-colors",
+                  active
+                    ? "border-brand-600 bg-brand-600 text-white"
+                    : "border-line bg-surface-muted/60 text-ink-muted hover:text-ink",
+                )}
+              >
+                <Icon className="size-3.5 shrink-0" aria-hidden />
+                <span className="whitespace-nowrap">
+                  {t(`categories.${key}`)}
+                </span>
+                <span
                   className={cn(
-                    "grid min-h-[104px] w-28 shrink-0 place-items-center rounded-xl border-2 border-dashed p-2 text-xs font-semibold leading-4",
-                    current === null
-                      ? "border-blue-500 bg-blue-50 text-blue-700"
-                      : "border-slate-200 text-slate-400 hover:border-slate-300",
+                    "rounded-full px-1.5 text-[10px] font-bold tabular-nums",
+                    active
+                      ? "bg-white/20 text-white"
+                      : "bg-surface text-ink-muted",
                   )}
                 >
-                  {t("nothing")}
-                </button>
-              )}
-              {owned.map((item) => {
-                const on = current === item.key;
-                return (
+                  {count}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      ) : null}
+
+      <div className="space-y-4">
+        {decorOwned.length > 0 &&
+          (activeFilter === "all" || activeFilter === "decor") && (
+            <section data-wardrobe-group="decor" className="min-w-0">
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <h3 className="m-0 text-xs font-bold uppercase tracking-wide text-ink-muted">
+                  {t("categories.decor")}
+                </h3>
+                <span className="text-xs font-semibold text-ink-muted tabular-nums">
+                  {t("decorPlaced", {
+                    placed: dolphin.equipment.decor.length,
+                  })}
+                </span>
+              </div>
+              <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6">
+                {decorOwned.map((item) => {
+                  const on = dolphin.equipment.decor.includes(item.key);
+                  return (
+                    <button
+                      key={item.key}
+                      data-wardrobe-item={item.key}
+                      type="button"
+                      disabled={busyKey !== null || (item.locked && !on)}
+                      title={item.locked ? t("change.lockedItem") : undefined}
+                      onClick={() => onEquip("decor", item.key)}
+                      aria-pressed={on}
+                      className={cn(
+                        "relative flex min-h-[92px] cursor-pointer flex-col items-center justify-between rounded-xl border-2 bg-surface p-2 transition-all active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-45",
+                        on
+                          ? "border-brand-500 bg-brand-50/50"
+                          : "border-line hover:border-brand-300",
+                      )}
+                    >
+                      {item.locked && (
+                        <Lock
+                          className="absolute left-1.5 top-1.5 size-3 text-ink-subtle"
+                          aria-label={t("change.lockedItem")}
+                        />
+                      )}
+                      {on && (
+                        <span className="pointer-events-none absolute right-1.5 top-1.5 z-10 grid size-4 place-items-center rounded-full bg-brand-600 text-white">
+                          <Check className="size-2.5" aria-hidden />
+                        </span>
+                      )}
+                      <span className="grid h-11 w-full place-items-center overflow-hidden [&>svg]:h-auto [&>svg]:max-h-full [&>svg]:w-auto [&>svg]:max-w-full">
+                        <ItemPreview
+                          item={item}
+                          species={dolphin.species}
+                          equipment={dolphin.equipment}
+                          width={56}
+                        />
+                      </span>
+                      <span className="mt-1 line-clamp-2 w-full text-center text-[11px] font-semibold leading-3.5 text-ink">
+                        {itemName(item.key)}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+          )}
+
+        {WEAR_SLOTS.map((slot) => {
+          if (activeFilter !== "all" && activeFilter !== slot) return null;
+          const owned = items.filter((i) => i.category === slot && i.owned);
+          const current = dolphin.equipment[slot];
+          const optional = slot !== "skin" && slot !== "background";
+          if (owned.length === 0) return null;
+          return (
+            <section key={slot} data-wardrobe-group={slot} className="min-w-0">
+              <h3 className="m-0 mb-2 text-xs font-bold uppercase tracking-wide text-ink-muted">
+                {t(`categories.${slot}`)}
+              </h3>
+              <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6">
+                {optional && (
                   <button
-                    key={item.key}
-                    data-wardrobe-item={item.key}
                     type="button"
-                    disabled={busyKey !== null || (item.locked && !on)}
-                    title={item.locked ? t("change.lockedItem") : undefined}
-                    onClick={() =>
-                      onEquip(slot, on && optional ? null : item.key)
-                    }
-                    aria-pressed={on}
+                    onClick={() => onEquip(slot, null)}
+                    disabled={busyKey !== null}
+                    aria-pressed={current === null}
                     className={cn(
-                      "relative flex min-h-[104px] w-28 shrink-0 flex-col items-center rounded-xl border-2 bg-white p-2 transition-colors disabled:opacity-50",
-                      on
-                        ? "border-blue-500 bg-blue-50/40"
-                        : "border-slate-200 hover:border-blue-300",
+                      "grid min-h-[92px] cursor-pointer place-items-center rounded-xl border-2 border-dashed p-2 text-xs font-semibold transition-colors",
+                      current === null
+                        ? "border-brand-500 bg-brand-50/50 text-brand-700"
+                        : "border-line text-ink-subtle hover:border-line-dark hover:text-ink-muted",
                     )}
                   >
-                    {item.locked && (
-                      <Lock
-                        className="absolute left-1 top-1 size-3 text-slate-500"
-                        aria-label={t("change.lockedItem")}
-                      />
-                    )}
-                    {on && (
-                      <span className="pointer-events-none absolute right-1 top-1 z-10 grid h-4 w-4 place-items-center rounded-full bg-blue-600 text-white">
-                        <Check className="h-2.5 w-2.5" aria-hidden />
-                      </span>
-                    )}
-                    <span className="grid h-12 w-full place-items-center overflow-hidden rounded-lg [&>svg]:h-auto [&>svg]:max-h-full [&>svg]:w-auto [&>svg]:max-w-full">
-                      <ItemPreview
-                        item={item}
-                        species={dolphin.species}
-                        equipment={dolphin.equipment}
-                        width={64}
-                      />
-                    </span>
-                    <span className="mt-1 flex min-h-8 w-full items-center justify-center text-center text-xs font-semibold leading-4 text-slate-700 [overflow-wrap:anywhere]">
-                      {itemName(item.key)}
-                    </span>
+                    {t("nothing")}
                   </button>
-                );
-              })}
-            </div>
-          </section>
-        );
-      })}
+                )}
+                {owned.map((item) => {
+                  const on = current === item.key;
+                  return (
+                    <button
+                      key={item.key}
+                      data-wardrobe-item={item.key}
+                      type="button"
+                      disabled={busyKey !== null || (item.locked && !on)}
+                      title={item.locked ? t("change.lockedItem") : undefined}
+                      onClick={() =>
+                        onEquip(slot, on && optional ? null : item.key)
+                      }
+                      aria-pressed={on}
+                      className={cn(
+                        "relative flex min-h-[92px] cursor-pointer flex-col items-center justify-between rounded-xl border-2 bg-surface p-2 transition-all active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-45",
+                        on
+                          ? "border-brand-500 bg-brand-50/50"
+                          : "border-line hover:border-brand-300",
+                      )}
+                    >
+                      {item.locked && (
+                        <Lock
+                          className="absolute left-1.5 top-1.5 size-3 text-ink-subtle"
+                          aria-label={t("change.lockedItem")}
+                        />
+                      )}
+                      {on && (
+                        <span className="pointer-events-none absolute right-1.5 top-1.5 z-10 grid size-4 place-items-center rounded-full bg-brand-600 text-white">
+                          <Check className="size-2.5" aria-hidden />
+                        </span>
+                      )}
+                      <span className="grid h-11 w-full place-items-center overflow-hidden [&>svg]:h-auto [&>svg]:max-h-full [&>svg]:w-auto [&>svg]:max-w-full">
+                        <ItemPreview
+                          item={item}
+                          species={dolphin.species}
+                          equipment={dolphin.equipment}
+                          width={56}
+                        />
+                      </span>
+                      <span className="mt-1 line-clamp-2 w-full text-center text-[11px] font-semibold leading-3.5 text-ink">
+                        {itemName(item.key)}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+          );
+        })}
+      </div>
     </div>
   );
 }
@@ -865,27 +968,31 @@ const PODIUM = [
   {
     place: 2,
     height: "h-20 sm:h-28",
-    tone: "from-slate-100 to-slate-200",
-    number: "text-slate-600",
+    tone: "bg-surface-muted border border-line",
+    number: "text-ink-muted",
     width: 176,
   },
   {
     place: 1,
     height: "h-28 sm:h-36",
-    tone: "from-amber-50 to-amber-200",
-    number: "text-amber-800",
+    tone: "bg-amber-500/15 border border-amber-500/35",
+    number: "text-amber-700",
     width: 220,
   },
   {
     place: 3,
     height: "h-16 sm:h-24",
-    tone: "from-orange-50 to-orange-200",
-    number: "text-orange-800",
+    tone: "bg-orange-500/12 border border-orange-500/30",
+    number: "text-orange-700",
     width: 160,
   },
 ];
 
-export function LeaderboardPanel({ board }: { board: PondLeaderboard | null }) {
+export const LeaderboardPanel = memo(function LeaderboardPanel({
+  board,
+}: {
+  board: PondLeaderboard | null;
+}) {
   const { t } = useTranslation("pond");
   const itemName = useItemName();
   const [selected, setSelected] = useState<number | null>(null);
@@ -895,224 +1002,274 @@ export function LeaderboardPanel({ board }: { board: PondLeaderboard | null }) {
   }, [board]);
 
   if (!board)
-    return <p className="text-sm text-slate-500">{t("boardLoading")}</p>;
+    return <p className="text-sm text-ink-muted">{t("boardLoading")}</p>;
   const byPlace = (place: number) => board.top.find((r) => r.rank === place);
+  const topScore = Math.max(
+    1,
+    ...(board.top.map(
+      (e) => e.weightGrams + (e.storedNutritionGrams ?? 0),
+    ) as number[]),
+  );
 
   return (
-    <div>
-      <section
-        className="rounded-2xl border border-slate-100 bg-white px-3 pb-4 pt-6 sm:px-8 sm:pb-6 sm:pt-8"
-        aria-label={t("ranking.podium")}
-      >
-        <div
-          data-ranking-podium
-          className="mx-auto flex max-w-2xl items-end justify-center gap-2 sm:gap-5"
+    <div
+      className={cn(
+        "grid grid-cols-1 gap-5",
+        rows.length > 0 &&
+          "lg:grid-cols-[minmax(0,1.02fr)_minmax(0,1.18fr)] lg:items-start",
+      )}
+    >
+      {/* Left / Wide Top-3 Champions Podium Card */}
+      <div className="min-w-0 space-y-3">
+        <section
+          className="overflow-hidden rounded-2xl border border-line bg-surface"
+          aria-label={t("ranking.podium")}
         >
-          {PODIUM.map(({ place, height, tone, number, width }) => {
-            const entry = byPlace(place);
-            return (
-              <div
-                key={place}
-                data-podium-place={place}
-                className="flex min-w-0 flex-1 flex-col items-center"
-                aria-label={t("ranking.place", { rank: place })}
-              >
-                <div className="relative flex h-24 w-full items-end justify-center sm:h-36">
-                  {entry ? (
-                    <>
-                      {place === 1 && (
-                        <Crown
-                          className="absolute -top-3 left-1/2 size-6 -translate-x-1/2 text-amber-700 sm:size-7"
-                          aria-hidden
-                        />
+          <div className="bg-gradient-to-b from-sky-500/[0.08] via-brand-500/[0.03] to-transparent px-4 pb-5 pt-7 sm:px-7 sm:pb-6 sm:pt-8">
+            <div
+              data-ranking-podium
+              className={cn(
+                "mx-auto flex items-end justify-center gap-2.5 sm:gap-5",
+                rows.length === 0 ? "max-w-3xl" : "max-w-xl",
+              )}
+            >
+              {PODIUM.map(({ place, height, tone, number, width }) => {
+                const entry = byPlace(place);
+                return (
+                  <div
+                    key={place}
+                    data-podium-place={place}
+                    className="flex min-w-0 flex-1 flex-col items-center"
+                    aria-label={t("ranking.place", { rank: place })}
+                  >
+                    <div className="relative flex h-24 w-full items-end justify-center sm:h-36">
+                      {entry ? (
+                        <>
+                          {place === 1 && (
+                            <Crown
+                              className="absolute -top-3 left-1/2 size-6 -translate-x-1/2 text-amber-500 sm:size-7"
+                              aria-hidden
+                            />
+                          )}
+                          <PondDolphin
+                            species={entry.species}
+                            equipment={entry.equipment}
+                            stage={entry.stage}
+                            width={width}
+                            swim={place === 1}
+                            className="h-auto max-w-full"
+                          />
+                        </>
+                      ) : (
+                        <p className="mb-3 text-center text-xs text-ink-muted">
+                          {t("emptySpot")}
+                        </p>
                       )}
+                    </div>
+                    <div
+                      className={cn(
+                        "mt-1 grid w-full place-items-center rounded-t-xl text-3xl font-bold tabular-nums sm:rounded-t-2xl sm:text-5xl",
+                        height,
+                        tone,
+                        number,
+                      )}
+                    >
+                      {place}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+            <div
+              className={cn(
+                "mx-auto mt-4 grid grid-cols-3 gap-2.5 sm:gap-5",
+                rows.length === 0 ? "max-w-3xl" : "max-w-xl",
+              )}
+            >
+              {PODIUM.map(({ place }) => {
+                const entry = byPlace(place);
+                return (
+                  <div key={place} className="min-w-0 text-center">
+                    {entry && (
+                      <>
+                        <p
+                          className="m-0 truncate text-sm font-bold text-ink sm:text-base"
+                          title={entry.dolphinName}
+                        >
+                          {entry.dolphinName}
+                        </p>
+                        <p
+                          className={cn(
+                            "m-0 mt-0.5 truncate text-xs",
+                            entry.isMe
+                              ? "font-semibold text-brand-700"
+                              : "text-ink-muted",
+                          )}
+                          title={entry.studentName}
+                        >
+                          {entry.isMe ? t("you") : entry.studentName}
+                        </p>
+                        <p
+                          data-ranking-score
+                          className="m-0 mt-2 inline-flex items-baseline gap-1 rounded-full bg-surface-muted px-2.5 py-0.5 text-sm font-bold tabular-nums text-ink sm:text-base"
+                        >
+                          {formatKg(
+                            entry.weightGrams +
+                              (entry.storedNutritionGrams ?? 0),
+                          )}
+                          <span className="text-[11px] font-medium text-ink-muted">
+                            kg
+                          </span>
+                        </p>
+                      </>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line bg-surface-muted/40 px-4 py-2.5 text-xs text-ink-muted">
+            <span>{t("boardTotal", { count: board.totalDolphins })}</span>
+            {board.me && board.me.rank <= 3 ? (
+              <span className="font-semibold text-brand-700">
+                {t("ranking.myRank", { rank: board.me.rank })}
+              </span>
+            ) : null}
+          </div>
+        </section>
+
+        {board.me && board.me.rank > 10 && (
+          <p
+            data-ranking-outside
+            className="m-0 rounded-2xl border border-brand-500/30 bg-brand-50/70 p-3.5 text-sm font-medium text-ink"
+          >
+            {t("ranking.outside", {
+              rank: board.me.rank,
+              name: board.me.dolphinName,
+              kg: formatKg(
+                board.me.weightGrams + (board.me.storedNutritionGrams ?? 0),
+              ),
+            })}
+          </p>
+        )}
+      </div>
+
+      {/* Right Column: Ranked List (#4–#10) with Visual Weight Bar */}
+      {rows.length > 0 && (
+        <section className="min-w-0 overflow-hidden rounded-2xl border border-line bg-surface">
+          <div className="flex items-center justify-between gap-2 border-b border-line px-4 py-3">
+            <h2 className="m-0 text-sm font-bold text-ink">
+              {t("ranking.others")}
+            </h2>
+            <span className="rounded-full bg-surface-muted px-2 py-0.5 text-xs font-semibold tabular-nums text-ink-muted">
+              #4 – #{rows[rows.length - 1]?.rank ?? 10}
+            </span>
+          </div>
+          <ol
+            data-ranking-list
+            start={4}
+            className="m-0 divide-y divide-line p-0"
+          >
+            {rows.map((entry) => {
+              const open = selected === entry.rank;
+              const gear = gearList(entry, itemName);
+              const score =
+                entry.weightGrams + (entry.storedNutritionGrams ?? 0);
+              const barPct = Math.max(6, Math.round((score / topScore) * 100));
+              return (
+                <li
+                  key={`${entry.rank}-${entry.dolphinName}`}
+                  className={cn(entry.isMe && "bg-brand-50/60")}
+                >
+                  <button
+                    type="button"
+                    onClick={() => setSelected(open ? null : entry.rank)}
+                    aria-expanded={open}
+                    className="flex w-full cursor-pointer items-center gap-2.5 px-3 py-2.5 text-left transition-colors hover:bg-surface-hover sm:gap-3.5 sm:px-4"
+                  >
+                    <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-surface-muted text-xs font-bold tabular-nums text-ink-muted">
+                      {entry.rank}
+                    </span>
+                    <span className="grid w-12 shrink-0 place-items-center sm:w-16">
                       <PondDolphin
                         species={entry.species}
                         equipment={entry.equipment}
                         stage={entry.stage}
-                        width={width}
-                        swim={place === 1}
+                        width={68}
                         className="h-auto max-w-full"
                       />
-                    </>
-                  ) : (
-                    <p className="mb-3 text-center text-xs text-slate-500">
-                      {t("emptySpot")}
-                    </p>
-                  )}
-                </div>
-                <div
-                  className={cn(
-                    "mt-1 grid w-full place-items-center rounded-t-xl bg-gradient-to-b text-3xl font-bold tabular-nums sm:rounded-t-2xl sm:text-5xl",
-                    height,
-                    tone,
-                    number,
-                  )}
-                >
-                  {place}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-        <div className="mx-auto mt-4 grid max-w-2xl grid-cols-3 gap-2 sm:gap-5">
-          {PODIUM.map(({ place }) => {
-            const entry = byPlace(place);
-            return (
-              <div key={place} className="min-w-0 text-center">
-                {entry && (
-                  <>
-                    <p
-                      className="truncate text-sm font-semibold text-slate-900 sm:text-base"
-                      title={entry.dolphinName}
-                    >
-                      {entry.dolphinName}
-                    </p>
-                    <p
-                      className={cn(
-                        "mt-1 truncate text-xs",
-                        entry.isMe
-                          ? "font-semibold text-blue-700"
-                          : "text-slate-600",
-                      )}
-                      title={entry.studentName}
-                    >
-                      {entry.isMe ? t("you") : entry.studentName}
-                    </p>
-                    <p
-                      data-ranking-score
-                      className="mt-2 text-sm font-bold tabular-nums text-slate-900 sm:text-lg"
-                    >
-                      {formatKg(
-                        entry.weightGrams + (entry.storedNutritionGrams ?? 0),
-                      )}
-                      <span className="ml-1 text-xs font-normal text-slate-600">
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="flex items-center gap-1.5">
+                        <span
+                          className="truncate font-bold text-ink"
+                          title={entry.dolphinName}
+                        >
+                          {entry.dolphinName}
+                        </span>
+                        {entry.isMe && (
+                          <span className="shrink-0 rounded-full bg-brand-600 px-2 py-0.5 text-[10px] font-semibold text-white">
+                            {t("you")}
+                          </span>
+                        )}
+                      </span>
+                      <span
+                        className="block truncate text-xs text-ink-muted"
+                        title={entry.studentName}
+                      >
+                        {[
+                          entry.isMe ? null : entry.studentName,
+                          t(`species.${entry.species}.name`, {
+                            defaultValue: entry.species,
+                          }),
+                          t(`stages.${entry.stage}`),
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </span>
+                      <span className="mt-1.5 block h-1.5 w-full max-w-[200px] overflow-hidden rounded-full bg-surface-muted">
+                        <span
+                          className="block h-full rounded-full bg-sky-500/75"
+                          style={{ width: `${barPct}%` }}
+                        />
+                      </span>
+                    </span>
+                    <span className="hidden rounded-lg bg-surface-muted/80 px-2 py-0.5 text-[11px] font-medium text-ink-muted sm:inline-flex">
+                      {t("gearCount", { count: gear.length })}
+                    </span>
+                    <span className="w-[72px] shrink-0 text-right sm:w-[88px]">
+                      <span className="block text-sm font-bold tabular-nums text-ink sm:text-base">
+                        {formatKg(score)}
+                      </span>
+                      <span className="block text-[11px] text-ink-muted">
                         kg
                       </span>
-                    </p>
-                  </>
-                )}
-              </div>
-            );
-          })}
-        </div>
-      </section>
-
-      {rows.length > 0 && (
-        <h2 className="mb-2 mt-6 text-sm font-semibold text-slate-800">
-          {t("ranking.others")}
-        </h2>
+                    </span>
+                  </button>
+                  {open && (
+                    <div className="border-t border-line/60 bg-surface-muted/35 px-4 py-2.5 pl-14 text-xs text-ink-muted sm:pl-[7.25rem]">
+                      {gear.length > 0
+                        ? t("wearing", { list: gear.join(", ") })
+                        : t("wearingNothing")}
+                      <span className="ml-2 text-ink-subtle">
+                        {t("earnedTotal", { coins: entry.coinsEarnedTotal })}
+                      </span>
+                    </div>
+                  )}
+                </li>
+              );
+            })}
+          </ol>
+        </section>
       )}
-      {rows.length > 0 && (
-        <ol
-          data-ranking-list
-          start={4}
-          className="divide-y divide-slate-100 overflow-hidden rounded-2xl bg-white ring-1 ring-slate-100"
-        >
-          {rows.map((entry) => {
-            const open = selected === entry.rank;
-            const gear = gearList(entry, itemName);
-            return (
-              <li
-                key={`${entry.rank}-${entry.dolphinName}`}
-                className={cn(entry.isMe && "bg-blue-50/70")}
-              >
-                <button
-                  type="button"
-                  onClick={() => setSelected(open ? null : entry.rank)}
-                  aria-expanded={open}
-                  className="flex w-full items-center gap-2 px-3 py-2.5 text-left hover:bg-slate-100 sm:gap-4 sm:px-4"
-                >
-                  <span className="w-6 shrink-0 text-center text-sm font-semibold tabular-nums text-slate-500 sm:w-8">
-                    {entry.rank}
-                  </span>
-                  <span className="grid w-12 shrink-0 place-items-center sm:w-20">
-                    <PondDolphin
-                      species={entry.species}
-                      equipment={entry.equipment}
-                      stage={entry.stage}
-                      width={78}
-                      className="h-auto max-w-full"
-                    />
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span
-                      className="block truncate font-bold text-slate-800"
-                      title={entry.dolphinName}
-                    >
-                      {entry.dolphinName}
-                      {entry.isMe && (
-                        <span className="ml-2 rounded-full bg-blue-600 px-2 py-0.5 text-[11px] font-semibold text-white">
-                          {t("you")}
-                        </span>
-                      )}
-                    </span>
-                    <span
-                      className="block truncate text-xs text-slate-500"
-                      title={entry.studentName}
-                    >
-                      {[
-                        entry.isMe ? null : entry.studentName,
-                        t(`species.${entry.species}.name`, {
-                          defaultValue: entry.species,
-                        }),
-                        t(`stages.${entry.stage}`),
-                      ]
-                        .filter(Boolean)
-                        .join(", ")}
-                    </span>
-                  </span>
-                  <span className="hidden text-right text-xs text-slate-500 sm:block">
-                    {t("gearCount", { count: gear.length })}
-                  </span>
-                  <span className="w-20 shrink-0 text-right sm:w-24">
-                    <span className="block text-sm font-semibold tabular-nums text-slate-800 sm:text-base">
-                      {formatKg(
-                        entry.weightGrams + (entry.storedNutritionGrams ?? 0),
-                      )}
-                    </span>
-                    <span className="block text-[11px] text-slate-500">kg</span>
-                  </span>
-                </button>
-                {open && (
-                  <div className="px-4 pb-3 pl-14 text-sm text-slate-600 sm:pl-[8.5rem]">
-                    {gear.length > 0
-                      ? t("wearing", { list: gear.join(", ") })
-                      : t("wearingNothing")}
-                    <span className="ml-2 text-slate-500">
-                      {t("earnedTotal", { coins: entry.coinsEarnedTotal })}
-                    </span>
-                  </div>
-                )}
-              </li>
-            );
-          })}
-        </ol>
-      )}
-      {board.me && board.me.rank > 10 && (
-        <p
-          data-ranking-outside
-          className="mt-3 rounded-xl bg-blue-50 p-3 text-sm text-blue-800"
-        >
-          {t("ranking.outside", {
-            rank: board.me.rank,
-            name: board.me.dolphinName,
-            kg: formatKg(
-              board.me.weightGrams + (board.me.storedNutritionGrams ?? 0),
-            ),
-          })}
-        </p>
-      )}
-      <p className="mt-3 text-center text-xs text-slate-600">
-        {t("boardTotal", { count: board.totalDolphins })}
-      </p>
     </div>
   );
-}
+});
 
 /* ------------------------------------------------------------ earning */
 
-/** The repeating 7-day login week: today's day is highlighted and day 7 is the A-rank skin chest. */
+/** Clean 7-day login streak tracker (semantic 4-theme tokens, kid-readable). */
 function StreakWeek({ streak }: { streak: number }) {
   const { t } = useTranslation("pond");
   const week = POND_RULES.checkInWeek;
@@ -1120,156 +1277,93 @@ function StreakWeek({ streak }: { streak: number }) {
   return (
     <section
       aria-label={t("earn.streakTitle")}
-      className="mt-4 rounded-[22px] border border-[var(--blue-100)] bg-gradient-to-b from-[#f4f9ff] to-white p-4 shadow-[0_1px_2px_rgb(8,46,79,0.04),0_8px_24px_rgb(8,46,79,0.04)] sm:p-5"
+      className="rounded-2xl border border-line bg-surface-muted/45 p-3.5"
     >
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <span className="grid h-12 w-12 shrink-0 place-items-center overflow-visible rounded-2xl border border-[var(--blue-100)] bg-white shadow-2xs">
-            <StreakFlame size={32} active={streak > 0} />
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2.5">
+          <span className="grid size-9 shrink-0 place-items-center rounded-xl border border-line bg-surface">
+            <StreakFlame size={24} active={streak > 0} />
           </span>
           <div>
-            <h3 className="font-bold text-[var(--blue-950)]">
+            <h3 className="m-0 text-sm font-bold text-ink">
               {t("earn.streakTitle")}
             </h3>
-            <p className="text-xs font-medium text-slate-600">
+            <p className="m-0 text-xs text-ink-muted">
               {streak > 0
                 ? t("earn.streakNow", { count: streak, day: today })
                 : t("earn.streakStart")}
             </p>
           </div>
         </div>
-        <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--blue-100)] bg-white px-3 py-1 text-xs font-extrabold tabular-nums text-[var(--blue-900)] shadow-2xs">
-          <StreakFlame size={18} active={streak > 0} />
+        <span className="inline-flex items-center gap-1 rounded-full border border-line bg-surface px-2.5 py-0.5 text-xs font-extrabold tabular-nums text-ink">
+          <StreakFlame size={15} active={streak > 0} />
           {today}/{week.length}
         </span>
       </div>
 
-      <div aria-hidden className="mt-3.5 grid grid-cols-7 gap-1.5">
-        {week.map((_, i) => {
+      <ol className="m-0 mt-3 grid list-none grid-cols-4 gap-1.5 p-0 sm:grid-cols-7">
+        {week.map((coins, i) => {
           const day = i + 1;
-          const reached = today > 0 && day <= today;
-          const active = day === today;
+          const done = day < today;
+          const isToday = day === today;
+          const chest = day === week.length;
           return (
-            <span
+            <li
               key={day}
               className={cn(
-                "h-1.5 rounded-full transition-colors",
-                active
-                  ? "bg-[var(--blue-600)]"
-                  : reached
-                    ? "bg-emerald-500"
-                    : "bg-[var(--blue-100)]",
+                "flex flex-col items-center justify-center gap-1 rounded-xl border px-1.5 py-2 text-center transition",
+                chest && "col-span-2 sm:col-span-1",
+                isToday
+                  ? "border-2 border-brand-500 bg-brand-50/70 text-ink"
+                  : chest
+                    ? "border-amber-500/45 bg-amber-500/10 text-ink"
+                    : done
+                      ? "border-emerald-500/35 bg-emerald-500/10 text-ink"
+                      : "border-line bg-surface text-ink-muted",
               )}
-            />
-          );
-        })}
-      </div>
-
-      <div className="mt-3.5">
-        <ol className="grid grid-cols-4 gap-2 sm:grid-cols-7 sm:gap-2.5">
-          {week.map((coins, i) => {
-            const day = i + 1;
-            const done = day < today;
-            const isToday = day === today;
-            const chest = day === week.length;
-            return (
-              <li
-                key={day}
+            >
+              <span className="text-[10px] font-bold uppercase text-ink-muted">
+                {t("earn.streakDayShort", { day })}
+              </span>
+              <span
                 className={cn(
-                  "relative flex flex-col items-center justify-start gap-2 rounded-2xl border px-2 py-3 text-center transition",
-                  chest && "col-span-2 sm:col-span-1",
+                  "grid size-7 place-items-center rounded-full",
                   isToday
-                    ? "border-2 border-[var(--blue-500)] bg-gradient-to-b from-[#eaf5ff] to-white text-[var(--blue-950)] shadow-[0_8px_20px_rgba(13,121,199,0.14)]"
+                    ? "bg-brand-600 text-white"
                     : chest
-                      ? "border-amber-300/90 bg-gradient-to-b from-amber-50 to-white text-amber-950"
+                      ? "bg-amber-500 text-white"
                       : done
-                        ? "border-emerald-200/90 bg-emerald-50/45 text-emerald-900"
-                        : "border-[var(--blue-100)] bg-white text-[var(--blue-950)]",
+                        ? "bg-emerald-500/20 text-emerald-700"
+                        : "bg-amber-500/15 text-amber-600",
                 )}
               >
-                <span
-                  className={cn(
-                    "text-[10px] font-bold uppercase tracking-wider",
-                    isToday
-                      ? "text-[var(--blue-700)]"
-                      : done
-                        ? "text-emerald-700"
-                        : chest
-                          ? "text-amber-800"
-                          : "text-slate-400",
-                  )}
-                >
-                  {t("earn.streakDayShort", { day })}
-                </span>
-
-                <span
-                  className={cn(
-                    "grid h-10 w-10 place-items-center rounded-full",
-                    isToday
-                      ? "bg-[var(--blue-900)] shadow-sm ring-2 ring-[var(--blue-200)]"
-                      : done
-                        ? "bg-emerald-100 text-emerald-600"
-                        : chest
-                          ? "bg-gradient-to-br from-amber-400 to-amber-500 text-white shadow-2xs"
-                          : "bg-amber-50/90 text-amber-500 ring-1 ring-amber-200/70",
-                  )}
-                >
-                  {isToday && !chest ? (
-                    <StreakFlame size={24} active />
-                  ) : chest ? (
-                    <Gift className="h-5 w-5" aria-hidden />
-                  ) : done ? (
-                    <Check className="h-5 w-5" aria-hidden />
-                  ) : (
-                    <Coins className="h-5 w-5" aria-hidden />
-                  )}
-                </span>
-
-                <span
-                  className={cn(
-                    "text-sm font-extrabold tabular-nums",
-                    isToday
-                      ? "text-[var(--blue-950)]"
-                      : done
-                        ? "text-emerald-800"
-                        : chest
-                          ? "text-amber-900"
-                          : "text-slate-700",
-                  )}
-                >
-                  +{coins}
-                </span>
-
-                <span className="flex h-5 items-center justify-center">
-                  {isToday ? (
-                    <span className="rounded-full bg-[var(--blue-600)] px-2.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-white shadow-2xs">
-                      {chest ? t("earn.chestBadge") : t("earn.streakToday")}
-                    </span>
-                  ) : chest ? (
-                    <span className="rounded-full bg-amber-500 px-2.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-white shadow-2xs">
-                      {t("earn.chestBadge")}
-                    </span>
-                  ) : done ? (
-                    <span className="rounded-full bg-emerald-100/90 px-2 py-0.5 text-[9px] font-bold text-emerald-700">
-                      {t("earn.streakDone")}
-                    </span>
-                  ) : null}
-                </span>
-              </li>
-            );
-          })}
-        </ol>
-        <p className="mt-3 text-xs text-slate-600">{t("earn.streakNote")}</p>
-      </div>
+                {chest ? (
+                  <Gift className="size-3.5" aria-hidden />
+                ) : done ? (
+                  <Check className="size-3.5" aria-hidden />
+                ) : (
+                  <Coins className="size-3.5" aria-hidden />
+                )}
+              </span>
+              <span className="text-xs font-extrabold tabular-nums text-ink">
+                +{coins}
+              </span>
+            </li>
+          );
+        })}
+      </ol>
     </section>
   );
 }
 
+/** Kid-friendly action quests for earning coins — short 1-line text, zero economics lectures. */
 export function EarnPanel({ streak = 0 }: { streak?: number }) {
   const { t } = useTranslation("pond");
+  const [tipsOpen, setTipsOpen] = useState(false);
   const r = POND_RULES;
-  const rules: {
+  const quests: {
     icon: typeof Coins;
+    tone: string;
     title: string;
     coins: string;
     body: string;
@@ -1277,48 +1371,45 @@ export function EarnPanel({ streak = 0 }: { streak?: number }) {
     cta?: string;
   }[] = [
     {
-      icon: CalendarCheck,
-      title: t("earn.checkin"),
-      coins: `${r.checkInWeek[0]}–${r.checkInWeek[6]} + A`,
-      body: t("earn.checkinBody", {
-        first: r.checkInWeek[0],
-        last: r.checkInWeek[6],
-        fallback: r.weeklyChestFallbackCoins,
-      }),
-    },
-    {
-      icon: MessageCircle,
-      title: t("earn.practice"),
-      coins: `${r.practiceCompletion + r.practiceMinimumTurns * r.practicePerTurn}+`,
-      body: t("earn.practiceBody", {
-        base: r.practiceCompletion,
-        perTurn: r.practicePerTurn,
-        minimum: r.practiceMinimumTurns,
-      }),
-      to: "/student/learning",
-      cta: t("earn.practiceCta"),
+      icon: Gamepad2,
+      tone: "bg-sky-600 text-white",
+      title: t("earn.arcadeShort"),
+      coins: t("earn.arcadeCoins"),
+      body: t("earn.arcadeBodyShort"),
+      to: "/student/games",
+      cta: t("earn.arcadeCtaShort"),
     },
     {
       icon: BookOpenCheck,
+      tone: "bg-emerald-600 text-white",
       title: t("earn.vocab"),
       coins: t("earn.vocabCoins"),
-      body: t("earn.vocabBody"),
+      body: t("earn.vocabBodyShort"),
       to: "/student/vocab",
       cta: t("earn.vocabCta"),
     },
     {
-      icon: Gamepad2,
-      title: t("earn.arcade"),
-      coins: t("earn.arcadeCoins"),
-      body: t("earn.arcadeBody"),
-      to: "/student/games",
-      cta: t("earn.arcadeCta"),
+      icon: MessageCircle,
+      tone: "bg-brand-600 text-white",
+      title: t("earn.practice"),
+      coins: `${r.practiceCompletion + r.practiceMinimumTurns * r.practicePerTurn}+`,
+      body: t("earn.practiceBodyShort"),
+      to: "/student/learning",
+      cta: t("earn.practiceCta"),
+    },
+    {
+      icon: CalendarCheck,
+      tone: "bg-amber-500 text-white",
+      title: t("earn.checkin"),
+      coins: `${r.checkInWeek[0]}–${r.checkInWeek[6]}`,
+      body: t("earn.checkinBodyShort"),
     },
   ];
-  const balance = [
+
+  const tips = [
     {
       icon: TrendingDown,
-      body: t("earn.burn", {
+      body: t("earn.burnShort", {
         unfed: r.unfedDayPercent,
         absent: r.absentDayPercent,
       }),
@@ -1329,38 +1420,43 @@ export function EarnPanel({ streak = 0 }: { streak?: number }) {
     },
     { icon: Lock, body: t("earn.locks") },
   ];
+
   return (
-    <div>
-      <p className="max-w-[68ch] text-sm text-slate-600">{t("earn.intro")}</p>
+    <div className="space-y-3">
       <StreakWeek streak={streak} />
-      <ul className="mt-4 grid gap-3 md:grid-cols-2">
-        {rules.map(({ icon: Icon, title, coins, body, to, cta }) => {
-          const content = (
+
+      <ul className="m-0 grid list-none grid-cols-1 gap-3 p-0 md:grid-cols-2">
+        {quests.map(({ icon: Icon, tone, title, coins, body, to, cta }) => {
+          const inner = (
             <>
-              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-white text-blue-600 shadow-sm">
-                <Icon className="h-5 w-5" aria-hidden />
+              <span
+                className={cn(
+                  "grid size-10 shrink-0 place-items-center rounded-xl",
+                  tone,
+                )}
+              >
+                <Icon className="size-5" aria-hidden />
               </span>
               <span className="flex min-w-0 flex-1 flex-col">
                 <span className="flex items-center justify-between gap-2">
-                  <span className="font-bold text-slate-800">{title}</span>
-                  <span className="flex shrink-0 items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-800">
-                    <Coins className="h-3.5 w-3.5" aria-hidden />
+                  <span className="truncate text-sm font-bold text-ink">
+                    {title}
+                  </span>
+                  <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] font-bold text-amber-700">
+                    <Coins className="size-3" aria-hidden />
                     {coins}
                   </span>
                 </span>
-                <span className="mt-1 block text-sm text-slate-600">
+                <span className="mt-0.5 block text-xs leading-5 text-ink-muted">
                   {body}
                 </span>
-                {cta && (
-                  <span className="mt-3 inline-flex items-center gap-1 self-start rounded-full bg-blue-600 px-3 py-1.5 text-xs font-bold text-white shadow-sm transition group-hover:bg-blue-500">
-                    {cta}
-                    <ChevronRight
-                      className="h-3.5 w-3.5 transition group-hover:translate-x-0.5"
-                      aria-hidden
-                    />
-                  </span>
-                )}
               </span>
+              {cta ? (
+                <span className="inline-flex h-8 shrink-0 items-center gap-1 self-center rounded-xl bg-brand-600 px-3 text-xs font-bold text-white transition-colors group-hover:bg-brand-700">
+                  {cta}
+                  <ChevronRight className="size-3.5" aria-hidden />
+                </span>
+              ) : null}
             </>
           );
           return (
@@ -1368,39 +1464,51 @@ export function EarnPanel({ streak = 0 }: { streak?: number }) {
               {to ? (
                 <Link
                   to={to}
-                  className="group flex h-full gap-3 rounded-2xl bg-slate-50 p-4 ring-1 ring-transparent transition hover:-translate-y-0.5 hover:bg-white hover:shadow-md hover:ring-blue-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+                  className="group flex items-start gap-3 rounded-2xl border border-line bg-surface p-3 transition-all hover:border-brand-400 hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600"
                 >
-                  {content}
+                  {inner}
                 </Link>
               ) : (
-                <div className="flex h-full gap-3 rounded-2xl bg-slate-50 p-4">
-                  {content}
+                <div className="flex items-start gap-3 rounded-2xl border border-line bg-surface-muted/45 p-3">
+                  {inner}
                 </div>
               )}
             </li>
           );
         })}
       </ul>
-      <h3 className="mt-6 text-base font-black text-slate-900">
-        {t("earn.balanceTitle")}
-      </h3>
-      <p className="mt-1 max-w-[68ch] text-sm text-slate-600">
-        {t("earn.balanceIntro")}
-      </p>
-      <ul className="mt-3 grid gap-2 sm:grid-cols-2">
-        {balance.map(({ icon: Icon, body }) => (
-          <li
-            key={body}
-            className="flex gap-3 rounded-xl bg-blue-50/60 p-3 text-sm text-slate-700"
-          >
-            <Icon
-              className="mt-0.5 h-4 w-4 shrink-0 text-blue-600"
-              aria-hidden
-            />
-            {body}
-          </li>
-        ))}
-      </ul>
+
+      {/* Optional collapsible care tips (keeps page ultra-clean for elementary students) */}
+      <div className="rounded-xl border border-line bg-surface-muted/40">
+        <button
+          type="button"
+          onClick={() => setTipsOpen((prev) => !prev)}
+          aria-expanded={tipsOpen}
+          className="flex w-full cursor-pointer items-center justify-between px-3 py-2 text-xs font-semibold text-ink-muted hover:text-ink"
+        >
+          <span>{t("earn.careTipsToggle")}</span>
+          <ChevronDown
+            className={cn(
+              "size-4 transition-transform duration-150",
+              tipsOpen && "rotate-180",
+            )}
+            aria-hidden
+          />
+        </button>
+        {tipsOpen ? (
+          <ul className="m-0 list-none space-y-2 border-t border-line px-3 py-2.5 text-xs text-ink-muted">
+            {tips.map(({ icon: Icon, body }) => (
+              <li key={body} className="flex items-start gap-2">
+                <Icon
+                  className="mt-0.5 size-3.5 shrink-0 text-brand-600"
+                  aria-hidden
+                />
+                <span>{body}</span>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+      </div>
     </div>
   );
 }
@@ -1439,15 +1547,15 @@ export function CoinLedger({
   const { t } = useTranslation("pond");
   const itemName = useItemName();
   if (entries.length === 0)
-    return <p className="text-sm text-slate-500">{t("ledgerEmpty")}</p>;
+    return <p className="text-sm text-ink-muted">{t("ledgerEmpty")}</p>;
   return (
     <ul
       className={
         compact
-          ? "grid gap-1 md:grid-cols-3"
+          ? "m-0 grid list-none gap-1 p-0 md:grid-cols-3"
           : columns
-            ? "grid gap-x-4 gap-y-1 md:grid-cols-2"
-            : "space-y-1.5"
+            ? "m-0 grid list-none gap-x-4 gap-y-1 p-0 md:grid-cols-2"
+            : "m-0 list-none space-y-1.5 p-0"
       }
     >
       {entries.slice(0, limit).map((e, i) => {
@@ -1517,24 +1625,24 @@ export function CoinLedger({
         return (
           <li
             key={`${e.createdAt}-${i}`}
-            className="flex items-center gap-3 rounded-xl px-2 py-1.5 hover:bg-slate-50"
+            className="flex items-center gap-3 rounded-xl px-2 py-1.5 transition-colors hover:bg-surface-hover"
           >
             <span
               className={cn(
-                "grid h-8 w-8 shrink-0 place-items-center rounded-lg",
+                "grid size-8 shrink-0 place-items-center rounded-lg",
                 e.amount >= 0
-                  ? "bg-amber-100 text-amber-700"
-                  : "bg-slate-100 text-slate-500",
+                  ? "bg-amber-500/15 text-amber-700"
+                  : "bg-surface-muted text-ink-muted",
               )}
             >
-              <Icon className="h-4 w-4" aria-hidden />
+              <Icon className="size-4" aria-hidden />
             </span>
             <span className="min-w-0 flex-1">
-              <span className="block text-sm font-semibold text-slate-800">
+              <span className="block text-sm font-semibold text-ink">
                 {t(`sources.${e.sourceType}`, { defaultValue: e.sourceType })}
               </span>
               {detail && (
-                <span className="block truncate text-xs text-slate-500">
+                <span className="block truncate text-xs text-ink-muted">
                   {detail}
                 </span>
               )}
@@ -1542,7 +1650,7 @@ export function CoinLedger({
             <span
               className={cn(
                 "text-sm font-black tabular-nums",
-                e.amount >= 0 ? "text-amber-600" : "text-slate-500",
+                e.amount >= 0 ? "text-amber-600" : "text-ink-muted",
               )}
             >
               {e.amount === 0 ? "—" : e.amount > 0 ? `+${e.amount}` : e.amount}
@@ -1581,66 +1689,62 @@ export function CollectionPanel({
   const status = (key: string, done: boolean) =>
     claimed.has(key) ? "claimed" : done ? "ready" : "locked";
 
+  const pct = collectable.length
+    ? Math.round((ownedCount / collectable.length) * 100)
+    : 0;
+
   return (
     <div className="space-y-4">
-      <section className="rounded-2xl bg-gradient-to-r from-blue-600 to-sky-500 p-4 text-white">
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h3 className="text-base font-semibold">{t("collection.title")}</h3>
-          <p className="text-sm font-bold">
-            {t("collection.progress", {
-              owned: ownedCount,
-              total: collectable.length,
-            })}
-          </p>
+      {/* Compact visual progress card */}
+      <section className="rounded-2xl border border-brand-500/30 bg-brand-600 p-3.5 text-white">
+        <div className="flex items-baseline justify-between gap-2">
+          <h3 className="m-0 text-sm font-bold">{t("collection.title")}</h3>
+          <span className="text-xs font-extrabold tabular-nums">
+            {ownedCount}/{collectable.length} ({pct}%)
+          </span>
         </div>
-        <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-white/25">
+        <div className="mt-2 h-2 overflow-hidden rounded-full bg-white/25">
           <div
-            className="h-full rounded-full bg-white"
-            style={{
-              width: `${collectable.length ? Math.round((ownedCount / collectable.length) * 100) : 0}%`,
-            }}
+            className="h-full rounded-full bg-white transition-all duration-300"
+            style={{ width: `${pct}%` }}
           />
         </div>
-        <p className="mt-2 text-sm text-white/85">{t("collection.intro")}</p>
       </section>
 
       <section>
-        <h3 className="text-base font-black text-slate-900">
+        <h3 className="m-0 mb-2 text-xs font-bold uppercase tracking-wide text-ink-muted">
           {t("collection.setsTitle")}
         </h3>
-        <ul className="mt-2 grid grid-cols-[repeat(auto-fit,minmax(min(100%,16rem),1fr))] gap-2">
+        <ul className="m-0 grid list-none grid-cols-1 gap-3 p-0 sm:grid-cols-2 lg:grid-cols-3">
           {SETS.map((set) => {
             const have = set.items.filter((k) => owned.has(k)).length;
-            const state = status(`set:${set.key}`, have === set.items.length);
+            const st = status(`set:${set.key}`, have === set.items.length);
             return (
               <li
                 key={set.key}
                 className={cn(
-                  "rounded-2xl p-3 ring-1",
-                  state === "claimed"
-                    ? "bg-emerald-50 ring-emerald-200"
-                    : state === "ready"
-                      ? "bg-amber-50 ring-amber-300"
-                      : "bg-white ring-slate-200",
+                  "rounded-2xl border p-3",
+                  st === "claimed"
+                    ? "border-emerald-500/35 bg-emerald-500/[0.08]"
+                    : st === "ready"
+                      ? "border-amber-500/45 bg-amber-500/10"
+                      : "border-line bg-surface",
                 )}
               >
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <p className="font-black text-slate-800">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <p className="m-0 truncate text-sm font-bold text-ink">
                       {t(`sets.${set.key}`, { defaultValue: set.key })}
                     </p>
-                    <p className="text-xs text-slate-500">
-                      {t("collection.setCount", {
-                        have,
-                        total: set.items.length,
-                      })}
-                    </p>
+                    <span className="text-xs font-semibold tabular-nums text-ink-muted">
+                      {have}/{set.items.length}
+                    </span>
                   </div>
-                  <span className="flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-800">
-                    <Coins className="h-3.5 w-3.5" aria-hidden />+{set.reward}
+                  <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 text-xs font-bold text-amber-700">
+                    <Coins className="size-3" aria-hidden />+{set.reward}
                   </span>
                 </div>
-                <div className="mt-2 flex gap-2">
+                <div className="mt-2 flex gap-1.5">
                   {set.items.map((key) => {
                     const item = byKey.get(key);
                     const has = owned.has(key);
@@ -1648,8 +1752,8 @@ export function CollectionPanel({
                       <div
                         key={key}
                         className={cn(
-                          "relative grid h-12 flex-1 place-items-center overflow-hidden rounded-lg bg-slate-50",
-                          !has && "opacity-45 grayscale",
+                          "relative grid h-11 flex-1 place-items-center overflow-hidden rounded-lg bg-surface-muted",
+                          !has && "opacity-40 grayscale",
                         )}
                         title={itemName(key)}
                       >
@@ -1658,12 +1762,12 @@ export function CollectionPanel({
                             item={item}
                             species={dolphin.species}
                             equipment={dolphin.equipment}
-                            width={64}
+                            width={52}
                           />
                         )}
                         {!has && (
                           <Lock
-                            className="absolute right-1 top-1 h-3.5 w-3.5 text-slate-500"
+                            className="absolute right-1 top-1 size-3 text-ink-subtle"
                             aria-hidden
                           />
                         )}
@@ -1671,18 +1775,6 @@ export function CollectionPanel({
                     );
                   })}
                 </div>
-                <p
-                  className={cn(
-                    "mt-2 text-xs font-semibold",
-                    state === "claimed"
-                      ? "text-emerald-700"
-                      : state === "ready"
-                        ? "text-amber-800"
-                        : "text-slate-500",
-                  )}
-                >
-                  {t(`collection.${state}`)}
-                </p>
               </li>
             );
           })}
@@ -1690,66 +1782,66 @@ export function CollectionPanel({
       </section>
 
       <section>
-        <h3 className="text-base font-black text-slate-900">
+        <h3 className="m-0 mb-2 text-xs font-bold uppercase tracking-wide text-ink-muted">
           {t("collection.milestonesTitle")}
         </h3>
-        <ul className="mt-3 grid gap-2 sm:grid-cols-2">
+        <ul className="m-0 grid list-none grid-cols-1 gap-2 p-0 md:grid-cols-2">
           {STAGE_MILESTONES.map((m) => {
-            const state = status(
+            const st = status(
               `milestone:stage:${m.stage}`,
               STAGE_ORDER.indexOf(m.stage) <= stageIndex,
             );
             return (
               <li
                 key={m.stage}
-                className="flex items-center gap-3 rounded-xl bg-slate-50 px-3 py-2"
+                className="flex items-center gap-2.5 rounded-xl border border-line bg-surface-muted/45 px-3 py-2"
               >
                 <Crown
                   className={cn(
-                    "h-5 w-5",
-                    state === "locked" ? "text-slate-300" : "text-amber-500",
+                    "size-4 shrink-0",
+                    st === "locked" ? "text-ink-subtle" : "text-amber-500",
                   )}
                   aria-hidden
                 />
-                <span className="flex-1 text-sm font-semibold text-slate-700">
+                <span className="min-w-0 flex-1 truncate text-xs font-semibold text-ink">
                   {t("collection.reachStage", {
                     stage: t(`stages.${m.stage}`),
                   })}
                 </span>
-                <span className="text-xs font-bold text-amber-700">
+                <span className="text-xs font-bold tabular-nums text-amber-700">
                   +{m.reward}
                 </span>
-                <span className="w-20 text-right text-xs font-semibold text-slate-500">
-                  {t(`collection.${state}Short`)}
+                <span className="w-16 text-right text-[11px] font-semibold text-ink-muted">
+                  {t(`collection.${st}Short`)}
                 </span>
               </li>
             );
           })}
           {STREAK_MILESTONES.map((m) => {
-            const state = status(
+            const st = status(
               `milestone:streak:${m.days}`,
               dolphin.checkInStreak >= m.days,
             );
             return (
               <li
                 key={m.days}
-                className="flex items-center gap-3 rounded-xl bg-slate-50 px-3 py-2"
+                className="flex items-center gap-2.5 rounded-xl border border-line bg-surface-muted/45 px-3 py-2"
               >
                 <Flame
                   className={cn(
-                    "h-5 w-5",
-                    state === "locked" ? "text-slate-300" : "text-orange-500",
+                    "size-4 shrink-0",
+                    st === "locked" ? "text-ink-subtle" : "text-orange-500",
                   )}
                   aria-hidden
                 />
-                <span className="flex-1 text-sm font-semibold text-slate-700">
+                <span className="min-w-0 flex-1 truncate text-xs font-semibold text-ink">
                   {t("collection.streak", { count: m.days })}
                 </span>
-                <span className="text-xs font-bold text-amber-700">
+                <span className="text-xs font-bold tabular-nums text-amber-700">
                   +{m.reward}
                 </span>
-                <span className="w-20 text-right text-xs font-semibold text-slate-500">
-                  {t(`collection.${state}Short`)}
+                <span className="w-16 text-right text-[11px] font-semibold text-ink-muted">
+                  {t(`collection.${st}Short`)}
                 </span>
               </li>
             );

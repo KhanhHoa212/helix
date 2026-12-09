@@ -11,6 +11,7 @@ import AdminLayout from "@/layouts/AdminLayout";
 import AppShell from "@/layouts/AppShell";
 import { AuthProvider, useAuth } from "@/features/auth/AuthContext";
 import { ClassAssistantStateProvider } from "@/features/class-assistant/state/ClassAssistantStateProvider";
+import { PhinDockProvider } from "@/features/phin-dock/PhinDockProvider";
 import ProtectedRoute from "@/features/auth/ProtectedRoute";
 import {
   LoadingState,
@@ -1435,12 +1436,16 @@ export default function App({
     <QueryClientProvider client={queryClient}>
       <AuthProvider initialSession={initialSession} restore={restore}>
         <ClassAssistantStateProvider>
-          <UiPreferenceScopeSync />
-          <PondLoginReward />
-          <ScrollToHash />
-          <Suspense fallback={<LoadingState label={t("states.loadingPage")} />}>
-            <AppRoutes />
-          </Suspense>
+          <PhinDockProvider>
+            <UiPreferenceScopeSync />
+            <PondLoginReward />
+            <ScrollToHash />
+            <Suspense
+              fallback={<LoadingState label={t("states.loadingPage")} />}
+            >
+              <AppRoutes />
+            </Suspense>
+          </PhinDockProvider>
         </ClassAssistantStateProvider>
       </AuthProvider>
     </QueryClientProvider>

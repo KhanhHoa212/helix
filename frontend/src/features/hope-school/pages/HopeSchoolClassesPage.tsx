@@ -8,10 +8,13 @@ import { Link, useSearchParams } from "react-router-dom";
 import {
   ArrowRight,
   CalendarClock,
+  CheckCircle2,
   ChevronDown,
   Clock,
+  Layers,
   LayoutGrid,
   List,
+  PlayCircle,
   RotateCcw,
   Search,
   UserRound,
@@ -34,6 +37,10 @@ import {
   ErrorState,
   LoadingState,
 } from "@/components/common/AsyncStates";
+import {
+  SectionPillTabs,
+  type SectionPillItem,
+} from "@/components/common/SectionPillTabs";
 import Pagination from "@/components/common/Pagination";
 import { useAuth } from "@/features/auth/AuthContext";
 import { hopeSchoolApi } from "../api/hopeSchoolApi";
@@ -56,7 +63,7 @@ const STATUS_TABS: HopeClassStatusFilter[] = [
 ];
 
 const selectClassName =
-  "h-10 w-full appearance-none rounded-xl border border-line bg-slate-50/70 pl-3.5 pr-9 text-xs font-semibold text-ink shadow-2xs transition-all hover:border-slate-300 focus:border-brand-600 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-100 disabled:cursor-not-allowed disabled:text-ink-subtle";
+  "h-10 w-full appearance-none rounded-xl border border-line bg-surface pl-3.5 pr-9 text-xs font-semibold text-ink shadow-2xs transition-all hover:border-line-dark focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-500/20 disabled:cursor-not-allowed disabled:text-ink-subtle";
 
 function ClassCard({
   card,
@@ -77,7 +84,7 @@ function ClassCard({
     : null;
 
   return (
-    <article className="group relative flex min-w-0 flex-col justify-between overflow-hidden rounded-2xl border border-line bg-white shadow-2xs transition-all duration-200 hover:-translate-y-0.5 hover:border-brand-300 hover:shadow-md">
+    <article className="group relative flex min-w-0 flex-col justify-between overflow-hidden rounded-2xl border border-line bg-surface shadow-2xs transition-all duration-200 hover:-translate-y-0.5 hover:border-brand-300 hover:shadow-md">
       <div className="flex-1 space-y-4 p-5">
         {/* Header: Class title & status badge */}
         <div className="min-w-0">
@@ -112,7 +119,7 @@ function ClassCard({
         </div>
 
         {/* Mentor row */}
-        <div className="flex items-center gap-2.5 rounded-xl bg-slate-50/80 px-3 py-2 text-xs">
+        <div className="flex items-center gap-2.5 rounded-xl bg-surface-muted/70 px-3 py-2 text-xs">
           <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-brand-100 text-[11px] font-semibold text-brand-700">
             {mentorInitial ?? <UserRound size={12} />}
           </span>
@@ -546,35 +553,38 @@ export default function HopeSchoolClassesPage() {
         </div>
       </header>
 
-      {/* 2. Unified Control Bar: Segmented Tabs + Search + Dropdowns + View Mode */}
+      {/* 2. Unified Control Bar: SectionPillTabs + Search + Dropdowns + View Mode */}
       <div className="flex min-w-0 flex-col xl:flex-row xl:items-center justify-between gap-3 pt-1">
-        {/* Status Filter Tabs (Segmented Pills) + Count */}
+        {/* Status Filter Tabs (1:1 parity with Coordinator & Mentor) + Count */}
         <div className="flex flex-wrap items-center gap-3">
-          <div className="inline-flex max-w-full items-center overflow-x-auto p-1 rounded-xl border border-line bg-surface-muted self-start shadow-2xs">
-            {STATUS_TABS.map((value) => {
-              const isSelected = filters.status === value;
-              return (
-                <button
-                  key={value}
-                  type="button"
-                  aria-pressed={isSelected}
-                  onClick={() =>
-                    change({ status: value === "All" ? null : value })
-                  }
-                  className={cn(
-                    "min-h-8 shrink-0 whitespace-nowrap px-3 py-1.5 rounded-lg text-xs font-bold transition-all duration-150",
-                    isSelected
-                      ? "bg-white text-brand-900 shadow-xs border border-line/60"
-                      : "text-ink-muted hover:text-ink hover:bg-white/60",
-                  )}
-                >
-                  {value === "All"
-                    ? tr("hopeRep:allClasses")
-                    : hopeClassStatus(value)}
-                </button>
-              );
-            })}
-          </div>
+          <SectionPillTabs
+            ariaLabel={tr("hopeRep:classesTitle")}
+            active={filters.status}
+            items={STATUS_TABS.map(
+              (value): SectionPillItem<HopeClassStatusFilter> => {
+                const meta =
+                  value === "All"
+                    ? { icon: Layers, tone: "brand" as const }
+                    : value === "InProgress"
+                      ? { icon: PlayCircle, tone: "emerald" as const }
+                      : value === "Upcoming"
+                        ? { icon: Clock, tone: "amber" as const }
+                        : { icon: CheckCircle2, tone: "slate" as const };
+                return {
+                  key: value,
+                  label:
+                    value === "All"
+                      ? tr("hopeRep:allClasses")
+                      : hopeClassStatus(value),
+                  icon: meta.icon,
+                  tone: meta.tone,
+                };
+              },
+            )}
+            onChange={(value) =>
+              change({ status: value === "All" ? null : value })
+            }
+          />
           {data ? (
             <p role="status" className="text-xs font-semibold text-ink-muted">
               {tr("hopeRep:classesFound", { count: totalCount })}
@@ -596,7 +606,7 @@ export default function HopeSchoolClassesPage() {
               value={filters.search}
               onChange={(e) => change({ search: e.target.value })}
               placeholder={tr("hopeRep:classesSearch")}
-              className="h-10 w-full rounded-xl border border-line bg-white pl-9 pr-8 text-xs font-medium text-ink placeholder:text-ink-subtle shadow-2xs focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-100"
+              className="h-10 w-full rounded-xl border border-line bg-surface pl-9 pr-8 text-xs font-medium text-ink placeholder:text-ink-subtle shadow-2xs focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-500/20"
             />
             {filters.search ? (
               <button

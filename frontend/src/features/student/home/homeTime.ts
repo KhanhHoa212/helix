@@ -59,6 +59,53 @@ export function shortDayMonth(dateKey: string) {
   return `${dateKey.slice(8, 10)}/${dateKey.slice(5, 7)}`;
 }
 
+export function shortMonthLabel(dateKey: string) {
+  const monthNum = Number(dateKey.slice(5, 7));
+  if (getLanguage().startsWith("vi")) {
+    return `Th ${monthNum}`;
+  }
+  return new Intl.DateTimeFormat("en-US", {
+    month: "short",
+    timeZone: "UTC",
+  }).format(new Date(`${dateKey}T00:00:00Z`));
+}
+
+export interface RelativeDayLabels {
+  today: string;
+  tomorrow: string;
+  yesterday: string;
+}
+
+/** Concise student-friendly date: "Today" / "Tomorrow" / "Yesterday" or "DD/MM/YYYY" (or "DD/MM"). */
+export function compactDate(
+  dateKey: string,
+  now: number,
+  labels: RelativeDayLabels,
+  includeYear = true,
+) {
+  const todayKey = vnDateKey(now);
+  const diff = daysBetween(todayKey, dateKey);
+  if (diff === 0) return labels.today;
+  if (diff === 1) return labels.tomorrow;
+  if (diff === -1) return labels.yesterday;
+  if (!includeYear) return shortDayMonth(dateKey);
+  return `${dateKey.slice(8, 10)}/${dateKey.slice(5, 7)}/${dateKey.slice(0, 4)}`;
+}
+
+/** Concise date + 24h time for deadlines and submissions in Vietnam timezone. */
+export function compactDateTime(
+  iso: string | null | undefined,
+  now: number,
+  labels: RelativeDayLabels,
+) {
+  if (!iso) return "";
+  const ms = Date.parse(iso);
+  if (Number.isNaN(ms)) return "";
+  const dateKey = vnDateKey(ms);
+  const day = compactDate(dateKey, now, labels, true);
+  return `${day} · ${vnTime(ms)}`;
+}
+
 export function weekdayLabel(dateKey: string, style: "short" | "long") {
   return new Intl.DateTimeFormat(getLanguage(), {
     weekday: style,

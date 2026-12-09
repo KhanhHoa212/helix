@@ -121,9 +121,9 @@ export default function ClassOverviewTab({
 
   if (state.closed)
     return (
-      <div className="space-y-4 p-4 sm:p-6">
+      <div className="space-y-4">
         <section
-          className="rounded-2xl border border-line/70 bg-white p-5 sm:p-6"
+          className="rounded-2xl border border-line bg-surface p-5 sm:p-6"
           aria-label={t("academic:classOverview.historyAria")}
         >
           <div className="flex flex-wrap items-start justify-between gap-4">
@@ -193,10 +193,10 @@ export default function ClassOverviewTab({
     );
 
   return (
-    <div className="space-y-4 p-4 sm:p-6">
+    <div className="space-y-4">
       {state.context === "preparation" && (
         <section
-          className="overflow-hidden rounded-2xl border border-line/70 bg-white"
+          className="overflow-hidden rounded-2xl border border-line bg-surface"
           aria-label={t("academic:classOverview.preparationAria")}
         >
           <div className="flex flex-wrap items-start justify-between gap-4 bg-brand-50/60 p-5">
@@ -312,7 +312,7 @@ export default function ClassOverviewTab({
       >
         {showTimetable && (
           <aside
-            className="min-w-0 rounded-2xl border border-line/70 bg-white p-4"
+            className="min-w-0 rounded-2xl border border-line bg-surface p-4"
             aria-label={t("academic:classOverview.progress")}
           >
             <h2 className="text-sm font-semibold text-ink">
@@ -326,7 +326,9 @@ export default function ClassOverviewTab({
                 })}
               </span>
               {progress !== null && (
-                <span className="tabular-nums">{progress}%</span>
+                <span className="font-semibold tabular-nums text-ink">
+                  {progress}%
+                </span>
               )}
             </div>
             <div
@@ -335,16 +337,13 @@ export default function ClassOverviewTab({
               aria-valuemin={0}
               aria-valuemax={100}
               aria-valuenow={progress ?? 0}
-              className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-slate-100"
+              className="mt-2 h-2 overflow-hidden rounded-full bg-slate-100"
             >
               <div
                 className="h-full rounded-full bg-brand-600"
                 style={{ width: `${progress ?? 0}%` }}
               />
             </div>
-            <p className="mt-2 text-[11px] leading-relaxed text-ink-subtle">
-              {t("academic:classOverview.progressHint")}
-            </p>
             {upcoming.length > 1 && (
               <div className="mt-4 border-t border-line pt-3">
                 <h3 className="mb-1 text-xs font-semibold text-ink-muted">
@@ -362,14 +361,14 @@ export default function ClassOverviewTab({
                         aria-hidden="true"
                       />
                       <span className="min-w-0">
-                        <span className="block truncate text-xs font-semibold text-ink">
+                        <span className="block truncate text-sm font-semibold text-ink">
                           {sessionDay(session.sessionDate, {
                             weekday: "short",
                             day: "numeric",
                             month: "short",
                           })}
                         </span>
-                        <span className="block truncate text-[11px] text-ink-muted">
+                        <span className="block truncate text-xs text-ink-muted">
                           {session.startTime.slice(0, 5)}–
                           {session.endTime.slice(0, 5)}
                           {session.mentorName ? ` · ${session.mentorName}` : ""}
@@ -382,7 +381,7 @@ export default function ClassOverviewTab({
             )}
             <button
               type="button"
-              className="mt-3 inline-flex min-h-9 w-full items-center justify-center gap-2 rounded-lg border border-line bg-white px-3 text-xs font-medium text-ink transition-colors hover:border-brand-600 hover:bg-brand-600 hover:text-white"
+              className="mt-3 inline-flex min-h-9 w-full items-center justify-center gap-2 rounded-xl border border-line-dark bg-surface px-3 text-xs font-semibold text-ink transition-colors hover:border-brand-600 hover:bg-brand-600 hover:text-white"
               onClick={onSwitchToSessions}
             >
               {t("academic:classOverview.allSessions")}
@@ -394,7 +393,7 @@ export default function ClassOverviewTab({
         <div className="min-w-0 space-y-4">
           {showTimetable && (
             <section
-              className="min-w-0 overflow-hidden rounded-2xl border border-line/70 bg-white"
+              className="min-w-0 overflow-hidden rounded-2xl border border-line bg-surface"
               aria-label={t("academic:classOverview.next")}
             >
               {next ? (
@@ -566,7 +565,7 @@ export default function ClassOverviewTab({
           )}
           {!showTimetable && (
             <section
-              className="rounded-2xl border border-line/70 bg-white p-4"
+              className="rounded-2xl border border-line bg-surface p-5"
               aria-label={t("academic:classOverview.roster")}
             >
               <div className="flex items-start justify-between gap-3">
@@ -617,7 +616,7 @@ function FactTile({
   action?: ReactNode;
 }) {
   return (
-    <div className="flex min-w-0 items-start gap-3 rounded-xl border border-line bg-slate-50/60 px-4 py-3">
+    <div className="flex min-w-0 items-start gap-3 rounded-xl border border-line bg-surface-muted/45 px-4 py-3">
       <Icon
         size={16}
         className="mt-0.5 shrink-0 text-ink-muted"

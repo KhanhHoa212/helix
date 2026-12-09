@@ -583,7 +583,7 @@ export function MaterialLibraryBrowser({
                             aria-label={t("materials:deleteFolderAction", {
                               name: folder.name,
                             })}
-                            className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-rose-500/10 text-rose-700 hover:bg-rose-500/15 transition-colors"
+                            className="flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-line-dark bg-surface text-ink-muted transition-colors hover:border-rose-200 hover:bg-rose-500/10 hover:text-rose-700"
                           >
                             <Trash2 className="w-4 h-4" />
                           </button>

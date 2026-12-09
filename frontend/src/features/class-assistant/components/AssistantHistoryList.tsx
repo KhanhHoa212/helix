@@ -80,13 +80,13 @@ export default function AssistantHistoryList({
 
   if (history.isPending)
     return (
-      <div className="flex flex-1 items-center justify-center bg-gradient-to-b from-brand-50/40 via-slate-50/40 to-white">
+      <div className="flex flex-1 items-center justify-center bg-surface">
         <LoadingState label={t("history.loading")} />
       </div>
     );
   if (history.isError)
     return (
-      <div className="flex flex-1 items-center justify-center bg-gradient-to-b from-brand-50/40 via-slate-50/40 to-white">
+      <div className="flex flex-1 items-center justify-center bg-surface p-4">
         <ErrorState
           error={normalizeApiError(history.error)}
           onRetry={() => void history.refetch()}
@@ -95,19 +95,19 @@ export default function AssistantHistoryList({
     );
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col bg-gradient-to-b from-brand-50/35 via-slate-50/40 to-white">
+    <div className="flex min-h-0 flex-1 flex-col bg-surface">
       {items.length === 0 ? (
         <div className="grid flex-1 place-content-center place-items-center gap-2 p-8 text-center">
-          <DolphinMascot size={74} mood="sleepy" />
-          <h3 className="m-0 text-sm font-bold text-brand-950">
+          <DolphinMascot size={56} mood="sleepy" />
+          <h3 className="m-0 text-sm font-semibold text-ink">
             {t("history.emptyTitle")}
           </h3>
-          <p className="m-0 max-w-[280px] text-xs leading-relaxed text-ink-muted">
+          <p className="m-0 max-w-[260px] text-xs leading-relaxed text-ink-muted">
             {t("history.emptyDescription")}
           </p>
         </div>
       ) : (
-        <ul className="m-0 flex-1 list-none space-y-2 overflow-y-auto overscroll-contain p-3">
+        <ul className="m-0 flex-1 list-none space-y-1.5 overflow-y-auto overscroll-contain p-3">
           {items.map((item) => {
             const isCompleted = item.status === "Completed";
             const isActive = item.id === currentId;
@@ -115,25 +115,25 @@ export default function AssistantHistoryList({
               <li
                 key={item.id}
                 className={cn(
-                  "flex items-center gap-1 rounded-2xl border pr-2 transition-all duration-150",
+                  "flex items-center gap-1 rounded-xl border pr-2 transition-colors",
                   isActive
-                    ? "border-brand-300 bg-brand-50/60 shadow-[0_2px_10px_rgb(13_121_199_/_0.08)]"
-                    : "border-slate-200/80 bg-white hover:border-brand-200 hover:bg-brand-50/25 hover:shadow-2xs",
+                    ? "border-brand-300 bg-brand-50/60"
+                    : "border-line bg-surface hover:bg-surface-hover/60",
                 )}
               >
                 <button
                   type="button"
                   onClick={() => onOpen(item.id)}
                   aria-current={isActive ? "true" : undefined}
-                  className="flex min-w-0 flex-1 cursor-pointer items-start gap-3 rounded-l-2xl px-3.5 py-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-600"
+                  className="flex min-w-0 flex-1 cursor-pointer items-start gap-3 rounded-l-xl px-3 py-2.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-600"
                 >
                   <span
                     aria-hidden="true"
                     className={cn(
-                      "mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-xl border",
+                      "mt-0.5 grid size-8 shrink-0 place-items-center rounded-lg",
                       isCompleted
-                        ? "border-[#cbe8d7] bg-[#f2fbf6] text-[var(--green-700)]"
-                        : "border-brand-200/80 bg-brand-50/80 text-brand-700",
+                        ? "bg-emerald-500/15 text-emerald-700"
+                        : "bg-brand-50 text-brand-700",
                     )}
                   >
                     {isCompleted ? (
@@ -143,10 +143,10 @@ export default function AssistantHistoryList({
                     )}
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm font-bold text-brand-950">
+                    <span className="block truncate text-sm font-semibold text-ink">
                       {item.title ?? t("history.untitled")}
                     </span>
-                    <span className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-ink-muted tabular-nums">
+                    <span className="mt-1 flex flex-wrap items-center gap-1.5 text-xs tabular-nums text-ink-muted">
                       <Badge tone={isCompleted ? "success" : "info"}>
                         {t(
                           isCompleted
@@ -168,7 +168,7 @@ export default function AssistantHistoryList({
                     title: item.title ?? t("history.untitled"),
                   })}
                   title={t("history.deleteShort")}
-                  className="grid h-8 w-8 shrink-0 cursor-pointer place-items-center rounded-xl text-ink-subtle transition-colors hover:bg-[#fff7f6] hover:text-[var(--red-700)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600"
+                  className="grid size-8 shrink-0 cursor-pointer place-items-center rounded-lg text-ink-subtle transition-colors hover:bg-rose-500/10 hover:text-rose-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600"
                 >
                   <Trash2 size={15} aria-hidden="true" />
                 </button>
@@ -185,7 +185,7 @@ export default function AssistantHistoryList({
         onChange={setPage}
         disabled={history.isFetching}
         hideOnSinglePage
-        className="border-t border-brand-100 bg-white px-3 py-2"
+        className="border-t border-line bg-surface px-3 py-2"
       />
       <ConfirmDialog
         open={toDelete !== null}

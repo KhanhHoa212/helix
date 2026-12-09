@@ -243,5 +243,6 @@ public class UpdateSessionScheduleCommandHandler : IRequestHandler<UpdateSession
         session.RecordingLink,
         session.Notes,
         session.CreatedAt,
-        session.UpdatedAt);
+        session.UpdatedAt,
+        HasMeetingLink: session.Status != SessionStatus.Cancelled && !string.IsNullOrWhiteSpace(session.MeetingLink));
 }

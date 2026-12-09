@@ -100,7 +100,7 @@ export default function ScheduleEditor({
               "h-8 min-w-9 rounded-lg border px-2 text-xs font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600",
               days.includes(day)
                 ? "border-brand-600 bg-brand-600 text-white"
-                : "border-line bg-white text-ink-muted hover:bg-slate-100",
+                : "border-line bg-surface text-ink-muted hover:bg-surface-hover hover:text-ink",
             )}
           >
             {t(`days.short.${day}`)}

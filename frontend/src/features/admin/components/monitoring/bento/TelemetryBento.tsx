@@ -179,12 +179,12 @@ export function BentoHeader({
   children?: ReactNode;
 }) {
   return (
-    <header className="flex flex-col gap-3 pt-1 lg:flex-row lg:items-end lg:justify-between">
+    <header className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
       <div className="min-w-0 space-y-1">
         <div className="flex items-center justify-between gap-3">
           <div className="min-w-0 space-y-1">
             <div className="flex flex-wrap items-center gap-2">{pill}</div>
-            <h1 className="m-0 text-xl font-bold tracking-tight text-ink sm:text-[22px]">
+            <h1 className="m-0 text-2xl font-bold leading-tight tracking-tight text-ink">
               {title}
             </h1>
           </div>

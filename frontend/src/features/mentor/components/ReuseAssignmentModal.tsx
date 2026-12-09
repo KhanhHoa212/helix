@@ -10,7 +10,7 @@ import { useTranslation } from "@/shared/i18n";
 
 import { useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Copy } from "lucide-react";
+import { BookOpen, Copy, Search } from "lucide-react";
 import { Button, Field, Modal } from "@/components/ui";
 import Pagination from "@/components/common/Pagination";
 import { ErrorState, SkeletonState } from "@/components/common/AsyncStates";
@@ -196,7 +196,9 @@ export default function ReuseAssignmentModal({
           maxResubmissionCount:
             original?.maxResubmissionCount ?? result.maxResubmissionCount,
           showScoreImmediately:
-            original?.showScoreImmediately ?? result.showScoreImmediately ?? true,
+            original?.showScoreImmediately ??
+            result.showScoreImmediately ??
+            true,
           showFeedbackImmediately:
             original?.showFeedbackImmediately ??
             result.showFeedbackImmediately ??
@@ -275,25 +277,25 @@ export default function ReuseAssignmentModal({
             void copy();
           }}
         >
-          <div className="rounded-lg border border-line bg-surface-muted p-4">
-            <p className="text-xs text-ink-muted">
-              {mentorText("copyingFrom")}
-            </p>
-            <p className="mt-1 break-words text-sm font-semibold [overflow-wrap:anywhere]">
-              {source.title}
-            </p>
-            <p className="mt-1 text-xs text-ink-muted">
-              {source.skillAreaName}
-              {"className" in source
-                ? ` · ${source.className}`
-                : mentorText("previouslySavedExercise")}
-            </p>
+          <div className="flex items-start gap-3 rounded-2xl border border-brand-200/80 bg-brand-50/50 p-4">
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand-600 text-white">
+              <BookOpen className="h-5 w-5" aria-hidden="true" />
+            </span>
+            <div className="min-w-0">
+              <p className="text-xs font-medium text-brand-700">
+                {mentorText("copyingFrom")}
+              </p>
+              <p className="mt-0.5 break-words text-base font-bold text-ink [overflow-wrap:anywhere]">
+                {source.title}
+              </p>
+              <p className="mt-0.5 text-xs text-ink-muted">
+                {source.skillAreaName}
+                {"className" in source
+                  ? ` · ${source.className}`
+                  : mentorText("previouslySavedExercise")}
+              </p>
+            </div>
           </div>
-          <p className="text-sm text-ink-muted">
-            {mentorText(
-              "questionsAndTheirSourceDocumentAreCopiedStudentWorkGradesAndExtra",
-            )}{" "}
-          </p>
           {options.isPending ? (
             <p role="status">{mentorText("loadingYourClasses")}</p>
           ) : options.isError ? (
@@ -433,18 +435,26 @@ export default function ReuseAssignmentModal({
         </form>
       ) : (
         <div className="space-y-4">
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid gap-3 sm:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)]">
             <Field label={mentorText("findAnExercise")}>
-              <input
-                type="search"
-                aria-label={mentorText("findAnExercise")}
-                value={search}
-                onChange={(event) => {
-                  setSearch(event.target.value);
-                  setPage(1);
-                }}
-                placeholder={mentorText("searchByTitle")}
-              />
+              <div className="relative">
+                <Search
+                  size={16}
+                  aria-hidden="true"
+                  className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-muted"
+                />
+                <input
+                  type="search"
+                  aria-label={mentorText("findAnExercise")}
+                  value={search}
+                  onChange={(event) => {
+                    setSearch(event.target.value);
+                    setPage(1);
+                  }}
+                  placeholder={mentorText("searchByTitle")}
+                  className="pl-10"
+                />
+              </div>
             </Field>
             <Field label={mentorText("source")}>
               <select
@@ -473,20 +483,14 @@ export default function ReuseAssignmentModal({
             />
           ) : (
             <>
-              <p className="text-sm text-ink-muted">
-                {mentorText(
-                  "chooseAnOnlineExerciseWithSavedQuestionsFileSubmissionOnlyAssignmentsCannot",
-                )}{" "}
-              </p>
               {!list.data?.items.length ? (
-                <p
-                  role="status"
-                  className="py-6 text-center text-sm text-ink-muted"
-                >
-                  {mentorText("noExercisesFoundTryAnotherSearchOrSource")}{" "}
-                </p>
+                <div className="rounded-2xl border border-dashed border-line bg-surface-muted/40 py-8 text-center">
+                  <p role="status" className="text-sm text-ink-muted">
+                    {mentorText("noExercisesFoundTryAnotherSearchOrSource")}
+                  </p>
+                </div>
               ) : (
-                <ul className="divide-y divide-line rounded-lg border border-line">
+                <ul className="space-y-2.5">
                   {list.data.items.map((item) => {
                     const available =
                       "hasInteractiveExercise" in item
@@ -495,35 +499,43 @@ export default function ReuseAssignmentModal({
                     return (
                       <li
                         key={item.id}
-                        className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between"
+                        className="group flex flex-col gap-3 rounded-2xl border border-line bg-surface p-4 transition-colors hover:border-brand-300 hover:bg-surface-hover/50 sm:flex-row sm:items-center sm:justify-between"
                       >
-                        <div className="min-w-0">
-                          <p className="break-words text-sm font-semibold [overflow-wrap:anywhere]">
-                            {item.title}
-                          </p>
-                          <p className="mt-1 text-xs text-ink-muted">
-                            {item.skillAreaName}
-                            {"className" in item
-                              ? ` · ${item.className}`
-                              : mentorText("statusSuffix", {
-                                  status: mentorStatus(item.status),
-                                })}
-                          </p>
-                          {!available && (
-                            <p className="mt-1 text-xs text-ink-muted">
-                              {mentorText(
-                                "noSavedOnlineExerciseAvailable",
-                              )}{" "}
+                        <div className="flex min-w-0 items-center gap-3">
+                          <span
+                            className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-700"
+                            aria-hidden="true"
+                          >
+                            <BookOpen className="h-5 w-5" />
+                          </span>
+                          <div className="min-w-0">
+                            <p className="break-words text-sm font-bold text-ink [overflow-wrap:anywhere]">
+                              {item.title}
                             </p>
-                          )}
+                            <p className="mt-0.5 text-xs text-ink-muted">
+                              {item.skillAreaName}
+                              {"className" in item
+                                ? ` · ${item.className}`
+                                : mentorText("statusSuffix", {
+                                    status: mentorStatus(item.status),
+                                  })}
+                            </p>
+                            {!available && (
+                              <p className="mt-1 text-xs font-medium text-amber-700">
+                                {mentorText("noSavedOnlineExerciseAvailable")}
+                              </p>
+                            )}
+                          </div>
                         </div>
                         <Button
-                          variant="secondary"
+                          variant={available ? "primary" : "secondary"}
+                          size="sm"
                           icon={Copy}
                           disabled={!available}
+                          className="h-9 shrink-0 rounded-xl"
                           onClick={() => choose(item)}
                         >
-                          {mentorText("useExercise")}{" "}
+                          {mentorText("useExercise")}
                         </Button>
                       </li>
                     );

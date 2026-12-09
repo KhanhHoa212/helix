@@ -166,7 +166,7 @@ public sealed class GeminiClassAssistantAgentTests
         // Verify Request 1 normalized history alternation and declared tools.
         var req1 = httpHandler.RequestBodies[0].RootElement;
         Assert.True(req1.TryGetProperty("tools", out var toolsEl));
-        Assert.Equal(7, toolsEl[0].GetProperty("functionDeclarations").GetArrayLength());
+        Assert.Equal(9, toolsEl[0].GetProperty("functionDeclarations").GetArrayLength());
         var req1Contents = req1.GetProperty("contents");
         Assert.Equal(1, req1Contents.GetArrayLength());
         Assert.Equal("user", req1Contents[0].GetProperty("role").GetString());

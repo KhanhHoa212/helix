@@ -33,6 +33,14 @@ export function hasOnlineMeeting(link: string | null | undefined): boolean {
   }
 }
 
+export function isOnlineSession(
+  session: Pick<Session, "meetingLink" | "hasMeetingLink">,
+): boolean {
+  return (
+    Boolean(session.hasMeetingLink) || hasOnlineMeeting(session.meetingLink)
+  );
+}
+
 export function buildTimetableRows(
   slots: TimetableSlot[],
   sessions: Session[],

@@ -1173,9 +1173,9 @@ export function QuestionBankWorkspacePage() {
   return (
     <CatalogLookupContext.Provider value={lookups}>
       {/* Cloned floating-card shell matching Mentor TeachingWorkspacePage */}
-      <div className="flex h-full min-h-0 w-full flex-col overflow-y-auto bg-transparent">
-        {/* ─── 1. Floating Transparent Top Bar on Canvas ─── */}
-        <header className="relative z-30 shrink-0 px-4 py-2 sm:px-5 lg:px-6">
+      <div className="flex h-full min-h-0 w-full flex-col overflow-y-auto bg-transparent px-4 sm:px-6 lg:px-[clamp(22px,3.2vw,52px)]">
+        {/* ─── 1. Unified Page Header aligned to AppShell margins ─── */}
+        <header className="relative z-30 mx-auto w-full max-w-[1480px] shrink-0 pb-3 pt-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
             {/* Left: Breadcrumb + Bank Switcher Title + Inline Stat */}
             <div className="min-w-0">
@@ -1201,7 +1201,7 @@ export function QuestionBankWorkspacePage() {
                 className="relative flex min-w-0 flex-wrap items-center gap-2.5"
                 ref={bankSwitcherRef}
               >
-                <h1 className="min-w-0 break-words text-xl font-semibold text-ink">
+                <h1 className="m-0 min-w-0 break-words text-2xl font-bold leading-tight tracking-tight text-ink">
                   {bankTitle}
                 </h1>
                 <button
@@ -1209,7 +1209,7 @@ export function QuestionBankWorkspacePage() {
                   onClick={() => setBankSwitcherOpen((prev) => !prev)}
                   aria-label={t("assessments:catalog.bankSwitchLabel")}
                   aria-expanded={bankSwitcherOpen}
-                  className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg text-ink-muted transition-colors hover:bg-white hover:text-ink"
+                  className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg text-ink-muted transition-colors hover:bg-surface hover:text-ink"
                 >
                   <ChevronsUpDown className="size-4" />
                 </button>
@@ -1217,7 +1217,7 @@ export function QuestionBankWorkspacePage() {
                 {bankSwitcherOpen && (
                   <div
                     role="menu"
-                    className="absolute left-0 top-full z-50 mt-1.5 w-80 max-w-[calc(100vw-32px)] rounded-xl border border-line/90 bg-white p-2 shadow-xl ring-1 ring-slate-900/5"
+                    className="absolute left-0 top-full z-50 mt-1.5 w-80 max-w-[calc(100vw-32px)] rounded-xl border border-line bg-surface p-2 shadow-xl ring-1 ring-slate-900/5"
                   >
                     <div className="flex items-center justify-between px-2 py-1 text-xs font-semibold text-ink-muted">
                       <span>{t("assessments:catalog.title")}</span>
@@ -1298,7 +1298,7 @@ export function QuestionBankWorkspacePage() {
                 onClick={() => void refreshCatalogQueries()}
                 aria-label={t("common:actions.refresh")}
                 title={t("common:actions.refresh")}
-                className="inline-flex size-9 shrink-0 items-center justify-center rounded-xl border border-line/70 bg-white/80 text-ink-muted transition-colors hover:bg-white hover:text-brand-700"
+                className="inline-flex size-9 shrink-0 items-center justify-center rounded-xl border border-line bg-surface text-ink-muted transition-colors hover:border-brand-300 hover:text-brand-700"
               >
                 <RotateCcw
                   className={cn(
@@ -1313,11 +1313,11 @@ export function QuestionBankWorkspacePage() {
 
         {/* ─── 2. Collapsed Left Panel Re-Open Bar ─── */}
         {!panelOpen && activeTab !== "settings" && (
-          <div className="mx-4 mb-3 sm:mx-5 lg:mx-6">
+          <div className="mx-auto mb-3 w-full max-w-[1480px]">
             <Button
               variant="secondary"
               size="sm"
-              className="w-full justify-between bg-white min-[900px]:w-auto"
+              className="w-full justify-between bg-surface min-[900px]:w-auto"
               onClick={() => setPanelOpen(true)}
             >
               <span className="inline-flex items-center gap-2">
@@ -1332,11 +1332,11 @@ export function QuestionBankWorkspacePage() {
           </div>
         )}
 
-        {/* ─── 3. 2-Column Floating Rounded-2xl Cards over Sky-Blue Grid Canvas ─── */}
-        <div className="mx-4 mb-5 flex min-w-0 flex-1 flex-col items-start gap-3 sm:mx-5 lg:mx-6 min-[900px]:flex-row">
+        {/* ─── 3. 2-Column Floating Rounded-2xl Cards aligned to AppShell margins ─── */}
+        <div className="mx-auto mb-6 flex w-full max-w-[1480px] min-w-0 flex-1 flex-col items-start gap-4 min-[900px]:flex-row">
           {/* Left Sticky Floating Card */}
           {panelOpen && activeTab !== "settings" && (
-            <div className="flex w-full shrink-0 flex-col self-start rounded-2xl border border-line/70 bg-white min-[900px]:sticky min-[900px]:top-3 min-[900px]:max-h-[calc(100dvh-76px)] min-[900px]:w-64 min-[900px]:overflow-hidden min-[1200px]:w-[272px]">
+            <div className="flex w-full shrink-0 flex-col self-start rounded-2xl border border-line bg-surface min-[900px]:sticky min-[900px]:top-3 min-[900px]:max-h-[calc(100dvh-76px)] min-[900px]:w-64 min-[900px]:overflow-hidden min-[1200px]:w-[272px]">
               <div className="flex shrink-0 items-center justify-between gap-2 px-4 pb-2 pt-3">
                 <h2 className="text-sm font-semibold text-ink">
                   {t("assessments:catalog.navTitle")}
@@ -1396,10 +1396,10 @@ export function QuestionBankWorkspacePage() {
             </div>
           )}
 
-          {/* Right Floating Main White Card */}
-          <div className="flex w-full min-w-0 flex-1 flex-col overflow-clip rounded-2xl border border-line/70 bg-white">
+          {/* Right Floating Main Card */}
+          <div className="flex w-full min-w-0 flex-1 flex-col overflow-clip rounded-2xl border border-line bg-surface">
             {/* Card Top Bar */}
-            <div className="shrink-0 bg-white px-4 pt-4 sm:px-5">
+            <div className="shrink-0 bg-surface px-4 pt-4 sm:px-5">
               <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                 <div className="flex min-w-0 flex-1 items-start gap-3">
                   {/* Square Soft-Blue Context Badge */}

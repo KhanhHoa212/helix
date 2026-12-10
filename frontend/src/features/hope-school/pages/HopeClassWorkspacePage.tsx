@@ -1,11 +1,4 @@
-import {
-  Suspense,
-  lazy,
-  useEffect,
-  useRef,
-  useState,
-  type ComponentType,
-} from "react";
+import { Suspense, lazy, useEffect, useRef, useState } from "react";
 import {
   keepPreviousData,
   useQuery,
@@ -44,6 +37,10 @@ import {
   ErrorState,
   LoadingState,
 } from "@/components/common/AsyncStates";
+import {
+  SectionPillTabs,
+  type SectionPillItem,
+} from "@/components/common/SectionPillTabs";
 import { useAuth } from "@/features/auth/AuthContext";
 import { hopeSchoolApi } from "../api/hopeSchoolApi";
 import { formatTimeRange } from "../reportFormat";
@@ -157,7 +154,7 @@ function SessionView({
 
   return (
     <div className="flex min-w-0 flex-1 flex-col">
-      <div className="shrink-0 bg-white px-4 pt-4">
+      <div className="shrink-0 border-b border-line/70 bg-surface px-5 pt-4">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="flex w-full min-w-0 items-start gap-3 sm:w-auto sm:flex-1">
             <div
@@ -231,7 +228,7 @@ function SessionView({
               title={tr("hopeRep:previousLesson")}
               disabled={!previous}
               onClick={() => previous && onOpen(previous.sessionId)}
-              className="grid size-8 place-items-center rounded-lg border border-line text-ink-muted hover:bg-slate-50 disabled:opacity-35"
+              className="grid size-8 place-items-center rounded-lg border border-line text-ink-muted hover:bg-surface-hover disabled:opacity-35"
             >
               <ChevronLeft className="size-4" />
             </button>
@@ -241,7 +238,7 @@ function SessionView({
               title={tr("hopeRep:nextLessonButton")}
               disabled={!next}
               onClick={() => next && onOpen(next.sessionId)}
-              className="grid size-8 place-items-center rounded-lg border border-line text-ink-muted hover:bg-slate-50 disabled:opacity-35"
+              className="grid size-8 place-items-center rounded-lg border border-line text-ink-muted hover:bg-surface-hover disabled:opacity-35"
             >
               <ChevronRight className="size-4" />
             </button>
@@ -279,7 +276,7 @@ function SessionView({
         </nav>
       </div>
 
-      <div className="min-w-0 p-4" data-slot-id={slot?.sessionId}>
+      <div className="min-w-0 p-5" data-slot-id={slot?.sessionId}>
         {tab === "overview" ? <SessionOverviewPanel session={session} /> : null}
         {tab === "attendance" ? (
           <SessionAttendancePanel
@@ -371,23 +368,6 @@ export default function HopeClassWorkspacePage() {
       { replace: true },
     );
   }, [view, sessionId, pinned, classId, tab, navigate]);
-
-  // On narrow screens the view switcher scrolls sideways: keep the open view visible
-  // (e.g. Results, the last one, opened from a link). Only the switcher scrolls, not the page.
-  // Counts arriving later widen the buttons, so it re-runs when they load.
-  const viewsNavRef = useRef<HTMLElement>(null);
-  const materialsCount = materials.data?.length;
-  const assignmentsCount = assignments.data?.length;
-  useEffect(() => {
-    const nav = viewsNavRef.current;
-    const active = nav?.querySelector<HTMLElement>('[aria-current="page"]');
-    if (!nav || !active) return;
-    const navBox = nav.getBoundingClientRect();
-    const box = active.getBoundingClientRect();
-    if (box.left < navBox.left) nav.scrollLeft -= navBox.left - box.left;
-    else if (box.right > navBox.right)
-      nav.scrollLeft += box.right - navBox.right;
-  }, [view, sessionsKnown, materialsCount, assignmentsCount]);
 
   // The React Compiler memoizes these handlers; no manual useMemo needed.
   const actions: StudentRowActions = {
@@ -485,34 +465,33 @@ export default function HopeClassWorkspacePage() {
   }
 
   const counted = sessions.filter((s) => s.status !== "Cancelled");
-  const views: {
-    mode: View;
-    label: string;
-    icon: ComponentType<{ className?: string }>;
-    count: number | undefined;
-  }[] = [
+  const workspaceTabs: ReadonlyArray<SectionPillItem<View>> = [
     {
-      mode: "session",
+      key: "session",
       label: tr("hopeRep:viewSlots"),
       icon: Calendar,
+      tone: "brand",
       count: counted.length,
     },
     {
-      mode: "materials",
+      key: "materials",
       label: tr("hopeRep:viewMaterials"),
       icon: Folder,
+      tone: "sky",
       count: materials.data?.length,
     },
     {
-      mode: "assignments",
+      key: "assignments",
       label: tr("hopeRep:viewAssignments"),
       icon: BookOpen,
+      tone: "amber",
       count: assignments.data?.length,
     },
     {
-      mode: "results",
+      key: "results",
       label: tr("hopeRep:viewResults"),
       icon: BarChart3,
+      tone: "emerald",
       count: card.hopeStudents,
     },
   ];
@@ -529,19 +508,19 @@ export default function HopeClassWorkspacePage() {
       data-workspace-scroll
       className="flex h-full min-h-0 w-full flex-col overflow-y-auto bg-transparent"
     >
-      <header className="relative z-40 shrink-0 px-4 py-2 sm:px-5 lg:px-6">
-        <div className="flex flex-wrap items-center justify-between gap-4">
+      <header className="relative z-40 shrink-0 space-y-3 px-4 pb-3 pt-3 sm:px-5 lg:px-6">
+        <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
-            <div className="mb-1.5 flex min-w-0 items-center gap-2 text-xs text-ink-muted">
+            <div className="mb-1 flex min-w-0 items-center gap-1.5 text-xs font-medium text-ink-muted">
               <Link
                 to="/hope-school-rep/classes"
                 aria-label={tr("hopeRep:classesTitle")}
-                className="inline-flex min-h-6 shrink-0 items-center gap-1 hover:text-brand-700"
+                className="inline-flex min-h-6 shrink-0 items-center gap-1 transition-colors hover:text-brand-700"
               >
-                <ChevronLeft className="size-4" />
+                <ChevronLeft className="size-3.5" />
                 {tr("hopeRep:classesTitle")}
               </Link>
-              <span aria-hidden="true">/</span>
+              <span aria-hidden="true">·</span>
               <span className="truncate">{card.courseName}</span>
             </div>
             <ClassSwitcher
@@ -550,69 +529,40 @@ export default function HopeClassWorkspacePage() {
               className={card.className}
               onSelect={openClass}
             >
-              <span className="inline-flex items-center gap-1.5 text-xs text-ink-muted">
-                <Users className="size-4" />
+              <span className="inline-flex items-center gap-1 rounded-full border border-line bg-surface px-2.5 py-0.5 text-xs font-medium tabular-nums text-ink-muted">
+                <Users className="size-3.5" aria-hidden="true" />
                 {tr("hopeRep:classSizeValue", {
                   active: card.activeEnrollments,
                   capacity: card.capacity,
                 })}
               </span>
-              <span className="text-xs text-ink-muted">
+              <span className="inline-flex items-center rounded-full bg-brand-50 px-2.5 py-0.5 text-xs font-semibold tabular-nums text-brand-700">
                 {tr("hopeRep:hopeCount", { count: card.hopeStudents })}
               </span>
             </ClassSwitcher>
           </div>
-          <div className="flex min-w-0 max-w-full items-center gap-2">
-            <nav
-              ref={viewsNavRef}
-              aria-label={tr("hopeRep:workspaceViews")}
-              className="flex min-w-0 items-center gap-1 overflow-x-auto rounded-xl border border-line bg-white p-1"
-            >
-              {views.map(({ mode, label, icon: Icon, count }) => (
-                <button
-                  type="button"
-                  key={mode}
-                  onClick={() => openView(mode)}
-                  aria-current={view === mode ? "page" : undefined}
-                  className={cn(
-                    "inline-flex min-h-9 min-w-0 shrink-0 items-center gap-2 rounded-lg px-2 text-xs transition-colors sm:px-3",
-                    view === mode
-                      ? "bg-brand-50 font-semibold text-brand-800"
-                      : "text-ink-muted hover:bg-slate-100",
-                  )}
-                >
-                  <Icon className="size-4 shrink-0" />
-                  <span>{label}</span>
-                  {count !== undefined ? (
-                    <span
-                      className={cn(
-                        "text-xs tabular-nums",
-                        view !== mode && "hidden sm:inline",
-                      )}
-                    >
-                      {formatNumber(count)}
-                    </span>
-                  ) : null}
-                </button>
-              ))}
-            </nav>
-            <button
-              type="button"
+          <div className="flex shrink-0 items-center gap-2">
+            <Button
+              variant="secondary"
+              size="sm"
+              icon={Download}
               onClick={() => void exportClass()}
               disabled={exporting}
               aria-label={tr("hopeRep:exportClass")}
               title={tr("hopeRep:exportClass")}
-              className="inline-flex min-h-10 shrink-0 items-center justify-center gap-1.5 rounded-xl border border-line bg-white px-3 text-xs font-semibold text-ink shadow-2xs hover:border-brand-300 hover:text-brand-700 disabled:opacity-50"
+              className="h-9 shrink-0 rounded-xl"
             >
-              <Download className="size-4" />
-              <span className="hidden sm:inline">
-                {exporting
-                  ? tr("hopeRep:exporting")
-                  : tr("hopeRep:exportClass")}
-              </span>
-            </button>
+              {exporting ? tr("hopeRep:exporting") : tr("hopeRep:exportClass")}
+            </Button>
           </div>
         </div>
+
+        <SectionPillTabs
+          items={workspaceTabs}
+          active={view}
+          onChange={(nextView) => openView(nextView)}
+          ariaLabel={tr("hopeRep:workspaceViews")}
+        />
       </header>
 
       <div className="flex w-full min-w-0 flex-1 flex-col bg-transparent">
@@ -696,7 +646,7 @@ export default function HopeClassWorkspacePage() {
                   aria-expanded={railOpen}
                   aria-controls="session-slots"
                   aria-label={tr("hopeRep:showSlots")}
-                  className="w-full justify-between bg-white lg:w-auto"
+                  className="w-full justify-between bg-surface lg:w-auto"
                   onClick={() => setRailOpen(true)}
                 >
                   <span className="inline-flex items-center gap-2 text-left">
@@ -729,7 +679,7 @@ export default function HopeClassWorkspacePage() {
                     )
                   }
                 />
-                <div className="flex w-full min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border border-line/70 bg-white">
+                <div className="flex w-full min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border border-line/70 bg-surface">
                   {session.isError ? (
                     <div className="p-6">
                       <ErrorState

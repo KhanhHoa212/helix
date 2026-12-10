@@ -4,13 +4,8 @@ import { mentorText } from "@/features/mentor/i18n";
 
 import React, { useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import {
-  Button,
-  DataTable,
-  PageHeader,
-  Section,
-  StatusBadge,
-} from "@/components/ui";
+import { Button, DataTable, Section, StatusBadge } from "@/components/ui";
+import { WorkspacePageHeader } from "@/components/common/WorkspacePageHeader";
 import {
   ErrorState,
   SkeletonState,
@@ -59,20 +54,16 @@ export default function ClassDetailPage() {
     );
   if (!user || item.mentor?.id !== user.id) return <UnauthorizedState />;
   return (
-    <>
-      <PageHeader
-        eyebrow={mentorText("mentorClass")}
+    <div className="space-y-5">
+      <WorkspacePageHeader
         title={item.name}
-        description={mentorText("courseEnrollment", {
-          course: item.courseName ?? "",
-          enrolled: item.activeEnrollmentsCount,
-          capacity: item.capacity,
-        })}
-        meta={<StatusBadge status={item.status || "Unknown"} />}
         actions={
-          <Button onClick={() => navigate("/mentor/session")}>
-            {mentorText("openSessionWorkspace")}{" "}
-          </Button>
+          <div className="flex items-center gap-2">
+            <StatusBadge status={item.status || "Unknown"} />
+            <Button size="sm" onClick={() => navigate("/mentor/session")}>
+              {mentorText("openSessionWorkspace")}
+            </Button>
+          </div>
         }
       />
       <Section title={mentorText("sessions")}>
@@ -115,6 +106,6 @@ export default function ClassDetailPage() {
           </>
         )}
       </Section>
-    </>
+    </div>
   );
 }

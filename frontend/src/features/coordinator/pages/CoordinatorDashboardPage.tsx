@@ -51,8 +51,8 @@ export default function CoordinatorDashboardPage() {
   };
 
   return (
-    <div className="space-y-6 pb-12" data-coordinator-overview="true">
-      {/* 1. Header with dynamic greeting and operational pulse */}
+    <div className="grid min-w-0 gap-5 pb-10" data-coordinator-overview="true">
+      {/* 1. Compact Executive Welcome Bar (zero oversized mismatched banner) */}
       <OverviewHeader
         userName={user?.fullName}
         asOf={overview.error ? undefined : overview.data?.asOfUtc}
@@ -75,18 +75,16 @@ export default function CoordinatorDashboardPage() {
         onCreateProgram={() => setCreateOpen(true)}
       />
 
-      {/* 2. Headline KPI row (4 modern cards) */}
+      {/* 2. Single Hairline-Divided 4-Column Metric Strip */}
       <OverviewKpiCards
         data={overview.error ? null : overview.data}
         loading={overview.loading && !overview.data}
         onScrollToActionCenter={scrollToActions}
       />
 
-      {/* 3. Main Operational Workspace (Asymmetrical 2 columns) */}
-      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
-        {/* Left column: Action Center + Today's Agenda (8/12) */}
-        <div className="space-y-6 lg:col-span-8">
-          {/* Action Center: Setup gaps + Pending student imports */}
+      {/* 3. Balanced 2-Column Workspace: Action Center (7) + Agenda & Quick Access (5) */}
+      <div className="grid min-w-0 items-start gap-5 lg:grid-cols-12">
+        <div className="min-w-0 lg:col-span-7">
           <OverviewActionCenter
             overview={overview.data}
             overviewLoading={overview.loading}
@@ -118,8 +116,9 @@ export default function CoordinatorDashboardPage() {
             }
             onRetryIntake={() => void imports.refetch()}
           />
+        </div>
 
-          {/* Today's Delivery Agenda Timeline */}
+        <div className="grid min-w-0 gap-5 lg:col-span-5">
           <OverviewAgendaTimeline
             sessions={agenda.resource.data?.items}
             totalCount={agenda.resource.data?.totalCount}
@@ -133,15 +132,11 @@ export default function CoordinatorDashboardPage() {
             mode={agenda.mode}
             onMode={agenda.setMode}
           />
-        </div>
 
-        {/* Right column: Quick access + Draft preparation (4/12) */}
-        <div className="lg:col-span-4">
           <OverviewSidebar overview={overview.data} />
         </div>
       </div>
 
-      {/* Create Program Modal */}
       <ProgramEditorDialog
         open={createOpen}
         onClose={() => setCreateOpen(false)}

@@ -31,12 +31,30 @@ import {
   type ShooterSubMode,
   type WordShooterTarget,
 } from "../utils/wordShooterTargets";
+import {
+  canAcceptArenaInput,
+  resolveRoundOutcome,
+} from "../utils/roundLifecycle";
+import {
+  getRainLanesForMode,
+  getRainPaceProfile,
+  pickLowestActiveCard,
+  pickPopupSafeSpot,
+  pickRainSpawnSlot,
+} from "../utils/rainLaneScheduler";
+import {
+  ArenaBackdrop,
+  DolphinBadgeSvg,
+  DolphinLauncherSvg,
+  MeteorRockSvg,
+} from "./ArenaArt";
 
 interface FallingWordEntity {
   uid: string;
   target: WordShooterTarget;
   xPct: number;
   yPct: number;
+  speedMultiplier: number;
   typedCount: number;
   variant: "emerald" | "violet" | "amber";
   wrongFlashAt: number;
@@ -73,6 +91,15 @@ interface ExplosionParticle {
   vy: number;
   color: string;
   size: number;
+  rotationDeg: number;
+  bornAt: number;
+}
+
+interface ShockwaveRing {
+  id: string;
+  xPct: number;
+  yPct: number;
+  color: string;
   bornAt: number;
 }
 
@@ -93,9 +120,12 @@ interface SimState {
   lockedUid: string | null;
   lasers: LaserBeam[];
   popups: MeaningBurstPopup[];
+  lastFeedback: MeaningBurstPopup | null;
   particles: ExplosionParticle[];
+  shockwaves: ShockwaveRing[];
   queueIdx: number;
   lastSpawnAt: number;
+  lastLaneX: number | null;
   hits: number;
   misses: number;
   hearts: number;
@@ -117,7 +147,9 @@ interface FrameSnapshot {
   lockedUid: string | null;
   lasers: LaserBeam[];
   popups: MeaningBurstPopup[];
+  lastFeedback: MeaningBurstPopup | null;
   particles: ExplosionParticle[];
+  shockwaves: ShockwaveRing[];
   progressIndex: number;
   totalTargets: number;
   hearts: number;
@@ -150,41 +182,6 @@ interface WordShooterArenaProps {
 
 const MAX_HEARTS = 5;
 const FLOOR_Y_PCT = 85;
-const LANE_X_POSITIONS = [22, 42, 62, 78, 32, 54, 72] as const;
-
-function paceConfig(pace: ShooterPace, subMode: ShooterSubMode) {
-  const baseSpeed = pace === "easy" ? 4.2 : pace === "normal" ? 6.0 : 8.4;
-  // Slightly gentler drop speed for meaning reading & listening comprehension
-  const factor = subMode === "word" ? 1 : subMode === "meteor" ? 0.82 : 0.78;
-  const maxConcurrent =
-    subMode === "sound" || subMode === "meteor"
-      ? 1
-      : subMode === "meaning"
-        ? pace === "hard"
-          ? 2
-          : 1
-        : pace === "easy"
-          ? 2
-          : pace === "normal"
-            ? 3
-            : 4;
-  const spawnIntervalMs =
-    subMode === "word"
-      ? pace === "easy"
-        ? 2300
-        : pace === "normal"
-          ? 1850
-          : 1350
-      : subMode === "meteor"
-        ? 600
-        : 700;
-
-  return {
-    speedPerSec: baseSpeed * factor,
-    maxConcurrent,
-    spawnIntervalMs,
-  };
-}
 
 function createInitialSim(totalTargets: number): SimState {
   return {
@@ -192,9 +189,12 @@ function createInitialSim(totalTargets: number): SimState {
     lockedUid: null,
     lasers: [],
     popups: [],
+    lastFeedback: null,
     particles: [],
+    shockwaves: [],
     queueIdx: 0,
     lastSpawnAt: 0,
+    lastLaneX: null,
     hits: 0,
     misses: 0,
     hearts: MAX_HEARTS,
@@ -218,7 +218,9 @@ function makeSnapshot(sim: SimState, totalTargets: number): FrameSnapshot {
     lockedUid: sim.lockedUid,
     lasers: [...sim.lasers],
     popups: [...sim.popups],
+    lastFeedback: sim.lastFeedback,
     particles: [...sim.particles],
+    shockwaves: [...sim.shockwaves],
     progressIndex: Math.min(totalTargets, sim.hits + sim.misses),
     totalTargets,
     hearts: sim.hearts,
@@ -229,6 +231,74 @@ function makeSnapshot(sim: SimState, totalTargets: number): FrameSnapshot {
     damageFlashAt: sim.damageFlashAt,
     phinCheer: sim.phinCheer,
   };
+}
+
+function emitImpactBurst(
+  sim: SimState,
+  xPct: number,
+  yPct: number,
+  count: number,
+  colors: readonly string[],
+  ringColor: string,
+  now: number,
+  speedRange: [number, number] = [20, 44],
+  sizeRange: [number, number] = [0.9, 1.8],
+): void {
+  sim.shockwaves.push({
+    id: `ring-${now}-${Math.round(xPct)}-${Math.round(yPct)}`,
+    xPct,
+    yPct,
+    color: ringColor,
+    bornAt: now,
+  });
+
+  const [minSpeed, maxSpeed] = speedRange;
+  const [minSize, maxSize] = sizeRange;
+  for (let i = 0; i < count; i += 1) {
+    const angle = (i / count) * Math.PI * 2 + (Math.random() - 0.5) * 0.4;
+    const speed = minSpeed + Math.random() * (maxSpeed - minSpeed);
+    sim.particles.push({
+      id: `spark-${now}-${i}`,
+      xPct,
+      yPct,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed,
+      color: colors[i % colors.length],
+      size: minSize + Math.random() * (maxSize - minSize),
+      rotationDeg: Math.round(Math.random() * 360),
+      bornAt: now,
+    });
+  }
+}
+
+function recordPopupFeedback(
+  sim: SimState,
+  target: WordShooterTarget,
+  xpDelta: number,
+  isHit: boolean,
+  originX: number,
+  originY: number,
+  now: number,
+): void {
+  const safeSpot = pickPopupSafeSpot({
+    originX,
+    originY,
+    activeCards: sim.active,
+  });
+  const entry: MeaningBurstPopup = {
+    id: `${isHit ? "hit" : "miss"}-${target.id}-${now}`,
+    xPct: safeSpot.xPct,
+    yPct: safeSpot.yPct,
+    word: target.word,
+    icon: target.icon,
+    ipa: target.ipa,
+    meaningVi: target.meaningVi,
+    xpDelta,
+    isHit,
+    bornAt: now,
+  };
+  sim.popups.push(entry);
+  sim.lastFeedback = entry;
 }
 
 function checkPhinComboCheer(sim: SimState, now: number): void {
@@ -291,9 +361,12 @@ export function WordShooterArena({
     }
     return rawTargets;
   }, [rawTargets, targetCount]);
-  const cfg = useMemo(() => paceConfig(pace, subMode), [pace, subMode]);
+  const cfg = useMemo(() => getRainPaceProfile(pace, subMode), [pace, subMode]);
 
   const [isPaused, setIsPaused] = useState(false);
+  const [isRoundFinished, setIsRoundFinished] = useState(
+    () => targets.length === 0,
+  );
   const [sfxMuted, setLocalSfxMuted] = useState(() => isSfxMuted());
   const [nowClock, setNowClock] = useState(() => 0);
 
@@ -301,6 +374,14 @@ export function WordShooterArena({
   const startedAtRef = useRef<number>(0);
   const lastFrameAtRef = useRef<number>(0);
   const pausedRef = useRef<boolean>(false);
+  const roundCompletedRef = useRef<boolean>(targets.length === 0);
+
+  // Keep latest callbacks/inputs in refs so parent re-renders (e.g. submitAttempt
+  // state updates) never re-trigger the animation loop and restart the round.
+  const onCompleteRoundRef = useRef(onCompleteRound);
+  const itemsRef = useRef(items);
+  const targetsRef = useRef(targets);
+  const playStyleRef = useRef(playStyle);
 
   const [frame, setFrame] = useState<FrameSnapshot>(() =>
     makeSnapshot(createInitialSim(targets.length), targets.length),
@@ -323,6 +404,7 @@ export function WordShooterArena({
 
   const speakTargetWord = useCallback(
     (word: string, voiceName: string) => {
+      if (roundCompletedRef.current || simRef.current.finished) return;
       if (subMode === "sound") {
         gameSfx.playTargetChime();
       }
@@ -330,12 +412,30 @@ export function WordShooterArena({
     },
     [speak, subMode],
   );
+  const speakTargetWordRef = useRef(speakTargetWord);
+  useEffect(() => {
+    onCompleteRoundRef.current = onCompleteRound;
+    itemsRef.current = items;
+    targetsRef.current = targets;
+    playStyleRef.current = playStyle;
+    speakTargetWordRef.current = speakTargetWord;
+  }, [items, onCompleteRound, playStyle, speakTargetWord, targets]);
 
   const finishRound = useCallback(
     (isCompleted: boolean) => {
       const sim = simRef.current;
-      if (sim.finished) return;
+      if (sim.finished || roundCompletedRef.current) return;
+      roundCompletedRef.current = true;
       sim.finished = true;
+      sim.active = [];
+      sim.lockedUid = null;
+      sim.lasers = [];
+      sim.popups = [];
+      sim.lastFeedback = null;
+      sim.phinCheer = null;
+      pausedRef.current = false;
+      setIsPaused(false);
+      setIsRoundFinished(true);
       stop();
       if (typeof window !== "undefined" && "speechSynthesis" in window) {
         try {
@@ -351,11 +451,15 @@ export function WordShooterArena({
         gameSfx.playDefeatJingle();
       }
 
-      const playedItemIds = new Set(targets.map((t) => t.sourceItemId));
+      const currentTargets = targetsRef.current;
+      const currentItems = itemsRef.current;
+      const currentPlayStyle = playStyleRef.current;
+
+      const playedItemIds = new Set(currentTargets.map((t) => t.sourceItemId));
       const playedItems =
         playedItemIds.size > 0
-          ? items.filter((item) => playedItemIds.has(item.id))
-          : items;
+          ? currentItems.filter((item) => playedItemIds.has(item.id))
+          : currentItems;
 
       const itemResults: SubmitDictationItemInput[] = playedItems.map(
         (item) => {
@@ -376,39 +480,45 @@ export function WordShooterArena({
         Math.round((Date.now() - startedAtRef.current) / 1000),
       );
 
-      onCompleteRound({
+      setFrame(makeSnapshot(sim, currentTargets.length));
+      onCompleteRoundRef.current({
         durationSeconds: elapsedSec,
         hintsUsedCount: sim.hintsUsed,
-        heartsRemaining: playStyle === "Challenge" ? sim.hearts : MAX_HEARTS,
+        heartsRemaining:
+          currentPlayStyle === "Challenge" ? sim.hearts : MAX_HEARTS,
         isCompleted,
         items: itemResults,
       });
     },
-    [items, onCompleteRound, playStyle, stop, targets],
+    [stop],
   );
 
   const spawnNextTarget = useCallback(
     (now: number) => {
       const sim = simRef.current;
-      if (sim.queueIdx >= targets.length) return;
+      const currentTargets = targetsRef.current;
+      if (sim.finished || roundCompletedRef.current) return;
+      if (sim.queueIdx >= currentTargets.length) return;
       if (sim.active.length >= cfg.maxConcurrent) return;
 
-      const nextTarget = targets[sim.queueIdx];
-      // Pick an x lane that avoids crowding active capsules
-      const candidateLane =
-        subMode === "word"
-          ? LANE_X_POSITIONS[
-              (sim.queueIdx * 3 + Math.floor(Math.random() * 2)) %
-                LANE_X_POSITIONS.length
-            ]
-          : 50;
+      const nextTarget = currentTargets[sim.queueIdx];
+      const placement = pickRainSpawnSlot({
+        subMode,
+        pace,
+        queueIdx: sim.queueIdx,
+        activeCards: sim.active,
+        lastLaneX: sim.lastLaneX,
+      });
+      if (!placement) return;
 
+      const hadActiveBefore = sim.active.length > 0;
       const variants = ["emerald", "violet", "amber"] as const;
       const entity: FallingWordEntity = {
         uid: `${nextTarget.id}-${sim.queueIdx}`,
         target: nextTarget,
-        xPct: candidateLane,
-        yPct: 8,
+        xPct: placement.xPct,
+        yPct: placement.yPct,
+        speedMultiplier: placement.speedMultiplier,
         typedCount: 0,
         variant:
           subMode === "sound"
@@ -421,20 +531,22 @@ export function WordShooterArena({
         wrongFlashAt: 0,
         choices:
           subMode === "meteor"
-            ? generateMeteorChoices(nextTarget.word, targets)
+            ? generateMeteorChoices(nextTarget.word, currentTargets)
             : undefined,
       };
 
       sim.active.push(entity);
       sim.queueIdx += 1;
       sim.lastSpawnAt = now;
+      sim.lastLaneX = placement.xPct;
 
-      // Mode 1 (Sound Shooter): automatically speak word as it starts falling!
-      if (subMode === "sound") {
-        speakTargetWord(nextTarget.word, nextTarget.voiceName);
+      // Mode 1 (Sound Shooter): speak only when this drop becomes the immediate focus,
+      // so staggered raindrops never talk over one another.
+      if (subMode === "sound" && !hadActiveBefore) {
+        speakTargetWordRef.current(nextTarget.word, nextTarget.voiceName);
       }
     },
-    [cfg.maxConcurrent, speakTargetWord, subMode, targets],
+    [cfg.maxConcurrent, pace, subMode],
   );
 
   // Main 60FPS Arcade Loop
@@ -443,6 +555,10 @@ export function WordShooterArena({
   }, [isPaused]);
 
   useEffect(() => {
+    if (roundCompletedRef.current || targets.length === 0) {
+      return;
+    }
+
     simRef.current = createInitialSim(targets.length);
     lastFrameAtRef.current = performance.now();
 
@@ -450,7 +566,7 @@ export function WordShooterArena({
 
     const tick = (now: number) => {
       const sim = simRef.current;
-      if (sim.finished) return;
+      if (sim.finished || roundCompletedRef.current) return;
 
       const rawDtSec = (now - lastFrameAtRef.current) / 1000;
       lastFrameAtRef.current = now;
@@ -469,9 +585,11 @@ export function WordShooterArena({
 
         // Advance falling Y coordinates & check floor hits
         const remaining: FallingWordEntity[] = [];
+        let missedLowestCard = false;
         for (const wordObj of sim.active) {
-          wordObj.yPct += cfg.speedPerSec * dtSec;
+          wordObj.yPct += cfg.speedPerSec * wordObj.speedMultiplier * dtSec;
           if (wordObj.yPct >= FLOOR_Y_PCT) {
+            missedLowestCard = true;
             sim.misses += 1;
             sim.combo = 0;
             sim.phinCheer = null;
@@ -490,28 +608,43 @@ export function WordShooterArena({
               gameSfx.playErrorBuzz();
             }
 
-            sim.popups.push({
-              id: `miss-${wordObj.uid}-${now}`,
-              xPct: wordObj.xPct,
-              yPct: FLOOR_Y_PCT - 8,
-              word: wordObj.target.word,
-              icon: wordObj.target.icon,
-              ipa: wordObj.target.ipa,
-              meaningVi: wordObj.target.meaningVi,
-              xpDelta: 0,
-              isHit: false,
-              bornAt: now,
-            });
+            recordPopupFeedback(
+              sim,
+              wordObj.target,
+              0,
+              false,
+              wordObj.xPct,
+              FLOOR_Y_PCT - 10,
+              now,
+            );
           } else {
             remaining.push(wordObj);
           }
         }
         sim.active = remaining;
 
-        // Expire transient laser beams, particles & floating meaning bursts
+        if (
+          missedLowestCard &&
+          subMode === "sound" &&
+          (playStyle !== "Challenge" || sim.hearts > 0)
+        ) {
+          const nextAudioTarget = pickLowestActiveCard(sim.active);
+          if (nextAudioTarget) {
+            speakTargetWordRef.current(
+              nextAudioTarget.target.word,
+              nextAudioTarget.target.voiceName,
+            );
+          }
+        }
+
+        // Expire transient laser beams, particles & floating XP/review feedback
         sim.lasers = sim.lasers.filter((l) => now - l.bornAt < 180);
-        sim.popups = sim.popups.filter((p) => now - p.bornAt < 2100);
+        sim.popups = sim.popups.filter((p) => now - p.bornAt < 750);
+        if (sim.lastFeedback && now - sim.lastFeedback.bornAt > 2600) {
+          sim.lastFeedback = null;
+        }
         sim.particles = sim.particles.filter((p) => now - p.bornAt < 550);
+        sim.shockwaves = sim.shockwaves.filter((s) => now - s.bornAt < 460);
         if (sim.phinCheer && now - sim.phinCheer.bornAt > 2800) {
           sim.phinCheer = null;
         }
@@ -519,20 +652,26 @@ export function WordShooterArena({
           p.xPct += p.vx * dtSec;
           p.yPct += p.vy * dtSec;
           p.vy += 16 * dtSec;
+          p.rotationDeg = (p.rotationDeg + 220 * dtSec) % 360;
         }
 
-        if (playStyle === "Challenge" && sim.hearts <= 0) {
-          setFrame(makeSnapshot(sim, targets.length));
+        const outcome = resolveRoundOutcome(
+          {
+            queueIdx: sim.queueIdx,
+            activeCount: sim.active.length,
+            hits: sim.hits,
+            misses: sim.misses,
+            hearts: sim.hearts,
+            finished: sim.finished,
+          },
+          targets.length,
+          playStyle,
+        );
+        if (outcome === "lost") {
           finishRound(false);
           return;
         }
-
-        if (
-          sim.queueIdx >= targets.length &&
-          sim.active.length === 0 &&
-          sim.hits + sim.misses >= targets.length
-        ) {
-          setFrame(makeSnapshot(sim, targets.length));
+        if (outcome === "won") {
           finishRound(true);
           return;
         }
@@ -552,6 +691,7 @@ export function WordShooterArena({
     finishRound,
     playStyle,
     spawnNextTarget,
+    subMode,
     targets.length,
   ]);
 
@@ -559,7 +699,16 @@ export function WordShooterArena({
   const handleShootCharacter = useCallback(
     (charLower: string) => {
       const sim = simRef.current;
-      if (sim.finished || pausedRef.current || sim.active.length === 0) return;
+      if (
+        roundCompletedRef.current ||
+        !canAcceptArenaInput({
+          finished: sim.finished,
+          paused: pausedRef.current,
+          activeCount: sim.active.length,
+        })
+      ) {
+        return;
+      }
 
       const now = performance.now();
       let locked = sim.active.find((w) => w.uid === sim.lockedUid) ?? null;
@@ -577,6 +726,7 @@ export function WordShooterArena({
 
       if (!locked) {
         sim.turretFlashAt = now;
+        gameSfx.playWrongKeyTap();
         return;
       }
 
@@ -584,6 +734,7 @@ export function WordShooterArena({
       if (charLower !== expectedChar) {
         locked.wrongFlashAt = now;
         sim.turretFlashAt = now;
+        gameSfx.playWrongKeyTap();
         return;
       }
 
@@ -620,59 +771,78 @@ export function WordShooterArena({
 
         gameSfx.playWordExplosion(sim.combo);
 
-        // Spawn sparkling burst particles around destroyed capsule
-        const sparkColors = [
-          "#fde047",
-          "#38bdf8",
-          "#4ade80",
-          "#f472b6",
-          "#fb923c",
-        ];
-        for (let i = 0; i < 14; i += 1) {
-          const angle = (i / 14) * Math.PI * 2 + (Math.random() - 0.5) * 0.4;
-          const speed = 20 + Math.random() * 24;
-          sim.particles.push({
-            id: `spark-${now}-${i}`,
-            xPct: locked.xPct,
-            yPct: locked.yPct,
-            vx: Math.cos(angle) * speed,
-            vy: Math.sin(angle) * speed,
-            color: sparkColors[i % sparkColors.length],
-            size: 0.9 + Math.random() * 0.9,
-            bornAt: now,
-          });
-        }
+        // Spawn shockwave & sparkling burst particles around destroyed capsule
+        emitImpactBurst(
+          sim,
+          locked.xPct,
+          locked.yPct,
+          14,
+          ["#fde047", "#38bdf8", "#4ade80", "#f472b6", "#fb923c"],
+          subMode === "sound" ? "#fbbf24" : "#38bdf8",
+          now,
+        );
+
+        const outcome = resolveRoundOutcome(
+          {
+            queueIdx: sim.queueIdx,
+            activeCount: sim.active.length,
+            hits: sim.hits,
+            misses: sim.misses,
+            hearts: sim.hearts,
+            finished: sim.finished,
+          },
+          targets.length,
+          playStyle,
+        );
+
+        recordPopupFeedback(
+          sim,
+          locked.target,
+          xpGain,
+          true,
+          locked.xPct,
+          locked.yPct,
+          now,
+        );
 
         // Only speak target word if this is not the final completion to avoid leaking speech into victory modal
-        const isFinalTarget =
-          sim.hits + sim.misses >= targets.length ||
-          (sim.queueIdx >= targets.length && sim.active.length === 0);
-        if (!isFinalTarget && (subMode === "meaning" || subMode === "word")) {
-          speakTargetWord(locked.target.word, locked.target.voiceName);
+        if (outcome === null) {
+          if (subMode === "meaning" || subMode === "word") {
+            speakTargetWord(locked.target.word, locked.target.voiceName);
+          } else if (subMode === "sound") {
+            const nextAudioTarget = pickLowestActiveCard(sim.active);
+            if (nextAudioTarget) {
+              speakTargetWord(
+                nextAudioTarget.target.word,
+                nextAudioTarget.target.voiceName,
+              );
+            }
+          }
         }
 
-        sim.popups.push({
-          id: `hit-${locked.uid}-${now}`,
-          xPct: locked.xPct,
-          yPct: locked.yPct,
-          word: locked.target.word,
-          icon: locked.target.icon,
-          ipa: locked.target.ipa,
-          meaningVi: locked.target.meaningVi,
-          xpDelta: xpGain,
-          isHit: true,
-          bornAt: now,
-        });
+        if (outcome === "won") {
+          finishRound(true);
+          return;
+        }
       }
 
       setFrame(makeSnapshot(sim, targets.length));
     },
-    [speakTargetWord, subMode, targets.length],
+    [finishRound, playStyle, speakTargetWord, subMode, targets.length],
   );
 
   const handlePeekNextLetter = useCallback(() => {
     const sim = simRef.current;
-    if (sim.finished || pausedRef.current || sim.active.length === 0) return;
+    if (
+      roundCompletedRef.current ||
+      !canAcceptArenaInput({
+        finished: sim.finished,
+        paused: pausedRef.current,
+        activeCount: sim.active.length,
+      })
+    ) {
+      return;
+    }
 
     const targetEntity =
       sim.active.find((w) => w.uid === sim.lockedUid) ??
@@ -682,11 +852,15 @@ export function WordShooterArena({
     const nextChar = targetEntity.target.cleanKey[targetEntity.typedCount];
     if (!nextChar) return;
     sim.hintsUsed += 1;
+    gameSfx.playHintReveal();
     handleShootCharacter(nextChar);
   }, [handleShootCharacter]);
 
   const handleReplayActiveAudio = useCallback(() => {
     const sim = simRef.current;
+    if (roundCompletedRef.current || sim.finished || sim.active.length === 0) {
+      return;
+    }
     const targetEntity =
       sim.active.find((w) => w.uid === sim.lockedUid) ??
       [...sim.active].sort((a, b) => b.yPct - a.yPct)[0];
@@ -697,11 +871,20 @@ export function WordShooterArena({
 
   const handleSelectMeteorChoice = useCallback(
     (choiceKey: "1" | "2" | "3" | "4") => {
+      const sim = simRef.current;
+      if (
+        roundCompletedRef.current ||
+        !canAcceptArenaInput({
+          finished: sim.finished,
+          paused: pausedRef.current,
+          activeCount: sim.active.length,
+        })
+      ) {
+        return;
+      }
       setActivePressedKey(choiceKey);
       setTimeout(() => setActivePressedKey(null), 180);
-      const sim = simRef.current;
-      if (sim.finished || pausedRef.current || sim.active.length === 0) return;
-      const meteor = sim.active[0];
+      const meteor = pickLowestActiveCard(sim.active);
       if (!meteor || !meteor.choices) return;
 
       const chosen = meteor.choices.find((c) => c.key === choiceKey);
@@ -709,7 +892,9 @@ export function WordShooterArena({
 
       const now = performance.now();
       if (chosen.isCorrect) {
-        sim.turretAngleDeg = 0;
+        const dx = meteor.xPct - 50;
+        const dy = 88 - meteor.yPct;
+        sim.turretAngleDeg = Math.round((Math.atan2(dx, dy) * 180) / Math.PI);
         sim.turretFlashAt = now;
         sim.lasers.push({
           id: `meteor-laser-${now}`,
@@ -720,7 +905,7 @@ export function WordShooterArena({
           bornAt: now,
         });
 
-        sim.active = [];
+        sim.active = sim.active.filter((w) => w.uid !== meteor.uid);
         sim.lockedUid = null;
         sim.hits += 1;
         sim.combo += 1;
@@ -734,65 +919,87 @@ export function WordShooterArena({
 
         gameSfx.playWordExplosion(sim.combo);
 
-        const sparkColors = [
-          "#fde047",
-          "#f97316",
-          "#ef4444",
-          "#38bdf8",
-          "#ec4899",
-        ];
-        for (let i = 0; i < 20; i += 1) {
-          const angle = (i / 20) * Math.PI * 2 + (Math.random() - 0.5) * 0.4;
-          const speed = 25 + Math.random() * 30;
-          sim.particles.push({
-            id: `spark-meteor-${now}-${i}`,
-            xPct: meteor.xPct,
-            yPct: meteor.yPct,
-            vx: Math.cos(angle) * speed,
-            vy: Math.sin(angle) * speed,
-            color: sparkColors[i % sparkColors.length],
-            size: 1.2 + Math.random() * 1.2,
-            bornAt: now,
-          });
-        }
+        emitImpactBurst(
+          sim,
+          meteor.xPct,
+          meteor.yPct,
+          20,
+          ["#fde047", "#f97316", "#ef4444", "#38bdf8", "#ec4899"],
+          "#fb923c",
+          now,
+          [25, 55],
+          [1.2, 2.4],
+        );
 
-        // Only speak target word if this is not the final completion to avoid leaking speech into victory modal
-        const isFinalTarget =
-          sim.hits + sim.misses >= targets.length ||
-          (sim.queueIdx >= targets.length && sim.active.length === 0);
-        if (!isFinalTarget) {
+        const outcome = resolveRoundOutcome(
+          {
+            queueIdx: sim.queueIdx,
+            activeCount: sim.active.length,
+            hits: sim.hits,
+            misses: sim.misses,
+            hearts: sim.hearts,
+            finished: sim.finished,
+          },
+          targets.length,
+          playStyle,
+        );
+
+        recordPopupFeedback(
+          sim,
+          meteor.target,
+          xpGain,
+          true,
+          meteor.xPct,
+          meteor.yPct,
+          now,
+        );
+
+        if (outcome === null) {
           speakTargetWord(meteor.target.word, meteor.target.voiceName);
         }
 
-        sim.popups.push({
-          id: `hit-${meteor.uid}-${now}`,
-          xPct: meteor.xPct,
-          yPct: meteor.yPct,
-          word: meteor.target.word,
-          icon: meteor.target.icon,
-          ipa: meteor.target.ipa,
-          meaningVi: meteor.target.meaningVi,
-          xpDelta: xpGain,
-          isHit: true,
-          bornAt: now,
-        });
+        if (outcome === "won") {
+          finishRound(true);
+          return;
+        }
       } else {
         meteor.wrongFlashAt = now;
         sim.damageFlashAt = now;
-        gameSfx.playErrorBuzz();
         if (playStyle === "Challenge") {
           sim.hearts = Math.max(0, sim.hearts - 1);
         }
         sim.combo = 0;
+        if (playStyle !== "Challenge" || sim.hearts > 0) {
+          gameSfx.playErrorBuzz();
+        }
+        const outcome = resolveRoundOutcome(
+          {
+            queueIdx: sim.queueIdx,
+            activeCount: sim.active.length,
+            hits: sim.hits,
+            misses: sim.misses,
+            hearts: sim.hearts,
+            finished: sim.finished,
+          },
+          targets.length,
+          playStyle,
+        );
+        if (outcome === "lost") {
+          finishRound(false);
+          return;
+        }
       }
       setFrame(makeSnapshot(sim, targets.length));
     },
-    [playStyle, speakTargetWord, targets.length],
+    [finishRound, playStyle, speakTargetWord, targets.length],
   );
 
   // Global physical keyboard capture (no need to click an input box!)
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
+      if (isRoundFinished || roundCompletedRef.current || simRef.current.finished) {
+        return;
+      }
       const targetEl = event.target as HTMLElement | null;
       if (
         targetEl &&
@@ -861,6 +1068,7 @@ export function WordShooterArena({
     handleSelectMeteorChoice,
     handleShootCharacter,
     isPaused,
+    isRoundFinished,
     subMode,
   ]);
 
@@ -879,6 +1087,12 @@ export function WordShooterArena({
         : "from-[#07213a] via-[#0b3860] to-[#051629] border-brand-400/50";
 
   const lockedTarget = frame.active.find((w) => w.uid === frame.lockedUid);
+  const priorityMeteor =
+    subMode === "meteor" ? pickLowestActiveCard(frame.active) : null;
+  const prioritySoundCard =
+    subMode === "sound"
+      ? (lockedTarget ?? pickLowestActiveCard(frame.active))
+      : null;
   const damageFlashing =
     frame.damageFlashAt > 0 && nowClock - frame.damageFlashAt < 260;
 
@@ -886,18 +1100,16 @@ export function WordShooterArena({
     <div
       onPointerDown={() => gameSfx.warmup()}
       className={`relative overflow-hidden rounded-[22px] border-2 bg-gradient-to-b shadow-[0_14px_34px_rgb(8,46,79,0.22)] select-none transition-transform ${stageBackdropClass} ${
-        damageFlashing ? "ring-4 ring-rose-500/80" : ""
+        damageFlashing
+          ? "ring-4 ring-rose-500/80 motion-safe:translate-x-[2px] motion-safe:scale-[0.996]"
+          : ""
       }`}
       style={{ minHeight: "560px" }}
     >
-      {/* Decorative Starfield */}
-      <div
-        className="pointer-events-none absolute inset-0 opacity-60"
-        style={{
-          backgroundImage:
-            "radial-gradient(1.5px 1.5px at 14% 22%, #fff 100%, transparent), radial-gradient(1.5px 1.5px at 38% 12%, #fef08a 100%, transparent), radial-gradient(1px 1px at 66% 28%, #fff 100%, transparent), radial-gradient(2px 2px at 84% 44%, #93c5fd 100%, transparent), radial-gradient(1.5px 1.5px at 24% 64%, #fff 100%, transparent), radial-gradient(1px 1px at 74% 72%, #fde68a 100%, transparent)",
-        }}
-        aria-hidden="true"
+      {/* Hand-crafted Clean UI Scenic Backdrop */}
+      <ArenaBackdrop
+        subMode={subMode}
+        lanePositions={getRainLanesForMode(subMode)}
       />
 
       {/* Top HUD Ribbon (Score, Milestone Flag, Hearts) */}
@@ -908,9 +1120,17 @@ export function WordShooterArena({
             <span className="tabular-nums">{frame.scoreXp}</span>
           </div>
           {frame.combo >= 2 && (
-            <div className="inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-amber-500 to-rose-500 px-3 py-1 text-xs font-black text-white shadow-md animate-pulse">
+            <div className="inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-amber-500 to-rose-500 px-3 py-1 text-xs font-black text-white shadow-md">
               <Sparkles size={12} />
               <span>{frame.combo}x COMBO</span>
+              <span className="h-1.5 w-10 overflow-hidden rounded-full bg-black/25">
+                <span
+                  className="block h-full rounded-full bg-white transition-all duration-150"
+                  style={{
+                    width: `${Math.min(100, frame.combo * 10)}%`,
+                  }}
+                />
+              </span>
             </div>
           )}
         </div>
@@ -962,7 +1182,10 @@ export function WordShooterArena({
         </button>
         <button
           type="button"
-          onClick={() => setIsPaused((p) => !p)}
+          onClick={() => {
+            if (!isRoundFinished) setIsPaused((p) => !p);
+          }}
+          disabled={isRoundFinished}
           title={
             isPaused
               ? t("dictation.shooter.resumeBtn")
@@ -973,7 +1196,7 @@ export function WordShooterArena({
               ? t("dictation.shooter.resumeBtn")
               : t("dictation.shooter.pauseBtn")
           }
-          className="flex h-9 w-9 items-center justify-center rounded-full bg-slate-950/80 border border-white/20 text-white hover:bg-white/20 transition-colors cursor-pointer backdrop-blur-sm"
+          className="flex h-9 w-9 items-center justify-center rounded-full bg-slate-950/80 border border-white/20 text-white hover:bg-white/20 transition-colors cursor-pointer backdrop-blur-sm disabled:opacity-40 disabled:cursor-not-allowed"
         >
           {isPaused ? <Play size={15} /> : <Pause size={15} />}
         </button>
@@ -1069,16 +1292,33 @@ export function WordShooterArena({
           />
         )}
 
-        {/* Burst Explosion Particles */}
+        {/* Expanding Shockwave Rings */}
+        {frame.shockwaves.map((ring) => {
+          const progress = Math.min(1, (nowClock - ring.bornAt) / 460);
+          return (
+            <circle
+              key={ring.id}
+              cx={ring.xPct}
+              cy={ring.yPct}
+              r={2 + progress * 11}
+              fill="none"
+              stroke={ring.color}
+              strokeWidth={1.1 * (1 - progress * 0.6)}
+              opacity={Math.max(0, (1 - progress) * 0.78)}
+            />
+          );
+        })}
+
+        {/* Burst Explosion Shards */}
         {frame.particles.map((p) => {
           const ageRatio = Math.min(1, (nowClock - p.bornAt) / 550);
           const opacity = Math.max(0, 1 - ageRatio);
+          const s = p.size * (1 - ageRatio * 0.35);
           return (
-            <circle
+            <polygon
               key={p.id}
-              cx={p.xPct}
-              cy={p.yPct}
-              r={p.size * (1 - ageRatio * 0.4)}
+              points={`0,${-s * 1.4} ${s},0 0,${s * 1.4} ${-s},0`}
+              transform={`translate(${p.xPct} ${p.yPct}) rotate(${p.rotationDeg})`}
               fill={p.color}
               opacity={opacity}
             />
@@ -1096,10 +1336,10 @@ export function WordShooterArena({
 
           const pillTheme =
             entity.variant === "amber"
-              ? "bg-amber-950/90 border-amber-400 shadow-[0_0_22px_rgba(251,191,36,0.35)]"
+              ? "bg-amber-950/92 border-amber-300/90 shadow-lg shadow-slate-950/40"
               : entity.variant === "violet"
-                ? "bg-fuchsia-950/90 border-fuchsia-400 shadow-[0_0_20px_rgba(217,70,239,0.35)]"
-                : "bg-emerald-950/90 border-emerald-400 shadow-[0_0_20px_rgba(52,211,153,0.35)]";
+                ? "bg-indigo-950/92 border-violet-300 shadow-lg shadow-slate-950/40"
+                : "bg-slate-900/92 border-emerald-400/90 shadow-lg shadow-slate-950/40";
 
           return (
             <div
@@ -1114,52 +1354,66 @@ export function WordShooterArena({
             >
               {/* Mode 3: Meaning ABOVE + _____ Blanks BELOW inside falling card */}
               {subMode === "meaning" ? (
-                <div
-                  className={`flex flex-col items-center gap-1.5 rounded-2xl border-2 px-4 py-2.5 backdrop-blur-sm ${pillTheme} ${
+                <button
+                  type="button"
+                  onClick={() => {
+                    simRef.current.lockedUid = entity.uid;
+                    gameSfx.playTargetLock();
+                  }}
+                  className={`flex flex-col items-center gap-1.5 rounded-2xl border-2 px-4 py-2.5 backdrop-blur-sm text-center cursor-pointer transition-transform ${pillTheme} ${
                     isLocked ? "ring-4 ring-amber-300/80 scale-105" : ""
                   }`}
                 >
                   <span className="text-sm sm:text-base font-black text-white text-center max-w-[200px]">
                     {entity.target.meaningVi}
                   </span>
-                  <div className="flex items-center gap-1 font-mono text-base sm:text-lg font-black tracking-wider">
+                  <div className="flex flex-wrap items-center justify-center gap-1 font-mono text-base sm:text-lg font-black">
                     {letters.map((ch, idx) => (
                       <span
                         key={idx}
-                        className={
+                        className={`inline-flex h-7 min-w-[20px] items-center justify-center rounded-md px-1 ${
                           idx < entity.typedCount
-                            ? "text-amber-300"
-                            : "text-slate-300/80"
-                        }
+                            ? "bg-amber-400/20 text-amber-300 border border-amber-300/40"
+                            : "bg-white/10 text-slate-300/85 border border-white/15"
+                        }`}
                       >
                         {idx < entity.typedCount ? ch : "_"}
                       </span>
                     ))}
-                    <span className="ml-1.5 rounded-full bg-white/15 px-1.5 py-0.5 text-[10px] font-bold text-emerald-200">
+                    <span className="ml-1 rounded-full bg-white/15 px-1.5 py-0.5 text-[10px] font-bold text-emerald-200">
                       {letters.length}
                     </span>
                   </div>
-                </div>
+                </button>
               ) : subMode === "sound" ? (
                 /* Mode 1: Audio Icon + Visual Hint Clue + Hidden _ _ _ _ _ tiles */
                 <div
-                  className={`flex flex-col items-center gap-1 rounded-2xl border-2 px-4 py-2.5 backdrop-blur-sm ${pillTheme} ${
-                    isLocked ? "ring-4 ring-amber-300/80 scale-105" : ""
+                  className={`flex flex-col items-center gap-1.5 rounded-2xl border-2 px-4 py-2.5 backdrop-blur-sm transition-transform ${pillTheme} ${
+                    isLocked
+                      ? "ring-4 ring-amber-300/80 scale-105"
+                      : prioritySoundCard?.uid === entity.uid
+                        ? "ring-2 ring-amber-300/80"
+                        : "opacity-95"
                   }`}
                 >
                   <button
                     type="button"
-                    onClick={() =>
+                    onClick={() => {
+                      simRef.current.lockedUid = entity.uid;
                       speakTargetWord(
                         entity.target.word,
                         entity.target.voiceName,
-                      )
-                    }
+                      );
+                    }}
                     className="inline-flex items-center gap-1.5 text-[11px] font-extrabold text-amber-200 hover:text-white cursor-pointer"
                   >
                     <Volume2
                       size={14}
-                      className="animate-pulse text-amber-300"
+                      className={
+                        prioritySoundCard?.uid === entity.uid
+                          ? "animate-pulse text-amber-300"
+                          : "text-amber-300/80"
+                      }
                     />
                     <span>
                       {t("dictation.shooter.soundFallPrompt", {
@@ -1167,15 +1421,15 @@ export function WordShooterArena({
                       })}
                     </span>
                   </button>
-                  <div className="flex items-center gap-1.5 font-mono text-lg font-black tracking-widest">
+                  <div className="flex flex-wrap items-center justify-center gap-1 font-mono text-base sm:text-lg font-black">
                     {letters.map((ch, idx) => (
                       <span
                         key={idx}
-                        className={
+                        className={`inline-flex h-7 min-w-[20px] items-center justify-center rounded-md px-1 ${
                           idx < entity.typedCount
-                            ? "text-amber-300"
-                            : "text-amber-100/45"
-                        }
+                            ? "bg-amber-400/20 text-amber-300 border border-amber-300/40"
+                            : "bg-white/10 text-amber-100/65 border border-white/15"
+                        }`}
                       >
                         {idx < entity.typedCount ? ch : "_"}
                       </span>
@@ -1183,79 +1437,36 @@ export function WordShooterArena({
                   </div>
                 </div>
               ) : subMode === "meteor" ? (
-                /* Mode 4: Flaming Cyber Plasma Meteor with Cratered Asteroid & Visual Recognition Card */
+                /* Mode 4: Crisp Illustrated Asteroid & Visual Recognition Card */
                 <div className="relative flex flex-col items-center">
-                  <div className="absolute -top-12 h-20 w-16 -translate-y-1 bg-gradient-to-t from-orange-500 via-amber-400 to-transparent blur-md opacity-90 animate-pulse pointer-events-none" />
-
-                  {/* 3D Cratered Asteroid SVG */}
-                  <div className="relative z-10 -mb-3 flex items-center justify-center filter drop-shadow-[0_0_18px_rgba(245,158,11,0.7)] animate-bounce">
-                    <svg
-                      className="h-16 w-16"
-                      viewBox="0 0 100 100"
-                      fill="none"
-                      aria-hidden="true"
-                    >
-                      <path
-                        d="M 50 10 C 75 10 90 28 88 52 C 86 74 72 90 48 88 C 24 86 10 72 12 48 C 14 26 28 10 50 10 Z"
-                        fill="#78716c"
-                        stroke="#ea580c"
-                        strokeWidth="3.5"
-                      />
-                      <path
-                        d="M 48 88 C 72 90 86 74 88 52 C 78 58 60 70 48 88 Z"
-                        fill="#57534e"
-                        opacity="0.8"
-                      />
-                      <circle
-                        cx="36"
-                        cy="38"
-                        r="9"
-                        fill="#44403c"
-                        stroke="#292524"
-                        strokeWidth="1.5"
-                      />
-                      <circle
-                        cx="64"
-                        cy="42"
-                        r="11"
-                        fill="#44403c"
-                        stroke="#292524"
-                        strokeWidth="1.5"
-                      />
-                      <circle
-                        cx="48"
-                        cy="66"
-                        r="7"
-                        fill="#44403c"
-                        stroke="#292524"
-                        strokeWidth="1.5"
-                      />
-                      <path
-                        d="M 32 30 Q 42 42 54 36"
-                        stroke="#f59e0b"
-                        strokeWidth="2.5"
-                        strokeLinecap="round"
-                      />
-                      <path
-                        d="M 52 52 Q 62 60 70 50"
-                        stroke="#f97316"
-                        strokeWidth="2.5"
-                        strokeLinecap="round"
-                      />
-                    </svg>
+                  <div className="relative z-10 -mb-2.5 flex items-center justify-center">
+                    <MeteorRockSvg
+                      highlighted={priorityMeteor?.uid === entity.uid}
+                    />
                   </div>
 
                   {/* Prompt Card */}
-                  <div className="relative z-20 flex flex-col items-center rounded-2xl border-2 border-amber-400 bg-slate-950/95 px-5 py-2.5 shadow-[0_0_24px_rgba(245,158,11,0.5)] backdrop-blur-md">
-                    <span className="text-base sm:text-lg font-black text-white text-center max-w-[260px] drop-shadow-md leading-tight">
+                  <div
+                    className={`relative z-20 flex flex-col items-center rounded-2xl border-2 bg-slate-950/95 px-5 py-2.5 backdrop-blur-md transition-transform shadow-xl ${
+                      priorityMeteor?.uid === entity.uid
+                        ? "border-amber-300 ring-2 ring-amber-300/80 scale-105"
+                        : "border-amber-500/60 opacity-95"
+                    }`}
+                  >
+                    <span className="text-base sm:text-lg font-black text-white text-center max-w-[260px] leading-tight">
                       {entity.target.meaningVi}
                     </span>
                   </div>
                 </div>
               ) : (
                 /* Mode 2 (Word Shooter): Clean Bright Word Capsule */
-                <div
-                  className={`inline-flex items-center rounded-full border-2 px-4 py-1.5 text-base sm:text-lg font-black tracking-wide backdrop-blur-sm ${pillTheme} ${
+                <button
+                  type="button"
+                  onClick={() => {
+                    simRef.current.lockedUid = entity.uid;
+                    gameSfx.playTargetLock();
+                  }}
+                  className={`inline-flex items-center rounded-full border-2 px-4 py-1.5 text-base sm:text-lg font-black tracking-wide backdrop-blur-sm cursor-pointer transition-transform ${pillTheme} ${
                     isLocked ? "ring-4 ring-sky-300/80 scale-110" : ""
                   }`}
                 >
@@ -1267,43 +1478,64 @@ export function WordShooterArena({
                       {entity.target.cleanKey.slice(entity.typedCount)}
                     </span>
                   </div>
-                </div>
+                </button>
               )}
             </div>
           );
         })}
 
-        {/* Floating Meaning Popups when a Word Explodes (Mode 1/2/3) */}
+        {/* Lightweight transient XP / Miss spark tags kept clear of active words */}
         {frame.popups.map((popup) => (
           <div
             key={popup.id}
             style={{
               left: `${popup.xPct}%`,
-              top: `${Math.max(18, popup.yPct - 4)}%`,
+              top: `${popup.yPct}%`,
             }}
-            className={`pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 rounded-2xl border px-3.5 py-2 text-center shadow-xl animate-bounce ${
+            className={`pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 rounded-full border px-2.5 py-0.5 text-xs font-black shadow-md transition-opacity ${
               popup.isHit
-                ? "border-emerald-300 bg-slate-950/90 text-white"
-                : "border-rose-400 bg-rose-950/95 text-rose-100"
+                ? "border-emerald-300 bg-emerald-950/90 text-emerald-200"
+                : "border-rose-400/80 bg-rose-950/90 text-rose-200"
             }`}
           >
-            <div className="flex items-center justify-center gap-1.5 text-sm font-black">
+            {popup.isHit ? `+${popup.xpDelta} XP` : popup.word}
+          </div>
+        ))}
+
+        {/* Dedicated non-overlapping Word Review Dock anchored below the falling lanes */}
+        {frame.lastFeedback && (
+          <div
+            key={frame.lastFeedback.id}
+            className={`pointer-events-none absolute left-3 sm:left-5 bottom-2 z-20 max-w-[calc(50%-36px)] rounded-xl border px-3 py-1.5 backdrop-blur-md shadow-lg ${
+              frame.lastFeedback.isHit
+                ? "border-emerald-400/60 bg-slate-950/90 text-white"
+                : "border-rose-400/70 bg-rose-950/92 text-rose-100"
+            }`}
+          >
+            <div className="flex flex-wrap items-center gap-1.5 text-xs font-black leading-tight">
               <span
-                className={popup.isHit ? "text-amber-300" : "text-rose-300"}
+                className={
+                  frame.lastFeedback.isHit ? "text-amber-300" : "text-rose-200"
+                }
               >
-                {popup.word}
+                {frame.lastFeedback.word}
               </span>
-              {popup.xpDelta > 0 && (
+              {frame.lastFeedback.ipa && (
+                <span className="font-mono text-[10px] font-medium text-slate-300">
+                  {frame.lastFeedback.ipa}
+                </span>
+              )}
+              {frame.lastFeedback.xpDelta > 0 && (
                 <span className="rounded-full bg-emerald-500/25 px-1.5 py-0.5 text-[10px] text-emerald-300">
-                  +{popup.xpDelta} XP
+                  +{frame.lastFeedback.xpDelta} XP
                 </span>
               )}
             </div>
-            <p className="text-xs font-extrabold text-sky-200 m-0">
-              {popup.meaningVi}
+            <p className="mt-0.5 truncate text-[11px] font-semibold text-sky-200 m-0">
+              {frame.lastFeedback.meaningVi}
             </p>
           </div>
-        ))}
+        )}
       </div>
 
       {/* Live Mascot Phin Combo Cheer Bubble */}
@@ -1312,7 +1544,7 @@ export function WordShooterArena({
           className="pointer-events-none absolute bottom-16 right-4 sm:right-8 z-30 flex items-end gap-3 animate-bounce"
           style={{ animationDuration: "1.2s" }}
         >
-          <div className="relative rounded-2xl border-2 border-sky-300 bg-gradient-to-r from-sky-950/95 via-brand-950/95 to-slate-900/95 px-4 py-2.5 text-white shadow-[0_0_25px_rgba(56,189,248,0.5)] backdrop-blur-md">
+          <div className="relative rounded-2xl border-2 border-sky-300 bg-gradient-to-r from-sky-950/95 via-brand-950/95 to-slate-900/95 px-4 py-2.5 text-white shadow-xl backdrop-blur-md">
             <div className="flex items-center gap-1.5 pb-0.5">
               <span className="text-[10px] font-black uppercase tracking-wider text-sky-400">
                 {t("dictation.arena.phinCheerLabel")}
@@ -1327,13 +1559,8 @@ export function WordShooterArena({
             <div className="absolute -bottom-2 right-6 h-3 w-3 rotate-45 border-b-2 border-r-2 border-sky-300 bg-slate-900" />
           </div>
 
-          <div className="relative flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl border-2 border-sky-300/80 bg-gradient-to-b from-sky-400 to-brand-700 p-0.5 shadow-[0_0_20px_rgba(56,189,248,0.7)] ring-2 ring-white/40">
-            <img
-              src="/assets/games/spelling-bee.webp"
-              alt="Phin the Dolphin"
-              decoding="async"
-              className="h-full w-full object-cover rounded-xl"
-            />
+          <div className="relative flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl border-2 border-sky-300/80 bg-gradient-to-b from-sky-400 to-brand-700 p-0.5 shadow-lg ring-2 ring-white/40">
+            <DolphinBadgeSvg />
             <span className="absolute -top-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-amber-400 text-slate-950 shadow-xs">
               <Sparkles size={10} />
             </span>
@@ -1342,10 +1569,10 @@ export function WordShooterArena({
       )}
 
       {/* Meteor Mode 1-2-3-4 Choice Pads */}
-      {subMode === "meteor" && frame.active[0]?.choices && (
+      {subMode === "meteor" && priorityMeteor?.choices && (
         <div className="relative z-20 border-t-2 border-amber-500/75 bg-slate-950/85 px-4 py-3 backdrop-blur-md">
           <div className="mx-auto max-w-3xl grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-            {frame.active[0].choices.map((choice) => {
+            {priorityMeteor.choices.map((choice) => {
               const isPressed = activePressedKey === choice.key;
               return (
                 <button
@@ -1354,7 +1581,7 @@ export function WordShooterArena({
                   onClick={() => handleSelectMeteorChoice(choice.key)}
                   className={`group flex items-center gap-2 rounded-2xl border-2 p-2.5 text-left transition-all active:scale-95 cursor-pointer shadow-md ${
                     isPressed
-                      ? "border-amber-300 bg-amber-500/30 scale-105 shadow-[0_0_20px_rgba(245,158,11,0.6)] ring-2 ring-amber-400"
+                      ? "border-amber-300 bg-amber-500/30 scale-105 shadow-lg ring-2 ring-amber-400"
                       : "border-slate-700/80 bg-slate-900/90 hover:border-amber-400 hover:bg-slate-800"
                   }`}
                 >
@@ -1394,67 +1621,7 @@ export function WordShooterArena({
             className="flex h-14 w-14 items-center justify-center transition-transform duration-100 origin-center"
             style={{ transform: `rotate(${frame.turretAngleDeg}deg)` }}
           >
-            {subMode === "sound" ? (
-              <div className="flex h-12 w-12 items-center justify-center rounded-full bg-gradient-to-br from-amber-300 via-amber-400 to-orange-500 border-2 border-amber-100 shadow-[0_0_28px_rgba(251,191,36,0.9)] ring-2 ring-amber-300/50">
-                <Volume2 size={22} className="text-amber-950" />
-              </div>
-            ) : (
-              <svg
-                viewBox="0 0 54 54"
-                className="h-14 w-14 drop-shadow-[0_0_20px_rgba(56,189,248,0.95)]"
-                fill="none"
-              >
-                {/* Side fin stabilizers */}
-                <path
-                  d="M12 42 C8 32 10 26 18 24 L20 36 Z"
-                  fill="#0284C7"
-                  stroke="#7DD3FC"
-                  strokeWidth="1.5"
-                />
-                <path
-                  d="M42 42 C46 32 44 26 36 24 L34 36 Z"
-                  fill="#0284C7"
-                  stroke="#7DD3FC"
-                  strokeWidth="1.5"
-                />
-                {/* Main Hull (Hydrodynamic Dolphin Shape) */}
-                <path
-                  d="M27 3 C20 14 17 28 17 45 C23 41 31 41 37 45 C37 28 34 14 27 3 Z"
-                  fill="url(#cannonHullGrad)"
-                  stroke="#BAE6FD"
-                  strokeWidth="1.8"
-                />
-                {/* Plasma Barrel Muzzle */}
-                <rect
-                  x="24"
-                  y="2"
-                  width="6"
-                  height="10"
-                  rx="2"
-                  fill="#38BDF8"
-                  stroke="#E0F2FE"
-                  strokeWidth="1"
-                />
-                {/* Glowing Energy Core Orb */}
-                <circle cx="27" cy="27" r="6.5" fill="#38BDF8" />
-                <circle cx="27" cy="27" r="4" fill="#FDE047" />
-                <circle cx="25.5" cy="25.5" r="1.5" fill="#FFFFFF" />
-                <defs>
-                  <linearGradient
-                    id="cannonHullGrad"
-                    x1="27"
-                    y1="3"
-                    x2="27"
-                    y2="45"
-                    gradientUnits="userSpaceOnUse"
-                  >
-                    <stop stopColor="#38BDF8" />
-                    <stop offset="0.6" stopColor="#0284C7" />
-                    <stop offset="1" stopColor="#0369A1" />
-                  </linearGradient>
-                </defs>
-              </svg>
-            )}
+            <DolphinLauncherSvg subMode={subMode} />
           </div>
         </div>
 

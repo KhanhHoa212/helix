@@ -1,4 +1,5 @@
 import {
+  memo,
   useEffect,
   useId,
   useRef,
@@ -306,7 +307,7 @@ const MARKINGS: Record<
 };
 
 /** A dolphin of any species and stage, in its skin and wearing its equipment. */
-export function PondDolphin({
+export const PondDolphin = memo(function PondDolphin({
   species,
   equipment,
   stage = "adult",
@@ -856,7 +857,7 @@ export function PondDolphin({
       </g>
     </svg>
   );
-}
+});
 
 /** Motion for the dolphin art; the pond page injects it once. */
 export const POND_ART_CSS = `
@@ -1027,7 +1028,7 @@ export function EffectIcon({ effect }: { effect: string }) {
 }
 
 /** A decoration or companion, drawn to a given height. */
-export function DecorPiece({
+export const DecorPiece = memo(function DecorPiece({
   itemKey,
   height,
   className,
@@ -1054,10 +1055,10 @@ export function DecorPiece({
       {art.art}
     </svg>
   );
-}
+});
 
 /** Close look at an item, worn by the student's dolphin when it is wearable. */
-export function ItemPreview({
+export const ItemPreview = memo(function ItemPreview({
   item,
   species,
   equipment,
@@ -1083,7 +1084,7 @@ export function ItemPreview({
           item.key === "ocean_core"
             ? "text-amber-600"
             : item.key === "reef_crystal"
-              ? "text-violet-600"
+              ? "text-cyan-600"
               : "text-sky-600"
         }
       />
@@ -1126,10 +1127,9 @@ export function ItemPreview({
       equipment={bare}
       width={item.category === "skin" ? width * 1.25 : width}
       crop={crop}
-      swim={item.category === "skin"}
     />
   );
-}
+});
 
 const SCENE_BASE: Record<string, string> = {
   lagoon:
@@ -1147,7 +1147,7 @@ const SCENE_BASE: Record<string, string> = {
 };
 
 /** Painted backdrop for each pond background item. */
-export function PondScenery({
+export const PondScenery = memo(function PondScenery({
   background,
   compact = false,
 }: {
@@ -1322,19 +1322,19 @@ export function PondScenery({
       </svg>
     </div>
   );
-}
+});
 
 const FRAME: Record<string, string> = {
-  common: "bg-slate-50",
-  rare: "bg-[radial-gradient(circle_at_50%_40%,#dbefff_0%,#f6fbff_75%)]",
-  epic: "bg-[radial-gradient(circle_at_50%_40%,#ede4ff_0%,#faf8ff_75%)]",
-  legendary: "bg-[radial-gradient(circle_at_50%_40%,#fff1c2_0%,#fff9ec_70%)]",
+  common: "bg-surface-muted/75",
+  rare: "bg-sky-500/12 ring-1 ring-inset ring-sky-500/20",
+  epic: "bg-cyan-500/14 ring-1 ring-inset ring-cyan-500/25",
+  legendary: "bg-amber-500/14 ring-1 ring-inset ring-amber-500/25",
   mythic:
-    "bg-[radial-gradient(circle_at_50%_35%,#3b0764_0%,#1e1b4b_55%,#0b1023_100%)]",
+    "bg-[radial-gradient(circle_at_50%_35%,#7f1d1d_0%,#78350f_55%,#0f172a_100%)]",
 };
 
 /** Background behind an item preview; mythic items get a dark stage. */
-export function RarityHalo({
+export const RarityHalo = memo(function RarityHalo({
   rarity,
   children,
   tall = false,
@@ -1360,4 +1360,4 @@ export function RarityHalo({
       <span className="relative">{children}</span>
     </div>
   );
-}
+});

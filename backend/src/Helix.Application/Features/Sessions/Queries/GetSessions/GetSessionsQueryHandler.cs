@@ -126,18 +126,24 @@ public class GetSessionsQueryHandler : IRequestHandler<GetSessionsQuery, PagedRe
                         || previous.SessionDate == session.SessionDate && previous.StartTime == session.StartTime && previous.Id <= session.Id))))
             .ToListAsync(cancellationToken);
 
-        if (actor.Role == UserRole.Student)
+        items = items.Select(item =>
         {
-            items = items.Select(item => item with
+            var hasMeetingLink = item.Status != SessionStatus.Cancelled
+                && !string.IsNullOrWhiteSpace(item.MeetingLink);
+
+            if (actor.Role != UserRole.Student)
             {
-                MeetingLink = item.Status != SessionStatus.Cancelled
-                    && SessionJoinWindow.CanJoin(item.SessionDate, item.StartTime, _clock.UtcNow)
-                        ? item.MeetingLink
-                        : null,
+                return item with { HasMeetingLink = hasMeetingLink };
+            }
+
+            return item with
+            {
+                MeetingLink = hasMeetingLink ? item.MeetingLink : null,
+                HasMeetingLink = hasMeetingLink,
                 RecordingLink = null,
                 Notes = null
-            }).ToList();
-        }
+            };
+        }).ToList();
 
         return new PagedResponse<SessionDto>
         {

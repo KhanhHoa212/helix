@@ -85,7 +85,7 @@ public class GetSessionByIdQueryHandlerTests
     }
 
     [Fact]
-    public async Task GetSessionById_WhenStudentIsEarlierThanJoinWindow_HidesMeetingLink()
+    public async Task GetSessionById_WhenStudentIsEarlierThanJoinWindow_ReturnsMeetingLinkAndHidesPrivateFields()
     {
         // Arrange
         var fixture = CreateFixture(UserRole.Student, actorId: 3);
@@ -97,7 +97,10 @@ public class GetSessionByIdQueryHandlerTests
         var result = await handler.Handle(new GetSessionByIdQuery(100), CancellationToken.None);
 
         // Assert
-        Assert.Null(result.MeetingLink);
+        Assert.Equal("https://meet.example.com/room", result.MeetingLink);
+        Assert.True(result.HasMeetingLink);
+        Assert.Null(result.RecordingLink);
+        Assert.Null(result.Notes);
     }
 
     [Fact]
@@ -114,6 +117,7 @@ public class GetSessionByIdQueryHandlerTests
 
         // Assert
         Assert.Equal("https://meet.example.com/room", result.MeetingLink);
+        Assert.True(result.HasMeetingLink);
         Assert.Null(result.RecordingLink);
         Assert.Null(result.Notes);
     }

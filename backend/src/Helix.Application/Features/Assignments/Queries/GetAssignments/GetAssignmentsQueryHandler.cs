@@ -79,7 +79,10 @@ public class GetAssignmentsQueryHandler : IRequestHandler<GetAssignmentsQuery, A
         }
         AssignmentCountsDto? counts = null;
         int? knownTotal = null;
-        if (actor.Role == UserRole.Student)
+        var singleAssignmentUnfiltered = actor.Role == UserRole.Student
+            && request.AssignmentId.HasValue
+            && (request.SubmissionState is null or "" or "all");
+        if (actor.Role == UserRole.Student && !singleAssignmentUnfiltered)
         {
             var categorized = query.Select(item => new
             {
@@ -117,23 +120,41 @@ public class GetAssignmentsQueryHandler : IRequestHandler<GetAssignmentsQuery, A
         {
             var all = await query.CountAsync(cancellationToken);
             knownTotal = all;
-            var assignmentIdQuery = query.Select(a => a.Id);
-            // Every student's latest real attempt, counted three ways in one round trip instead of three.
-            var latest = await _context.Submissions
-                .Where(s => assignmentIdQuery.Contains(s.AssignmentId) && s.Status != SubmissionStatus.NotSubmitted
-                    && !_context.Submissions.Any(n => n.AssignmentId == s.AssignmentId && n.StudentId == s.StudentId && n.AttemptNumber > s.AttemptNumber))
-                .GroupBy(_ => 1)
-                .Select(g => new
+            if (all == 0)
+            {
+                return new AssignmentPageDto
                 {
-                    Submitted = g.Count(),
-                    PendingGrading = g.Count(s => s.Status == SubmissionStatus.Submitted),
-                    Graded = g.Count(s => s.Status == SubmissionStatus.Returned)
-                })
-                .SingleOrDefaultAsync(cancellationToken); // one group at most
-            counts = new(all, latest?.PendingGrading ?? 0, latest?.Submitted ?? 0, latest?.Graded ?? 0);
+                    Counts = new(0, 0, 0, 0),
+                    Items = [],
+                    PageNumber = request.PageNumber,
+                    PageSize = request.PageSize,
+                    TotalCount = 0
+                };
+            }
+            if (request.Status == AssignmentStatus.Draft)
+            {
+                counts = new(all, 0, 0, 0);
+            }
+            else
+            {
+                var assignmentIdQuery = query.Select(a => a.Id);
+                // Every student's latest real attempt, counted three ways in one round trip instead of three.
+                var latest = await _context.Submissions
+                    .Where(s => assignmentIdQuery.Contains(s.AssignmentId) && s.Status != SubmissionStatus.NotSubmitted
+                        && !_context.Submissions.Any(n => n.AssignmentId == s.AssignmentId && n.StudentId == s.StudentId && n.AttemptNumber > s.AttemptNumber))
+                    .GroupBy(_ => 1)
+                    .Select(g => new
+                    {
+                        Submitted = g.Count(),
+                        PendingGrading = g.Count(s => s.Status == SubmissionStatus.Submitted),
+                        Graded = g.Count(s => s.Status == SubmissionStatus.Returned)
+                    })
+                    .SingleOrDefaultAsync(cancellationToken); // one group at most
+                counts = new(all, latest?.PendingGrading ?? 0, latest?.Submitted ?? 0, latest?.Graded ?? 0);
+            }
         }
 
-        var totalCount = knownTotal ?? await query.CountAsync(cancellationToken);
+        var totalCount = singleAssignmentUnfiltered ? 0 : (knownTotal ?? await query.CountAsync(cancellationToken));
         var rows = await query
             .OrderBy(item => item.Deadline)
             .ThenBy(item => item.Id)
@@ -180,7 +201,7 @@ public class GetAssignmentsQueryHandler : IRequestHandler<GetAssignmentsQuery, A
                 CurrentSubmission = latestByAssignment.GetValueOrDefault(item.Id)
             }).ToList();
         }
-        else if (actor.Role != UserRole.Student && items.Count > 0)
+        else if (actor.Role != UserRole.Student && items.Count > 0 && request.Status != AssignmentStatus.Draft)
         {
             var assignmentIds = items.Select(item => item.Id).ToList();
             var submissionStats = await _context.Submissions.AsNoTracking()
@@ -208,6 +229,15 @@ public class GetAssignmentsQueryHandler : IRequestHandler<GetAssignmentsQuery, A
                 }
                 return item with { SubmissionCount = 0, PendingGradingCount = 0 };
             }).ToList();
+        }
+
+        if (singleAssignmentUnfiltered)
+        {
+            totalCount = items.Count;
+            var subStatus = items.Count == 1 ? items[0].CurrentSubmission?.Status : null;
+            var pending = items.Count == 1 && (subStatus is null or SubmissionStatus.NotSubmitted) ? 1 : 0;
+            var graded = items.Count == 1 && subStatus == SubmissionStatus.Returned ? 1 : 0;
+            counts = new(items.Count, pending, items.Count - pending - graded, graded);
         }
 
         return new AssignmentPageDto

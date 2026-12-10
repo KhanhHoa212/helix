@@ -148,6 +148,12 @@ export default function RoleDashboardHero({
           decoding="async"
           fetchPriority={community ? "high" : undefined}
         />
+        {community ? (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-y-0 left-0 hidden w-28 bg-gradient-to-r from-brand-900 via-brand-900/55 to-transparent lg:block"
+          />
+        ) : null}
         {status ? (
           <div className="absolute inset-x-4 bottom-4 flex items-center gap-3 rounded-2xl border border-white bg-white p-4 sm:inset-x-5 sm:bottom-5">
             <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand-50 text-xs font-semibold text-brand-700">

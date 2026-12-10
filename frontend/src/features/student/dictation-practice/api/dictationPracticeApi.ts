@@ -14,6 +14,7 @@ import type {
 
 export interface GetPracticeStagesParams {
   cefrLevel?: string;
+  gradeBand?: string;
   category?: string;
   source?: string;
   search?: string;

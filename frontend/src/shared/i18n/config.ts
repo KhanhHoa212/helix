@@ -45,6 +45,7 @@ export const namespaces = [
   "vocab",
   "admin",
   "classAssistant",
+  "phinDock",
 ] as const;
 
 /** Bundled resources keep a language switch synchronous: no form suspension. */

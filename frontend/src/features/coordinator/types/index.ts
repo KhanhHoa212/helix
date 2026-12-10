@@ -1,20 +1,26 @@
 import type { PaginationParams } from "@/shared/types/api";
+import type {
+  AcademicTimeProgress,
+  ClassRecord,
+  ClassScheduleSlot,
+  ClassStatus,
+} from "@/features/classes/types";
 import type { ClassSetupIssueFilter } from "@/features/coordinator/types/dashboard";
 export type {
   CoordinatorOverview,
   ClassSetupIssue,
   LiveResource,
 } from "./dashboard";
+export type {
+  AcademicTimeProgress,
+  ClassRecord,
+  ClassScheduleSlot,
+  ClassStatus,
+};
 
 export type ProgramStatus = "Draft" | "Active" | "Completed" | "Archived";
 export type CourseStatus = "Active" | "Archived";
 export type CourseLevel = "Beginner" | "Elementary" | "Intermediate";
-export type ClassStatus = "Upcoming" | "InProgress" | "Completed" | "Archived";
-export type AcademicTimeProgress =
-  | "NotScheduled"
-  | "BeforeStart"
-  | "WithinPeriod"
-  | "PeriodEnded";
 
 export interface Program {
   timeProgress?: AcademicTimeProgress;
@@ -100,39 +106,6 @@ export interface DuplicateCourseResult {
   weeklySchedulesCopiedCount: number;
   assignmentsCopiedCount: number;
   materialsCopiedCount: number;
-}
-
-export interface ClassScheduleSlot {
-  dayOfWeek: string;
-  startTime: string;
-  endTime: string;
-}
-
-export interface ClassRecord {
-  /** Server-defined operational gaps; absent data is not a readiness guarantee. */
-  setupIssues?: Array<"Mentor" | "Period" | "Schedule"> | null;
-  timeProgress?: AcademicTimeProgress;
-  id: number;
-  courseId: number;
-  courseName: string;
-  programId: number;
-  programName: string;
-  name: string;
-  capacity: number;
-  status: ClassStatus;
-  mentorId?: number | null;
-  mentorName?: string | null;
-  startDate?: string | null;
-  endDate?: string | null;
-  schedulePattern?: string | null;
-  scheduleSlots?: ClassScheduleSlot[] | null;
-  activeEnrollmentsCount: number;
-  sessionsCount: number;
-  upcomingSessionsCount: number;
-  nextSessionDate?: string | null;
-  nextSessionStartTime?: string | null;
-  createdAt: string;
-  updatedAt: string;
 }
 
 export interface DuplicateClassInput {

@@ -8,7 +8,10 @@ import type {
   SessionScheduleInput,
   TeachingDetailsInput,
 } from "@/features/sessions/types";
-import type { SessionMaterial } from "@/features/materials/types";
+import type {
+  ClassSessionMaterial,
+  SessionMaterial,
+} from "@/features/materials/types";
 
 export const sessionsApi = {
   list: async (
@@ -107,6 +110,16 @@ export const sessionsApi = {
   ): Promise<SessionMaterial[]> =>
     (await client.get<SessionMaterial[]>(`/sessions/${id}/materials`, config))
       .data,
+  classMaterials: async (
+    classId: number,
+    config: ApiRequestConfig = {},
+  ): Promise<ClassSessionMaterial[]> =>
+    (
+      await client.get<ClassSessionMaterial[]>(
+        `/classes/${classId}/session-materials`,
+        config,
+      )
+    ).data,
   attachMaterial: async (
     id: number,
     materialId: number,

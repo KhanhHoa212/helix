@@ -24,7 +24,6 @@ import {
   Download,
   ExternalLink,
   Trash2,
-  Search,
   Plus,
   Loader2,
   FolderOpen,
@@ -51,7 +50,13 @@ import type {
 } from "@/features/materials/types";
 import type { ClassRecord } from "@/features/coordinator/types";
 import type { SkillArea } from "@/features/lookups/types";
-import { Button, Modal } from "@/components/ui";
+import {
+  Button,
+  Field,
+  Modal,
+  SearchField,
+  fieldControlClassName,
+} from "@/components/ui";
 import Pagination from "@/components/common/Pagination";
 import { SkeletonState, ErrorState } from "@/components/common/AsyncStates";
 import ConfirmDialog from "@/components/common/ConfirmDialog";
@@ -330,40 +335,49 @@ export function ClassMaterialsView({
   };
 
   return (
-    <div className="flex min-w-0 flex-col bg-transparent p-4 sm:p-6">
-      {/* 1. Header Bar */}
-      <div className="flex min-w-0 flex-col gap-4 border-b border-line pb-4 xl:flex-row xl:items-start xl:justify-between">
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="break-words rounded-lg bg-brand-50 px-2 py-1 text-xs font-semibold text-brand-700 [overflow-wrap:anywhere]">
-              {currentClass.name}
-            </span>
-            <span className="text-ink-muted">•</span>
-            <span className="text-xs tabular-nums text-ink-muted">
-              {t("academic:classSessions.materialCount", {
-                count: materialsPage?.totalCount ?? materials.length,
-              })}
-            </span>
+    <div className="flex min-w-0 flex-col gap-4 bg-transparent px-4 pb-6 pt-1 sm:px-5 lg:px-6">
+      {/* Compact Toolbar: Search + Skill Filter + Actions (class name & tab already shown above) */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex min-w-0 flex-1 flex-col gap-2.5 sm:flex-row sm:items-center">
+          <div className="min-w-0 flex-1 sm:max-w-sm">
+            <SearchField
+              value={search}
+              onChange={(value) => {
+                setSearch(value);
+                setPage(1);
+              }}
+              aria-label={mentorText("searchMaterialsByTitle")}
+              placeholder={mentorText("searchMaterialsByTitle2")}
+            />
           </div>
-          <h2 className="mt-2 text-xl font-semibold text-ink">
-            {mentorText("classMaterials")}{" "}
-          </h2>
-          <p className="mt-1 text-sm leading-5 text-ink-muted text-pretty">
-            {mentorText(
-              "documentsAudioFilesLectureNotesAndLearningResourcesForThisClass",
-            )}{" "}
-          </p>
+
+          <select
+            value={skillAreaId}
+            onChange={(e) => {
+              setSkillAreaId(e.target.value ? Number(e.target.value) : "");
+              setPage(1);
+            }}
+            aria-label={mentorText("filterBySkillArea")}
+            className="h-10 rounded-xl border border-line bg-surface px-3 text-sm text-ink focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-500/20 sm:w-48"
+          >
+            <option value="">{mentorText("allSkillAreas")}</option>
+            {skillAreas.map((skill) => (
+              <option key={skill.id} value={skill.id}>
+                {skill.name}
+              </option>
+            ))}
+          </select>
         </div>
 
         {isMentor && (
-          <div className="flex flex-col gap-2 min-[400px]:flex-row xl:shrink-0">
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
             <Button
               size="sm"
               variant="secondary"
               icon={FolderOpen}
               onClick={() => setLibraryOpen(true)}
             >
-              {mentorText("fromLibrary")}{" "}
+              {mentorText("fromLibrary")}
             </Button>
             <Button
               size="sm"
@@ -374,48 +388,10 @@ export function ClassMaterialsView({
                 setUploadModalOpen(true);
               }}
             >
-              {mentorText("uploadMaterial")}{" "}
+              {mentorText("uploadMaterial")}
             </Button>
           </div>
         )}
-      </div>
-
-      {/* 2. Search & Filters */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 py-3">
-        <div className="relative flex-1 sm:max-w-sm">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-ink-muted pointer-events-none" />
-          <input
-            type="text"
-            maxLength={255}
-            value={search}
-            onChange={(e) => {
-              setSearch(e.target.value);
-              setPage(1);
-            }}
-            aria-label={mentorText("searchMaterialsByTitle")}
-            placeholder={mentorText("searchMaterialsByTitle2")}
-            className="h-10 w-full pl-9 pr-3 text-base md:text-sm rounded-xl border border-line bg-white text-ink placeholder:text-ink-muted focus:outline-none focus:ring-2 focus:ring-brand-600/20 focus:border-brand-700 transition-all"
-          />
-        </div>
-
-        <div className="flex items-center gap-2">
-          <select
-            value={skillAreaId}
-            onChange={(e) => {
-              setSkillAreaId(e.target.value ? Number(e.target.value) : "");
-              setPage(1);
-            }}
-            aria-label={mentorText("filterBySkillArea")}
-            className="h-11 w-full rounded-xl border border-line-dark bg-surface px-3 text-base text-ink md:h-10 md:text-sm"
-          >
-            <option value="">{mentorText("allSkillAreas")}</option>
-            {skillAreas.map((skill) => (
-              <option key={skill.id} value={skill.id}>
-                {skill.name}
-              </option>
-            ))}
-          </select>
-        </div>
       </div>
 
       {/* 3. Materials Content: Table List Layout */}
@@ -621,24 +597,52 @@ export function ClassMaterialsView({
       {uploadModalOpen && (
         <Modal
           open={uploadModalOpen}
-          title={mentorText("uploadClassMaterial")}
-          size="sm"
+          title={
+            <span className="inline-flex items-center gap-2.5">
+              <span className="grid size-8 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-700">
+                <Upload size={16} aria-hidden="true" />
+              </span>
+              <span>{mentorText("uploadClassMaterial")}</span>
+            </span>
+          }
+          size="md"
           closeOnBackdrop={false}
           onClose={uploadBusy ? undefined : () => setUploadModalOpen(false)}
+          footer={
+            <>
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={uploadBusy}
+                onClick={() => setUploadModalOpen(false)}
+              >
+                {mentorText("cancel")}
+              </Button>
+              <Button
+                type="submit"
+                form={`${titleInputId}-form`}
+                variant="primary"
+                disabled={uploadBusy}
+                icon={uploadBusy ? Loader2 : Upload}
+              >
+                {uploadBusy
+                  ? mentorText("uploading")
+                  : mentorText("uploadMaterial")}
+              </Button>
+            </>
+          }
         >
           <form
+            id={`${titleInputId}-form`}
             onSubmit={handleUploadSubmit}
             className="space-y-4"
             aria-busy={uploadBusy}
           >
-            <fieldset disabled={uploadBusy} className="min-w-0 space-y-4">
-              <div>
-                <label
-                  htmlFor={titleInputId}
-                  className="block text-xs font-bold text-ink mb-1"
-                >
-                  {mentorText("materialTitle")}{" "}
-                </label>
+            <fieldset
+              disabled={uploadBusy}
+              className="m-0 min-w-0 space-y-4 border-0 p-0"
+            >
+              <Field label={mentorText("materialTitle")}>
                 <input
                   id={titleInputId}
                   type="text"
@@ -646,25 +650,19 @@ export function ClassMaterialsView({
                   value={uploadTitle}
                   onChange={(e) => setUploadTitle(e.target.value)}
                   placeholder={mentorText("eGUnit3ReadingComprehensionHandout")}
-                  className="w-full px-3 py-2 text-base md:text-sm rounded-xl border border-line bg-surface text-ink focus:outline-none focus:ring-2 focus:ring-brand-600/20 focus:border-brand-600"
+                  className={fieldControlClassName}
                 />
-              </div>
+              </Field>
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div>
-                  <label
-                    htmlFor={fileTypeSelectId}
-                    className="block text-xs font-bold text-ink mb-1"
-                  >
-                    {mentorText("type")}{" "}
-                  </label>
+                <Field label={mentorText("type")}>
                   <select
                     id={fileTypeSelectId}
                     value={uploadFileType}
                     onChange={(e) =>
                       setUploadFileType(e.target.value as FileType)
                     }
-                    className="w-full px-3 py-2 text-base md:text-sm rounded-xl border border-line bg-surface text-ink focus:outline-none focus:ring-2 focus:ring-brand-600/20 focus:border-brand-600"
+                    className={fieldControlClassName}
                   >
                     <option value="Pdf">{mentorText("pdfDocument")}</option>
                     <option value="Docx">{mentorText("wordDocument")}</option>
@@ -674,15 +672,9 @@ export function ClassMaterialsView({
                       {mentorText("externalWebLink")}
                     </option>
                   </select>
-                </div>
+                </Field>
 
-                <div>
-                  <label
-                    htmlFor={skillAreaSelectId}
-                    className="block text-xs font-bold text-ink mb-1"
-                  >
-                    {mentorText("skillArea2")}{" "}
-                  </label>
+                <Field label={mentorText("skillArea2")}>
                   <select
                     id={skillAreaSelectId}
                     value={uploadSkillAreaId}
@@ -691,7 +683,7 @@ export function ClassMaterialsView({
                         e.target.value ? Number(e.target.value) : "",
                       )
                     }
-                    className="w-full px-3 py-2 text-base md:text-sm rounded-xl border border-line bg-surface text-ink focus:outline-none focus:ring-2 focus:ring-brand-600/20 focus:border-brand-600"
+                    className={fieldControlClassName}
                   >
                     {skillAreas.map((skill) => (
                       <option key={skill.id} value={skill.id}>
@@ -699,23 +691,17 @@ export function ClassMaterialsView({
                       </option>
                     ))}
                   </select>
-                </div>
+                </Field>
               </div>
 
-              <div>
-                <label
-                  htmlFor={levelSelectId}
-                  className="block text-xs font-bold text-ink mb-1"
-                >
-                  {mentorText("difficultyLevel")}{" "}
-                </label>
+              <Field label={mentorText("difficultyLevel")}>
                 <select
                   id={levelSelectId}
                   value={uploadLevel}
                   onChange={(e) =>
                     setUploadLevel(e.target.value as MaterialLevel)
                   }
-                  className="w-full px-3 py-2 text-base md:text-sm rounded-xl border border-line bg-surface text-ink focus:outline-none focus:ring-2 focus:ring-brand-600/20 focus:border-brand-600"
+                  className={fieldControlClassName}
                 >
                   <option value="Beginner">{mentorText("beginner")}</option>
                   <option value="Elementary">{mentorText("elementary")}</option>
@@ -724,16 +710,10 @@ export function ClassMaterialsView({
                   </option>
                   <option value="All">{mentorText("allLevels")}</option>
                 </select>
-              </div>
+              </Field>
 
               {uploadFileType === "Link" ? (
-                <div>
-                  <label
-                    htmlFor={externalUrlInputId}
-                    className="block text-xs font-bold text-ink mb-1"
-                  >
-                    {mentorText("externalResourceUrl")}{" "}
-                  </label>
+                <Field label={mentorText("externalResourceUrl")}>
                   <input
                     key="external-resource-url"
                     id={externalUrlInputId}
@@ -742,17 +722,11 @@ export function ClassMaterialsView({
                     value={uploadExternalUrl}
                     onChange={(e) => setUploadExternalUrl(e.target.value)}
                     placeholder="https://example.com/lecture-notes"
-                    className="w-full px-3 py-2 text-base md:text-sm rounded-xl border border-line bg-surface text-ink focus:outline-none focus:ring-2 focus:ring-brand-600/20 focus:border-brand-600"
+                    className={fieldControlClassName}
                   />
-                </div>
+                </Field>
               ) : (
-                <div>
-                  <label
-                    htmlFor={fileUploadInputId}
-                    className="block text-xs font-bold text-ink mb-1"
-                  >
-                    {mentorText("fileBinary")}{" "}
-                  </label>
+                <Field label={mentorText("fileBinary")}>
                   <input
                     key="material-file"
                     id={fileUploadInputId}
@@ -765,18 +739,12 @@ export function ClassMaterialsView({
                       const detected = file && materialFileType(file.name);
                       if (detected) setUploadFileType(detected);
                     }}
-                    className="w-full px-3 py-2 text-base md:text-sm rounded-xl border border-line bg-surface text-ink file:mr-3 file:py-1 file:px-2.5 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-brand-50 file:text-brand-700 hover:file:bg-brand-100"
+                    className="w-full rounded-xl border border-line bg-surface px-3 py-2 text-sm text-ink file:mr-3 file:rounded-lg file:border-0 file:bg-brand-50 file:px-3 file:py-1 file:text-xs file:font-semibold file:text-brand-700 hover:file:bg-brand-100"
                   />
-                </div>
+                </Field>
               )}
 
-              <div>
-                <label
-                  htmlFor={descInputId}
-                  className="block text-xs font-bold text-ink mb-1"
-                >
-                  {mentorText("descriptionOptional")}{" "}
-                </label>
+              <Field label={mentorText("descriptionOptional")}>
                 <textarea
                   id={descInputId}
                   rows={2}
@@ -785,30 +753,10 @@ export function ClassMaterialsView({
                   placeholder={mentorText(
                     "notesForStudentsOnHowToUseThisMaterial",
                   )}
-                  className="w-full px-3 py-2 text-base md:text-sm rounded-xl border border-line bg-surface text-ink focus:outline-none focus:ring-2 focus:ring-brand-600/20 focus:border-brand-600"
+                  className={fieldControlClassName}
                 />
-              </div>
+              </Field>
             </fieldset>
-            <div className="flex items-center justify-end gap-2 pt-3 border-t border-line">
-              <Button
-                type="button"
-                variant="ghost"
-                disabled={uploadBusy}
-                onClick={() => setUploadModalOpen(false)}
-              >
-                {mentorText("cancel")}{" "}
-              </Button>
-              <Button
-                type="submit"
-                variant="primary"
-                disabled={uploadBusy}
-                icon={uploadBusy ? Loader2 : Upload}
-              >
-                {uploadBusy
-                  ? mentorText("uploading")
-                  : mentorText("uploadMaterial")}
-              </Button>
-            </div>
           </form>
         </Modal>
       )}

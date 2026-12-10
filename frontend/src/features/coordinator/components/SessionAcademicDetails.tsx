@@ -8,7 +8,6 @@ import {
   FileText,
   Loader2,
   Paperclip,
-  Video,
   FolderOpen,
   ChevronDown,
   ChevronUp,
@@ -133,8 +132,8 @@ export function SessionMaterialsList({
   if (items.length === 0) {
     return (
       <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-line bg-surface-muted/30 py-6 text-center">
-        <FileText size={20} className="text-ink-muted/50 mb-1.5" />
-        <p className="text-[12px] font-medium text-ink-muted">
+        <FileText size={20} className="mb-1.5 text-ink-muted/60" />
+        <p className="text-sm text-ink-muted">
           {t("academic:classContent.noSessionMaterials")}
         </p>
       </div>
@@ -142,7 +141,7 @@ export function SessionMaterialsList({
   }
 
   return (
-    <div className="space-y-2">
+    <div className="space-y-2.5">
       {items.map((item: SessionMaterial) => {
         const mat = item.material;
         const isDownloading = downloadingId === mat.id;
@@ -151,15 +150,15 @@ export function SessionMaterialsList({
         return (
           <div
             key={mat.id}
-            className="flex items-center justify-between gap-3 rounded-xl border border-line bg-white px-3.5 py-2.5 shadow-xs hover:border-brand-200 transition-colors"
+            className="flex items-center justify-between gap-3 rounded-xl border border-line bg-surface px-3.5 py-3 transition-colors hover:border-brand-300"
           >
-            <div className="flex items-center gap-3 min-w-0">
+            <div className="flex min-w-0 items-center gap-3">
               <MaterialTypeIcon type={mat.fileType} />
               <div className="min-w-0">
-                <div className="text-[13px] font-semibold text-ink-dark truncate">
+                <div className="truncate text-sm font-semibold text-ink">
                   {mat.title}
                 </div>
-                <div className="flex flex-wrap items-center gap-2 mt-0.5 text-[11px] text-ink-muted">
+                <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-ink-muted">
                   <MaterialTypeBadge type={mat.fileType} />
                   <span>{mat.skillAreaName}</span>
                   {!isLink && mat.fileSize && (
@@ -216,43 +215,23 @@ export function SessionAcademicDetails({
 }: SessionAcademicDetailsProps) {
   const { t } = useTranslation();
   return (
-    <div className="mt-3 rounded-2xl border border-line/80 bg-surface-muted/30 p-4 space-y-4">
-      <p className="text-xs text-ink-muted">
-        {t("academic:classContent.readOnlyHint")}
-      </p>
-      {/* Session Notes / Topic / Recording Bar */}
-      {(session.notes || session.recordingLink) && (
-        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 rounded-xl border border-line bg-white p-3 text-[12px]">
-          {session.notes && (
-            <div className="text-ink-muted min-w-0">
-              <strong className="font-semibold text-ink-dark">
-                {t("academic:classContent.mentorNotes")}{" "}
-              </strong>
-              <span>{session.notes}</span>
-            </div>
-          )}
-          {session.recordingLink && (
-            <a
-              href={session.recordingLink}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex shrink-0 items-center gap-1.5 font-semibold text-brand-700 hover:underline"
-            >
-              <Video size={14} />
-              {t("academic:classContent.recording")}
-              <ExternalLink size={12} />
-            </a>
-          )}
+    <div className="space-y-4">
+      {session.notes && (
+        <div className="rounded-xl border border-line bg-surface-muted/40 px-4 py-3 text-sm text-ink-muted">
+          <strong className="font-semibold text-ink">
+            {t("academic:classContent.mentorNotes")}{" "}
+          </strong>
+          <span>{session.notes}</span>
         </div>
       )}
 
       {/* Academic Resources Grid */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         {/* Materials Column */}
-        <div className="space-y-2">
-          <div className="flex items-center justify-between text-xs font-bold text-ink-dark">
-            <span className="flex items-center gap-1.5">
-              <Paperclip size={14} className="text-brand-600" />
+        <div className="space-y-2.5">
+          <div className="flex items-center justify-between text-sm font-bold text-ink">
+            <span className="flex items-center gap-2">
+              <Paperclip size={15} className="text-brand-600" />
               {t("academic:classContent.sessionMaterials")}
             </span>
           </div>
@@ -263,10 +242,10 @@ export function SessionAcademicDetails({
         </div>
 
         {/* Assignments Column */}
-        <div className="space-y-2">
-          <div className="flex items-center justify-between text-xs font-bold text-ink-dark">
-            <span className="flex items-center gap-1.5">
-              <ClipboardList size={14} className="text-amber-600" />
+        <div className="space-y-2.5">
+          <div className="flex items-center justify-between text-sm font-bold text-ink">
+            <span className="flex items-center gap-2">
+              <ClipboardList size={15} className="text-amber-600" />
               {t("academic:classContent.linkedAssignments")}
             </span>
           </div>
@@ -334,18 +313,18 @@ function ClassMaterials({ classId, onFeedback }: ClassResourceBankProps) {
           {data.items.map((material) => (
             <div
               key={material.id}
-              className="flex min-w-0 items-center justify-between gap-3 rounded-xl border border-line bg-white p-3"
+              className="flex min-w-0 items-center justify-between gap-3 rounded-xl border border-line bg-surface p-3"
             >
               <div className="flex min-w-0 items-center gap-3">
                 <MaterialTypeIcon type={material.fileType} />
                 <div className="min-w-0">
                   <div
-                    className="truncate text-[13px] font-semibold text-ink-dark"
+                    className="truncate text-sm font-semibold text-ink"
                     title={material.title}
                   >
                     {material.title}
                   </div>
-                  <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-ink-muted">
+                  <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-ink-muted">
                     <MaterialTypeBadge type={material.fileType} />
                     <span>{material.skillAreaName}</span>
                   </div>
@@ -398,29 +377,24 @@ function ResourceBank({ classId, onFeedback }: ClassResourceBankProps) {
     "materials",
   );
   return (
-    <div className="overflow-hidden rounded-xl border border-slate-200/80 bg-slate-50/50 shadow-xs">
+    <div className="overflow-hidden rounded-2xl border border-line bg-surface">
       <button
         type="button"
         aria-expanded={isOpen}
         onClick={() => setIsOpen(!isOpen)}
-        className="flex w-full items-center justify-between gap-3 px-3.5 py-2 text-left transition-colors hover:bg-slate-100/60"
+        className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-surface-hover"
       >
         <div className="flex min-w-0 items-center gap-2.5">
-          <FolderOpen size={15} className="shrink-0 text-brand-700" />
-          <div className="flex items-center gap-2 flex-wrap">
-            <span className="text-[12.5px] font-bold text-brand-950">
-              {t("academic:classContent.resourceBank")}
-            </span>
-            <span className="text-[11px] text-ink-muted">
-              {t("academic:classContent.resourceBankHint")}
-            </span>
-          </div>
+          <FolderOpen size={16} className="shrink-0 text-brand-600" />
+          <span className="text-sm font-bold text-ink">
+            {t("academic:classContent.resourceBank")}
+          </span>
         </div>
         <span className="flex shrink-0 items-center gap-1.5 text-xs font-semibold text-brand-700">
           {isOpen
             ? t("academic:classContent.collapse")
             : t("academic:classContent.explore")}
-          {isOpen ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+          {isOpen ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
         </span>
       </button>
       {isOpen && (

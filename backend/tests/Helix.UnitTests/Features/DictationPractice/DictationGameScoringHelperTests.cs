@@ -98,4 +98,28 @@ public class DictationGameScoringHelperTests
         Assert.Contains("streak_runner", stats.UnlockedBadges);
         Assert.Contains("ai_explorer", stats.UnlockedBadges);
     }
+
+    [Theory]
+    [InlineData("A1", "Cap1")]
+    [InlineData("a1", "Cap1")]
+    [InlineData("A2", "Cap2")]
+    [InlineData("B1", "Cap3")]
+    [InlineData("B2", "Cap3")]
+    [InlineData("C1", "Cap3")]
+    [InlineData(null, "Cap3")]
+    public void DeriveGradeBand_MapsCefrLevelToExpectedBand(string? cefrLevel, string expectedBand)
+    {
+        Assert.Equal(expectedBand, DictationGameScoringHelper.DeriveGradeBand(cefrLevel));
+    }
+
+    [Theory]
+    [InlineData("Cap1", "Cap1")]
+    [InlineData("cap2", "Cap2")]
+    [InlineData("CAP3", "Cap3")]
+    [InlineData("unknown", null)]
+    [InlineData(null, null)]
+    public void NormalizeGradeBandFilter_AcceptsOnlySupportedBands(string? raw, string? expected)
+    {
+        Assert.Equal(expected, DictationGameScoringHelper.NormalizeGradeBandFilter(raw));
+    }
 }

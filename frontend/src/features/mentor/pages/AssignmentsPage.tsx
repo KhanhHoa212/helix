@@ -16,14 +16,30 @@ import { useTranslation } from "@/shared/i18n";
 
 import { useRef, useState, useMemo, useEffect } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { Plus, BookOpen, Trash2, Copy, Search, X } from "lucide-react";
+import {
+  Plus,
+  BookOpen,
+  Trash2,
+  Copy,
+  Layers,
+  FileEdit,
+  PlayCircle,
+  AlertCircle,
+  Lock,
+} from "lucide-react";
 import {
   Button,
   Field,
   Modal,
+  SearchField,
   Toast,
   fieldControlClassName,
 } from "@/components/ui";
+import { WorkspacePageHeader } from "@/components/common/WorkspacePageHeader";
+import {
+  SectionPillTabs,
+  type SectionPillItem,
+} from "@/components/common/SectionPillTabs";
 import ConfirmDialog from "@/components/common/ConfirmDialog";
 import Pagination from "@/components/common/Pagination";
 import { ErrorState, SkeletonState } from "@/components/common/AsyncStates";
@@ -153,109 +169,89 @@ export default function AssignmentsPage() {
 
   const assignmentsList: Assignment[] = pageItems(resource.data);
   const totalCount = resource.data?.totalCount ?? assignmentsList.length;
+  const statusTabs: SectionPillItem<AssignmentStatus | "">[] = [
+    {
+      key: "",
+      label: mentorText("all"),
+      icon: Layers,
+      tone: "brand",
+      count: statusFilter === "" ? totalCount : undefined,
+    },
+    {
+      key: "Draft",
+      label: mentorText("drafts"),
+      icon: FileEdit,
+      tone: "amber",
+    },
+    {
+      key: "Published",
+      label: mentorText("published"),
+      icon: PlayCircle,
+      tone: "emerald",
+    },
+    {
+      key: "PastDue",
+      label: mentorText("pastDue2"),
+      icon: AlertCircle,
+      tone: "rose",
+    },
+    {
+      key: "Closed",
+      label: mentorText("closed"),
+      icon: Lock,
+      tone: "slate",
+    },
+  ];
 
   return (
     <div className="flex min-h-[calc(100dvh-170px)] flex-col gap-5">
-      {/* 1. Header with Class-Like Brand Blue Styling */}
-      <header className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 pb-1 border-b border-line/60">
-        <div>
-          <div className="flex items-center gap-2.5">
-            <h1 className="text-xl font-bold tracking-tight text-ink">
-              {mentorText("assignments")}{" "}
-            </h1>
-            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-bold bg-brand-50 text-brand-800 border border-brand-200/70">
-              {totalCount}{" "}
-              {totalCount === 1
-                ? mentorText("assignment")
-                : mentorText("assignments")}
-            </span>
-          </div>
-          <p className="mt-0.5 text-xs text-ink-muted">
-            {mentorText(
-              "createManageQuizzesHomeworkTasksAndInteractiveExercisesForYourClasses",
-            )}{" "}
-          </p>
-        </div>
+      <WorkspacePageHeader
+        title={mentorText("assignments")}
+        count={totalCount}
+        actions={
+          <>
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              icon={Copy}
+              onClick={() => setReuse("pick")}
+            >
+              {mentorText("reuseAssignment")}
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              icon={Plus}
+              onClick={() => openForm()}
+            >
+              {mentorText("createAssignment")}
+            </Button>
+          </>
+        }
+      />
 
-        <div className="flex shrink-0 flex-wrap items-center gap-2.5">
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            icon={Copy}
-            onClick={() => setReuse("pick")}
-          >
-            {mentorText("reuseAssignment")}{" "}
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            icon={Plus}
-            onClick={() => openForm()}
-          >
-            {mentorText("createAssignment")}{" "}
-          </Button>
-        </div>
-      </header>
+      {/* Synchronized colored-circle pill tabs + SearchField */}
+      <div className="flex min-w-0 flex-col justify-between gap-3 xl:flex-row xl:items-center">
+        <SectionPillTabs
+          items={statusTabs}
+          active={statusFilter}
+          ariaLabel={mentorText("status")}
+          onChange={(next) => {
+            setStatusFilter(next);
+            setPageNumber(1);
+          }}
+        />
 
-      {/* 2. Control Bar: Filter Tabs + Search Box */}
-      <div className="flex min-w-0 flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
-        {/* Status Filter Tabs */}
-        <div className="inline-flex max-w-full items-center overflow-x-auto p-1 rounded-xl border border-line bg-surface-muted self-start shadow-2xs">
-          {[
-            { id: "", label: mentorText("all") },
-            { id: "Draft", label: mentorText("drafts") },
-            { id: "Published", label: mentorText("published") },
-            { id: "PastDue", label: mentorText("pastDue2") },
-            { id: "Closed", label: mentorText("closed") },
-          ].map((tab) => {
-            const isSelected = statusFilter === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => {
-                  setStatusFilter(tab.id as AssignmentStatus | "");
-                  setPageNumber(1);
-                }}
-                className={`min-h-8 shrink-0 whitespace-nowrap px-3 py-1 rounded-lg text-xs font-bold transition-all duration-150 ${
-                  isSelected
-                    ? "bg-white text-brand-900 shadow-xs border border-line/60"
-                    : "text-ink-muted hover:text-ink hover:bg-slate-200/70"
-                }`}
-              >
-                {tab.label}
-              </button>
-            );
-          })}
-        </div>
-
-        {/* Search Input */}
-        <div className="relative min-w-0 sm:w-72">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-ink-muted pointer-events-none" />
-          <input
-            type="text"
+        <div className="min-w-0 xl:w-72">
+          <SearchField
             value={search}
-            onChange={(e) => {
-              setSearch(e.target.value);
+            onChange={(value) => {
+              setSearch(value);
               setPageNumber(1);
             }}
             placeholder={mentorText("searchByTitle2")}
-            className="h-9 w-full pl-8 pr-8 text-xs rounded-xl border border-line bg-white text-ink placeholder:text-ink-muted focus:outline-none focus:ring-2 focus:ring-brand-600/20 focus:border-brand-700 transition-all shadow-2xs"
           />
-          {search && (
-            <button
-              type="button"
-              onClick={() => {
-                setSearch("");
-                setPageNumber(1);
-              }}
-              className="absolute inset-y-0 right-1 my-auto inline-flex h-7 w-7 items-center justify-center text-ink-muted hover:text-ink"
-              aria-label={mentorText("clearSearch")}
-            >
-              <X className="h-3 w-3" />
-            </button>
-          )}
         </div>
       </div>
 
@@ -266,7 +262,7 @@ export default function AssignmentsPage() {
         ) : resource.error ? (
           <ErrorState error={resource.error} onRetry={resource.reload} />
         ) : assignmentsList.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-line bg-white p-12 text-center shadow-2xs">
+          <div className="rounded-2xl border border-dashed border-line bg-surface p-12 text-center">
             <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-brand-50 text-brand-700 mb-3">
               <BookOpen className="h-6 w-6" />
             </div>
@@ -502,14 +498,13 @@ export default function AssignmentsPage() {
             >
               {mentorText("cancel")}{" "}
             </Button>
-            <button
+            <Button
               type="button"
               disabled={busy || !newDeadline}
               onClick={applyTransition}
-              className="inline-flex min-h-8 items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold text-white bg-brand-700 hover:bg-brand-800 active:bg-brand-900 rounded-xl shadow-xs transition-all disabled:opacity-50"
             >
               {busy ? mentorText("reopening") : mentorText("reopenAssignment")}
-            </button>
+            </Button>
           </>
         }
       >

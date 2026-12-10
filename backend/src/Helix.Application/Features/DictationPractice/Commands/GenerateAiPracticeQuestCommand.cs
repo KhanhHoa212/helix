@@ -163,7 +163,8 @@ public sealed class GenerateAiPracticeQuestCommandHandler
                     i.DefaultVoiceName,
                     i.DifficultyRank,
                     DictationGameScoringHelper.ParseFocusWords(i.FocusWordsJson)))
-                .ToList());
+                .ToList(),
+            GradeBand: DictationGameScoringHelper.DeriveGradeBand(deck.CefrLevel));
     }
 
     private static string NormalizeCategory(string? category)

@@ -1,9 +1,8 @@
 import { useNavigate } from "react-router-dom";
 import { useTranslation } from "@/shared/i18n";
-
 import { mentorText } from "@/features/mentor/i18n";
-
 import { useState } from "react";
+import { History } from "lucide-react";
 import { EmptyState, Button } from "@/components/ui";
 import { ErrorState, SkeletonState } from "@/components/common/AsyncStates";
 import Pagination from "@/components/common/Pagination";
@@ -11,6 +10,7 @@ import { attendanceApi } from "@/features/attendance/api/attendanceApi";
 import { useApiResource, pageCount } from "@/shared/hooks/useApiResource";
 import { DEFAULT_PAGE_SIZE } from "@/shared/constants/pagination";
 import { useAuth } from "@/features/auth/AuthContext";
+import { cn } from "@/shared/utils/cn";
 
 export function ClassAttendanceSummary({ classId }: { classId: number }) {
   useTranslation("mentor");
@@ -19,6 +19,12 @@ export function ClassAttendanceSummary({ classId }: { classId: number }) {
     WithinLimit: mentorText("withinLimit"),
     AtLimit: mentorText("atAbsenceLimit"),
     Exceeded: mentorText("absenceLimitExceeded"),
+  };
+  const warningStyles = {
+    NotConfigured: "bg-surface-muted text-ink-muted",
+    WithinLimit: "bg-emerald-50 text-emerald-700",
+    AtLimit: "bg-amber-50 text-amber-800",
+    Exceeded: "bg-rose-50 text-rose-700",
   };
 
   const { user } = useAuth();
@@ -38,50 +44,52 @@ export function ClassAttendanceSummary({ classId }: { classId: number }) {
     return <ErrorState error={resource.error} onRetry={resource.reload} />;
   if (!resource.data) return null;
   const { policy, students } = resource.data;
+
   return (
     <section
       className="space-y-4"
       aria-label={mentorText("studentAttendanceOverview")}
     >
-      <Button
-        variant="secondary"
-        onClick={() =>
-          navigate(`/mentor/classes/${classId}/attendance-history`)
-        }
-      >
-        {mentorText("attendanceHistoryExport")}
-      </Button>
-      <div className="rounded-lg border border-line bg-white p-4">
-        <h3 className="text-sm font-semibold text-ink">
-          {mentorText("attendanceInThisClass")}{" "}
-        </h3>
-        <p className="mt-1 text-sm text-ink-muted break-words">
-          {policy.courseName}:{" "}
-          {policy.maxAbsences === null
-            ? mentorText("noAbsenceLimitConfigured")
-            : mentorText("absenceWarningThreshold", {
-                count: policy.maxAbsences,
-              })}
-          {mentorText("coordinatorManagesAbsenceThreshold")}
-        </p>
-        <p className="mt-1 text-xs text-ink-muted">
-          {mentorText(
-            "countsIncludeStartedNonCancelledSessionsInThisClassOnlyUnrecordedAnd",
-          )}{" "}
-        </p>
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-surface-muted/40 px-4 py-3.5">
+        <div className="min-w-0 flex-1">
+          <h3 className="m-0 text-sm font-bold text-ink">
+            {mentorText("attendanceInThisClass")}
+          </h3>
+          <p className="m-0 mt-1 break-words text-xs text-ink-muted">
+            {policy.courseName}:{" "}
+            {policy.maxAbsences === null
+              ? mentorText("noAbsenceLimitConfigured")
+              : mentorText("absenceWarningThreshold", {
+                  count: policy.maxAbsences,
+                })}{" "}
+            {mentorText("coordinatorManagesAbsenceThreshold")}
+          </p>
+        </div>
+        <Button
+          variant="secondary"
+          size="sm"
+          icon={History}
+          className="shrink-0 rounded-xl font-medium"
+          onClick={() =>
+            navigate(`/mentor/classes/${classId}/attendance-history`)
+          }
+        >
+          {mentorText("attendanceHistoryExport")}
+        </Button>
       </div>
+
       {students.items.length === 0 ? (
         <EmptyState
           title={mentorText("noStudentAttendanceHistory")}
           description={mentorText("studentsWillAppearAfterEnrollment")}
         />
       ) : (
-        <div className="rounded-lg border border-line bg-white overflow-x-auto">
-          <table className="block w-full text-left text-sm sm:table sm:min-w-[660px]">
+        <div className="overflow-x-auto rounded-2xl border border-line bg-surface">
+          <table className="block w-full text-left text-sm sm:table sm:min-w-[640px]">
             <caption className="sr-only">
-              {mentorText("attendanceTotalsForEachStudentInThisClass")}{" "}
+              {mentorText("attendanceTotalsForEachStudentInThisClass")}
             </caption>
-            <thead className="hidden border-b border-line bg-surface-2 text-ink-muted sm:table-header-group">
+            <thead className="hidden border-b border-line bg-surface-muted/55 text-[11px] font-semibold uppercase tracking-wider text-ink-muted sm:table-header-group">
               <tr>
                 {[
                   mentorText("student"),
@@ -94,7 +102,7 @@ export function ClassAttendanceSummary({ classId }: { classId: number }) {
                   <th
                     key={label}
                     scope="col"
-                    className="px-4 py-3 font-semibold"
+                    className="px-4 py-2.5 font-semibold"
                   >
                     {label}
                   </th>
@@ -105,15 +113,15 @@ export function ClassAttendanceSummary({ classId }: { classId: number }) {
               {students.items.map((student) => (
                 <tr
                   key={student.studentId}
-                  className="block py-3 sm:table-row sm:py-0"
+                  className="block py-3 transition-colors hover:bg-surface-hover/50 sm:table-row sm:py-0"
                 >
                   <th
                     scope="row"
-                    className="block px-4 py-2 font-medium text-ink break-words sm:table-cell sm:max-w-60 sm:py-3"
+                    className="block break-words px-4 py-2 font-semibold text-ink sm:table-cell sm:max-w-60 sm:py-3"
                   >
                     <button
                       type="button"
-                      className="text-left font-medium text-brand-800 hover:underline"
+                      className="text-left font-semibold text-ink transition-colors hover:text-brand-700 hover:underline"
                       onClick={() =>
                         navigate(
                           `/mentor/classes/${classId}/attendance-history?studentId=${student.studentId}`,
@@ -123,46 +131,52 @@ export function ClassAttendanceSummary({ classId }: { classId: number }) {
                       {student.studentName}
                     </button>
                   </th>
-                  <td className="flex justify-between gap-3 px-4 py-1 tabular-nums sm:table-cell sm:py-3">
+                  <td className="flex justify-between gap-3 px-4 py-1 font-semibold tabular-nums text-emerald-700 sm:table-cell sm:py-3">
                     <span
-                      className="text-ink-muted sm:hidden"
+                      className="font-normal text-ink-muted sm:hidden"
                       aria-hidden="true"
                     >
-                      {mentorText("present")}{" "}
+                      {mentorText("present")}
                     </span>
                     {student.presentCount}
                   </td>
-                  <td className="flex justify-between gap-3 px-4 py-1 tabular-nums sm:table-cell sm:py-3">
+                  <td
+                    className={cn(
+                      "flex justify-between gap-3 px-4 py-1 tabular-nums sm:table-cell sm:py-3",
+                      student.absentCount > 0
+                        ? "font-semibold text-rose-700"
+                        : "text-ink-muted",
+                    )}
+                  >
                     <span
-                      className="text-ink-muted sm:hidden"
+                      className="font-normal text-ink-muted sm:hidden"
                       aria-hidden="true"
                     >
-                      {mentorText("absent")}{" "}
+                      {mentorText("absent")}
                     </span>
                     {student.absentCount}
                   </td>
-                  <td className="flex justify-between gap-3 px-4 py-1 tabular-nums sm:table-cell sm:py-3">
-                    <span
-                      className="text-ink-muted sm:hidden"
-                      aria-hidden="true"
-                    >
-                      {mentorText("unrecorded")}{" "}
+                  <td className="flex justify-between gap-3 px-4 py-1 tabular-nums text-ink-muted sm:table-cell sm:py-3">
+                    <span className="sm:hidden" aria-hidden="true">
+                      {mentorText("unrecorded")}
                     </span>
                     {student.unrecordedCount}
                   </td>
-                  <td className="flex justify-between gap-3 px-4 py-1 tabular-nums sm:table-cell sm:py-3">
-                    <span
-                      className="text-ink-muted sm:hidden"
-                      aria-hidden="true"
-                    >
-                      {mentorText("legacy")}{" "}
+                  <td className="flex justify-between gap-3 px-4 py-1 tabular-nums text-ink-muted sm:table-cell sm:py-3">
+                    <span className="sm:hidden" aria-hidden="true">
+                      {mentorText("legacy")}
                     </span>
                     {student.legacyCount}
                   </td>
-                  <td
-                    className={`block px-4 py-2 sm:table-cell sm:py-3 ${student.warning === "Exceeded" ? "text-red-700 font-semibold" : student.warning === "AtLimit" ? "text-amber-800 font-semibold" : "text-ink-muted"}`}
-                  >
-                    {warningLabels[student.warning]}
+                  <td className="block px-4 py-2 sm:table-cell sm:py-3">
+                    <span
+                      className={cn(
+                        "inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold",
+                        warningStyles[student.warning],
+                      )}
+                    >
+                      {warningLabels[student.warning]}
+                    </span>
                   </td>
                 </tr>
               ))}
@@ -170,6 +184,7 @@ export function ClassAttendanceSummary({ classId }: { classId: number }) {
           </table>
         </div>
       )}
+
       <Pagination
         page={pageNumber}
         totalPages={pageCount(students)}

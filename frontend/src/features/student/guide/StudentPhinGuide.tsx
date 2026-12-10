@@ -1,4 +1,4 @@
-import { ChevronDown, Lightbulb, X } from "lucide-react";
+import { Lightbulb, Maximize2, MessageSquare, X } from "lucide-react";
 import {
   useCallback,
   useEffect,
@@ -11,8 +11,9 @@ import {
   DolphinMascot,
   type PhinMood,
 } from "@/components/common/DolphinMascot";
+import { ClassQaPanel } from "@/features/class-messages/components/ClassQaPanel";
 import { useTranslation } from "@/shared/i18n";
-import { readGuideSeen, saveGuideSeen } from "@/shared/i18n/preferences";
+import { saveGuideSeen } from "@/shared/i18n/preferences";
 import { cn } from "@/shared/utils/cn";
 import { toPagePx } from "@/shared/utils/zoom";
 
@@ -23,10 +24,17 @@ export interface PhinGuideStep {
   body: string;
 }
 
+export interface PhinChatConfig {
+  classId: number;
+  partnerName?: string;
+  classNameLabel?: string;
+  unreadCount?: number;
+  onExpandFull?: () => void;
+}
+
 /**
- * Phin, the learner's guide on every redesigned student page. A short line that follows
- * what is happening on the page, an optional tip, and a one-time walkthrough the first
- * time a learner opens the page (remembered per page on this device).
+ * Phin, the learner's floating dolphin dock. Hosts the live Messenger Q&A chat
+ * with the class mentor alongside Phin's contextual lesson notes and quick tour.
  */
 export function StudentPhinGuide({
   guideKey,
@@ -35,6 +43,7 @@ export function StudentPhinGuide({
   tip,
   steps = [],
   action,
+  chat,
 }: {
   /** Stable page id, e.g. "class-session"; used to remember the walkthrough. */
   guideKey: string;
@@ -43,22 +52,22 @@ export function StudentPhinGuide({
   tip?: string;
   steps?: PhinGuideStep[];
   action?: { label: string; icon?: ReactNode; onClick: () => void };
+  /** When provided, embeds the live Messenger Q&A chat inside the Dolphin dock. */
+  chat?: PhinChatConfig;
 }) {
   const { t } = useTranslation("studentGuide");
+  const { t: tq } = useTranslation("classQa");
   const [step, setStep] = useState<number | null>(null);
-  const [open, setOpen] = useState(true);
+  const [open, setOpen] = useState(false);
+  const [dockTab, setDockTab] = useState<"chat" | "guide">(
+    chat ? "chat" : "guide",
+  );
   const [showTip, setShowTip] = useState(false);
   const [spot, setSpot] = useState<{ target: string; rect: DOMRect } | null>(
     null,
   );
 
-  // Start the walkthrough once per page, after the page has settled.
-  useEffect(() => {
-    if (!steps.length || readGuideSeen(guideKey)) return;
-    const timer = window.setTimeout(() => setStep(0), 900);
-    return () => window.clearTimeout(timer);
-  }, [guideKey, steps.length]);
-
+  const activeDockTab = chat ? dockTab : "guide";
   const current = step !== null ? steps[step] : undefined;
   const finish = useCallback(() => {
     saveGuideSeen(guideKey);
@@ -68,11 +77,12 @@ export function StudentPhinGuide({
   // Keep the spotlight on the target while the page scrolls or resizes.
   useLayoutEffect(() => {
     const target = current?.target;
-    const element = target
-      ? document.querySelector<HTMLElement>(target)
-      : null;
+    const element = target ? document.querySelector<HTMLElement>(target) : null;
     if (!target || !element) return;
-    element.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    const initialRect = element.getBoundingClientRect();
+    if (initialRect.top < 72 || initialRect.bottom > window.innerHeight - 120) {
+      element.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    }
     const measure = () =>
       setSpot({ target, rect: element.getBoundingClientRect() });
     const frame = window.requestAnimationFrame(measure);
@@ -96,8 +106,7 @@ export function StudentPhinGuide({
     return () => window.removeEventListener("keydown", onKey);
   }, [step, finish]);
 
-  const rect =
-    spot && current?.target === spot.target ? spot.rect : null;
+  const rect = spot && current?.target === spot.target ? spot.rect : null;
   const walkthrough =
     current &&
     createPortal(
@@ -125,8 +134,8 @@ export function StudentPhinGuide({
             }}
           />
         )}
-        <div className="pointer-events-none absolute bottom-6 right-6 flex max-w-[22rem] items-end gap-2 max-sm:left-4 max-sm:right-4">
-          <div className="pointer-events-auto rounded-2xl border border-line bg-white p-4 shadow-xl">
+        <div className="pointer-events-none absolute bottom-24 right-4 flex max-w-[22rem] items-end gap-2 max-sm:left-4 sm:bottom-6 sm:right-6">
+          <div className="pointer-events-auto rounded-2xl border border-line bg-surface p-4 shadow-xl">
             <p className="text-xs font-semibold text-brand-700">
               {t("stepOf", { step: (step ?? 0) + 1, total: steps.length })}
             </p>
@@ -166,15 +175,176 @@ export function StudentPhinGuide({
       document.body,
     );
 
+  const unreadCount = chat?.unreadCount ?? 0;
+
   return (
     <>
       {walkthrough}
       <aside
-        aria-label={t("label")}
-        className="fixed bottom-20 right-4 z-[55] flex max-w-[20rem] items-end gap-2 lg:bottom-6 lg:right-6"
+        aria-label={chat ? tq("dolphinChatTab") : t("label")}
+        className="fixed bottom-20 right-4 z-[55] flex flex-col items-end gap-2.5 lg:bottom-5 lg:right-5"
       >
-        {open ? (
-          <div className="relative rounded-2xl border border-line bg-white p-3 text-sm shadow-[0_10px_30px_rgb(8_46_79/0.12)] max-sm:hidden">
+        {open && chat ? (
+          /* Fixed-Height Messenger Floating Dolphin Chat Dock */
+          <div
+            role="dialog"
+            aria-label={tq("dolphinChatTab")}
+            className="flex h-[min(590px,calc(100dvh-116px))] w-[410px] max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-2xl"
+          >
+            {/* Dock Top Bar: Dolphin + Tab Switcher (Ask Mentor | Phin Guide) + Expand + Close */}
+            <div className="flex shrink-0 items-center justify-between gap-2 border-b border-line bg-surface px-3 py-2">
+              <div className="flex min-w-0 items-center gap-2">
+                <span className="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-brand-50">
+                  <DolphinMascot size={26} mood={mood} />
+                </span>
+                <div
+                  role="tablist"
+                  aria-label={tq("dolphinChatTab")}
+                  className="inline-flex items-center gap-0.5 rounded-xl bg-surface-muted p-0.5"
+                >
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={activeDockTab === "chat"}
+                    onClick={() => setDockTab("chat")}
+                    className={cn(
+                      "inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold transition-colors",
+                      activeDockTab === "chat"
+                        ? "bg-surface text-brand-700 shadow-2xs"
+                        : "text-ink-muted hover:text-ink",
+                    )}
+                  >
+                    <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>{tq("dolphinChatTab")}</span>
+                    {unreadCount > 0 && (
+                      <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-red-600 px-1 text-[10px] font-bold tabular-nums text-white">
+                        {unreadCount > 9 ? "9+" : unreadCount}
+                      </span>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={activeDockTab === "guide"}
+                    onClick={() => setDockTab("guide")}
+                    className={cn(
+                      "inline-flex h-7 cursor-pointer items-center gap-1 rounded-lg px-2.5 text-xs font-semibold transition-colors",
+                      activeDockTab === "guide"
+                        ? "bg-surface text-brand-700 shadow-2xs"
+                        : "text-ink-muted hover:text-ink",
+                    )}
+                  >
+                    <span>{tq("dolphinGuideTab")}</span>
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex shrink-0 items-center gap-1">
+                {chat.onExpandFull && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOpen(false);
+                      chat.onExpandFull?.();
+                    }}
+                    title={tq("expandFullChat")}
+                    aria-label={tq("expandFullChat")}
+                    className="grid h-7 w-7 cursor-pointer place-items-center rounded-lg text-ink-muted transition-colors hover:bg-surface-hover hover:text-brand-700"
+                  >
+                    <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setOpen(false)}
+                  title={t("hide")}
+                  aria-label={t("hide")}
+                  className="grid h-7 w-7 cursor-pointer place-items-center rounded-lg text-ink-muted transition-colors hover:bg-surface-hover hover:text-ink"
+                >
+                  <X className="h-4 w-4" aria-hidden="true" />
+                </button>
+              </div>
+            </div>
+
+            {/* Dock Body */}
+            {activeDockTab === "chat" ? (
+              <div className="min-h-0 flex-1 overflow-hidden">
+                <ClassQaPanel
+                  variant="dock"
+                  role="student"
+                  classId={chat.classId}
+                  partnerName={chat.partnerName}
+                  classNameLabel={chat.classNameLabel}
+                />
+              </div>
+            ) : (
+              <div className="flex flex-1 flex-col justify-between gap-4 overflow-y-auto p-4">
+                <div className="space-y-3">
+                  <div className="flex items-center gap-3 rounded-xl border border-line bg-surface-muted/45 p-3.5">
+                    <DolphinMascot size={46} mood={mood} />
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold uppercase tracking-wider text-brand-700">
+                        {t("label")}
+                      </p>
+                      <p
+                        className="mt-1 text-sm leading-relaxed text-ink"
+                        aria-live="polite"
+                      >
+                        {showTip && tip ? tip : line}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    {action && (
+                      <button
+                        type="button"
+                        onClick={action.onClick}
+                        className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-xl bg-brand-600 px-3 text-xs font-semibold text-white hover:bg-brand-700"
+                      >
+                        {action.icon}
+                        {action.label}
+                      </button>
+                    )}
+                    {tip && (
+                      <button
+                        type="button"
+                        onClick={() => setShowTip((value) => !value)}
+                        className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-xl border border-line bg-surface px-3 text-xs font-semibold text-brand-700 hover:bg-brand-50"
+                      >
+                        <Lightbulb className="h-3.5 w-3.5" aria-hidden="true" />
+                        {showTip ? t("backToNote") : t("tip")}
+                      </button>
+                    )}
+                    {steps.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setOpen(false);
+                          setStep(0);
+                        }}
+                        className="inline-flex min-h-9 cursor-pointer items-center rounded-xl border border-line bg-surface px-3 text-xs font-semibold text-ink-muted hover:bg-surface-hover hover:text-ink"
+                      >
+                        {t("replay")}
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setDockTab("chat")}
+                  className="inline-flex h-10 w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-brand-200 bg-brand-50 text-xs font-semibold text-brand-700 transition-colors hover:bg-brand-100"
+                >
+                  <MessageSquare className="h-4 w-4" aria-hidden="true" />
+                  <span>{tq("dolphinChatTab")}</span>
+                </button>
+              </div>
+            )}
+          </div>
+        ) : open ? (
+          /* Fallback compact guide popover when chat config is not provided */
+          <div className="relative rounded-2xl border border-line bg-surface p-3 text-sm shadow-lg max-sm:w-[calc(100vw-2rem)]">
             <div className="flex items-start justify-between gap-2">
               <p className="text-xs font-semibold text-brand-700">
                 {t("label")}
@@ -183,12 +353,15 @@ export function StudentPhinGuide({
                 type="button"
                 onClick={() => setOpen(false)}
                 aria-label={t("hide")}
-                className="-mr-1 -mt-1 grid h-6 w-6 place-items-center rounded-md text-ink-subtle hover:bg-slate-100"
+                className="grid h-7 w-7 cursor-pointer place-items-center rounded-md text-ink-subtle hover:bg-surface-hover"
               >
-                <ChevronDown className="h-4 w-4" aria-hidden="true" />
+                <X className="h-4 w-4" aria-hidden="true" />
               </button>
             </div>
-            <p className="mt-1 leading-relaxed text-ink" aria-live="polite">
+            <p
+              className="mt-1 text-xs leading-relaxed text-ink"
+              aria-live="polite"
+            >
               {showTip && tip ? tip : line}
             </p>
             <div className="mt-2 flex flex-wrap items-center gap-1.5">
@@ -196,7 +369,7 @@ export function StudentPhinGuide({
                 <button
                   type="button"
                   onClick={action.onClick}
-                  className="inline-flex min-h-8 items-center gap-1.5 rounded-lg bg-brand-600 px-2.5 text-xs font-semibold text-white hover:bg-brand-700"
+                  className="inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-lg bg-brand-600 px-2.5 text-xs font-semibold text-white hover:bg-brand-700"
                 >
                   {action.icon}
                   {action.label}
@@ -206,7 +379,7 @@ export function StudentPhinGuide({
                 <button
                   type="button"
                   onClick={() => setShowTip((value) => !value)}
-                  className="inline-flex min-h-8 items-center gap-1 rounded-lg px-2 text-xs font-semibold text-brand-800 hover:bg-brand-50"
+                  className="inline-flex min-h-8 cursor-pointer items-center gap-1 rounded-lg px-2 text-xs font-semibold text-brand-700 hover:bg-brand-50"
                 >
                   <Lightbulb className="h-3.5 w-3.5" aria-hidden="true" />
                   {showTip ? t("backToNote") : t("tip")}
@@ -215,8 +388,11 @@ export function StudentPhinGuide({
               {steps.length > 0 && (
                 <button
                   type="button"
-                  onClick={() => setStep(0)}
-                  className="inline-flex min-h-8 items-center rounded-lg px-2 text-xs font-semibold text-ink-muted hover:bg-slate-100"
+                  onClick={() => {
+                    setOpen(false);
+                    setStep(0);
+                  }}
+                  className="inline-flex min-h-8 cursor-pointer items-center rounded-lg px-2 text-xs font-semibold text-ink-muted hover:bg-surface-hover"
                 >
                   {t("replay")}
                 </button>
@@ -224,62 +400,37 @@ export function StudentPhinGuide({
             </div>
           </div>
         ) : null}
+
+        {/* Floating Dolphin Launcher Button */}
         <button
           type="button"
           onClick={() => setOpen((value) => !value)}
-          aria-label={open ? t("hide") : t("show")}
+          aria-label={
+            open ? t("hide") : chat ? tq("dolphinChatTab") : t("show")
+          }
+          title={chat ? tq("dolphinChatTab") : t("show")}
           className={cn(
-            "relative shrink-0 rounded-full transition-transform hover:-translate-y-0.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600",
+            "relative grid h-12 w-12 shrink-0 cursor-pointer place-items-center rounded-full border border-line bg-surface shadow-lg transition-all hover:-translate-y-0.5 hover:border-brand-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600",
             open && "max-sm:hidden",
           )}
         >
-          <DolphinMascot size={58} mood={mood} />
-          {!open && (
-            <span className="absolute right-1 top-1 h-2.5 w-2.5 rounded-full bg-[var(--orange-600)] ring-2 ring-white" />
-          )}
-        </button>
-        {/* Phones: a small pill that opens the note in a sheet-like card. */}
-        {open && (
-          <button
-            type="button"
-            onClick={() => setOpen(false)}
-            className="hidden items-center gap-2 rounded-full border border-line bg-white py-1 pl-1 pr-3 text-xs font-semibold text-brand-800 shadow-lg max-sm:flex"
-          >
-            <span className="grid h-9 w-9 place-items-center rounded-full bg-brand-50">
-              <DolphinMascot size={28} mood={mood} />
+          <DolphinMascot size={38} mood={mood} />
+          {!open && unreadCount > 0 ? (
+            <span className="absolute -right-1 -top-1 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-red-600 px-1 text-[10px] font-bold tabular-nums text-white ring-2 ring-surface">
+              {unreadCount > 9 ? "9+" : unreadCount}
             </span>
-            {t("hasNote")}
-            <span className="h-2 w-2 rounded-full bg-[var(--orange-600)]" />
-          </button>
-        )}
+          ) : !open && chat ? (
+            <span
+              aria-hidden="true"
+              className="absolute -bottom-0.5 -right-0.5 grid h-5 w-5 place-items-center rounded-full bg-cyan-600 text-white ring-2 ring-surface"
+            >
+              <MessageSquare className="h-2.5 w-2.5" />
+            </span>
+          ) : !open && action ? (
+            <span className="absolute right-0.5 top-0.5 h-2.5 w-2.5 rounded-full bg-amber-500 ring-2 ring-surface" />
+          ) : null}
+        </button>
       </aside>
-      {/* Phones: the note opens above the pill when Phin is tapped. */}
-      {!open && (
-        <div className="fixed inset-x-3 bottom-[8.5rem] z-[55] hidden rounded-2xl border border-line bg-white p-3 text-sm shadow-xl max-sm:block">
-          <div className="flex items-start justify-between gap-2">
-            <p className="text-xs font-semibold text-brand-700">{t("label")}</p>
-            <button
-              type="button"
-              onClick={() => setOpen(true)}
-              aria-label={t("hide")}
-              className="grid h-6 w-6 place-items-center rounded-md text-ink-subtle"
-            >
-              <X className="h-4 w-4" aria-hidden="true" />
-            </button>
-          </div>
-          <p className="mt-1 leading-relaxed text-ink">{line}</p>
-          {action && (
-            <button
-              type="button"
-              onClick={action.onClick}
-              className="mt-2 inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-brand-600 px-3 text-xs font-semibold text-white"
-            >
-              {action.icon}
-              {action.label}
-            </button>
-          )}
-        </div>
-      )}
     </>
   );
 }

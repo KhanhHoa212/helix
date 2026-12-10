@@ -38,6 +38,7 @@
     <EmbeddedResource Include="Resources\ListeningVideos\catalog.json" LogicalName="ListeningVideos/catalog.json" />
     <EmbeddedResource Include="Resources\ListeningVideos\captions\*.json" LogicalName="ListeningVideos/captions/%(Filename)%(Extension)" />
     <EmbeddedResource Include="Resources\DictationPractice\CuratedDictationDecks.json" LogicalName="DictationPractice/CuratedDictationDecks.json" />
+    <EmbeddedResource Include="Resources\DictationPractice\PersonalStarterDecks.json" LogicalName="DictationPractice/PersonalStarterDecks.json" />
   </ItemGroup>
 
 </Project>

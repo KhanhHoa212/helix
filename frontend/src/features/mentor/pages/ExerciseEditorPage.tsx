@@ -35,7 +35,7 @@ import {
   Clock,
   Tv,
   RotateCcw,
-  Sparkles,
+  FileSearch,
   AlertTriangle,
   ShieldCheck,
 } from "lucide-react";
@@ -361,7 +361,7 @@ export default function ExerciseEditorPage() {
           )}
 
           <p className="flex items-start gap-1.5 text-xs leading-5 text-ink-muted">
-            <Sparkles
+            <FileSearch
               className="mt-0.5 h-3.5 w-3.5 shrink-0 text-brand-700"
               aria-hidden="true"
             />
@@ -1084,7 +1084,7 @@ function Editor({
       />
 
       {/* Sticky Action Header Toolbar */}
-      <div className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-white/95 backdrop-blur-md p-4 shadow-sm">
+      <div className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-surface/95 p-4 backdrop-blur-md">
         <div className="flex flex-wrap items-center gap-3">
           <div>
             <div className="flex items-center gap-2">
@@ -1298,7 +1298,7 @@ function Editor({
       )}
       {!preview && checkCount > 0 && !readOnly && (
         <div className="flex flex-wrap items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
-          <Sparkles
+          <FileSearch
             className="h-4 w-4 shrink-0 text-amber-700"
             aria-hidden="true"
           />
@@ -1425,7 +1425,7 @@ function Editor({
                   setSelected(selected - 1);
                   setPageNumber(draft.questions[selected - 1].sourcePage);
                 }}
-                className="h-8.5 text-xs font-semibold"
+                className="h-[34px] text-xs font-semibold"
               >
                 {mentorText("previous")}{" "}
               </Button>
@@ -1438,7 +1438,7 @@ function Editor({
                   setSelected(selected + 1);
                   setPageNumber(draft.questions[selected + 1].sourcePage);
                 }}
-                className="h-8.5 text-xs font-semibold"
+                className="h-[34px] text-xs font-semibold"
               >
                 {mentorText("next")}{" "}
               </Button>
@@ -1911,7 +1911,7 @@ function Editor({
                         )}
                       >
                         {state === "ai" ? (
-                          <Sparkles
+                          <FileSearch
                             className="mt-0.5 h-4 w-4 shrink-0"
                             aria-hidden="true"
                           />
@@ -2071,7 +2071,7 @@ function Editor({
                         aria-label={mentorText("optionText", { id: option.id })}
                         className={cn(
                           control,
-                          isChecked ? "bg-white border-emerald-200" : "",
+                          isChecked ? "bg-surface border-emerald-200" : "",
                         )}
                         value={option.text}
                         rows={1}

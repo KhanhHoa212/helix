@@ -6,6 +6,7 @@ import {
   type PointerEvent,
 } from "react";
 import {
+  ArrowRight,
   CalendarDays,
   Check,
   ChevronLeft,
@@ -32,9 +33,9 @@ export interface ClassTrack {
 }
 
 const PAD = 52;
-const HEIGHT = 176;
-const MID = 104;
-const SWING = 24;
+const HEIGHT = 216;
+const MID = 138;
+const SWING = 22;
 /** Lessons sit at least this far apart; on wide screens they spread out to fill the row. */
 const MIN_STEP = 62;
 const MAX_STEP = 112;
@@ -136,7 +137,7 @@ export function VoyageMap({
         path && ridePath
           ? path.getPointAtLength(distance)
           : { x: anchorX, y: anchorY };
-      return `translate(${point.x - w / 2}px, ${point.y - h * 1.78}px)`;
+      return `translate(${point.x - w / 2}px, ${point.y - h * 2.28}px)`;
     };
     rider.style.transform = at(end);
     if (!end || window.matchMedia("(prefers-reduced-motion: reduce)").matches)
@@ -286,10 +287,20 @@ export function VoyageMap({
               style={{ width: `${total ? (doneCount / total) * 100 : 0}%` }}
             />
           </div>
+          {onOpenClass && (
+            <button
+              type="button"
+              onClick={() => onOpenClass(track.classId)}
+              className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-xl bg-brand-600 px-3.5 text-[13px] font-semibold text-white shadow-xs transition-colors hover:bg-brand-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600"
+            >
+              {t("journeyOpenClass")}
+              <ArrowRight size={15} aria-hidden="true" />
+            </button>
+          )}
           <button
             type="button"
             onClick={onOpenTimetable}
-            className="inline-flex min-h-9 items-center gap-1.5 rounded-xl px-3 text-[13px] font-semibold text-[var(--blue-700)] hover:bg-[var(--blue-50)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--blue-700)]"
+            className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-xl px-3 text-[13px] font-semibold text-[var(--blue-700)] hover:bg-[var(--blue-50)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--blue-700)]"
           >
             <CalendarDays size={15} aria-hidden="true" />
             {t("openTimetable")}

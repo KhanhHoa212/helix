@@ -37,7 +37,12 @@ import { dictationPracticeApi } from "../api/dictationPracticeApi";
 import { CustomGrammarDeckModal } from "../components/CustomGrammarDeckModal";
 import { DictationHistorySection } from "../components/DictationHistorySection";
 import { GameModeCardCover } from "../components/GameModeCardCover";
-import { getStageIcon, isCustomStage } from "../utils/stagePresentation";
+import {
+  getStageIcon,
+  isCustomStage,
+  isPersonalStarterStage,
+  resolveStageGradeBand,
+} from "../utils/stagePresentation";
 import { gameSfx } from "../utils/gameSfx";
 import type { ShooterPace, ShooterSubMode } from "../utils/wordShooterTargets";
 import type { PracticeStageDetail, PracticeStageSummary } from "../types";
@@ -61,6 +66,7 @@ const CEFR_FILTER_OPTIONS = [
   "C2",
 ] as const;
 const SOURCE_FILTER_OPTIONS = ["ALL", "System", "AiGenerated"] as const;
+const GRADE_BAND_FILTER_OPTIONS = ["ALL", "Cap1", "Cap2", "Cap3"] as const;
 const DAILY_COIN_CAP = 40;
 
 const CORE_MODES = [
@@ -94,6 +100,14 @@ function parseShooterMode(raw: string | null): ShooterSubMode {
   return "sound";
 }
 
+function parseGradeBandFilter(raw: string | null): string {
+  const normalized = String(raw ?? "").trim();
+  if (normalized === "Cap1" || normalized === "Cap2" || normalized === "Cap3") {
+    return normalized;
+  }
+  return "ALL";
+}
+
 interface DictationQuestLobbyPageProps {
   onBackToHub?: () => void;
   embedded?: boolean;
@@ -117,6 +131,9 @@ export default function DictationQuestLobbyPage({
   const activeTab: "stages" | "history" =
     searchParams.get("tab") === "history" ? "history" : "stages";
   const [cefrFilter, setCefrFilter] = useState<string>("ALL");
+  const [gradeBandFilter, setGradeBandFilter] = useState<string>(() =>
+    parseGradeBandFilter(searchParams.get("grade")),
+  );
   const [sourceFilter, setSourceFilter] = useState<string>("ALL");
   const [searchInput, setSearchInput] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
@@ -136,6 +153,7 @@ export default function DictationQuestLobbyPage({
     queryKey: [
       "dictation-stages",
       cefrFilter,
+      gradeBandFilter,
       sourceFilter,
       debouncedSearch,
       pageNumber,
@@ -145,6 +163,7 @@ export default function DictationQuestLobbyPage({
       dictationPracticeApi.getStages(
         {
           cefrLevel: cefrFilter === "ALL" ? undefined : cefrFilter,
+          gradeBand: gradeBandFilter === "ALL" ? undefined : gradeBandFilter,
           source: sourceFilter === "ALL" ? undefined : sourceFilter,
           search: debouncedSearch || undefined,
           pageNumber,
@@ -442,6 +461,29 @@ export default function DictationQuestLobbyPage({
               </div>
             </div>
 
+            {/* Grade Band Filter Row (Cap 1-2-3 Clean UI Chips) */}
+            <div className="flex flex-wrap items-center gap-1.5 border-t border-slate-100 pt-3">
+              {GRADE_BAND_FILTER_OPTIONS.map((band) => (
+                <button
+                  key={band}
+                  type="button"
+                  onClick={() => {
+                    setGradeBandFilter(band);
+                    setPageNumber(1);
+                  }}
+                  className={`cursor-pointer rounded-xl px-3 py-1.5 text-xs font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 ${
+                    gradeBandFilter === band
+                      ? "bg-slate-900 text-white shadow-2xs"
+                      : "border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
+                  }`}
+                >
+                  {band === "ALL"
+                    ? t("dictation.lobby.gradeAll")
+                    : t(`dictation.lobby.grade${band}`)}
+                </button>
+              ))}
+            </div>
+
             {/* Search & Filters */}
             <div className="flex flex-col gap-3 border-t border-slate-100 pt-3 lg:flex-row lg:items-center lg:justify-between">
               <div className="relative w-full lg:max-w-xs">
@@ -542,7 +584,9 @@ export default function DictationQuestLobbyPage({
             <div className="space-y-4">
               <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
                 {availableDecks.map((deck) => {
-                  const isCustom = isCustomStage(deck);
+                  const isStarter = isPersonalStarterStage(deck);
+                  const isCustom = !isStarter && isCustomStage(deck);
+                  const gradeBand = resolveStageGradeBand(deck);
                   const icon = getStageIcon(deck);
                   const cefrClass =
                     CEFR_BADGE_COLORS[deck.cefrLevel] ?? CEFR_BADGE_COLORS.A2;
@@ -560,16 +604,23 @@ export default function DictationQuestLobbyPage({
                       onMouseEnter={() => prefetchStage(deck.id)}
                       onFocus={() => prefetchStage(deck.id)}
                       onClick={() => launchDeck(deck.id)}
-                      className={`group flex cursor-pointer flex-col justify-between rounded-[22px] border p-4 text-left shadow-[0_1px_2px_rgb(8,46,79,0.04),0_10px_30px_rgb(8,46,79,0.05)] transition-all duration-150 ${
-                        isCustom
-                          ? "border-brand-300 bg-brand-50/40 hover:-translate-y-0.5 hover:border-brand-500"
-                          : "border-[var(--blue-100)] bg-white hover:-translate-y-0.5 hover:border-brand-400"
+                      className={`group flex cursor-pointer flex-col justify-between rounded-[22px] border p-4 text-left shadow-[0_1px_2px_rgb(8,46,79,0.04),0_10px_30px_rgb(8,46,79,0.05)] transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2 ${
+                        isStarter
+                          ? "border-emerald-200 bg-emerald-50 hover:-translate-y-0.5 hover:border-emerald-400"
+                          : isCustom
+                            ? "border-brand-300 bg-brand-50/40 hover:-translate-y-0.5 hover:border-brand-500"
+                            : "border-[var(--blue-100)] bg-white hover:-translate-y-0.5 hover:border-brand-400"
                       }`}
                     >
                       <div>
                         <div className="flex items-center justify-between gap-2">
                           <span className="text-2xl">{icon}</span>
-                          <div className="flex items-center gap-1.5">
+                          <div className="flex flex-wrap items-center justify-end gap-1.5">
+                            {isStarter && (
+                              <span className="rounded-lg bg-emerald-600 px-2 py-0.5 text-[10px] font-bold text-white">
+                                {t("dictation.shooter.personalStarterTag")}
+                              </span>
+                            )}
                             {isCustom && (
                               <span className="rounded-lg bg-brand-600 px-2 py-0.5 text-[10px] font-bold text-white">
                                 {t("dictation.shooter.customDeckTag")}
@@ -591,9 +642,16 @@ export default function DictationQuestLobbyPage({
                         <h3 className="m-0 mt-2.5 text-sm font-bold text-slate-900 transition-colors group-hover:text-brand-700">
                           {deck.title}
                         </h3>
-                        <p className="mb-1 mt-0.5 text-xs font-semibold text-brand-700">
-                          {deck.topicTag}
-                          {bestStars > 0 ? ` · ${"★".repeat(bestStars)}` : ""}
+                        <p className="mb-1 mt-0.5 flex flex-wrap items-center gap-1.5 text-xs font-semibold text-brand-700">
+                          <span>{deck.topicTag}</span>
+                          <span className="rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-600">
+                            {t(`dictation.lobby.gradeTag${gradeBand}`)}
+                          </span>
+                          {bestStars > 0 && (
+                            <span className="text-amber-500">
+                              {"★".repeat(bestStars)}
+                            </span>
+                          )}
                         </p>
                         <p className="m-0 line-clamp-2 text-xs leading-relaxed text-slate-500">
                           {deck.description}

@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useTranslation } from "@/shared/i18n";
 import { Button, Modal } from "@/components/ui";
@@ -58,6 +58,7 @@ export function GameVictoryModal({
 }: GameVictoryModalProps) {
   const { t } = useTranslation();
   const { speak, stop } = useAiSpeech();
+  const [reviewFilter, setReviewFilter] = useState<"all" | "wrong">("all");
 
   useEffect(() => {
     return () => {
@@ -106,6 +107,11 @@ export function GameVictoryModal({
         : t("dictation.shooter.modeSoundLobbyTitle");
   const rankGradient = RANK_STYLES[result.rankGrade] ?? RANK_STYLES.C;
   const coinsEarned = result.coinsEarned ?? 0;
+  const missedResults = result.itemResults.filter((row) => !row.isCorrect);
+  const visibleReviewItems =
+    reviewFilter === "wrong" && missedResults.length > 0
+      ? missedResults
+      : result.itemResults;
   const levelProgressPct = Math.min(
     100,
     Math.round(
@@ -278,23 +284,53 @@ export function GameVictoryModal({
         )}
 
         {/* Item Review Section Header */}
-        <div className="flex items-center justify-between px-1 pt-1">
+        <div className="flex flex-wrap items-center justify-between gap-2 px-1 pt-1">
           <div className="flex items-center gap-2">
             <span className="text-xs font-black uppercase tracking-wider text-slate-700">
               {t("dictation.victory.reviewTitle")}
             </span>
             <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-600">
-              {result.itemResults.length} {t("dictation.victory.itemsCount")}
+              {visibleReviewItems.length} {t("dictation.victory.itemsCount")}
             </span>
           </div>
-          <span className="text-[11px] font-medium text-slate-500">
-            {t("dictation.victory.reviewHint")}
-          </span>
+          {missedResults.length > 0 &&
+          missedResults.length < result.itemResults.length ? (
+            <div className="inline-flex rounded-xl border border-slate-200 bg-slate-100 p-0.5 text-[11px] font-bold">
+              <button
+                type="button"
+                onClick={() => setReviewFilter("all")}
+                className={`cursor-pointer rounded-lg px-2.5 py-0.5 transition-colors ${
+                  reviewFilter === "all"
+                    ? "bg-white text-slate-900 shadow-2xs"
+                    : "text-slate-600 hover:text-slate-900"
+                }`}
+              >
+                {t("dictation.victory.filterAll")}
+              </button>
+              <button
+                type="button"
+                onClick={() => setReviewFilter("wrong")}
+                className={`cursor-pointer rounded-lg px-2.5 py-0.5 transition-colors ${
+                  reviewFilter === "wrong"
+                    ? "bg-rose-600 text-white shadow-2xs"
+                    : "text-rose-700 hover:text-rose-900"
+                }`}
+              >
+                {t("dictation.victory.filterWrongOnly", {
+                  count: missedResults.length,
+                })}
+              </button>
+            </div>
+          ) : (
+            <span className="text-[11px] font-medium text-slate-500">
+              {t("dictation.victory.reviewHint")}
+            </span>
+          )}
         </div>
 
         {/* Item Review List */}
         <div className="max-h-56 overflow-y-auto rounded-2xl border border-slate-200 divide-y divide-slate-100">
-          {result.itemResults.map((row) => (
+          {visibleReviewItems.map((row) => (
             <div
               key={row.itemId}
               className="flex items-start justify-between gap-3 p-3 bg-white"

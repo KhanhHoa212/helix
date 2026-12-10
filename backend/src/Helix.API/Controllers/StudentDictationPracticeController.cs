@@ -32,10 +32,11 @@ public sealed class StudentDictationPracticeController : ControllerBase
         [FromQuery] string? search = null,
         [FromQuery] int pageNumber = 1,
         [FromQuery] int pageSize = 12,
+        [FromQuery] string? gradeBand = null,
         CancellationToken cancellationToken = default)
     {
         var result = await _sender.Send(
-            new GetPracticeStagesQuery(cefrLevel, category, source, search, pageNumber, pageSize),
+            new GetPracticeStagesQuery(cefrLevel, category, source, search, pageNumber, pageSize, gradeBand),
             cancellationToken);
         return Ok(result);
     }

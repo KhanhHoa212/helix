@@ -1,7 +1,7 @@
 import { Tabs } from "@/components/ui";
 import { Navigate, useParams, useSearchParams } from "react-router-dom";
 import { useApiResource } from "@/shared/hooks/useApiResource";
-import { classesApi } from "@/features/coordinator/api/classesApi";
+import { classesApi } from "@/features/classes/api/classesApi";
 import {
   loadClassSessions,
   loadClassTasks,

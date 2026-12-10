@@ -50,6 +50,7 @@ const TYPING_GAMES = [
 /** The games entry point. Existing lessons own study, grading and coin rewards. */
 export default function StudentGamesPage() {
   const { t } = useTranslation("pond");
+  const { t: tMain } = useTranslation();
   const overview = useQuery({
     queryKey: VOCAB_KEY,
     queryFn: vocabApi.overview,
@@ -57,7 +58,7 @@ export default function StudentGamesPage() {
   });
   // Match the default lobby queryKey so opening a typing game reuses the cached first page and stats immediately.
   const arcade = useQuery({
-    queryKey: ["dictation-stages", "ALL", "ALL", "", 1, 10],
+    queryKey: ["dictation-stages", "ALL", "ALL", "ALL", "", 1, 10],
     queryFn: ({ signal }) =>
       dictationPracticeApi.getStages(
         { pageNumber: 1, pageSize: 10 },
@@ -102,7 +103,8 @@ export default function StudentGamesPage() {
             className={buttonClassName({
               variant: "outline",
               size: "sm",
-              className: "bg-white",
+              className:
+                "border-[var(--line)] bg-[var(--surface)] text-[var(--ink)] hover:bg-[var(--surface-hover)]",
             })}
           >
             <History className="size-4" aria-hidden />
@@ -113,7 +115,8 @@ export default function StudentGamesPage() {
             className={buttonClassName({
               variant: "outline",
               size: "sm",
-              className: "bg-white",
+              className:
+                "border-[var(--line)] bg-[var(--surface)] text-[var(--ink)] hover:bg-[var(--surface-hover)]",
             })}
           >
             <ArrowLeft className="size-4" aria-hidden />
@@ -123,7 +126,7 @@ export default function StudentGamesPage() {
       </header>
       <section
         aria-labelledby="word-quest-title"
-        className="overflow-hidden rounded-[22px] border border-[var(--blue-100)] bg-white shadow-[0_1px_2px_rgb(8,46,79,0.04),0_10px_30px_rgb(8,46,79,0.05)]"
+        className="overflow-hidden rounded-[22px] border border-[var(--line)] bg-[var(--surface)] shadow-[var(--shadow-card)]"
       >
         <div className="grid md:grid-cols-3">
           <div className="relative h-44 overflow-hidden bg-sky-100 md:col-span-1 md:h-full md:min-h-[212px]">
@@ -266,6 +269,17 @@ export default function StudentGamesPage() {
             </ul>
           )}
         </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {(["Cap1", "Cap2", "Cap3"] as const).map((band) => (
+            <Link
+              key={band}
+              to={`/student/games/arcade?grade=${band}`}
+              className="inline-flex items-center rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3 py-1.5 text-xs font-bold text-[var(--ink)] transition-colors hover:border-brand-400 hover:bg-[var(--surface-hover)]"
+            >
+              {tMain(`dictation.lobby.grade${band}`)}
+            </Link>
+          ))}
+        </div>
         <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {TYPING_GAMES.map((game) => {
             const title = t(game.title);
@@ -273,7 +287,7 @@ export default function StudentGamesPage() {
             return (
               <li
                 key={game.mode}
-                className="flex min-w-0 flex-col overflow-hidden rounded-[22px] border border-[var(--blue-100)] bg-white shadow-[0_1px_2px_rgb(8,46,79,0.04),0_10px_30px_rgb(8,46,79,0.05)] transition-all duration-200 hover:-translate-y-0.5 hover:border-brand-300"
+                className="flex min-w-0 flex-col overflow-hidden rounded-[22px] border border-[var(--line)] bg-[var(--surface)] shadow-[var(--shadow-card)] transition-all duration-200 hover:-translate-y-0.5 hover:border-brand-300"
               >
                 {/* The cover repeats the play link for pointer users; keyboard users reach the button. */}
                 <Link

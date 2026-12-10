@@ -14,7 +14,8 @@ export default function StudentArcadePlayPage() {
         className={buttonClassName({
           variant: "outline",
           size: "sm",
-          className: "bg-white",
+          className:
+            "border-[var(--line)] bg-[var(--surface)] text-[var(--ink)] hover:bg-[var(--surface-hover)]",
         })}
       >
         <ArrowLeft className="size-4" aria-hidden />

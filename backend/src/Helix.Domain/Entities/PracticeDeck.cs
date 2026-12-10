@@ -14,6 +14,13 @@ public class PracticeDeck : BaseEntity
 
     public string CefrLevel { get; set; } = "A1";
 
+    public string GradeBand => CefrLevel.Trim().ToUpperInvariant() switch
+    {
+        "A1" => "Cap1",
+        "B1" or "B2" or "C1" or "C2" => "Cap3",
+        _ => "Cap2"
+    };
+
     public string TopicTag { get; set; } = string.Empty;
 
     public int EstimatedMinutes { get; set; } = 3;

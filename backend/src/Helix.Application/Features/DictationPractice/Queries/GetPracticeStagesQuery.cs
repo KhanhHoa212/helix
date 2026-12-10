@@ -16,7 +16,8 @@ public sealed record GetPracticeStagesQuery(
     string? Source = null,
     string? Search = null,
     int PageNumber = 1,
-    int PageSize = 12) : IRequest<PracticeStagesFeedResponseDto>;
+    int PageSize = 12,
+    string? GradeBand = null) : IRequest<PracticeStagesFeedResponseDto>;
 
 public sealed class GetPracticeStagesQueryValidator : AbstractValidator<GetPracticeStagesQuery>
 {
@@ -27,6 +28,9 @@ public sealed class GetPracticeStagesQueryValidator : AbstractValidator<GetPract
         RuleFor(x => x.CefrLevel)
             .Must(v => string.IsNullOrWhiteSpace(v) || v is "A1" or "A2" or "B1" or "B2" or "C1" or "C2")
             .WithMessage("Invalid CEFR level filter.");
+        RuleFor(x => x.GradeBand)
+            .Must(v => string.IsNullOrWhiteSpace(v) || DictationGameScoringHelper.NormalizeGradeBandFilter(v) is not null)
+            .WithMessage("Invalid grade band filter.");
         RuleFor(x => x.Source)
             .Must(v => string.IsNullOrWhiteSpace(v) || v is "System" or "AiGenerated")
             .WithMessage("Invalid stage source filter.");
@@ -79,6 +83,23 @@ public sealed class GetPracticeStagesQueryHandler
             var cefr = request.CefrLevel.Trim().ToUpperInvariant();
             filteredQuery = filteredQuery.Where(d => d.CefrLevel == cefr);
             hasFilter = true;
+        }
+
+        if (!string.IsNullOrWhiteSpace(request.GradeBand))
+        {
+            var band = DictationGameScoringHelper.NormalizeGradeBandFilter(request.GradeBand);
+            if (band is not null)
+            {
+                filteredQuery = band switch
+                {
+                    "Cap1" => filteredQuery.Where(d => d.CefrLevel == "A1"),
+                    "Cap2" => filteredQuery.Where(d => d.CefrLevel == "A2"),
+                    "Cap3" => filteredQuery.Where(d =>
+                        d.CefrLevel == "B1" || d.CefrLevel == "B2" || d.CefrLevel == "C1" || d.CefrLevel == "C2"),
+                    _ => filteredQuery
+                };
+                hasFilter = true;
+            }
         }
 
         if (!string.IsNullOrWhiteSpace(request.Category))
@@ -191,7 +212,8 @@ public sealed class GetPracticeStagesQueryHandler
                 BestAccuracyMeaning: meaningAttempts.Count > 0 ? meaningAttempts.Max(a => a.AccuracyPercent) : 0,
                 AttemptsCount: deckAttempts?.Count ?? 0,
                 LastPlayedAt: deckAttempts is { Count: > 0 } ? deckAttempts.Max(a => a.CompletedAt) : null,
-                TodayCoinsEarned: todayCoinsEarned);
+                TodayCoinsEarned: todayCoinsEarned,
+                GradeBand: DictationGameScoringHelper.DeriveGradeBand(d.CefrLevel));
         }).ToList();
 
         var stats = DictationGameScoringHelper.ComputePlayerStats(

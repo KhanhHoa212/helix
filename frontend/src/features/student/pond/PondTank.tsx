@@ -17,7 +17,7 @@ import {
   type PondMood,
 } from "./PondArt";
 import { SURFACE, SWIMMERS, swimWidth, STAGE_ORDER } from "./pondCatalog";
-import { waterDepth } from "./pondMotion";
+import { resolvePointerSwimTarget, waterDepth } from "./pondMotion";
 import { createFrameMonitor, pondPerf } from "./pondPerf";
 import type { PondEquipment, PondStage } from "./pondTypes";
 
@@ -54,6 +54,7 @@ interface Sim {
   lastBubble: number;
   food: FallingFood | null;
   foods: FallingFood[];
+  pointer: { x: number; y: number } | null;
 }
 
 const TRAIL_POOL = 22;
@@ -622,6 +623,7 @@ export const PondTank = memo(function PondTank({
       lastBubble: 0,
       food: null,
       foods: [],
+      pointer: null,
     };
     sim.current = s;
 
@@ -739,26 +741,67 @@ export const PondTank = memo(function PondTank({
           s.ty = rand((b.top + b.bottom) / 2, b.bottom);
         }
       } else {
+        const followingPointer =
+          !reduced && !s.food && !s.jumping && s.pointer !== null;
         if (
           !reduced &&
           !s.jumping &&
           !s.food &&
+          !followingPointer &&
           now > s.nextJump &&
           surfaceY > 0
         )
           jump(s);
-        // Sprint directly at food with snappy acceleration so feeding finishes almost immediately (~0.35s).
-        const dx = s.food ? s.tx - s.x : s.face * ahead(s, s.tx);
-        const dy = s.ty - s.y;
-        const dist = Math.hypot(dx, dy) || 1;
-        const cruise = s.food ? 560 : s.jumping ? 260 : 62;
+        let dx: number;
+        let dy: number;
+        let dist: number;
+        if (s.food) {
+          // Sprint directly at food with snappy acceleration so feeding finishes almost immediately (~0.35s).
+          dx = s.tx - s.x;
+          dy = s.ty - s.y;
+          dist = Math.hypot(dx, dy) || 1;
+        } else if (followingPointer && s.pointer) {
+          const steered = resolvePointerSwimTarget({
+            pointerX: s.pointer.x,
+            pointerY: s.pointer.y,
+            fishX: s.x,
+            fishY: s.y,
+            currentFace: s.face,
+            bounds: b,
+          });
+          s.tx = steered.tx;
+          s.ty = steered.ty;
+          s.tz = steered.tz;
+          if (steered.turned) {
+            s.face = steered.nextFace;
+            steering.current = s.face * 0.45;
+          }
+          dx = steered.dx;
+          dy = steered.dy;
+          dist = Math.max(steered.dist, 1);
+        } else {
+          // Targets during autonomous patrol stay ahead so edge wraps cleanly.
+          dx = s.face * ahead(s, s.tx);
+          dy = s.ty - s.y;
+          dist = Math.hypot(dx, dy) || 1;
+        }
+
+        const cruise = s.food
+          ? 560
+          : s.jumping
+            ? 260
+            : followingPointer
+              ? 125
+              : 62;
         const ease = Math.min(1, dist / 90);
         const speed = s.food
           ? cruise
           : s.jumping
             ? cruise
-            : cruise * Math.max(0.6, ease);
-        const accel = s.food ? 14 : 2.2;
+            : followingPointer
+              ? cruise * (dist < 24 ? 0 : ease)
+              : cruise * Math.max(0.6, ease);
+        const accel = s.food ? 14 : followingPointer ? 3.4 : 2.2;
         steering.current += (0 - steering.current) * Math.min(1, dt * 5);
         s.vx += ((dx / dist) * speed - s.vx) * Math.min(1, accel * dt);
         s.vy +=
@@ -766,10 +809,12 @@ export const PondTank = memo(function PondTank({
           (s.food ? 0 : Math.sin(now / 900) * 6 * dt);
         s.x += s.vx * dt;
         s.y += s.vy * dt;
-        if (!s.food) {
+        if (!s.food && !followingPointer) {
           wrap(s);
-        } else {
+        } else if (s.food) {
           s.x = clamp(s.x, b.left * 0.4, w - b.left * 0.4);
+        } else {
+          s.x = clamp(s.x, b.left, b.right);
         }
         if (s.jumping && s.y < surfaceY + 4 && s.vy < -60) {
           s.air = true;
@@ -778,7 +823,8 @@ export const PondTank = memo(function PondTank({
           splash(s.x, surfaceY, 0.8);
         } else {
           if (!s.jumping) s.y = clamp(s.y, b.top, b.bottom);
-          if (!s.food && !s.jumping && dist < 26) pickTarget(s);
+          if (!s.food && !s.jumping && !followingPointer && dist < 26)
+            pickTarget(s);
         }
       }
 
@@ -954,10 +1000,50 @@ export const PondTank = memo(function PondTank({
     </div>
   );
 
+  const updatePointerTarget = (clientX: number, clientY: number) => {
+    const el = box.current;
+    const s = sim.current;
+    if (!el || !s) return;
+    const rect = el.getBoundingClientRect();
+    s.pointer = {
+      x: clientX - rect.left,
+      y: clientY - rect.top,
+    };
+  };
+
   return (
     <div
       ref={box}
       data-lite={lite || undefined}
+      onPointerMove={(e) => {
+        if (e.pointerType === "mouse") {
+          updatePointerTarget(e.clientX, e.clientY);
+        }
+      }}
+      onPointerDown={(e) => {
+        if (!(e.target as HTMLElement | null)?.closest("[data-pond-dolphin]")) {
+          updatePointerTarget(e.clientX, e.clientY);
+          if (sim.current && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+            const rect = box.current?.getBoundingClientRect();
+            if (rect) {
+              const lx = e.clientX - rect.left;
+              const ly = e.clientY - rect.top;
+              const { surfaceY } = dims();
+              if (ly > surfaceY) {
+                splash(lx, ly, 0.28);
+              }
+            }
+          }
+        }
+      }}
+      onPointerLeave={() => {
+        const s = sim.current;
+        if (!s) return;
+        s.pointer = null;
+        if (!s.food && !s.jumping) {
+          pickTarget(s);
+        }
+      }}
       className="pond-tank absolute inset-0 isolate overflow-hidden"
     >
       <PondScenery background={equipment.background} />

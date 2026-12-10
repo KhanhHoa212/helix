@@ -20,8 +20,8 @@ import {
 } from "@/components/common/AsyncStates";
 import { assignmentsApi } from "@/features/assignments/api/assignmentsApi";
 import { useAuth } from "@/features/auth/AuthContext";
-import { classesApi } from "@/features/coordinator/api/classesApi";
-import type { ClassStatus } from "@/features/coordinator/types";
+import { classesApi } from "@/features/classes/api/classesApi";
+import type { ClassStatus } from "@/features/classes/types";
 import { sessionsApi } from "@/features/sessions/api/sessionsApi";
 import type { Session } from "@/features/sessions/types";
 import {

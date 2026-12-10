@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "@/shared/i18n";
@@ -28,6 +28,7 @@ import type {
   DictationGameMode,
   PracticeItem,
   SubmitDictationAttemptResult,
+  SubmitDictationItemInput,
 } from "../types";
 
 const PACE_OPTIONS: ShooterPace[] = ["easy", "normal", "hard"];
@@ -65,6 +66,14 @@ export default function DictationGameArenaPage() {
   const [retryItems, setRetryItems] = useState<PracticeItem[] | null>(null);
   const [victoryResult, setVictoryResult] =
     useState<SubmitDictationAttemptResult | null>(null);
+  const [lastCompletedPayload, setLastCompletedPayload] = useState<{
+    durationSeconds: number;
+    hintsUsedCount: number;
+    heartsRemaining: number;
+    isCompleted: boolean;
+    items: SubmitDictationItemInput[];
+  } | null>(null);
+  const submittingRoundRef = useRef(false);
 
   const stageQuery = useQuery({
     queryKey: ["dictation-stage", parsedDeckId],
@@ -99,6 +108,8 @@ export default function DictationGameArenaPage() {
   const submitMutation = useMutation({
     mutationFn: dictationPracticeApi.submitAttempt,
     onSuccess: (res) => {
+      submittingRoundRef.current = false;
+      setLastCompletedPayload(null);
       setVictoryResult(res);
       void queryClient.invalidateQueries({
         predicate: (q) =>
@@ -108,9 +119,47 @@ export default function DictationGameArenaPage() {
       });
     },
     onError: (err) => {
+      submittingRoundRef.current = false;
       toast.error(getApiErrorMessage(err, t("dictation.arena.submitError")));
     },
   });
+
+  const { mutate: submitAttemptMutate, reset: resetSubmitAttempt } =
+    submitMutation;
+
+  const stageId = stageQuery.data?.id ?? parsedDeckId;
+
+  const handleCompleteRound = useCallback(
+    (payload: {
+      durationSeconds: number;
+      hintsUsedCount: number;
+      heartsRemaining: number;
+      isCompleted: boolean;
+      items: SubmitDictationItemInput[];
+    }) => {
+      if (submittingRoundRef.current || !Number.isFinite(stageId) || stageId <= 0) {
+        return;
+      }
+      submittingRoundRef.current = true;
+      setLastCompletedPayload(payload);
+      const { gameMode, blankStrategy } = shooterSubModeToBackend(subMode);
+      submitAttemptMutate({
+        deckId: stageId,
+        gameMode,
+        playStyle: "Challenge",
+        blankStrategy,
+        ...payload,
+      });
+    },
+    [stageId, subMode, submitAttemptMutate],
+  );
+
+  const resetRoundState = useCallback(() => {
+    submittingRoundRef.current = false;
+    setLastCompletedPayload(null);
+    setVictoryResult(null);
+    resetSubmitAttempt();
+  }, [resetSubmitAttempt]);
 
   if (stageQuery.isLoading) {
     return <LoadingState label={t("dictation.arena.loadingStage")} />;
@@ -145,43 +194,43 @@ export default function DictationGameArenaPage() {
   };
 
   const handleSwitchSubMode = (next: ShooterSubMode) => {
-    setVictoryResult(null);
+    resetRoundState();
     setRetryItems(null);
     setSubMode(next);
   };
 
   const handleLegacySwitchMode = (nextMode: DictationGameMode) => {
-    setVictoryResult(null);
+    resetRoundState();
     setRetryItems(null);
     setSubMode(nextMode === "MeaningRecall" ? "meaning" : "sound");
   };
 
   const handleChangePace = (nextPace: ShooterPace) => {
-    setVictoryResult(null);
+    resetRoundState();
     setPace(nextPace);
   };
 
   const handleChangeTargetCount = (nextCount: RoundLengthOption) => {
-    setVictoryResult(null);
+    resetRoundState();
     setRetryItems(null);
     setTargetCount(nextCount);
     setRunSeed((prev) => prev + 1);
   };
 
   const handleReshuffle = () => {
-    setVictoryResult(null);
+    resetRoundState();
     setRunSeed((prev) => prev + 1);
   };
 
   const handleReplay = () => {
-    setVictoryResult(null);
+    resetRoundState();
     setRetryItems(null);
     setRunSeed((prev) => prev + 1);
   };
 
   const handleRetryWrongWords = () => {
     if (wrongItems.length === 0) return;
-    setVictoryResult(null);
+    resetRoundState();
     setRetryItems(wrongItems);
     setRunSeed((prev) => prev + 1);
   };
@@ -344,20 +393,35 @@ export default function DictationGameArenaPage() {
         isShuffled={true}
         onReshuffle={handleReshuffle}
         onExit={handleExitToMap}
-        onCompleteRound={(payload) => {
-          const { gameMode, blankStrategy } = shooterSubModeToBackend(subMode);
-          submitMutation.mutate({
-            deckId: stage.id,
-            gameMode,
-            playStyle: "Challenge",
-            blankStrategy,
-            ...payload,
-          });
-        }}
+        onCompleteRound={handleCompleteRound}
       />
 
       {submitMutation.isPending && (
         <LoadingState label={t("dictation.arena.savingScore")} />
+      )}
+
+      {submitMutation.isError && lastCompletedPayload && !victoryResult && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-900">
+          <span className="font-semibold">
+            {t("dictation.arena.submitError")}
+          </span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => handleCompleteRound(lastCompletedPayload)}
+              className={buttonClassName({ variant: "primary", size: "sm" })}
+            >
+              {t("retry", { ns: "common", defaultValue: "Retry" })}
+            </button>
+            <button
+              type="button"
+              onClick={handleReplay}
+              className={buttonClassName({ variant: "outline", size: "sm" })}
+            >
+              {t("dictation.lobby.historyReplay")}
+            </button>
+          </div>
+        </div>
       )}
 
       {/* Celebratory Victory / Review Modal */}

@@ -1705,7 +1705,7 @@ export function CollectionPanel({
         </div>
         <div className="mt-2 h-2 overflow-hidden rounded-full bg-white/25">
           <div
-            className="h-full rounded-full bg-white transition-all duration-300"
+            className="h-full rounded-full bg-white/95 transition-all duration-300"
             style={{ width: `${pct}%` }}
           />
         </div>

@@ -37,6 +37,7 @@
     "test:attendance:live": "node scripts/attendance-live.browser.mjs",
     "test:teaching-workspace": "node scripts/workspace-overview.browser.mjs && node scripts/teaching-workspace.browser.mjs",
     "test:quality": "node scripts/quality-audit.mjs",
+    "test:student": "node --test scripts/student-audit.unit.test.mjs && node scripts/student-audit.mjs",
     "test:unit:exercises": "node --experimental-strip-types --test scripts/exercises.unit.test.mjs",
     "test:pond": "node --experimental-strip-types --test scripts/pond-motion.unit.test.mjs scripts/pond-evolution.unit.test.mjs scripts/pond-feeding.unit.test.mjs scripts/pond-optimistic.unit.test.mjs",
     "test:class-instant": "node --experimental-strip-types --test scripts/optimistic-lists.unit.test.mjs && node scripts/class-instant-actions.browser.mjs",

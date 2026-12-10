@@ -214,4 +214,19 @@ public static partial class DictationGameScoringHelper
 
         return unlocked;
     }
+
+    public static string DeriveGradeBand(string? cefrLevel) => cefrLevel?.Trim().ToUpperInvariant() switch
+    {
+        "A1" => "Cap1",
+        "A2" => "Cap2",
+        _ => "Cap3"
+    };
+
+    public static string? NormalizeGradeBandFilter(string? rawGradeBand) => rawGradeBand?.Trim().ToUpperInvariant() switch
+    {
+        "CAP1" => "Cap1",
+        "CAP2" => "Cap2",
+        "CAP3" => "Cap3",
+        _ => null
+    };
 }

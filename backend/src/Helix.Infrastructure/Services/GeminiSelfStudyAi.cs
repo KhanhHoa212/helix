@@ -86,7 +86,8 @@ internal static class SelfStudyGemini
                 ["responseMimeType"] = "application/json",
                 ["responseSchema"] = schema,
             };
-            if (thinkingBudget is { } budget) config["thinkingConfig"] = new { thinkingBudget = budget };
+            if (thinkingBudget is { } budget)
+                config["thinkingConfig"] = budget == 0 ? GeminiThinking.Off(model) : new { thinkingBudget = budget };
             request.Content = JsonContent.Create(new
             {
                 system_instruction = new { parts = new[] { new { text = system } } },

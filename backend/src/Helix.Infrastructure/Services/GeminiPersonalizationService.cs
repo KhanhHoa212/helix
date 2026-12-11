@@ -1056,8 +1056,7 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService, IA
         };
         if (!modelAwareThinking)
         {
-            // Verified on gemini-3.1-flash-lite: budget 0 is accepted and produces no thought tokens.
-            generationConfig["thinkingConfig"] = new { thinkingBudget = 0 };
+            generationConfig["thinkingConfig"] = GeminiThinking.Off(model);
         }
         else if (ThinkingConfigFor(model) is { } thinkingConfig)
         {

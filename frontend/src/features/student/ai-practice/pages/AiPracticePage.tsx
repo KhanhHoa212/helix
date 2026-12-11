@@ -13,9 +13,11 @@ import type { ListeningAnswer } from "../components/listening/listeningProgress"
 import { useAiRoleplaySession } from "../hooks/useAiRoleplaySession";
 import { isFreeChat } from "../data/freeChat";
 import type {
+  AiScenarioPreset,
+  ListeningQuiz,
+  ListeningVideo,
   PracticeCategory,
   StudentAiContextSummary,
-  ListeningQuiz,
 } from "../types";
 
 /** Written practice has one page of its own. The old addresses of it still work. */
@@ -89,6 +91,25 @@ export default function AiPracticePage() {
 
   const handleSelectCategory = (category: PracticeCategory) =>
     setSearchParams(new URLSearchParams({ category }));
+
+  const handleQuickStartScenario = (scenario: AiScenarioPreset) => {
+    setSearchParams(new URLSearchParams({ category: "roleplay" }));
+    void startSession(scenario).catch(() => undefined);
+  };
+
+  const handleQuickOpenVideo = (video: ListeningVideo) => {
+    setSearchParams(
+      new URLSearchParams({ category: "listening", video: video.videoId }),
+    );
+  };
+
+  const autoStartVideoId = searchParams.get("video");
+  const handleAutoStartConsumed = () => {
+    if (!searchParams.has("video")) return;
+    const next = new URLSearchParams(searchParams);
+    next.delete("video");
+    setSearchParams(next, { replace: true });
+  };
 
   const handleBackToHub = () => {
     clearSession();
@@ -167,6 +188,8 @@ export default function AiPracticePage() {
         </header>
         <main className="flex-1 min-h-0 overflow-hidden">
           <ListeningLobbyView
+            autoStartVideoId={autoStartVideoId}
+            onAutoStartConsumed={handleAutoStartConsumed}
             onOpen={(quiz, resume) => setListeningQuiz({ quiz, resume })}
           />
         </main>
@@ -195,6 +218,8 @@ export default function AiPracticePage() {
       isContextError={contextQuery.isError && !contextQuery.isFetching}
       onRetryContext={() => void contextQuery.refetch()}
       onSelectCategory={handleSelectCategory}
+      onQuickStartScenario={handleQuickStartScenario}
+      onQuickOpenVideo={handleQuickOpenVideo}
     />
   );
 }

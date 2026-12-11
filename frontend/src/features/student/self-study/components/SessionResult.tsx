@@ -479,13 +479,21 @@ export function SessionResult({
                 plan={station}
                 mistakes={mistakes}
                 isStarting={isStarting}
-                onStartStep={(step) =>
+                onStartStep={(step) => {
+                  if (step.skill === "Speaking") {
+                    navigate("/student/learning?category=roleplay");
+                    return;
+                  }
+                  if (step.skill === "Listening") {
+                    navigate("/student/learning?category=listening");
+                    return;
+                  }
                   onStart({
                     skill: step.skill,
                     detailLabel: step.detailTag,
                     reason: step.reason,
-                  })
-                }
+                  });
+                }}
                 onShowMistakes={showMistakes}
                 onBackToHub={() => navigate("/student/learning")}
               />

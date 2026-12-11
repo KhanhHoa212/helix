@@ -14,10 +14,10 @@ namespace Helix.Application.Features.ClassAssistant.Prompts;
 /// </summary>
 public static class ClassAssistantPrompt
 {
-    public const string Version = "class-assistant-v3";
+    public const string Version = "class-assistant-v4";
 
     /// <summary>Prompt version stamped on replies written by the conversational Gemini agent.</summary>
-    public const string AgentVersion = "class-assistant-agent-v2";
+    public const string AgentVersion = "class-assistant-agent-v4";
 
     private static readonly JsonSerializerOptions SummaryJson = new()
     {
@@ -80,6 +80,7 @@ public static class ClassAssistantPrompt
 
         text.AppendLine("Rules:");
         text.AppendLine("- intent: provide_info when the message gives or changes details of a program, a course or a class; inquiry when the coordinator asks what programs, courses, time slots or mentors exist, or asks what fields/steps are needed to create them; confirm when the coordinator agrees to create it (\"ok\", \"tạo đi\"), or answers \"yes\" to a question that starts with \"Do you want\" / \"Bạn có muốn\"; cancel when they want to start over, or answers \"no\" to that question; off_topic only when the message is not about creating a program, a course or a class.");
+        text.AppendLine("- A question about one specific existing class (its details, mentor, sessions or students), or about one mentor's classes, teaching hours or free time, is off_topic here, unless the message answers the currentlyAsking field.");
         text.AppendLine("- inquiryTopic: when intent is inquiry, pick programs | courses | slots | mentors | requirements; also fill any filter fields mentioned (programId, programText, courseText, mentorText). Otherwise null.");
         text.AppendLine("- Program dates (programStartDate, programEndDate) are the period of the whole program. Class dates (startDate, endDate) are when one class runs. Keep the program dates and the class dates apart: \"program Hope 2027 from 1/1 to 30/6/2027\" fills programStartDate and programEndDate; \"class from 1/12 to 28/2\" fills startDate and endDate. CRITICAL: when \"currentlyAsking\" in Draft so far is \"programDates\" (or \"target\" is \"program\" and programStartDate/programEndDate are missing) and the coordinator answers with dates without mentioning a class (for example \"từ hôm nay đến cuối tháng 12\" or \"02/12/2026-02/1/2027\"), ALWAYS put those dates in programStartDate and programEndDate (leave startDate and endDate null). When \"currentlyAsking\" is \"classDates\", bare date ranges fill startDate and endDate.");
         text.AppendLine("- newCourseName: copy the full course name exactly as typed, including words like cơ bản/nâng cao/nhập môn when they are part of the name; courseLevelText also gets the level words (one word may appear in both fields). CRITICAL: when \"currentlyAsking\" is \"courseName\", copy ANY course name, code, or phrase the coordinator replies with (including short codes like \"ABCD\", \"AI PRO\", or \"tên khóa học là ABCD\") into newCourseName — never discard short or arbitrary names, and never put them into courseText or className.");

@@ -248,7 +248,8 @@ public interface IApplicationDbContext
     /// hash (<see cref="Helix.Application.Common.Security.OneTimeToken"/>). The same statement
     /// sets the new password, revokes every refresh token of the user and bumps the security
     /// version, so the password change and the end of all sessions commit or fail together.
-    /// Returns false when the token no longer matches (expired, already consumed, or unknown).
+    /// Returns false when the token no longer matches (expired, already consumed, unknown, or the
+    /// account is no longer Active).
     /// </summary>
     Task<bool> ConsumePasswordResetTokenAsync(string tokenHash, string passwordHash, DateTimeOffset now,
         CancellationToken cancellationToken = default);

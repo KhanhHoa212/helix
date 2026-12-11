@@ -3,6 +3,7 @@ using Helix.Application.Contracts.Identity;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
 using Helix.Application.Features.Auth.Common;
+using Helix.Domain.Enums;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -65,6 +66,25 @@ public class ResetPasswordCommandHandler : IRequestHandler<ResetPasswordCommand,
             return new ResetPasswordResult(
                 false,
                 "This password reset link has expired (valid for 15 minutes). Please request a new link.");
+        }
+
+        // ── Only an Active account can use a link ───────────────────────────
+        // A link issued before the account was deactivated (or one that is still Pending) is
+        // dropped: the account cannot log in, and a password on a Pending import account would
+        // stop its cleanup if the import row is rejected.
+        if (user.Status != UserStatus.Active)
+        {
+            user.PasswordResetToken = null;
+            user.PasswordResetTokenExpiresAt = null;
+            await _context.SaveChangesAsync(cancellationToken);
+
+            _logger.LogWarning(
+                "Password reset link for user {UserId} rejected: the account status is {Status}.",
+                user.Id, user.Status);
+
+            return new ResetPasswordResult(
+                false,
+                "Invalid or expired password reset link. Please request a new link.");
         }
 
         // ── Atomic single-use consume + end of every session (BR-02) ───────

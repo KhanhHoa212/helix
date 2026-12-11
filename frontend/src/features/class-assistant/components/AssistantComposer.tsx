@@ -2,6 +2,7 @@ import {
   forwardRef,
   useEffect,
   useImperativeHandle,
+  useLayoutEffect,
   useRef,
   useState,
   type KeyboardEvent,
@@ -9,6 +10,7 @@ import {
 import { ArrowUp, Square } from "lucide-react";
 import { useTranslation } from "@/shared/i18n";
 import { cn } from "@/shared/utils/cn";
+import { findFirstPlaceholder } from "../utils/promptPlaceholders";
 
 export const MAX_MESSAGE_LENGTH = 1000;
 const SHOW_COUNTER_FROM = 700;
@@ -37,7 +39,25 @@ const AssistantComposer = forwardRef<
 ) {
   const { t } = useTranslation("classAssistant");
   const [text, setText] = useState("");
+  const [placeholderLeft, setPlaceholderLeft] = useState(false);
+  // The range to select once the text has rendered; the counter re-runs the effect when the same text is filled twice.
+  const [selectionTick, setSelectionTick] = useState(0);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const pendingSelection = useRef<{ start: number; end: number } | null>(null);
+
+  useLayoutEffect(() => {
+    const range = pendingSelection.current;
+    const input = inputRef.current;
+    if (!range || !input) return;
+    pendingSelection.current = null;
+    input.focus();
+    input.setSelectionRange(range.start, range.end);
+  }, [selectionTick]);
+
+  const selectRange = (range: { start: number; end: number }) => {
+    pendingSelection.current = range;
+    setSelectionTick((tick) => tick + 1);
+  };
 
   // Auto-grow textarea cleanly from 1 line up to max-h-40 (160px).
   useEffect(() => {
@@ -50,12 +70,13 @@ const AssistantComposer = forwardRef<
   useImperativeHandle(ref, () => ({
     fill(value: string) {
       setText(value);
-      window.requestAnimationFrame(() => {
-        const el = inputRef.current;
-        if (!el) return;
-        el.focus();
-        el.setSelectionRange(value.length, value.length);
-      });
+      setPlaceholderLeft(false);
+      selectRange(
+        findFirstPlaceholder(value) ?? {
+          start: value.length,
+          end: value.length,
+        },
+      );
     },
   }));
 
@@ -66,6 +87,12 @@ const AssistantComposer = forwardRef<
 
   const submit = async () => {
     if (!canSend) return;
+    const placeholder = findFirstPlaceholder(text);
+    if (placeholder) {
+      setPlaceholderLeft(true);
+      selectRange(placeholder);
+      return;
+    }
     const draftText = text;
     setText("");
     const sent = await onSend(draftText);
@@ -111,7 +138,10 @@ const AssistantComposer = forwardRef<
           disabled={locked}
           aria-label={t("composer.label")}
           placeholder={placeholderOverride ?? t("composer.placeholder")}
-          onChange={(event) => setText(event.target.value)}
+          onChange={(event) => {
+            setText(event.target.value);
+            setPlaceholderLeft(false);
+          }}
           onKeyDown={onKeyDown}
           className="max-h-40 min-h-[36px] flex-1 resize-none border-0 bg-transparent px-2.5 py-1.5 text-sm leading-6 text-ink outline-none placeholder:text-ink-subtle disabled:cursor-not-allowed"
         />
@@ -139,6 +169,14 @@ const AssistantComposer = forwardRef<
           </button>
         )}
       </div>
+      {placeholderLeft ? (
+        <p
+          role="status"
+          className="m-0 mt-1.5 text-xs font-medium text-ink-muted"
+        >
+          {t("composer.placeholderHint")}
+        </p>
+      ) : null}
 
       {showCounter ? (
         <p

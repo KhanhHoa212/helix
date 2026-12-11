@@ -717,7 +717,8 @@ public partial class ApplicationDbContext : DbContext, IApplicationDbContext
     // new password is set but old refresh tokens still work). The FOR UPDATE row lock is the
     // single-use gate: a racing submission waits, re-checks the token on the committed row
     // (now NULL) and matches nothing, so the loser gets a generic failure. Bumping
-    // security_version makes every access token issued before the reset invalid.
+    // security_version makes every access token issued before the reset invalid. A link issued
+    // before the account stopped being Active can no longer be consumed.
     public async Task<bool> ConsumePasswordResetTokenAsync(string tokenHash, string passwordHash, DateTimeOffset now,
         CancellationToken cancellationToken = default)
     {
@@ -727,6 +728,7 @@ public partial class ApplicationDbContext : DbContext, IApplicationDbContext
                 SELECT user_id
                 FROM users
                 WHERE password_reset_token = {tokenHash}
+                  AND status = 'active'
                   AND password_reset_token_expires_at IS NOT NULL
                   AND password_reset_token_expires_at >= {timestamp}
                 FOR UPDATE

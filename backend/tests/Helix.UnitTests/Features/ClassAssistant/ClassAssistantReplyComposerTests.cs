@@ -426,8 +426,10 @@ public class ClassAssistantReplyComposerTests
     [Fact]
     public void FixedCopy_MatchesAgreedWording()
     {
-        Assert.Equal("Hiện mình chỉ hỗ trợ tạo chương trình, khóa học và lớp học.", ClassAssistantReplyComposer.OffTopic("vi"));
-        Assert.Equal("I can only help you create programs, courses and classes for now.", ClassAssistantReplyComposer.OffTopic("en"));
+        Assert.Equal("Mình hỗ trợ tạo chương trình, khóa học, lớp học và tra cứu thông tin lớp, lịch dạy của mentor. Câu này mình chưa xử lý được, bạn thử lại hoặc diễn đạt khác nhé.", ClassAssistantReplyComposer.OffTopic("vi"));
+        Assert.Equal("I can create programs, courses and classes, and look up classes and mentor schedules. I could not handle this message; please try again or rephrase it.", ClassAssistantReplyComposer.OffTopic("en"));
+        Assert.Equal("Mình chưa trả lời được câu này, bạn hỏi lại giúp mình nhé.", ClassAssistantReplyComposer.LookupUnanswered("vi"));
+        Assert.Equal("I could not answer that; please ask again.", ClassAssistantReplyComposer.LookupUnanswered("en"));
         Assert.Equal("AI chưa trả lời được. Bạn thử lại, hoặc tạo thủ công.", ClassAssistantReplyComposer.AiUnavailable("vi"));
         Assert.Equal("The assistant could not answer. Try again, or create it manually.", ClassAssistantReplyComposer.AiUnavailable("en"));
         Assert.Equal("AI đang quá tải hoặc phản hồi chậm. Bạn thử lại sau ít phút, hoặc tạo thủ công.", ClassAssistantReplyComposer.AiTimedOut("vi"));

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import {
   ArrowLeft,
   ArrowRight,
@@ -19,8 +19,6 @@ import {
   DATABASE_BUSY_RETRY_DELAY,
   shouldRetryDatabaseBusy,
 } from "@/shared/api/apiError";
-import { toast } from "@/shared/utils/toast";
-import { getErrorMessage } from "@/shared/i18n/errorMessages";
 import { adaptivePlacementApi } from "@/features/assessments/api/adaptivePlacementApi";
 import { aiPracticeApi } from "@/features/student/ai-practice/api/aiPracticeApi";
 import { selfStudyApi } from "@/features/student/self-study/api/selfStudyApi";
@@ -29,8 +27,7 @@ import { SELF_STUDY_SKILL_ICONS } from "@/features/student/self-study/components
 import { ProgressRing } from "@/features/student/self-study/components/ProgressRing";
 import { DailyGoalPicker } from "@/features/student/self-study/components/DailyGoalPicker";
 import { useDailyPlan } from "@/features/student/self-study/hooks/useDailyPlan";
-import { sessionKey } from "@/features/student/self-study/components/SelfStudyPlayer";
-import { readSessionSize } from "@/features/student/self-study/sessionSize";
+import { useStartSelfStudy } from "@/features/student/self-study/hooks/useStartSelfStudy";
 import type {
   SelfStudyRecommendation,
   SelfStudySkill,
@@ -58,15 +55,11 @@ export default function ProficiencyProfilePage() {
   const { t } = useTranslation();
   const { user } = useAuth();
   const navigate = useNavigate();
-  const queryClient = useQueryClient();
   const [page, setPage] = useState(1);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [historyExpanded, setHistoryExpanded] = useState(false);
   const [goalsOpen, setGoalsOpen] = useState(false);
   const [trustOpen, setTrustOpen] = useState(false);
-  const [startingSkill, setStartingSkill] = useState<SelfStudySkill | null>(
-    null,
-  );
   const [inspectedSkill, setInspectedSkill] = useState<string>("");
   const student = user?.role === "Student";
   const { plan } = useDailyPlan();
@@ -93,36 +86,13 @@ export default function ProficiencyProfilePage() {
     retry: false,
   });
 
-  const startPractice = useMutation({
-    mutationFn: ({
-      skill,
-      detailLabel,
-      reason,
-    }: {
-      skill: SelfStudySkill;
-      detailLabel?: string | null;
-      reason?: string | null;
-    }) => {
-      setStartingSkill(skill);
-      return selfStudyApi.start({
-        skill,
-        detailLabel: detailLabel ?? null,
-        reason: reason ?? null,
-        questionCount: readSessionSize(),
-      });
-    },
-    onSuccess: (session) => {
-      queryClient.setQueryData(sessionKey(session.id), session);
-      void queryClient.invalidateQueries({
-        queryKey: ["self-study", "overview"],
-      });
-      navigate(`/student/self-study?session=${session.id}`);
-    },
-    onError: (error) => {
-      toast.error(getErrorMessage(error));
-    },
-    onSettled: () => setStartingSkill(null),
-  });
+  // The same one-tap start as the Learning Hub: the practice screen opens at once and waits there for the session, and a
+  // new session's notice is shown the same way.
+  const {
+    start: startPractice,
+    isStarting,
+    startingSkill,
+  } = useStartSelfStudy();
 
   const contextQuery = useQuery({
     queryKey: ["ai-practice", "context"],
@@ -577,13 +547,13 @@ export default function ProficiencyProfilePage() {
                                 variant="primary"
                                 icon={ArrowRight}
                                 isLoading={
-                                  startPractice.isPending &&
+                                  isStarting &&
                                   startingSkill === recommendedPractice.skill
                                 }
-                                disabled={startPractice.isPending}
+                                disabled={isStarting}
                                 className="w-full justify-center whitespace-nowrap text-xs font-bold sm:w-auto sm:shrink-0 sm:px-5"
                                 onClick={() =>
-                                  startPractice.mutate({
+                                  startPractice({
                                     skill: recommendedPractice.skill,
                                     detailLabel: recommendedPractice.detailTag,
                                     reason: recommendedPractice.reason,
@@ -726,12 +696,13 @@ export default function ProficiencyProfilePage() {
             reviewBasis={reviewBasis}
             writing={review.writing && review.view?.status !== "Unavailable"}
             selfStudySkills={overview?.skills}
-            startingSkill={startingSkill}
+            // This page only ever starts one of the self-study skills.
+            startingSkill={startingSkill as SelfStudySkill | null}
             selectedSkill={inspectedSkill || undefined}
             onSelectSkill={setInspectedSkill}
             onStartPractice={
               overview?.sessionsReady
-                ? (skill) => startPractice.mutate({ skill })
+                ? (skill) => startPractice({ skill })
                 : undefined
             }
           />

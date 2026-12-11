@@ -764,8 +764,11 @@ public class ListeningQuizTests
         var c1 = Share("C1");
 
         Assert.True(a2["words"] > c1["words"], "beginners practise hearing single words more");
-        Assert.True(c1["choice"] > a2["choice"] && c1["dictation"] > a2["dictation"] && c1["order"] > a2["order"]);
-        Assert.All(new[] { a2, c1 }, s => Assert.All(s.Values, v => Assert.True(v > 0.03, "every kind shows up")));
+        Assert.True(c1["choice"] > a2["choice"] && c1["order"] > a2["order"]);
+        // Typing whole sentences is the dictation mode now: a quiz asks for none.
+        Assert.All(new[] { a2, c1 }, s => Assert.Equal(0, s["dictation"]));
+        Assert.All(new[] { a2, c1 }, s => Assert.All(s.Where(kv => kv.Key != "dictation").Select(kv => kv.Value),
+            v => Assert.True(v > 0.03, "every other kind shows up")));
     }
 
     [Fact]

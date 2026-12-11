@@ -44,11 +44,13 @@ public static class ListeningQuizPlanner
     /// <summary>Percent odds of multiple choice, word choice, gap fill, dictation and order (they add up to 100).</summary>
     private sealed record KindOdds(int MultipleChoice, int WordChoice, int GapFill, int Dictation, int Order);
 
-    // Beginners hear single words more (word choice, gap fill); advanced students get more meaning, dictation and order.
-    private static readonly Profile Beginner = new(-1, 0, 5, 65, 30, 5, new(30, 30, 25, 5, 10));
-    private static readonly Profile Intermediate = new(-1, 1, 7, 30, 50, 20, new(35, 15, 20, 15, 15));
-    private static readonly Profile UpperIntermediate = new(0, 1, ListeningQuizRules.MaxQuestions, 15, 50, 35, new(40, 10, 15, 15, 20));
-    private static readonly Profile Advanced = new(0, 1, ListeningQuizRules.MaxQuestions, 5, 40, 55, new(45, 5, 10, 20, 20));
+    // Beginners hear single words more (word choice, gap fill); advanced students get more meaning and order.
+    // Typing whole sentences is its own mode now (ListeningDictation), so a quiz writes no dictation questions; quizzes
+    // and keys written before still grade them.
+    private static readonly Profile Beginner = new(-1, 0, 5, 65, 30, 5, new(30, 30, 30, 0, 10));
+    private static readonly Profile Intermediate = new(-1, 1, 7, 30, 50, 20, new(40, 15, 25, 0, 20));
+    private static readonly Profile UpperIntermediate = new(0, 1, ListeningQuizRules.MaxQuestions, 15, 50, 35, new(50, 10, 20, 0, 20));
+    private static readonly Profile Advanced = new(0, 1, ListeningQuizRules.MaxQuestions, 5, 40, 55, new(55, 5, 15, 0, 25));
 
     private static Profile ProfileFor(string? level) => ListeningLevel.Normalize(level) switch
     {

@@ -88,14 +88,18 @@ public sealed class SubmitListeningQuizAttemptCommandHandler
         SubmitListeningQuizAttemptCommand request, CancellationToken cancellationToken)
     {
         var studentId = ListeningStudent.Id(_currentUser);
-        // A key for another video or another student is treated like an expired one.
+        // A key for another video or another student, or a dictation's, is treated like an expired one.
         var key = _keys.Unprotect(request.QuizToken ?? string.Empty);
-        if (key is null || key.VideoId != request.VideoId || key.StudentId != studentId)
+        if (key is null || key.Mode is not null || key.VideoId != request.VideoId || key.StudentId != studentId)
             throw new NotFoundException(Expired);
+
+        // A database without the quiz id column (its migration not applied yet, as on a shared database waiting for a
+        // reviewed upgrade) cannot tell a quiz sent twice: there it is saved as before quizzes had an id.
+        var keepsQuizIds = await _context.HasListeningQuizIdSchemaAsync(cancellationToken);
 
         // A quiz is saved once. Sending it again (a retry after a lost response, or the same questions answered again)
         // returns what was saved the first time, so it can neither raise the best score nor add an attempt.
-        if (await SavedAttemptAsync(studentId, key.QuizId, cancellationToken) is { } saved)
+        if (keepsQuizIds && await SavedAttemptAsync(studentId, key.QuizId, cancellationToken) is { } saved)
             return await ResultAsync(saved, cancellationToken);
 
         var graded = ListeningGrading.Grade(key.Answers, request.Answers ?? []);
@@ -110,6 +114,13 @@ public sealed class SubmitListeningQuizAttemptCommandHandler
             AnswersJson = JsonSerializer.Serialize(graded, Json),
             CreatedAt = new DateTimeOffset(DateTime.SpecifyKind(_clock.UtcNow, DateTimeKind.Utc))
         };
+        if (!keepsQuizIds)
+        {
+            attempt.QuizId = null;
+            attempt.Id = await _context.InsertListeningQuizAttemptWithoutQuizIdAsync(attempt, cancellationToken);
+            return await ResultAsync(attempt, cancellationToken);
+        }
+
         _context.ListeningQuizAttempts.Add(attempt);
         try
         {
@@ -296,7 +307,10 @@ public sealed class ForgetListeningVideoCommandHandler : IRequestHandler<ForgetL
     {
         var studentId = ListeningStudent.Id(_currentUser);
         var finished = await _context.ListeningQuizAttempts.AnyAsync(
-            a => a.StudentId == studentId && a.VideoId == request.VideoId, cancellationToken);
+                           a => a.StudentId == studentId && a.VideoId == request.VideoId, cancellationToken) ||
+                       (await _context.HasListeningDictationSchemaAsync(cancellationToken) &&
+                        await _context.ListeningDictationAttempts.AnyAsync(
+                            a => a.StudentId == studentId && a.VideoId == request.VideoId, cancellationToken));
         if (finished) return;
 
         var row = await _context.StudentListeningVideos.FirstOrDefaultAsync(
@@ -306,12 +320,4 @@ public sealed class ForgetListeningVideoCommandHandler : IRequestHandler<ForgetL
         _context.StudentListeningVideos.Remove(row);
         await _context.SaveChangesAsync(cancellationToken);
     }
-}
-
-internal static class ListeningStudent
-{
-    public static long Id(ICurrentUserService currentUser) =>
-        currentUser.IsAuthenticated && long.TryParse(currentUser.UserId, out var id)
-            ? id
-            : throw new UnauthorizedAccessException();
 }

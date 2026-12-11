@@ -178,7 +178,7 @@ public static partial class ListeningTextAnswers
         return want.Count > 0 && got.Count > 0 && TokenEditDistance(want, got) <= AllowedDictationMistakes(want.Count);
     }
 
-    private static bool IsNumber(string token) => token.All(char.IsDigit);
+    internal static bool IsNumber(string token) => token.All(char.IsDigit);
 
     private static int TokenEditDistance(IReadOnlyList<string> want, IReadOnlyList<string> got)
     {
@@ -198,7 +198,7 @@ public static partial class ListeningTextAnswers
         return previous[got.Count];
     }
 
-    private static int EditDistance(string a, string b)
+    internal static int EditDistance(string a, string b)
     {
         var previous = new int[b.Length + 1];
         var current = new int[b.Length + 1];

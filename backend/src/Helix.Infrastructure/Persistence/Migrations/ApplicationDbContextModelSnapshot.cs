@@ -4453,6 +4453,11 @@ namespace Helix.Infrastructure.Persistence.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("first_try_correct");
 
+                    b.Property<string>("QuizId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("quiz_id");
+
                     b.Property<long>("StudentId")
                         .HasColumnType("bigint")
                         .HasColumnName("student_id");
@@ -4468,6 +4473,10 @@ namespace Helix.Infrastructure.Persistence.Migrations
                         .HasColumnName("video_id");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("StudentId", "QuizId")
+                        .IsUnique()
+                        .HasFilter("quiz_id IS NOT NULL");
 
                     b.HasIndex("StudentId", "VideoId");
 

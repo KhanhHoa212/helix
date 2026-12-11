@@ -245,6 +245,8 @@ export function ListeningLobbyView({ onOpen }: ListeningLobbyViewProps) {
    */
   const progressByVideo = useMemo(() => {
     void progressVersion;
+    // A quiz is dropped from the browser once its result is saved, which also reloads the results: read again then.
+    void results;
     if (allVideos.length > 0)
       sweepListeningStorage(
         userId,
@@ -256,7 +258,7 @@ export function ListeningLobbyView({ onOpen }: ListeningLobbyViewProps) {
       if (progress) map.set(video.videoId, progress);
     }
     return map;
-  }, [allVideos, userId, progressVersion]);
+  }, [allVideos, userId, progressVersion, results]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();

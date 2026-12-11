@@ -350,28 +350,56 @@ public sealed record WorkoutMasteryUpdateSummaryDto(
     IReadOnlyList<string> NewlyMasteredTags);
 
 /// <summary>A question exactly as the AI wrote it, before the server checks it.</summary>
+/// <param name="AnswerWords">gap_fill: the words of the evidence sentence to blank out, in sentence order.</param>
+/// <param name="OptionSentenceIds">order: for each option, the evidence sentence it restates (same order as the options).</param>
 public sealed record GeneratedListeningQuestion(
     string Kind,
     string Question,
     List<string> Options,
     int CorrectIndex,
     List<string> EvidenceSentenceIds,
-    string Explanation);
+    string Explanation,
+    List<string>? AnswerWords = null,
+    List<string>? OptionSentenceIds = null);
 
-/// <summary>What the student chose for one question: a first try and, if it was wrong, a second.</summary>
-public sealed record ListeningQuizAnswerInput(string QuestionId, int FirstChoice, int? SecondChoice);
+/// <summary>
+/// One try at a question: the option chosen (multiple choice, word choice), the options in the order the student put
+/// them (order), or what the student typed (gap fill: one entry per gap; dictation: one entry, the sentence).
+/// </summary>
+public sealed record ListeningResponseInput(
+    int? Choice = null,
+    IReadOnlyList<int>? Order = null,
+    IReadOnlyList<string>? Texts = null);
 
+/// <summary>
+/// What the student did for one question: a first try and, if it was wrong, a second. <c>First</c>/<c>Second</c> carry
+/// any kind of answer; <c>FirstChoice</c>/<c>SecondChoice</c> are the older form for a chosen option, still accepted.
+/// </summary>
+public sealed record ListeningQuizAnswerInput(
+    string QuestionId,
+    int? FirstChoice = null,
+    int? SecondChoice = null,
+    ListeningResponseInput? First = null,
+    ListeningResponseInput? Second = null);
+
+/// <summary>
+/// A saved attempt. <c>BestFirstTryCorrect</c> of <c>BestTotalQuestions</c> is the student's best attempt at this
+/// video (see <c>ListeningScores.Best</c>): both numbers come from the same attempt, because every quiz
+/// has its own number of questions.
+/// </summary>
 public sealed record ListeningQuizAttemptResultDto(
     int TotalQuestions,
     int FirstTryCorrect,
     int FinalCorrect,
     int BestFirstTryCorrect,
-    int Attempts);
+    int Attempts,
+    int BestTotalQuestions);
 
 /// <summary>
 /// A student's results for one video, for the badges in the listening lobby. <c>Title</c> and <c>ChannelTitle</c>
-/// come from the video's saved quiz, so a video the student pasted by link can be listed without being in the catalog.
+/// come from the listening library (empty for a video no longer in it).
 /// A video opened but not finished has <c>Attempts</c> 0, no <c>LastAttemptAt</c> and no score.
+/// <c>BestFirstTryCorrect</c> of <c>TotalQuestions</c> is the best attempt (both from that one attempt).
 /// <c>LastOpenedAt</c> is the latest time the student opened or finished the video.
 /// </summary>
 public sealed record ListeningQuizResultItemDto(
@@ -393,6 +421,19 @@ public sealed record ListeningQuestionReview(string QuestionId, bool Keep, strin
 /// (one to three consecutive sentences, <c>EvidenceSentenceCount</c> of them), so the student can replay
 /// just that part. A saved question with a count of 0 was written before evidence could span sentences.
 /// </summary>
+/// <remarks>
+/// The kinds (see <c>ListeningQuizRules</c>): <c>multiple_choice</c> (four options about the meaning),
+/// <c>word_choice</c> (which of four similar-sounding words fills <c>GapText</c>), <c>gap_fill</c> (type the words
+/// missing from <c>GapText</c>; <c>Answers</c> holds them), <c>dictation</c> (type the whole evidence sentence;
+/// <c>Answers</c> holds it) and <c>order</c> (put <c>Options</c> in the order the speaker says them;
+/// <c>CorrectOrder</c> lists option indices in that order). <c>CorrectIndex</c> is -1 when the kind has no single option.
+/// <para>
+/// The answers are sent with the question on purpose: the page says right or wrong the moment the student answers,
+/// with no round trip, and this is self-practice. A student can read them in the browser's developer tools; what they
+/// cannot do is change the saved score. The server grades from the protected answer key in the quiz token, and each
+/// token is saved at most once.
+/// </para>
+/// </remarks>
 public sealed record ListeningQuizQuestionDto(
     string Id,
     string Kind,
@@ -403,7 +444,10 @@ public sealed record ListeningQuizQuestionDto(
     string EvidenceText,
     double StartSeconds,
     double EndSeconds,
-    int EvidenceSentenceCount = 0);
+    int EvidenceSentenceCount = 0,
+    string? GapText = null,
+    IReadOnlyList<string>? Answers = null,
+    IReadOnlyList<int>? CorrectOrder = null);
 
 /// <summary>
 /// A quiz written for one student when they start a video, at <c>CefrLevel</c> (their level at that moment). It is not

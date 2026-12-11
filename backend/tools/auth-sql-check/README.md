@@ -86,10 +86,12 @@ dotnet run check.cs
 cd ../..
 ```
 
-Expected: 19 lines starting with `PASS`, then `ALL CHECKS PASSED`. They cover:
+Expected: 23 lines starting with `PASS`, then `ALL CHECKS PASSED`. They cover:
 token hash parity C# ↔ SQL, forgot-password cooldown (including **20 concurrent requests → 1
 email**), reset password (password + session revocation + version bump in one statement,
-**10 concurrent submissions → 1 success**), activation by hash, logout chain, deactivation,
+**10 concurrent submissions → 1 success**, link refused for a non-active account), activation by hash,
+logout chain (an old rotated token cannot end the live session; a just-rotated one reaches the
+live successor), deactivation,
 refresh-token purge, and dropping an outbox job whose link expired.
 
 `check.cs` expects the fresh state from A4–A5. To run it again, start over from A1.

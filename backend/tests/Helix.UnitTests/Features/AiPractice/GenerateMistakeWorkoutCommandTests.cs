@@ -5,8 +5,11 @@ using Helix.Application.Features.AiPractice.Commands.GenerateMistakeWorkout;
 using Helix.Application.Features.AiPractice.Common;
 using Helix.Application.Features.AiPractice.DTOs;
 using Helix.Application.Features.AiPractice.Queries.GetStudentAiContext;
+using Helix.Application.Features.LearningCompanion;
 using Helix.Domain.Entities;
+using Helix.Infrastructure.Services;
 using MediatR;
+using Microsoft.AspNetCore.DataProtection;
 using MockQueryable.Moq;
 using Moq;
 
@@ -15,6 +18,8 @@ namespace Helix.UnitTests.Features.AiPractice;
 /// <summary>The practice set built from the student's own mistakes: which mistakes go to the question writer, and what happens without any.</summary>
 public class GenerateMistakeWorkoutCommandTests
 {
+    private static readonly WorkoutAnswerKeyProtector Keys = new(new EphemeralDataProtectionProvider());
+
     private static readonly StudentAiContextSummaryDto Context = new(
         "A1", "Beginner", [], [], null, null, [], null);
 
@@ -24,13 +29,18 @@ public class GenerateMistakeWorkoutCommandTests
     private static AiRecordedMistakeItem Sound(string id, long session) =>
         new() { Id = id, SessionId = session, MistakeType = "Pronunciation", GrammarRuleTag = "pronunciation:/z/" };
 
-    private static (GenerateMistakeWorkoutCommandHandler Handler, Mock<IPracticeQuestionGenerator> Generator, Mock<ISender> Sender) Create(params AiRecordedMistakeItem[] mistakes)
+    private static (GenerateMistakeWorkoutCommandHandler Handler, Mock<IPracticeQuestionGenerator> Generator, Mock<ISender> Sender) Create(params AiRecordedMistakeItem[] mistakes) =>
+        CreateWith(null, mistakes);
+
+    private static (GenerateMistakeWorkoutCommandHandler Handler, Mock<IPracticeQuestionGenerator> Generator, Mock<ISender> Sender) CreateWith(
+        string? skillMasteryJson, params AiRecordedMistakeItem[] mistakes)
     {
         var memory = new StudentAiMemory
         {
             StudentId = 10,
             LearningMemoryJson = JsonSerializer.Serialize(new LearningMemoryPayload { RecordedMistakes = [.. mistakes] }),
         };
+        if (skillMasteryJson is not null) memory.SkillMasteryJson = skillMasteryJson;
         var db = new Mock<IApplicationDbContext>();
         db.Setup(d => d.StudentAiMemories).Returns(new List<StudentAiMemory> { memory }.BuildMockDbSet().Object);
         var user = new Mock<ICurrentUserService>();
@@ -41,7 +51,7 @@ public class GenerateMistakeWorkoutCommandTests
         var generator = new Mock<IPracticeQuestionGenerator>();
         generator.Setup(g => g.GenerateMistakeWorkoutAsync(It.IsAny<StudentAiContextSummaryDto>(), It.IsAny<string>(), It.IsAny<IReadOnlyList<AiRecordedMistakeItem>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new List<AiWorkoutQuestionDto> { new("q1", "Grammar", "SingleChoice", "P?", [new("A", "a")], ["A"], "e", MistakeId: mistakes.Length > 0 ? mistakes[0].Id : null) });
-        return (new GenerateMistakeWorkoutCommandHandler(db.Object, user.Object, generator.Object, sender.Object), generator, sender);
+        return (new GenerateMistakeWorkoutCommandHandler(db.Object, user.Object, generator.Object, sender.Object, Keys), generator, sender);
     }
 
     [Fact]
@@ -66,9 +76,10 @@ public class GenerateMistakeWorkoutCommandTests
     {
         var (handler, generator, sender) = Create(Mistake("m1", 1, "Mastered"));
 
-        var questions = await handler.Handle(new GenerateMistakeWorkoutCommand(), CancellationToken.None);
+        var set = await handler.Handle(new GenerateMistakeWorkoutCommand(), CancellationToken.None);
 
-        Assert.Empty(questions);
+        Assert.Empty(set.Questions);
+        Assert.Null(set.WorkoutToken);
         Assert.Empty(generator.Invocations);
         Assert.Empty(sender.Invocations);
     }
@@ -90,9 +101,9 @@ public class GenerateMistakeWorkoutCommandTests
     {
         var (handler, generator, sender) = Create(Sound("s1", 1), Sound("s2", 2));
 
-        var questions = await handler.Handle(new GenerateMistakeWorkoutCommand(), CancellationToken.None);
+        var set = await handler.Handle(new GenerateMistakeWorkoutCommand(), CancellationToken.None);
 
-        Assert.Empty(questions);
+        Assert.Empty(set.Questions);
         Assert.Empty(generator.Invocations);
         Assert.Empty(sender.Invocations);
     }
@@ -117,8 +128,63 @@ public class GenerateMistakeWorkoutCommandTests
     {
         var (handler, _, _) = Create(Mistake("m1", 1));
 
-        var questions = await handler.Handle(new GenerateMistakeWorkoutCommand(), CancellationToken.None);
+        var set = await handler.Handle(new GenerateMistakeWorkoutCommand(), CancellationToken.None);
 
-        Assert.Equal("m1", Assert.Single(questions).MistakeId);
+        Assert.Equal("m1", Assert.Single(set.Questions).MistakeId);
+    }
+
+    // The answers are graded by the server later, so the set carries its key: for this student, every question, its mistake and its answer.
+    [Fact]
+    public async Task TheSetCarriesItsAnswerKey_ForThisStudent()
+    {
+        var (handler, _, _) = Create(Mistake("m1", 1));
+
+        var set = await handler.Handle(new GenerateMistakeWorkoutCommand(), CancellationToken.None);
+
+        var key = Keys.Unprotect(set.WorkoutToken!);
+        Assert.NotNull(key);
+        Assert.Equal(10, key!.StudentId);
+        Assert.False(string.IsNullOrWhiteSpace(key.WorkoutId));
+        var item = Assert.Single(key.Questions);
+        Assert.Equal(("q1", "m1", "A"), (item.QuestionId, item.MistakeId, Assert.Single(item.AcceptedAnswers)));
+    }
+
+    // The prompt only needs the level of each skill, which the skill state in the memory row holds: the whole AI context is not read.
+    [Fact]
+    public async Task WithASkillState_TheLevelsComeFromTheMemoryRow_AndTheAiContextIsNotRead()
+    {
+        var now = new DateTimeOffset(2026, 12, 12, 0, 0, 0, TimeSpan.Zero);
+        var state = SkillMasteryProjector.Project(
+            [new LearningEvidence(EvidenceSources.Placement, "1", CompanionSkills.Grammar, null, 0.8m, EvidenceFinality.Final, 1m, "B1", now)], now);
+        var json = JsonSerializer.Serialize(LearningStateWriter.Document.From(state, 1, now, new Dictionary<string, long>()), LearningStateWriter.Json);
+        var (handler, generator, sender) = CreateWith(json, Mistake("m1", 1));
+
+        await handler.Handle(new GenerateMistakeWorkoutCommand(), CancellationToken.None);
+
+        Assert.Empty(sender.Invocations);
+        var sent = Assert.Single(generator.Invocations);
+        var context = (StudentAiContextSummaryDto)sent.Arguments[0];
+        Assert.Equal("B1", Assert.Single(context.SkillLevels!, s => s.Skill == CompanionSkills.Grammar).Level);
+    }
+
+    [Fact]
+    public async Task WithoutASkillState_TheAiContextIsReadForTheLevel()
+    {
+        var (handler, _, sender) = Create(Mistake("m1", 1));
+
+        await handler.Handle(new GenerateMistakeWorkoutCommand(), CancellationToken.None);
+
+        Assert.Single(sender.Invocations);
+    }
+
+    [Fact]
+    public async Task TwoSetsHaveDifferentIds()
+    {
+        var (handler, _, _) = Create(Mistake("m1", 1));
+
+        var first = Keys.Unprotect((await handler.Handle(new GenerateMistakeWorkoutCommand(), CancellationToken.None)).WorkoutToken!);
+        var second = Keys.Unprotect((await handler.Handle(new GenerateMistakeWorkoutCommand(), CancellationToken.None)).WorkoutToken!);
+
+        Assert.NotEqual(first!.WorkoutId, second!.WorkoutId);
     }
 }

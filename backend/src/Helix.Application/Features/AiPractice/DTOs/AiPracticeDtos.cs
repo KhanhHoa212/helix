@@ -277,6 +277,9 @@ public sealed class LearningMemoryPayload
     public string? LastMentorFeedback { get; set; }
     public List<AiRecordedMistakeItem> RecordedMistakes { get; set; } = [];
 
+    /// <summary>The latest mistake-review sets whose answers were applied, newest first, so a set changes the mistakes once only.</summary>
+    public List<string> SubmittedWorkoutIds { get; set; } = [];
+
     /// <summary>Short facts the partner learned about the student in past calls (see <see cref="Common.MemoryNotes"/>).</summary>
     public List<string> MemoryNotes { get; set; } = [];
 }
@@ -341,7 +344,11 @@ public sealed record AiSessionPronunciationDto(
     int ScoredTurns,
     IReadOnlyList<AiWeakSoundDto> WeakSounds);
 
-public sealed record WorkoutAnswerResultItem(string MistakeId, bool IsCorrect);
+/// <summary>A mistake-review set and its protected answer key. The key is null when the set is empty.</summary>
+public sealed record AiMistakeWorkoutDto(IReadOnlyList<AiWorkoutQuestionDto> Questions, string? WorkoutToken);
+
+/// <summary>The option the student chose for one question of a mistake-review set, or null when none was chosen.</summary>
+public sealed record WorkoutAnswerInput(string QuestionId, string? OptionId);
 
 public sealed record WorkoutMasteryUpdateSummaryDto(
     int TotalSubmitted,

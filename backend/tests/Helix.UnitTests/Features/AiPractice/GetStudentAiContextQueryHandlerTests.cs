@@ -5,6 +5,9 @@ using Helix.Application.Features.AiPractice.Queries.GetStudentAiContext;
 using Helix.Application.Features.LearningCompanion;
 using Helix.Domain.Entities;
 using Helix.Domain.Enums;
+using Helix.Infrastructure.Persistence;
+using Helix.UnitTests.TestSupport;
+using Microsoft.EntityFrameworkCore;
 using MockQueryable.Moq;
 using Moq;
 
@@ -273,6 +276,75 @@ public class GetStudentAiContextQueryHandlerTests
         Assert.Equal("A1", result.EffectiveCefrLevel);
     }
 
+    // Thursday 22 Oct 2026, 10:00 in Vietnam.
+    private static readonly DateTime StudyNow = new(2026, 10, 22, 3, 0, 0, DateTimeKind.Utc);
+
+    private static StudentLearningEvidence Practised(string source, int daysAgo, long student = 10) => new()
+    {
+        StudentId = student, Source = source, SourceRef = $"{source}:{daysAgo}", Skill = CompanionSkills.Grammar, Finality = "Engagement",
+        Weight = 0m, OccurredAt = new DateTimeOffset(StudyNow).AddDays(-daysAgo), IdempotencyKey = $"{source}:{daysAgo}:{student}",
+    };
+
+    // A mistake review and a "Fix it" drill are only remembered by the ledger, and they are practice like any other. A placement is a test, not
+    // practice, and another student's practice is not this student's.
+    [Fact]
+    public async Task Handle_AMistakeReviewOrAFixItDrill_MakesAStudyDay()
+    {
+        var ledger = new List<StudentLearningEvidence>
+        {
+            Practised(EvidenceSources.FixIt, 0),
+            Practised(EvidenceSources.Workout, 1),
+            Practised(EvidenceSources.Placement, 2),
+            Practised(EvidenceSources.Workout, 2, student: 99),
+        };
+        var handler = Create([], fixedClock: StudyNow, ledger: ledger).Handler;
+
+        var result = await handler.Handle(new GetStudentAiContextQuery(), CancellationToken.None);
+
+        Assert.Equal(2, result.StreakDays);
+        Assert.Equal([2, 3], result.WeeklyActiveDays);
+    }
+
+    // A vocabulary lesson counts once its quiz is finished, or once its flashcards were really studied (a minute of active time): a lesson only
+    // opened, or a quiz left half done, is not a study day.
+    [Fact]
+    public async Task Handle_AVocabularyLesson_MakesAStudyDayOnlyWhenItWasStudied()
+    {
+        var now = new DateTimeOffset(StudyNow);
+        var quizzes = new List<VocabTestAttempt>
+        {
+            new() { StudentId = 10, Finished = true, StartedAt = now.AddMinutes(-5), FinishedAt = now },
+            new() { StudentId = 10, Finished = false, StartedAt = now.AddDays(-3) },
+        };
+        var cards = new List<VocabStudySession>
+        {
+            new() { StudentId = 10, ActiveSeconds = 120, StartedAt = now.AddDays(-1), LastActivityAt = now.AddDays(-1) },
+            new() { StudentId = 10, ActiveSeconds = 30, StartedAt = now.AddDays(-2), LastActivityAt = now.AddDays(-2) },
+            new() { StudentId = 99, ActiveSeconds = 600, StartedAt = now.AddDays(-2), LastActivityAt = now.AddDays(-2) },
+        };
+        var handler = Create([], fixedClock: StudyNow, vocabQuizzes: quizzes, vocabCards: cards).Handler;
+
+        var result = await handler.Handle(new GetStudentAiContextQuery(), CancellationToken.None);
+
+        Assert.Equal(2, result.StreakDays);
+        Assert.Equal([2, 3], result.WeeklyActiveDays);
+    }
+
+    // MockQueryable runs LINQ in memory; rendering the query with the real provider proves PostgreSQL gets one statement for every kind of practice.
+    [Fact]
+    public void StudyMoments_TranslatesToOneStatementOverEveryKindOfPractice()
+    {
+        using var context = new ApplicationDbContext(new DbContextOptionsBuilder<ApplicationDbContext>()
+            .UseNpgsql("Host=localhost;Database=unused").Options);
+
+        var sql = GetStudentAiContextQueryHandler.StudyMoments(context, 10, new DateTimeOffset(StudyNow).AddDays(-31), selfStudy: true, ledger: true)!
+            .ToQueryString();
+
+        foreach (var table in new[] { "self_study_sessions", "student_learning_evidence", "vocab_test_attempts", "vocab_study_sessions" })
+            Assert.Contains(table, sql);
+        Assert.Contains("UNION ALL", sql);
+    }
+
     private static (GetStudentAiContextQueryHandler Handler, Mock<IApplicationDbContext> Context) Create(
         List<StudentAiMemory> memories,
         List<AiPracticeSession>? sessions = null,
@@ -280,9 +352,19 @@ public class GetStudentAiContextQueryHandlerTests
         List<AssessmentResult>? legacyResults = null,
         DateTime? fixedClock = null,
         List<Grade>? grades = null,
-        List<LearningProfile>? profiles = null)
+        List<LearningProfile>? profiles = null,
+        List<StudentLearningEvidence>? ledger = null,
+        List<VocabTestAttempt>? vocabQuizzes = null,
+        List<VocabStudySession>? vocabCards = null)
     {
         var contextMock = new Mock<IApplicationDbContext>();
+        if (ledger is not null)
+        {
+            contextMock.Setup(c => c.LearningEvidenceLedger).Returns(MockDbSetFactory.Create(ledger).Object);
+            contextMock.Setup(c => c.HasLearningLedgerSchemaAsync(It.IsAny<CancellationToken>())).ReturnsAsync(true);
+        }
+        if (vocabQuizzes is not null) contextMock.Setup(c => c.VocabTestAttempts).Returns(vocabQuizzes.BuildMockDbSet().Object);
+        if (vocabCards is not null) contextMock.Setup(c => c.VocabStudySessions).Returns(vocabCards.BuildMockDbSet().Object);
 
         var users = new List<User>
         {

@@ -15,6 +15,9 @@ public enum EvidenceFinality
 
 /// <summary>
 /// Where evidence comes from. Plain strings owned by code, not a database list, so a new source needs no migration.
+/// "SkillDrill" (the feature was removed) and "SpeakingMistake" (a speaking mistake already counts through the call's Grammar and
+/// Pronunciation parts and through the mistake list, so a row of its own would count it twice) were taken out on 2026-12-12: they can no
+/// longer be recorded, and a row recorded earlier still counts with the weight stored in it.
 /// </summary>
 public static class EvidenceSources
 {
@@ -23,10 +26,8 @@ public static class EvidenceSources
     public const string SpeakingSession = "SpeakingSession";
     /// <summary>The speaking level, set by the progression rule over several finished calls (see SpeakingProgression), never by one call.</summary>
     public const string SpeakingAssessment = "SpeakingAssessment";
-    public const string SpeakingMistake = "SpeakingMistake";
     public const string FixIt = "FixIt";
     public const string Workout = "Workout";
-    public const string SkillDrill = "SkillDrill";
     /// <summary>A listening quiz about a video: the server grades the answers, so the score is real, but the questions are AI-written.</summary>
     public const string ListeningQuiz = "ListeningQuiz";
     public const string Vocabulary = "Vocabulary";

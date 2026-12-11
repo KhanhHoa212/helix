@@ -219,4 +219,25 @@ public class LearningStateWriterTests
 
         await Assert.ThrowsAsync<OperationCanceledException>(f.Refresh);
     }
+
+    // The rows reach the projector in the order they were recorded, so of two rows of one record dated alike the later one counts. The row
+    // count still says how many rows the ledger holds.
+    [Fact]
+    public async Task Refresh_ARecordRecordedTwiceAtTheSameMoment_UsesTheRowRecordedLast()
+    {
+        var f = new Fixture();
+        var first = f.Add(CompanionSkills.Grammar, "Final", 0.2m, 1.0m);
+        var second = f.Add(CompanionSkills.Grammar, "Final", 0.9m, 1.0m);
+        second.SourceRef = first.SourceRef;
+        // Listed newest first: the writer orders them by id itself.
+        f.Ledger.Reverse();
+
+        await f.Refresh();
+
+        var state = Stored(f);
+        Assert.Equal(2, state.GetProperty("ledgerRows").GetInt32());
+        var grammar = state.GetProperty("skills").EnumerateArray().Single(s => s.GetProperty("skill").GetString() == CompanionSkills.Grammar);
+        Assert.Equal(0.9m, grammar.GetProperty("score").GetDecimal());
+        Assert.Equal(1, grammar.GetProperty("evidenceCount").GetInt32());
+    }
 }

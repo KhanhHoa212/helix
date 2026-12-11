@@ -305,9 +305,16 @@ export interface AiSessionPronunciation {
   weakSounds: AiWeakSound[];
 }
 
-export interface WorkoutAnswerResultItem {
-  mistakeId: string;
-  isCorrect: boolean;
+/** The option the student chose for one question of a mistake-review set. The server decides whether it was right. */
+export interface WorkoutAnswerInput {
+  questionId: string;
+  optionId: string | null;
+}
+
+/** A mistake-review set and its protected answer key, which goes back with the answers. Null when the set is empty. */
+export interface AiMistakeWorkout {
+  questions: AiWorkoutQuestion[];
+  workoutToken: string | null;
 }
 
 export interface WorkoutMasteryUpdateSummary {

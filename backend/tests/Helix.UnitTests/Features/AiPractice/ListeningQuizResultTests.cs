@@ -3,8 +3,10 @@ using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
 using Helix.Application.Features.AiPractice.Commands.ListeningQuizResults;
 using Helix.Application.Features.AiPractice.Queries.GetListeningQuizResults;
+using Helix.Application.Features.LearningCompanion;
 using Helix.Domain.Entities;
 using Helix.Infrastructure.Services;
+using Helix.UnitTests.TestSupport;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.WebUtilities;
 using System.Text;
@@ -30,6 +32,8 @@ public class ListeningQuizResultTests
     {
         public List<ListeningQuizAttempt> Attempts { get; } = [];
         public List<StudentListeningVideo> Opened { get; } = [];
+        public List<StudentLearningEvidence> Ledger { get; } = [];
+        public List<StudentAiMemory> Memories { get; } = [];
         public Mock<IApplicationDbContext> Context { get; } = new();
 
         public Db()
@@ -44,6 +48,10 @@ public class ListeningQuizResultTests
             openedSet.Setup(s => s.Remove(It.IsAny<StudentListeningVideo>())).Callback<StudentListeningVideo>(v => Opened.Remove(v));
             Context.Setup(c => c.StudentListeningVideos).Returns(openedSet.Object);
             Context.Setup(c => c.ListeningQuizAttempts).Returns(attemptSet.Object);
+            Context.Setup(c => c.LearningEvidenceLedger).Returns(MockDbSetFactory.Create(Ledger).Object);
+            Context.Setup(c => c.StudentAiMemories).Returns(MockDbSetFactory.Create(Memories).Object);
+            Context.Setup(c => c.SkillAreas).Returns(MockDbSetFactory.Create(new List<SkillArea>()).Object);
+            Context.Setup(c => c.HasLearningLedgerSchemaAsync(It.IsAny<CancellationToken>())).ReturnsAsync(true);
             Context.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
         }
     }
@@ -134,6 +142,64 @@ public class ListeningQuizResultTests
         await Assert.ThrowsAsync<NotFoundException>(() => Submitter(db).Handle(
             new SubmitListeningQuizAttemptCommand("aaaaaaaaaaa", token, [new("q1", 1, null)]), CancellationToken.None));
         Assert.Empty(db.Attempts);
+        Assert.Empty(db.Ledger);
+    }
+
+    // The ledger hears the first-try score: a second try was helped by the first. The skill state is rebuilt from it.
+    [Fact]
+    public async Task Submit_WritesTheFirstTryScoreToTheLedgerAsListening()
+    {
+        var db = new Db();
+
+        await Submitter(db).Handle(new SubmitListeningQuizAttemptCommand(VideoId, Token(),
+            [new("q1", 1, null), new("q2", 0, 1), new("q3", 0, 2), new("q4", 1, null)]), CancellationToken.None);
+
+        var row = Assert.Single(db.Ledger);
+        Assert.Equal((EvidenceSources.ListeningQuiz, CompanionSkills.Listening, StudentId), (row.Source, row.Skill, row.StudentId));
+        Assert.Equal(("Provisional", 0.5m, 0.4m), (row.Finality, row.ScoreRatio!.Value, row.Weight));
+        Assert.Equal(row.SourceRef, row.IdempotencyKey);
+        Assert.StartsWith("listening-quiz:", row.SourceRef);
+        Assert.Contains(VideoId, row.DetailJson);
+        Assert.Equal(Assert.Single(db.Attempts).CreatedAt, row.OccurredAt);
+        Assert.Contains("\"ledgerRows\":1", Assert.Single(db.Memories).SkillMasteryJson);
+    }
+
+    // Its answers are known after the first send: the same quiz again is a new attempt on the video, not new evidence.
+    [Fact]
+    public async Task Submit_TheSameQuizSentTwice_AddsAnAttemptButNoSecondLedgerRow()
+    {
+        var db = new Db();
+        var token = Token();
+
+        await Submitter(db).Handle(new SubmitListeningQuizAttemptCommand(VideoId, token, [new("q1", 0, null)]), CancellationToken.None);
+        await Submitter(db).Handle(new SubmitListeningQuizAttemptCommand(VideoId, token,
+            [new("q1", 1, null), new("q2", 1, null), new("q3", 1, null), new("q4", 1, null)]), CancellationToken.None);
+
+        Assert.Equal(2, db.Attempts.Count);
+        Assert.Equal(0m, Assert.Single(db.Ledger).ScoreRatio);
+    }
+
+    [Fact]
+    public async Task Submit_ANewQuizOnTheSameVideo_IsNewEvidence()
+    {
+        var db = new Db();
+
+        await Submitter(db).Handle(new SubmitListeningQuizAttemptCommand(VideoId, Token(), [new("q1", 1, null)]), CancellationToken.None);
+        await Submitter(db).Handle(new SubmitListeningQuizAttemptCommand(VideoId, Token(), [new("q1", 1, null)]), CancellationToken.None);
+
+        Assert.Equal(2, db.Ledger.Select(row => row.IdempotencyKey).Distinct().Count());
+    }
+
+    [Fact]
+    public async Task Submit_AQuizTooShortToScore_OnlyShowsTheStudentPractised()
+    {
+        var db = new Db();
+
+        await Submitter(db).Handle(new SubmitListeningQuizAttemptCommand(VideoId, Token(questionCount: 2), [new("q1", 1, null)]),
+            CancellationToken.None);
+
+        var row = Assert.Single(db.Ledger);
+        Assert.Equal(("Engagement", (decimal?)null, 0m), (row.Finality, row.ScoreRatio, row.Weight));
     }
 
     [Fact]

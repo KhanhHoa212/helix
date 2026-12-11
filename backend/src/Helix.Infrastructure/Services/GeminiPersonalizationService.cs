@@ -446,7 +446,7 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService, IA
                 {
                     id = new { type = "STRING" },
                     mistakeId = new { type = "STRING" },
-                    grammarRuleTag = new { type = "STRING" },
+                    // No rule tag: the server takes it from the recorded mistake, and every token the model writes is time the student waits.
                     skillAreaName = new { type = "STRING" },
                     type = new { type = "STRING" },
                     prompt = new { type = "STRING" },

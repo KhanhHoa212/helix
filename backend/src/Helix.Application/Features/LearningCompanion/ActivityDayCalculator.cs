@@ -8,6 +8,15 @@ namespace Helix.Application.Features.LearningCompanion;
 /// </summary>
 public static class ActivityDayCalculator
 {
+    /// <summary>
+    /// Practice that only the learning ledger remembers, because its sets and drills are not stored anywhere else: a mistake review and a
+    /// "Fix it" drill. Every other kind of practice is read from its own table.
+    /// </summary>
+    public static readonly string[] LedgerStudySources = [EvidenceSources.Workout, EvidenceSources.FixIt];
+
+    /// <summary>Flashcards studied for less active time than this do not make a study day: the lesson was only opened.</summary>
+    public const int MinVocabularyActiveSeconds = 60;
+
     /// <summary>The Vietnam calendar day an instant falls on.</summary>
     public static DateOnly DayOf(DateTimeOffset instant) => PondCatalog.VietnamDate(instant.UtcDateTime);
 

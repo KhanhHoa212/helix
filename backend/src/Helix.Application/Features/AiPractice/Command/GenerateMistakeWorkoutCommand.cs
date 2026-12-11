@@ -9,33 +9,41 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Helix.Application.Features.AiPractice.Commands.GenerateMistakeWorkout;
 
-/// <summary>Questions that review the student's own recorded mistakes. With none left to review, the set is empty.</summary>
+/// <summary>
+/// Questions that review the student's own recorded mistakes. With none left to review, the set is empty. The set comes with its
+/// answer key as a protected token (<see cref="IWorkoutAnswerKeyProtector"/>): the answers are graded by the server when they come back.
+/// </summary>
 public sealed record GenerateMistakeWorkoutCommand(
     string Mode = "adaptive_mix",
     long? FromSessionId = null
-) : IRequest<IReadOnlyList<AiWorkoutQuestionDto>>;
+) : IRequest<AiMistakeWorkoutDto>;
 
 public sealed class GenerateMistakeWorkoutCommandHandler
-    : IRequestHandler<GenerateMistakeWorkoutCommand, IReadOnlyList<AiWorkoutQuestionDto>>
+    : IRequestHandler<GenerateMistakeWorkoutCommand, AiMistakeWorkoutDto>
 {
+    private static readonly AiMistakeWorkoutDto Empty = new([], null);
+
     private readonly IApplicationDbContext _context;
     private readonly ICurrentUserService _currentUser;
     private readonly IPracticeQuestionGenerator _aiService;
     private readonly ISender _sender;
+    private readonly IWorkoutAnswerKeyProtector _keys;
 
     public GenerateMistakeWorkoutCommandHandler(
         IApplicationDbContext context,
         ICurrentUserService currentUser,
         IPracticeQuestionGenerator aiService,
-        ISender sender)
+        ISender sender,
+        IWorkoutAnswerKeyProtector keys)
     {
         _context = context;
         _currentUser = currentUser;
         _aiService = aiService;
         _sender = sender;
+        _keys = keys;
     }
 
-    public async Task<IReadOnlyList<AiWorkoutQuestionDto>> Handle(
+    public async Task<AiMistakeWorkoutDto> Handle(
         GenerateMistakeWorkoutCommand request,
         CancellationToken cancellationToken)
     {
@@ -73,17 +81,22 @@ public sealed class GenerateMistakeWorkoutCommandHandler
         var targetMistakes = unmastered.Take(10).ToList();
 
         // A review is only about recorded mistakes: with none, the set is empty rather than a quiz about something else.
-        if (targetMistakes.Count == 0) return [];
+        if (targetMistakes.Count == 0) return Empty;
 
-        // 2. Call AI service to generate personalized questions
-        var studentContext = await _sender.Send(new GetStudentAiContextQuery(), cancellationToken);
+        // 2. Call AI service to generate personalized questions. The prompt only needs the student's level per skill: the skill state in the
+        //    memory row already holds it, so the whole AI context (several more reads, about a second before the AI is even asked) is read
+        //    only for a student who has no skill state yet.
+        var studentContext = GetStudentAiContextQueryHandler.SkillLevelsOf(memory?.SkillMasteryJson) is { } skillLevels
+            ? new StudentAiContextSummaryDto(StudentLevelWording.DefaultCefr, nameof(Domain.Enums.CourseLevel.Beginner), [], [], null, null, [],
+                null, SkillLevels: skillLevels)
+            : await _sender.Send(new GetStudentAiContextQuery(), cancellationToken);
         var questions = await _aiService.GenerateMistakeWorkoutAsync(
             studentContext,
             request.Mode ?? "adaptive_mix",
             targetMistakes,
             cancellationToken);
 
-        if (questions is null || questions.Count == 0) return [];
+        if (questions is null || questions.Count == 0) return Empty;
 
         // 3. Ensure SourceSessionCreatedAt is populated if mistakeId matches a recorded mistake
         var questionsWithMeta = questions.Select(q =>
@@ -102,6 +115,10 @@ public sealed class GenerateMistakeWorkoutCommandHandler
             return q;
         }).ToList();
 
-        return questionsWithMeta;
+        var key = new WorkoutAnswerKey(
+            Guid.NewGuid().ToString("N"),
+            studentId,
+            questionsWithMeta.Select(q => new WorkoutAnswerKeyItem(q.Id, q.MistakeId, q.AcceptedAnswers)).ToList());
+        return new AiMistakeWorkoutDto(questionsWithMeta, _keys.Protect(key));
     }
 }

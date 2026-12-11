@@ -202,6 +202,8 @@ public static class DependencyInjection
         // Quizzes are not saved: their answer keys travel with them, protected by Data Protection.
         services.AddDataProtection();
         services.AddSingleton<IListeningAnswerKeyProtector, ListeningAnswerKeyProtector>();
+        // Mistake-review sets are not saved either: their answer keys travel with them the same way.
+        services.AddSingleton<IWorkoutAnswerKeyProtector, WorkoutAnswerKeyProtector>();
         AiTextProviderRegistration.AddListening(services);
         // Self-study AI questions: off unless SelfStudyAi:Enabled is true.
         SelfStudyAiRegistration.Add(services, configuration);

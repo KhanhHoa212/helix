@@ -12,7 +12,7 @@ public sealed record DailyPlanPolicy
     /// <summary>The goals a student can choose, in minutes a day.</summary>
     public static readonly IReadOnlyList<int> Goals = [5, 10, 15];
 
-    public int DefaultGoalMinutes { get; init; } = 10;
+    public int DefaultGoalMinutes { get; init; } = 15;
 
     /// <summary>One step is a short set: about this many minutes, so a goal of 15 is three steps.</summary>
     public int StepMinutes { get; init; } = 5;
@@ -50,10 +50,12 @@ public static class DailyPlanner
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     /// <summary>
-    /// The steps for a goal. The planner's practice suggestions come first, in its order; when the goal needs more, the other
-    /// skills that can be studied follow (skills at their practice ceiling last), and only then does a skill come back again.
-    /// Placement is not a step: it is not a self-study set and the Hub offers it on its own before the plan. When the planner
-    /// suggests no practice at all, the skills that can be studied fill the plan.
+    /// The steps for a goal. A full 15-minute daily journey spans the three core practice pillars:
+    /// 1) the top self-study skill chosen by the planner (or the first studiable skill with ceiling skills last),
+    /// 2) AI Speaking practice, and
+    /// 3) Listening video practice.
+    /// Shorter goals trim from the end (5 min = Self-Study; 10 min = Self-Study + Speaking; 15 min = all 3).
+    /// Placement is never a step: it is offered on its own before the plan. Nothing studiable produces no steps.
     /// </summary>
     public static List<DailyPlanStep> Build(
         IReadOnlyList<Recommendation> suggestions,
@@ -66,15 +68,44 @@ public static class DailyPlanner
         var wanted = rules.StepCount(goalMinutes);
         var steps = new List<DailyPlanStep>();
 
-        foreach (var item in suggestions)
+        // 1. Primary written self-study pillar: start with the planner's top non-Placement suggestion for a studiable skill.
+        var primary = suggestions.FirstOrDefault(item =>
+            item.Kind != RecommendationKind.Placement && item.Skill is not null && studiableSkills.Contains(item.Skill));
+        if (primary is not null)
         {
-            if (item.Kind == RecommendationKind.Placement || item.Skill is null) continue;
-            if (!studiableSkills.Contains(item.Skill) || steps.Any(s => s.Skill == item.Skill)) continue;
-            steps.Add(new DailyPlanStep(item.Kind.ToString(), item.Skill, item.DetailTag, item.Reason.ToString()));
+            steps.Add(new DailyPlanStep(primary.Kind.ToString(), primary.Skill!, primary.DetailTag, primary.Reason.ToString()));
         }
+        else
+        {
+            var fallbackSkill = CompanionSkills.All
+                .Where(studiableSkills.Contains)
+                .OrderBy(ceilingReadySkills.Contains)
+                .FirstOrDefault();
+            if (fallbackSkill is not null)
+                steps.Add(new DailyPlanStep(nameof(RecommendationKind.Practice), fallbackSkill, null, nameof(RecommendationReason.KeepSharp)));
+        }
+
+        if (steps.Count == 0) return steps;
+
+        // 2 & 3. Core communicative pillars: Speaking, then Listening.
+        if (steps.Count < wanted)
+            steps.Add(new DailyPlanStep(nameof(RecommendationKind.Practice), CompanionSkills.Speaking, null, nameof(RecommendationReason.KeepSharp)));
+        if (steps.Count < wanted)
+            steps.Add(new DailyPlanStep(nameof(RecommendationKind.Practice), CompanionSkills.Listening, null, nameof(RecommendationReason.KeepSharp)));
+
+        // If a custom policy asks for more than three steps, add remaining studiable skills (ceiling skills last), then repeat.
+        var extraSuggestions = suggestions
+            .Where(item => item.Kind != RecommendationKind.Placement && item.Skill is not null && studiableSkills.Contains(item.Skill))
+            .Where(item => steps.All(s => s.Skill != item.Skill));
+        foreach (var item in extraSuggestions)
+        {
+            if (steps.Count >= wanted) break;
+            steps.Add(new DailyPlanStep(item.Kind.ToString(), item.Skill!, item.DetailTag, item.Reason.ToString()));
+        }
+
         var rest = CompanionSkills.All
             .Where(skill => studiableSkills.Contains(skill) && steps.All(s => s.Skill != skill))
-            .OrderBy(skill => ceilingReadySkills.Contains(skill))
+            .OrderBy(ceilingReadySkills.Contains)
             .ToList();
         foreach (var skill in rest)
         {
@@ -82,8 +113,7 @@ public static class DailyPlanner
             steps.Add(new DailyPlanStep(nameof(RecommendationKind.Practice), skill, null, nameof(RecommendationReason.KeepSharp)));
         }
 
-        // Fewer skills than steps: the same skill again, in the order already chosen. Nothing can be studied: no steps.
-        for (var i = 0; steps.Count > 0 && steps.Count < wanted; i++)
+        for (var i = 0; steps.Count < wanted; i++)
         {
             var again = steps[i % steps.Count];
             steps.Add(again with { DetailTag = null, Reason = nameof(RecommendationReason.KeepSharp) });
@@ -101,7 +131,10 @@ public static class DailyPlanner
         var wanted = (policy ?? DailyPlanPolicy.Default).StepCount(goalMinutes);
         if (current.Count >= wanted) return current.Take(wanted).ToList();
         var steps = current.ToList();
-        foreach (var step in fresh)
+        // Prefer missing communicative pillars (Speaking, Listening) from fresh before adding a second written skill.
+        var prioritizedFresh = fresh
+            .OrderBy(s => s.Skill is CompanionSkills.Speaking or CompanionSkills.Listening ? 0 : 1);
+        foreach (var step in prioritizedFresh)
         {
             if (steps.Count >= wanted) break;
             if (steps.All(s => s.Skill != step.Skill)) steps.Add(step);
@@ -120,7 +153,7 @@ public static class DailyPlanner
     {
         var minimum = (policy ?? SelfStudyPolicy.Default).MinScoredAnswers;
         var unused = finished
-            .Where(set => set.Answered >= Math.Min(minimum, set.QuestionCount))
+            .Where(set => set.QuestionCount > 0 && set.Answered >= Math.Min(minimum, set.QuestionCount))
             .Select(set => set.Skill)
             .ToList();
         var done = new bool[steps.Count];

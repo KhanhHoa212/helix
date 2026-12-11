@@ -264,10 +264,10 @@ internal static class NativeSelfStudyAcceptance
             }
             var firstPlan = await Plan("plan, first read", (db, user) => new DailyPlanHandler(db, user, new Clock()).Handle(new GetDailyPlanQuery(), default));
             var laterPlan = await Plan("plan, later read", (db, user) => new DailyPlanHandler(db, user, new Clock()).Handle(new GetDailyPlanQuery(), default));
-            var goalPlan = await Plan("plan, goal change", (db, user) => new DailyPlanHandler(db, user, new Clock()).Handle(new SetDailyGoalCommand(15), default));
-            Require(firstPlan.Plan is { Ready: true } && firstPlan.Plan.Steps.Count == 2, "The first read of the day must make a two-step plan.");
+            var goalPlan = await Plan("plan, goal change", (db, user) => new DailyPlanHandler(db, user, new Clock()).Handle(new SetDailyGoalCommand(10), default));
+            Require(firstPlan.Plan is { Ready: true, GoalMinutes: 15 } && firstPlan.Plan.Steps.Count == 3, "The first read of the day must make a three-step 15-minute plan.");
             Require(laterPlan.Plan.Steps.Select(x => x.Skill).SequenceEqual(firstPlan.Plan.Steps.Select(x => x.Skill)), "A later read changed the day's plan.");
-            Require(goalPlan.Plan is { GoalMinutes: 15 } && goalPlan.Plan.Steps.Count == 3, "A goal of 15 minutes must give three steps.");
+            Require(goalPlan.Plan is { GoalMinutes: 10 } && goalPlan.Plan.Steps.Count == 2, "A goal of 10 minutes must give two steps.");
             Require(Convert.ToInt64(await Scalar(cn, $"SELECT count(*) FROM daily_study_plans WHERE student_id={studentId}")) == 1, "A day must have one stored plan.");
             Require(laterPlan.Statements <= 3, $"Reading a plan already made costs {laterPlan.Statements} statements; the budget is 3.");
             Require(laterPlan.Trips <= 3, $"Reading a plan already made costs {laterPlan.Trips} round trips; the budget is 3.");

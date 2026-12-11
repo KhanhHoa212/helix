@@ -410,7 +410,70 @@ public sealed record ListeningQuizResultItemDto(
     DateTimeOffset? LastAttemptAt,
     DateTimeOffset LastOpenedAt,
     string Title,
-    string ChannelTitle);
+    string ChannelTitle,
+    int DictationAttempts = 0,
+    int BestDictationCorrectWords = 0,
+    int BestDictationTotalWords = 0);
+
+/// <summary>
+/// One sentence of a dictation: its text (for the feedback shown right after typing it; the saved grade comes from the
+/// protected token) and the clip to play, a little wider than the sentence so no sound is cut.
+/// </summary>
+public sealed record ListeningDictationItemDto(string Id, string Text, double StartSeconds, double EndSeconds, int WordCount);
+
+/// <summary>
+/// A dictation picked for one student when they start a video in dictation mode, at <c>CefrLevel</c>. Not saved;
+/// <c>Token</c> holds the sentences, protected, and is sent back with the typing so the server grades it.
+/// <c>MaxReplays</c> is how many times each sentence may be played again after the first time.
+/// </summary>
+public sealed record ListeningDictationDto(
+    string VideoId,
+    string Title,
+    string ChannelTitle,
+    string CefrLevel,
+    int MaxReplays,
+    IReadOnlyList<ListeningDictationItemDto> Items,
+    string Token);
+
+/// <summary>What the student typed for one sentence, how often they replayed it and whether they asked for the hint.</summary>
+public sealed record ListeningDictationAnswerInput(string Id, string? Text, int Replays = 0, bool HintUsed = false);
+
+/// <summary>
+/// One word of the sentence (as compared: lower case, contractions written out, numbers in figures), what was typed in
+/// its place (null: nothing) and <c>Status</c>: <c>correct</c> or the category of the mistake (see <c>ListeningDictation.Categories</c>).
+/// </summary>
+public sealed record ListeningDictationWordDto(string Word, string? Typed, string Status);
+
+/// <summary>One graded sentence. <c>Extra</c> are typed words that match nothing in it.</summary>
+public sealed record ListeningDictationSentenceResultDto(
+    string Id,
+    string Text,
+    string Typed,
+    bool Correct,
+    int CorrectWords,
+    int TotalWords,
+    IReadOnlyList<ListeningDictationWordDto> Words,
+    IReadOnlyList<string> Extra,
+    int Replays,
+    bool HintUsed);
+
+/// <summary>How many mistakes of one category a dictation has (<c>extra</c> for typed words that match nothing), with examples.</summary>
+public sealed record ListeningDictationMistakeCountDto(string Category, int Count, IReadOnlyList<string> Examples);
+
+/// <summary>
+/// A saved dictation: its sentences graded word by word, the mistakes by category, and the student's best at this video
+/// by share of words (<c>BestCorrectWords</c> of <c>BestTotalWords</c>, both from that one attempt).
+/// </summary>
+public sealed record ListeningDictationResultDto(
+    int TotalSentences,
+    int CorrectSentences,
+    int TotalWords,
+    int CorrectWords,
+    IReadOnlyList<ListeningDictationSentenceResultDto> Sentences,
+    IReadOnlyList<ListeningDictationMistakeCountDto> Mistakes,
+    int BestCorrectWords,
+    int BestTotalWords,
+    int Attempts);
 
 
 /// <summary>The reviewer's verdict on one question.</summary>

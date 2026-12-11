@@ -128,6 +128,14 @@ public sealed class GetStudentAiContextQueryHandler
                 .Select(a => a.CreatedAt);
             studyMoments = studyMoments is null ? listening : studyMoments.Concat(listening);
         }
+        // And a finished listening dictation (its table may not be there yet).
+        if (await _context.HasListeningDictationSchemaAsync(cancellationToken))
+        {
+            var dictated = _context.ListeningDictationAttempts.AsNoTracking()
+                .Where(a => a.StudentId == studentId && a.CreatedAt >= windowStart)
+                .Select(a => a.CreatedAt);
+            studyMoments = studyMoments is null ? dictated : studyMoments.Concat(dictated);
+        }
         // So is a finished self-study session (its table may not be there yet), read in the same statement.
         if (await _context.HasSelfStudySchemaAsync(cancellationToken))
         {

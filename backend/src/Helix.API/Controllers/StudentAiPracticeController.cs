@@ -8,6 +8,7 @@ using Helix.Application.Features.AiPractice.Commands.SubmitWorkoutResults;
 using Helix.Application.Features.AiPractice.DTOs;
 using Helix.Application.Features.AiPractice.Queries.GetFixItItems;
 using Helix.Application.Features.AiPractice.Queries.GetListeningQuiz;
+using Helix.Application.Features.AiPractice.Queries.GetListeningDictation;
 using Helix.Application.Features.AiPractice.Queries.GetListeningVideos;
 using Helix.Application.Features.AiPractice.Queries.GetListeningQuizResults;
 using Helix.Application.Features.AiPractice.Commands.ListeningQuizResults;
@@ -228,6 +229,28 @@ public sealed class StudentAiPracticeController : ControllerBase
     [HttpPost("listening-quiz/attempts")]
     public async Task<IActionResult> SubmitListeningQuizAttempt(
         [FromBody] SubmitListeningQuizAttemptCommand command,
+        CancellationToken cancellationToken)
+    {
+        var result = await _sender.Send(command, cancellationToken);
+        return Ok(result);
+    }
+
+    /// <summary>
+    /// Picks real sentences of a library video for the student to hear one by one and type (dictation mode). A POST
+    /// because every call picks new sentences.
+    /// </summary>
+    [HttpPost("listening-dictation")]
+    public async Task<IActionResult> CreateListeningDictation(
+        [FromBody] GetListeningDictationQuery query,
+        CancellationToken cancellationToken)
+    {
+        var result = await _sender.Send(query, cancellationToken);
+        return Ok(result);
+    }
+
+    [HttpPost("listening-dictation/attempts")]
+    public async Task<IActionResult> SubmitListeningDictation(
+        [FromBody] SubmitListeningDictationCommand command,
         CancellationToken cancellationToken)
     {
         var result = await _sender.Send(command, cancellationToken);

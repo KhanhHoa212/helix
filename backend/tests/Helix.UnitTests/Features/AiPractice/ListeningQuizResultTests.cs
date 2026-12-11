@@ -64,6 +64,8 @@ public class ListeningQuizResultTests
         public List<ListeningQuizAttempt> Attempts { get; } = [];
         public List<StudentListeningVideo> Opened { get; } = [];
         public Mock<IApplicationDbContext> Context { get; } = new();
+        /// <summary>False: a database that does not have the quiz id column yet.</summary>
+        public bool KeepsQuizIds { get; set; } = true;
 
         public Db()
         {
@@ -77,6 +79,15 @@ public class ListeningQuizResultTests
             openedSet.Setup(s => s.Remove(It.IsAny<StudentListeningVideo>())).Callback<StudentListeningVideo>(v => Opened.Remove(v));
             Context.Setup(c => c.StudentListeningVideos).Returns(openedSet.Object);
             Context.Setup(c => c.ListeningQuizAttempts).Returns(attemptSet.Object);
+            Context.Setup(c => c.ListeningDictationAttempts).Returns(new List<ListeningDictationAttempt>().BuildMockDbSet().Object);
+            Context.Setup(c => c.HasListeningQuizIdSchemaAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => KeepsQuizIds);
+            Context.Setup(c => c.InsertListeningQuizAttemptWithoutQuizIdAsync(It.IsAny<ListeningQuizAttempt>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync((ListeningQuizAttempt a, CancellationToken _) =>
+                {
+                    a.Id = Attempts.Count + 100;
+                    Attempts.Add(a);
+                    return a.Id;
+                });
             Context.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
         }
     }
@@ -153,6 +164,22 @@ public class ListeningQuizResultTests
         Assert.Equal(3, result.BestFirstTryCorrect); // another student's 4 does not count
         Assert.Equal(4, result.BestTotalQuestions);
         Assert.Equal(2, result.Attempts);
+    }
+
+    [Fact]
+    public async Task Submit_WithoutTheQuizIdColumn_SavesTheQuizAsBeforeQuizzesHadAnId()
+    {
+        // A shared database waiting for the AddListeningQuizAttemptQuizId upgrade: the quiz is still saved and scored.
+        var db = new Db { KeepsQuizIds = false };
+        db.Attempts.Add(new ListeningQuizAttempt { Id = 1, StudentId = StudentId, VideoId = VideoId, TotalQuestions = 4, FirstTryCorrect = 2, FinalCorrect = 4 });
+
+        var result = await Submitter(db).Handle(
+            new SubmitListeningQuizAttemptCommand(VideoId, Token(), [new("q1", 1, null)]), CancellationToken.None);
+
+        var saved = Assert.Single(db.Attempts, a => a.Id != 1);
+        Assert.Null(saved.QuizId);
+        Assert.Equal(2, result.Attempts);
+        db.Context.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]

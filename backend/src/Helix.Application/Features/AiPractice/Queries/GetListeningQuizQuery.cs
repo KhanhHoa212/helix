@@ -529,7 +529,7 @@ public sealed class GetListeningQuizQueryHandler : IRequestHandler<GetListeningQ
 
         var student = await _sender.Send(new GetStudentAiContextQuery(), cancellationToken);
         var level = ListeningLevel.For(student);
-        var studentId = StudentId();
+        var studentId = ListeningStudent.OptionalId(_currentUser);
 
         var previous = (request.PreviousQuestions ?? [])
             .Select(q => q?.Trim() ?? string.Empty)
@@ -547,7 +547,7 @@ public sealed class GetListeningQuizQueryHandler : IRequestHandler<GetListeningQ
             // One quiz is saved at most once: submitting the same token again returns the first result.
             Guid.NewGuid().ToString("N")));
 
-        await RememberOpenedAsync(studentId, request.VideoId, cancellationToken);
+        await ListeningVisits.RememberOpenedAsync(_context, _clock, studentId, request.VideoId, cancellationToken);
         return new ListeningQuizDto(
             request.VideoId,
             video.Title,
@@ -557,35 +557,6 @@ public sealed class GetListeningQuizQueryHandler : IRequestHandler<GetListeningQ
             written.Questions,
             level,
             token);
-    }
-
-    private long? StudentId() =>
-        _currentUser.IsAuthenticated && long.TryParse(_currentUser.UserId, out var id) ? id : null;
-
-    /// <summary>
-    /// Keeps the video in the student's "recent" list as soon as its quiz is ready, before it is finished.
-    /// The quiz is already written, so a problem here must never fail the request.
-    /// </summary>
-    private async Task RememberOpenedAsync(long? studentId, string videoId, CancellationToken cancellationToken)
-    {
-        if (studentId is not { } id) return;
-
-        try
-        {
-            var now = new DateTimeOffset(DateTime.SpecifyKind(_clock.UtcNow, DateTimeKind.Utc));
-            var row = await _context.StudentListeningVideos
-                .FirstOrDefaultAsync(v => v.StudentId == id && v.VideoId == videoId, cancellationToken);
-            if (row is null)
-                _context.StudentListeningVideos.Add(
-                    new StudentListeningVideo { StudentId = id, VideoId = videoId, LastOpenedAt = now });
-            else
-                row.LastOpenedAt = now;
-            await _context.SaveChangesAsync(cancellationToken);
-        }
-        catch (Exception) when (!cancellationToken.IsCancellationRequested)
-        {
-            // Opened twice at the same moment (the other request kept it) or the database hiccuped.
-        }
     }
 
     private sealed record WrittenQuiz(

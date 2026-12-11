@@ -59,9 +59,10 @@ public class SendClassAssistantAgentTurnTests
 
     private static AssistantAgentResult Result(
         bool succeeded = true, string? reply = "ok", ClassAssistantDraft? draft = null, bool finished = false,
-        bool draftChanged = false, int latencyMs = 800, int? input = 50, int? output = 10, string? error = null) =>
+        bool draftChanged = false, int latencyMs = 800, int? input = 50, int? output = 10, string? error = null,
+        string[]? tools = null) =>
         new(succeeded, reply, draft ?? ClassAssistantDraft.Empty, null, finished, false, "gemini-test",
-            input, output, latencyMs, error, draftChanged);
+            input, output, latencyMs, error, draftChanged, ToolsUsed: tools);
 
     private static AssistantInterpretationResult InterpreterSuccess() =>
         new(new AssistantInterpretation(AssistantIntent.ProvideInfo, 1, null, null, false, null, null, null, null, false, null),
@@ -213,7 +214,7 @@ public class SendClassAssistantAgentTurnTests
     public async Task Handle_WhenLookupOnlyTurnOnUntouchedDraft_SavesNoPayloadAndKeepsTheStoredDraft()
     {
         const string reply = "Lớp IELTS Tối 01 có 24 buổi.";
-        var f = new Fixture().Returns(Result(reply: reply));
+        var f = new Fixture().Returns(Result(reply: reply, tools: ["get_class_details"]));
         f.Conversation.CurrentDraftJson = null;
 
         var turn = await f.SendAsync();
@@ -229,7 +230,7 @@ public class SendClassAssistantAgentTurnTests
     {
         var f = new Fixture();
         var before = f.Conversation.CurrentDraftJson;
-        f.Returns(Result(reply: "Lớp IELTS Tối 01 có 24 buổi.", draft: ClassAssistantConversations.ReadDraft(f.Conversation.CurrentDraftJson)));
+        f.Returns(Result(reply: "Lớp IELTS Tối 01 có 24 buổi.", draft: ClassAssistantConversations.ReadDraft(f.Conversation.CurrentDraftJson), tools: ["get_class_details"]));
 
         var turn = await f.SendAsync();
 
@@ -264,7 +265,7 @@ public class SendClassAssistantAgentTurnTests
     [Fact]
     public async Task Handle_WhenLookupReplyOnUntouchedDraftClaimsCreation_UsesLookupUnanswered()
     {
-        var f = new Fixture().Returns(Result(reply: "Lớp A đã được tạo từ tháng 11."));
+        var f = new Fixture().Returns(Result(reply: "Lớp A đã được tạo từ tháng 11.", tools: ["get_class_details"]));
 
         var turn = await f.SendAsync();
 
@@ -276,11 +277,33 @@ public class SendClassAssistantAgentTurnTests
     [Fact]
     public async Task Handle_WhenLookupReplyOnUntouchedDraftIsBlank_UsesLookupUnanswered()
     {
-        var f = new Fixture().Returns(Result(reply: "   "));
+        var f = new Fixture().Returns(Result(reply: "   ", tools: ["get_class_details"]));
 
         var turn = await f.SendAsync();
 
         Assert.Equal(ClassAssistantReplyComposer.LookupUnanswered("vi"), turn.AssistantMessage.Content);
+    }
+
+    [Fact]
+    public async Task Handle_WhenNoLookupToolRanAndReplyIsBlankOnUntouchedDraft_UsesTheDraftFallback()
+    {
+        var f = new Fixture().Returns(Result(reply: "   ", tools: []));
+
+        var turn = await f.SendAsync();
+
+        Assert.NotEqual(ClassAssistantReplyComposer.LookupUnanswered("vi"), turn.AssistantMessage.Content);
+        Assert.NotNull(turn.AssistantMessage.Payload);
+    }
+
+    [Fact]
+    public async Task Handle_WhenNoLookupToolRanAndReplyClaimsCreationOnUntouchedDraft_UsesTheDraftFallback()
+    {
+        var f = new Fixture().Returns(Result(reply: "Lớp A đã được tạo từ tháng 11.", tools: ["get_school_catalog"]));
+
+        var turn = await f.SendAsync();
+
+        Assert.NotEqual(ClassAssistantReplyComposer.LookupUnanswered("vi"), turn.AssistantMessage.Content);
+        Assert.NotNull(turn.AssistantMessage.Payload);
     }
 
     [Fact]
@@ -367,7 +390,7 @@ public class SendClassAssistantAgentTurnTests
     public async Task Handle_WhenLookupOnlyTurnAfterARecordWasCreated_KeepsReplyMentioningTheCreation()
     {
         const string reply = "Lớp Tiếng Anh Sơ Cấp 01 đã được tạo và hiện có 24 buổi.";
-        var f = new Fixture().Returns(Result(reply: reply, draft: ClassAssistantDraft.Empty));
+        var f = new Fixture().Returns(Result(reply: reply, draft: ClassAssistantDraft.Empty, tools: ["get_class_details"]));
         f.Conversation.CreatedClassId = 77;
         f.T.Classes.Add(new Class { Id = 77, Name = "Tiếng Anh Sơ Cấp 01", Capacity = 25, Status = ClassStatus.Upcoming });
 

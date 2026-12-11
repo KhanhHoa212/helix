@@ -285,12 +285,16 @@ Current implementation status:
   notifications, placement/assessment workflows, and the academic assistant (conversational
   Gemini Function Calling agent with read/validate/draft tools for open programs, courses,
   classes, timetable, and real mentor conflict checking; read-only lookups of one class's
-  details and of one mentor's classes, teaching slots and free school time slots; the only
-  DB write paths are the
+  details and of one mentor's classes, teaching slots and free school time slots; new
+  records come only from the
   confirm commands creating an Active program, an Active course, or an atomic
   program/course/class bundle with weekly sessions and mentor in one transaction after human
   review (the coordinator's review is the approval, so assistant-created programs start Active,
-  while the manual Create Program form still starts Draft); the model may end a conversation
+  while the manual Create Program form still starts Draft); the `update_existing_record` tool
+  edits an existing class, course or program that is not archived (classes and programs also
+  not completed), such as its name, dates, capacity, weekly schedule or mentor (by default the
+  record created last in the conversation), and saves the change within the chat turn without
+  a confirm step; the model may end a conversation
   only by answering "no" to the yes/no question that follows a standalone program or course;
   at most one program, one course and one class per conversation; history kept 12
   months, delete button, thumbs up/down, Admin statistics), and AI usage reports (17 AI

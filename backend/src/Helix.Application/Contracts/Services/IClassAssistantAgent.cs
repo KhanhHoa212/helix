@@ -63,7 +63,8 @@ public sealed record AssistantAgentResult(
     string? ErrorCode,
     bool DraftChanged = false,
     int? ToolHops = null,
-    bool UsedFallbackModel = false);
+    bool UsedFallbackModel = false,
+    IReadOnlyList<string>? ToolsUsed = null);
 
 /// <summary>
 /// Conversational Gemini agent using Function Calling to look up school data, validate constraints, and assemble

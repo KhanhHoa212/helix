@@ -212,10 +212,12 @@ public sealed class SendClassAssistantMessageCommandHandler(
                         ?? ClassAssistantReplyComposer.Finished(language);
                 }
                 else if (agentResult.FinalEvaluation is null
-                    && agentResult.FinalDraft with { ProgramCreated = false, CourseCreated = false } == ClassAssistantDraft.Empty)
+                    && agentResult.FinalDraft with { ProgramCreated = false, CourseCreated = false } == ClassAssistantDraft.Empty
+                    && agentResult.ToolsUsed is { } toolsUsed && toolsUsed.Any(AssistantToolNames.IsLookup))
                 {
-                    // A lookup-only turn on a draft that was never started: the answer is plain text, so no draft payload is
-                    // saved and the stored draft stays as it was.
+                    // A turn on a draft that was never started in which the agent ran a lookup tool: the answer is plain text,
+                    // so no draft payload is saved and the stored draft stays as it was. A turn without a lookup tool (for
+                    // example a create request answered with blank text) takes the draft fallback below.
                     conversation.LatencyMsTotal += agentResult.LatencyMs;
                     reply.Kind = AssistantMessageKind.Text;
                     reply.Content = CleanAgentReply(agentResult.ReplyText, agentResult.FinalDraft, hasCreatedInConversation)

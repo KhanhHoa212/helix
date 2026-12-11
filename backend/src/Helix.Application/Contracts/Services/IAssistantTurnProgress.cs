@@ -36,6 +36,17 @@ public static class AssistantToolNames
         "query_school_data", "update_existing_record"
     ];
 
+    /// <summary>
+    /// Read-only lookup tools that answer a question. <c>get_school_catalog</c> is not one of them: it is also the first
+    /// step of the create flows, where the draft fallback is the right answer.
+    /// </summary>
+    public static readonly IReadOnlySet<string> Lookups = new HashSet<string>
+    {
+        "get_class_details", "get_mentor_schedule", "check_mentor_availability", "query_school_data"
+    };
+
+    public static bool IsLookup(string? name) => name is not null && Lookups.Contains(name);
+
     public static string Normalize(string? name) =>
         name is not null && Known.Contains(name) ? name : Unknown;
 }

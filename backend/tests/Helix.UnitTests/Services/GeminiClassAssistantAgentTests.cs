@@ -4,6 +4,7 @@ using System.Text.Json;
 using Helix.Application.Contracts.Services;
 using Helix.Application.Features.ClassAssistant.Common;
 using Helix.Application.Features.ClassAssistant.Drafts;
+using Helix.Application.Features.ClassAssistant.Prompts;
 using Helix.Domain.Entities;
 using Helix.Domain.Enums;
 using Helix.Infrastructure.Options;
@@ -237,6 +238,50 @@ public sealed class GeminiClassAssistantAgentTests
         Assert.Equal(2, fnParts.GetArrayLength());
         Assert.Equal("get_school_catalog", fnParts[0].GetProperty("functionResponse").GetProperty("name").GetString());
         Assert.Equal("configure_new_program_draft", fnParts[1].GetProperty("functionResponse").GetProperty("name").GetString());
+    }
+
+    [Fact]
+    public async Task RunTurnAsync_ResultListsTheToolsItRan()
+    {
+        var hop1Json = """
+        {
+          "candidates": [{
+            "finishReason": "STOP",
+            "content": {
+              "role": "model",
+              "parts": [{ "functionCall": { "name": "get_class_details", "args": { "nameQuery": "A" } } }]
+            }
+          }]
+        }
+        """;
+        var hop2Json = """
+        {
+          "candidates": [{
+            "finishReason": "STOP",
+            "content": { "role": "model", "parts": [{ "text": "Lớp A có 24 buổi." }] }
+          }]
+        }
+        """;
+        var session = new Mock<IAssistantToolSession>();
+        session.SetupGet(s => s.State).Returns(new AssistantAgentExecutionState(ClassAssistantDraft.Empty, null, false, false));
+        session.Setup(s => s.ExecuteAsync(It.IsAny<string>(), It.IsAny<JsonElement>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(JsonDocument.Parse("""{"ok":true}""").RootElement);
+
+        var withTool = new GeminiClassAssistantAgent(new HttpClient(new SequenceHttpHandler(
+            (_, _) => JsonResponse(HttpStatusCode.OK, hop1Json),
+            (_, _) => JsonResponse(HttpStatusCode.OK, hop2Json))), GeminiCfg(), AssistantCfg());
+        var result = await withTool.RunTurnAsync(SampleRequest(), session.Object, default);
+
+        Assert.True(result.Succeeded);
+        Assert.Equal(["get_class_details"], result.ToolsUsed);
+
+        var noTool = new GeminiClassAssistantAgent(new HttpClient(new SequenceHttpHandler(
+            (_, _) => JsonResponse(HttpStatusCode.OK, hop2Json))), GeminiCfg(), AssistantCfg());
+        var plain = await noTool.RunTurnAsync(SampleRequest(), session.Object, default);
+
+        Assert.True(plain.Succeeded);
+        Assert.NotNull(plain.ToolsUsed);
+        Assert.Empty(plain.ToolsUsed!);
     }
 
     private sealed class RecordingProgress : IAssistantTurnProgress
@@ -682,6 +727,59 @@ public sealed class GeminiClassAssistantAgentTests
         Assert.Contains("needsChoice", instruction);
         Assert.Contains("call no tool", instruction);
         Assert.Contains("never write 'đã tạo'", instruction);
+        Assert.Contains("pass that period as startDate and endDate", instruction);
+        Assert.Contains("When currentlyAsking is 'nothing'", instruction);
+    }
+
+    private static async Task<string> CaptureSystemInstructionAsync(AssistantAgentRequest request)
+    {
+        const string okJson = """
+        { "candidates": [{ "finishReason": "STOP", "content": { "role": "model", "parts": [{ "text": "Xin chào" }] } }] }
+        """;
+        var httpHandler = new SequenceHttpHandler((_, _) => JsonResponse(HttpStatusCode.OK, okJson));
+        var session = new Mock<IAssistantToolSession>();
+        session.SetupGet(s => s.State).Returns(new AssistantAgentExecutionState(request.InitialDraft, null, false, false));
+        var agent = new GeminiClassAssistantAgent(new HttpClient(httpHandler), GeminiCfg(), AssistantCfg());
+
+        await agent.RunTurnAsync(request, session.Object, default);
+
+        return httpHandler.RequestBodies[0].RootElement.GetProperty("systemInstruction").GetProperty("parts")[0]
+            .GetProperty("text").GetString()!;
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RunTurnAsync_WhenNoDraftIsInProgress_SendsCurrentlyAskingNothing(bool createdFlags)
+    {
+        var draft = ClassAssistantDraft.Empty with { ProgramCreated = createdFlags, CourseCreated = createdFlags };
+
+        var instruction = await CaptureSystemInstructionAsync(SampleRequest(draft));
+
+        Assert.Contains("\"currentlyAsking\":\"nothing\"", instruction);
+        Assert.DoesNotContain("\"currentlyAsking\":\"classCourse\"", instruction);
+    }
+
+    [Fact]
+    public async Task RunTurnAsync_WhenADraftIsInProgress_SendsTheAskingHint()
+    {
+        var draft = ClassAssistantDraft.Empty with { CourseId = 10 };
+
+        var instruction = await CaptureSystemInstructionAsync(SampleRequest(draft));
+
+        Assert.Contains($"\"currentlyAsking\":\"{ClassAssistantPrompt.AskingHint(draft)}\"", instruction);
+        Assert.DoesNotContain("\"currentlyAsking\":\"nothing\"", instruction);
+    }
+
+    [Theory]
+    [InlineData("en", "English")]
+    [InlineData("vi", "Vietnamese")]
+    public async Task RunTurnAsync_SystemInstruction_EndsWithTheReplyLanguage(string language, string word)
+    {
+        var instruction = await CaptureSystemInstructionAsync(SampleRequest() with { Language = language });
+
+        var lastLine = instruction.Split('\n').Select(l => l.TrimEnd('\r')).Last(l => l.Length > 0);
+        Assert.StartsWith($"Reply language: write the whole answer in {word},", lastLine);
     }
 
     private static string ToolCallJson(string tool, int inputTokens, int outputTokens) => $$"""
@@ -894,6 +992,6 @@ public sealed class GeminiClassAssistantAgentTests
     public void PromptVersion_MatchesTheApplicationConstantUsedByTheHandler()
     {
         Assert.Equal(Helix.Application.Features.ClassAssistant.Prompts.ClassAssistantPrompt.AgentVersion, GeminiClassAssistantAgent.PromptVersion);
-        Assert.Equal("class-assistant-agent-v3", GeminiClassAssistantAgent.PromptVersion);
+        Assert.Equal("class-assistant-agent-v4", GeminiClassAssistantAgent.PromptVersion);
     }
 }

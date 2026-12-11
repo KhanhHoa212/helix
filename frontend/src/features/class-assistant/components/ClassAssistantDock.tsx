@@ -10,9 +10,11 @@ import { useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
   History,
+  Layers,
   Maximize2,
   Minimize2,
   Plus,
+  Search,
   Sparkles,
   X,
 } from "lucide-react";
@@ -39,11 +41,19 @@ import AssistantMessageList from "./AssistantMessageList";
 
 const NOT_CONFIGURED = "ASSISTANT_NOT_CONFIGURED";
 /** Starters on the empty state; each one fills the composer, none sends. */
-const QUICK_START_CHIPS = [
-  "createClass",
-  "createAll",
-  "freeMentors",
-  "openCourses",
+const QUICK_START_GROUPS = [
+  { id: "create", icon: Layers, chips: ["createClass", "createAll"] },
+  {
+    id: "lookup",
+    icon: Search,
+    chips: [
+      "classInfo",
+      "mentorSchedule",
+      "mentorFree",
+      "freeMentors",
+      "openCourses",
+    ],
+  },
 ] as const;
 const CLASS_ASSISTANT_WIDTH_KEY = "helix.ui.classAssistant.width";
 const MIN_DOCK_WIDTH = 400;
@@ -431,39 +441,43 @@ export default function ClassAssistantDock({
                 <p className="m-0 mt-1.5 text-xs leading-relaxed text-ink-muted">
                   {t("empty.description")}
                 </p>
-                <p className="m-0 mb-2 mt-4 text-left text-[11px] font-bold uppercase tracking-wide text-ink-muted">
-                  {t("empty.chipsLabel")}
-                </p>
-                <ul className="m-0 flex list-none flex-col gap-2 p-0">
-                  {QUICK_START_CHIPS.map((chip) => (
-                    <li key={chip}>
-                      <button
-                        type="button"
-                        disabled={busy || notConfigured}
-                        onClick={() =>
-                          composerRef.current?.fill(
-                            t(`empty.chips.${chip}.prompt`),
-                          )
-                        }
-                        className="flex w-full cursor-pointer items-start gap-2.5 rounded-xl border border-brand-200/80 bg-white/95 px-3.5 py-2 text-left text-xs text-brand-950 shadow-2xs transition-all duration-150 hover:border-brand-300 hover:bg-brand-50/60 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 disabled:cursor-not-allowed disabled:opacity-40"
-                      >
-                        <Sparkles
-                          size={14}
-                          className="mt-0.5 shrink-0 text-brand-600"
-                          aria-hidden="true"
-                        />
-                        <span className="min-w-0 flex-1">
-                          <span className="block font-semibold text-brand-900">
-                            {t(`empty.chips.${chip}.label`)}
-                          </span>
-                          <span className="mt-0.5 line-clamp-2 block text-[11px] italic text-ink-muted">
-                            {t(`empty.chips.${chip}.prompt`)}
-                          </span>
-                        </span>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
+                {QUICK_START_GROUPS.map((group) => (
+                  <div key={group.id}>
+                    <p className="m-0 mb-2 mt-4 text-left text-[11px] font-bold uppercase tracking-wide text-ink-subtle">
+                      {t(`empty.groups.${group.id}`)}
+                    </p>
+                    <ul className="m-0 flex list-none flex-col gap-2 p-0">
+                      {group.chips.map((chip) => (
+                        <li key={chip}>
+                          <button
+                            type="button"
+                            disabled={busy || notConfigured}
+                            onClick={() =>
+                              composerRef.current?.fill(
+                                t(`empty.chips.${chip}.prompt`),
+                              )
+                            }
+                            className="flex w-full cursor-pointer items-start gap-2.5 rounded-xl border border-brand-200/80 bg-white/95 px-3.5 py-2 text-left text-xs text-brand-950 shadow-2xs transition-all duration-150 hover:border-brand-300 hover:bg-brand-50/60 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 disabled:cursor-not-allowed disabled:opacity-40"
+                          >
+                            <group.icon
+                              size={14}
+                              className="mt-0.5 shrink-0 text-brand-600"
+                              aria-hidden="true"
+                            />
+                            <span className="min-w-0 flex-1">
+                              <span className="block font-semibold text-brand-900">
+                                {t(`empty.chips.${chip}.label`)}
+                              </span>
+                              <span className="mt-0.5 line-clamp-2 block text-[11px] italic text-ink-muted">
+                                {t(`empty.chips.${chip}.prompt`)}
+                              </span>
+                            </span>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ))}
               </div>
             </div>
           ) : (

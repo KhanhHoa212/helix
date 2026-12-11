@@ -11184,21 +11184,36 @@
       "collapse": "Collapse assistant panel"
     },
     "empty": {
-      "title": "Create a program, course or class by chat",
-      "description": "Describe the program, course or class you want. I will ask for what is missing, then you review the draft and press the create button.",
-      "chipsLabel": "Quick start",
+      "title": "Create and look up programs, courses and classes by chat",
+      "description": "Describe what you want to create, or ask about a class or a mentor's schedule and free time. When creating, I ask for what is missing, then you review the draft and press the create button.",
+      "groups": {
+        "create": "Create",
+        "lookup": "Look up"
+      },
       "chips": {
         "createClass": {
           "label": "Create a class for an existing course",
-          "prompt": "Create a class for the basic AI course, Mon Wed Fri 19:00 to 21:00, starting next Monday, for 8 weeks"
+          "prompt": "Create a class for the <course name> course, Mon Wed Fri 19:00 to 21:00, starting next Monday, for 8 weeks"
         },
         "createAll": {
           "label": "Create a program, course and class in one go",
-          "prompt": "Create a new program called General English, a Basic course and one class on Tuesday and Thursday 18:30 to 20:30, starting next Monday, for 10 weeks"
+          "prompt": "Create a new program called <program name>, a <course name> course and one class on Tuesday and Thursday 18:30 to 20:30, starting next Monday, for 10 weeks"
+        },
+        "classInfo": {
+          "label": "Class details",
+          "prompt": "Show me the details of class <class name>"
+        },
+        "mentorSchedule": {
+          "label": "A mentor's teaching",
+          "prompt": "Which classes does mentor <mentor name> teach, and at what times?"
+        },
+        "mentorFree": {
+          "label": "When is a mentor free",
+          "prompt": "Which time slots is mentor <mentor name> free next week?"
         },
         "freeMentors": {
           "label": "Which mentors are free?",
-          "prompt": "Which mentors are free on Tuesday and Thursday evenings?"
+          "prompt": "Which mentors are free on Tuesday and Thursday evenings next week?"
         },
         "openCourses": {
           "label": "See the open courses",
@@ -11211,6 +11226,7 @@
       "placeholder": "Type your request…",
       "send": "Send",
       "stop": "Stop",
+      "placeholderHint": "Replace <…> with a real name before sending.",
       "completedHint": "This conversation has ended; press + New to start another."
     },
     "messages": {

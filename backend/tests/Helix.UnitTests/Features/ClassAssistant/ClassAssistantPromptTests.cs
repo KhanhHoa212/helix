@@ -18,7 +18,15 @@ public class ClassAssistantPromptTests
         timetableConfigured);
 
     [Fact]
-    public void Version_IsV3() => Assert.Equal("class-assistant-v3", ClassAssistantPrompt.Version);
+    public void Version_IsV4() => Assert.Equal("class-assistant-v4", ClassAssistantPrompt.Version);
+
+    [Fact]
+    public void Build_ClassifiesOneClassOrOneMentorScheduleAsOffTopic()
+    {
+        var prompt = ClassAssistantPrompt.Build(Request());
+
+        Assert.Contains("about one mentor's classes, teaching hours or free time, is off_topic here", prompt);
+    }
 
     [Fact]
     public void Build_TellsModelToKeepLevelWordsInCourseName()

@@ -52,7 +52,8 @@ The backend `UserRole` enum and frontend `UserRole` union use the same five valu
 
 AI is a supporting module, not a user role. Every AI feature runs on Google Gemini (see §3).
 The only AI feature that creates academic records is the academic assistant (Coordinator
-and Admin; it creates programs, courses and classes). Risk scoring, class health, and
+and Admin; it creates programs, courses and classes and answers read-only class and
+mentor-schedule lookups). Risk scoring, class health, and
 class matching do not currently exist in source code; placement/assessment workflows
 exist as a separate module.
 
@@ -283,7 +284,9 @@ Current implementation status:
   switch: classes holding Hope students are visible automatically) with placement-change
   notifications, placement/assessment workflows, and the academic assistant (conversational
   Gemini Function Calling agent with read/validate/draft tools for open programs, courses,
-  classes, timetable, and real mentor conflict checking; the only DB write paths are the
+  classes, timetable, and real mentor conflict checking; read-only lookups of one class's
+  details and of one mentor's classes, teaching slots and free school time slots; the only
+  DB write paths are the
   confirm commands creating an Active program, an Active course, or an atomic
   program/course/class bundle with weekly sessions and mentor in one transaction after human
   review (the coordinator's review is the approval, so assistant-created programs start Active,

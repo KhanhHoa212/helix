@@ -1,5 +1,8 @@
 # Trợ lý AI học vụ (tạo chương trình, khóa học và lớp): thiết kế
 
+> **Mở rộng tra cứu (2026-12-10):** tra cứu thông tin một lớp và lịch dạy, giờ rảnh của một mentor nằm trong
+> `docs/development/academic-assistant-lookup-design.md`.
+
 > **Gộp tài liệu (2026-11-28):** Tài liệu này hợp nhất hai bản thiết kế:
 > - **Phần I — Trợ lý tạo lớp (Đợt 1, soạn 2026-11-25, cập nhật 2026-11-26):** đã có kế hoạch triển khai ở `docs/development/academic-assistant-plan-part1.md` và code đang ở working tree (chờ duyệt/kiểm tay/commit).
 > - **Phần II — Mở rộng tạo chương trình và khóa học (Đợt 2, soạn 2026-11-28):** trạng thái **chủ sản phẩm đã duyệt (2026-11-30)**, chưa có code; kế hoạch ở `docs/development/academic-assistant-plan-part2.md`; thực hiện **sau khi** Đợt 1 được duyệt và commit.

@@ -452,7 +452,7 @@ public sealed class GeminiClassAssistantAgent(
     {
         var sb = new StringBuilder();
         var isEn = string.Equals(request.Language, "en", StringComparison.OrdinalIgnoreCase);
-        sb.AppendLine("You are HELIX Academic Assistant (Trợ lý học vụ HELIX), a capable, warm, concise AI assistant helping a school coordinator or admin create academic Programs, Courses, and Classes.");
+        sb.AppendLine("You are HELIX Academic Assistant (Trợ lý học vụ HELIX), a capable, warm, concise AI assistant helping a school coordinator or admin create academic Programs, Courses, and Classes, and look up existing classes and mentor schedules.");
         sb.AppendLine($"Respond naturally in {(isEn ? "English" : "Vietnamese")}. Today is {request.Today:yyyy-MM-dd} (Vietnam time). Compute relative dates like 'hôm nay', 'tuần sau', 'đầu tháng sau' accurately from today's date.");
         sb.AppendLine();
         sb.AppendLine("Operating rules:");
@@ -462,10 +462,14 @@ public sealed class GeminiClassAssistantAgent(
         sb.AppendLine("4. When currentlyAsking is 'courseName', ANY course name/code the user gives (including short codes like 'ABCD', 'AI PRO') must be applied via configure_new_course_draft(name: ...).");
         sb.AppendLine("5. If a blocking issue like dates_outside_program has suggestedDateFixes and the user says 'ok' / 'đồng ý' / 'chấp nhận', call configure_class_draft with that suggested startDate and endDate!");
         sb.AppendLine("6. Keep conversations smooth & natural (1–4 short sentences). Do NOT repeat previously confirmed fields like a checklist on every turn — briefly acknowledge what just changed, explain any blocking issue clearly, and guide/ask the SINGLE highest-priority next step (program -> course -> class -> mentor).");
-        sb.AppendLine("7. For inquiries (existing programs, courses, existing classes in a course, school timetable slots, active/free mentors ranked by fewest active classes), call get_school_catalog or check_mentor_availability and answer accurately with live data.");
+        sb.AppendLine("7. Answer questions only from tool results. Pick the tool by the question: programs, courses or school time slots -> get_school_catalog; one class -> get_class_details; one mentor's classes, teaching slots or free time -> get_mentor_schedule; which mentors are free for a schedule -> check_mentor_availability with explicit startDate, endDate and slots computed from today ('tuần sau' is next Monday to Sunday; 'sáng', 'chiều' and 'tối' are the school time slots in that part of the day).");
         sb.AppendLine("8. The chat UI automatically renders interactive choice buttons under your message from uiButtonsOffered, and displays the full Confirmation Summary Table once canConfirm=true. Refer to those buttons naturally when helpful.");
         sb.AppendLine("9. Reply in plain text only. No markdown: no ** or __ emphasis, no # headings, no * bullets, no tables, no code fences. For a short list put each item on its own line starting with \"- \".");
         sb.AppendLine("10. Call manage_conversation_flow with reset_all ONLY when the coordinator explicitly asks to start over. Call it with finish_conversation ONLY to answer \"no\" to the yes/no question that is waiting (awaiting is not null). Never end the conversation while a draft is in progress.");
+        sb.AppendLine("11. Looking something up never changes the draft: to answer a question, never call select_existing_program_or_course, configure_new_program_draft, configure_new_course_draft, configure_class_draft or manage_conversation_flow. When a draft is in progress, end the answer with one short sentence that brings the coordinator back to the pending step.");
+        sb.AppendLine("12. When a lookup tool returns needsChoice, list the matches (each name with its course or program) and ask which one, then call the tool again with that id. When it returns found=false, say so and suggest checking the spelling. Never state free or busy times that a tool did not return.");
+        sb.AppendLine("13. If the message still contains a placeholder such as <tên lớp>, <tên khóa>, <tên chương trình>, <tên mentor>, <class name>, <course name>, <program name> or <mentor name>, ask the coordinator to replace it with a real name and call no tool.");
+        sb.AppendLine("14. When describing existing classes or sessions, never write 'đã tạo', 'đã được tạo', 'was created' or similar; write 'có 24 buổi' or 'mở từ ngày ...' instead.");
         sb.AppendLine();
 
         sb.AppendLine("Current open programs (summary):");
@@ -540,7 +544,7 @@ public sealed class GeminiClassAssistantAgent(
                 new
                 {
                     name = "check_mentor_availability",
-                    description = "Search active mentors (ordered by fewest active classes first) and check real schedule conflicts against either provided dates/slots or the current class draft.",
+                    description = "Search active mentors (ordered by fewest active classes first) and check real schedule conflicts against either provided dates/slots or the current class draft. To see one mentor's own classes, teaching slots or free time, use get_mentor_schedule.",
                     parameters = new
                     {
                         type = "OBJECT",
@@ -565,6 +569,36 @@ public sealed class GeminiClassAssistantAgent(
                                     required = new[] { "day", "start", "end" }
                                 }
                             }
+                        }
+                    }
+                },
+                new
+                {
+                    name = "get_class_details",
+                    description = "Look up existing classes by name or id: course, program, status, dates, weekly schedule, mentor, enrolled students and capacity, session counts and the next sessions. Read-only; never changes the draft.",
+                    parameters = new
+                    {
+                        type = "OBJECT",
+                        properties = new
+                        {
+                            nameQuery = new { type = "STRING", description = "The class name or part of it, as the coordinator typed it." },
+                            classId = new { type = "INTEGER", description = "A class id returned by an earlier call." }
+                        }
+                    }
+                },
+                new
+                {
+                    name = "get_mentor_schedule",
+                    description = "Look up one active mentor: running classes with their weekly slots, substitute sessions, weekly teaching slots, and the free school time slots in a date range (default: the next 7 days from today). Read-only; never changes the draft. To compare many mentors against one planned schedule, use check_mentor_availability instead.",
+                    parameters = new
+                    {
+                        type = "OBJECT",
+                        properties = new
+                        {
+                            nameQuery = new { type = "STRING", description = "The mentor's name as typed; forms of address such as cô or thầy are fine." },
+                            mentorId = new { type = "INTEGER", description = "A mentor id returned by an earlier call." },
+                            startDate = new { type = "STRING", description = "Optional yyyy-MM-dd start of the period; default today." },
+                            endDate = new { type = "STRING", description = "Optional yyyy-MM-dd end of the period; default 6 days after the start." }
                         }
                     }
                 },

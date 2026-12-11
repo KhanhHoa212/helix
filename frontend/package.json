@@ -58,6 +58,7 @@
     "test:class-evidence": "node scripts/class-evidence.browser.mjs",
     "test:class-schedule": "node scripts/class-schedule.browser.mjs",
     "test:class-academic": "node scripts/class-academic.browser.mjs",
+    "test:class-assistant": "node --experimental-strip-types --test scripts/class-assistant-placeholders.unit.test.mjs",
     "test:class-workspace": "node --experimental-strip-types --test scripts/class-workspace.unit.test.mjs scripts/class-editor-period.unit.test.mjs scripts/class-navigator-notice.unit.test.mjs && node scripts/class-workspace.browser.mjs",
     "test:dashboard:unit": "node --experimental-strip-types --test scripts/dashboard-preview.unit.test.mjs",
     "test:dashboard:browser": "node scripts/dashboard-preview.browser.mjs",

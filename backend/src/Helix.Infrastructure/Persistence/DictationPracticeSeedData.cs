@@ -1,4 +1,6 @@
 using System.Text.Json;
+using Helix.Application.Contracts.Persistence;
+using Helix.Application.Features.DictationPractice.Helpers;
 using Helix.Domain.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -8,10 +10,11 @@ namespace Helix.Infrastructure.Persistence;
 internal static class DictationPracticeSeedData
 {
     private const string CuratedResourceName = "DictationPractice/CuratedDictationDecks.json";
+    private const string PersonalStarterResourceName = "DictationPractice/PersonalStarterDecks.json";
 
-    private sealed record SeedFocusWord(string Word, string? Ipa, string? MeaningVi);
+    internal sealed record SeedFocusWord(string Word, string? Ipa, string? MeaningVi);
 
-    private sealed record SeedSentence(
+    internal sealed record SeedSentence(
         int OrderIndex,
         string EnglishText,
         string VietnameseMeaning,
@@ -30,6 +33,15 @@ internal static class DictationPracticeSeedData
         string CefrLevel,
         string TopicTag,
         int EstimatedMinutes,
+        SeedSentence[]? Items);
+
+    internal sealed record PersonalStarterPack(
+        string StudentEmail,
+        string Slug,
+        string Title,
+        string? Description,
+        string CefrLevel,
+        string? TopicTag,
         SeedSentence[]? Items);
 
     private static readonly JsonSerializerOptions WebJson = new(JsonSerializerDefaults.Web);
@@ -52,14 +64,26 @@ internal static class DictationPracticeSeedData
             ["academic-ielts"] = "b2-academic-critical-thinking"
         };
 
-    public static async Task SeedAsync(ApplicationDbContext context, ILogger logger)
+    public static async Task SeedAsync(IApplicationDbContext context, ILogger logger)
     {
-        var curatedDecks = LoadCuratedDecks();
+        var curatedDecks = LoadEmbeddedJson<SeedDeck>(CuratedResourceName);
         if (curatedDecks.Count == 0)
         {
             logger.LogWarning("Embedded curated dictation resource {Resource} returned 0 decks.", CuratedResourceName);
-            return;
         }
+        else
+        {
+            await SeedSystemDecksAsync(context, logger, curatedDecks);
+        }
+
+        await SeedPersonalStarterDecksAsync(context, logger);
+    }
+
+    private static async Task SeedSystemDecksAsync(
+        IApplicationDbContext context,
+        ILogger logger,
+        IReadOnlyList<SeedDeck> curatedDecks)
+    {
 
         var existingSystemDecks = await context.PracticeDecks
             .Include(d => d.Items)
@@ -148,6 +172,86 @@ internal static class DictationPracticeSeedData
             expandedItems);
     }
 
+    /// <summary>
+    /// Seeds ready-to-play personal custom decks for existing student accounts idempotently
+    /// so learners can try personal packs immediately alongside creating their own.
+    /// </summary>
+    internal static async Task<int> SeedPersonalStarterDecksAsync(
+        IApplicationDbContext context,
+        ILogger logger,
+        IReadOnlyList<PersonalStarterPack>? packsOverride = null,
+        CancellationToken cancellationToken = default)
+    {
+        var packs = packsOverride ?? LoadEmbeddedJson<PersonalStarterPack>(PersonalStarterResourceName);
+        if (packs.Count == 0) return 0;
+
+        var targetEmails = packs
+            .Select(p => p.StudentEmail.Trim().ToLowerInvariant())
+            .Where(e => !string.IsNullOrWhiteSpace(e))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        if (targetEmails.Count == 0) return 0;
+
+        var studentsByEmail = await context.Users
+            .AsNoTracking()
+            .Where(u => targetEmails.Contains(u.Email.ToLower()))
+            .Select(u => new { u.Id, Email = u.Email.ToLower() })
+            .ToDictionaryAsync(u => u.Email, u => u.Id, StringComparer.OrdinalIgnoreCase, cancellationToken);
+
+        if (studentsByEmail.Count == 0) return 0;
+
+        var targetStudentIds = studentsByEmail.Values.Distinct().ToList();
+        var existingOwnedKeys = (await context.PracticeDecks
+            .AsNoTracking()
+            .Where(d => d.OwnerStudentId.HasValue && targetStudentIds.Contains(d.OwnerStudentId.Value))
+            .Select(d => new { OwnerId = d.OwnerStudentId!.Value, d.Slug })
+            .ToListAsync(cancellationToken))
+            .Select(x => $"{x.OwnerId}::{x.Slug.ToLowerInvariant()}")
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        var addedPersonal = 0;
+
+        foreach (var pack in packs)
+        {
+            var emailKey = pack.StudentEmail.Trim().ToLowerInvariant();
+            if (!studentsByEmail.TryGetValue(emailKey, out var studentId)) continue;
+
+            var slug = Truncate(pack.Slug, 120);
+            var items = pack.Items ?? [];
+            if (string.IsNullOrWhiteSpace(slug) || items.Length == 0) continue;
+
+            var compositeKey = $"{studentId}::{slug.ToLowerInvariant()}";
+            if (!existingOwnedKeys.Add(compositeKey)) continue;
+
+            var deck = new PracticeDeck
+            {
+                Slug = slug,
+                Title = Truncate(pack.Title, 200),
+                Description = string.IsNullOrWhiteSpace(pack.Description)
+                    ? $"Personal grammar & vocabulary deck ({items.Length} items)."
+                    : Truncate(pack.Description, 600),
+                Category = "CustomGrammar",
+                CefrLevel = NormalizeCefr(pack.CefrLevel),
+                TopicTag = string.IsNullOrWhiteSpace(pack.TopicTag) ? "Custom" : Truncate(pack.TopicTag, 80),
+                EstimatedMinutes = Math.Max(1, (int)Math.Ceiling(items.Length * 0.7)),
+                SortOrder = 0,
+                Source = "AiGenerated",
+                OwnerStudentId = studentId,
+                IsPublished = true,
+                Items = items.Select((s, idx) => BuildPracticeItem(s, idx + 1)).ToList()
+            };
+
+            context.PracticeDecks.Add(deck);
+            addedPersonal++;
+        }
+
+        if (addedPersonal == 0) return 0;
+
+        await context.SaveChangesAsync(cancellationToken);
+        logger.LogInformation("Seeded {AddedPersonal} personal starter dictation decks.", addedPersonal);
+        return addedPersonal;
+    }
+
     private static PracticeItem BuildPracticeItem(SeedSentence s, int orderIndex)
     {
         var englishText = Truncate(s.EnglishText, 600);
@@ -178,13 +282,13 @@ internal static class DictationPracticeSeedData
         };
     }
 
-    private static IReadOnlyList<SeedDeck> LoadCuratedDecks()
+    private static IReadOnlyList<T> LoadEmbeddedJson<T>(string resourceName)
     {
         var assembly = typeof(DictationPracticeSeedData).Assembly;
-        using var stream = assembly.GetManifestResourceStream(CuratedResourceName);
+        using var stream = assembly.GetManifestResourceStream(resourceName);
         if (stream is null) return [];
 
-        return JsonSerializer.Deserialize<List<SeedDeck>>(stream, WebJson) ?? [];
+        return JsonSerializer.Deserialize<List<T>>(stream, WebJson) ?? [];
     }
 
     private static string NormalizeCefr(string? cefr) => cefr?.Trim().ToUpperInvariant() switch

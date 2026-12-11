@@ -1,8 +1,15 @@
-import { ChevronLeft, ChevronRight, Clock, Users, Video } from "lucide-react";
+import {
+  ChevronLeft,
+  ChevronRight,
+  ClipboardCheck,
+  Clock,
+  Users,
+  Video,
+} from "lucide-react";
 import { getLanguage, translate as tr } from "@/shared/i18n/config";
 import { formatNumber } from "@/shared/i18n/formatting";
 import { cn } from "@/shared/utils/cn";
-import { Badge } from "@/components/ui";
+import { Badge, Button } from "@/components/ui";
 import { formatTimeRange } from "@/features/hope-school/reportFormat";
 import SessionOverviewPanel from "@/features/hope-school/components/class-workspace/SessionOverviewPanel";
 import {
@@ -76,7 +83,7 @@ export default function AdminSessionView({
 
   return (
     <div className="flex min-w-0 flex-1 flex-col">
-      <div className="shrink-0 bg-white px-4 pt-4">
+      <div className="shrink-0 border-b border-line/70 bg-surface px-5 pt-4">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="flex w-full min-w-0 items-start gap-3 sm:w-auto sm:flex-1">
             <div
@@ -152,7 +159,7 @@ export default function AdminSessionView({
               title={tr("hopeRep:previousLesson")}
               disabled={!previous}
               onClick={() => previous && onOpen(previous.sessionId)}
-              className="grid size-8 place-items-center rounded-lg border border-line text-ink-muted hover:bg-slate-50 disabled:opacity-35"
+              className="grid size-8 place-items-center rounded-lg border border-line text-ink-muted hover:bg-surface-hover disabled:opacity-35"
             >
               <ChevronLeft className="size-4" />
             </button>
@@ -162,10 +169,19 @@ export default function AdminSessionView({
               title={tr("hopeRep:nextLessonButton")}
               disabled={!next}
               onClick={() => next && onOpen(next.sessionId)}
-              className="grid size-8 place-items-center rounded-lg border border-line text-ink-muted hover:bg-slate-50 disabled:opacity-35"
+              className="grid size-8 place-items-center rounded-lg border border-line text-ink-muted hover:bg-surface-hover disabled:opacity-35"
             >
               <ChevronRight className="size-4" />
             </button>
+            {session.status !== "Cancelled" ? (
+              <Button
+                size="sm"
+                icon={ClipboardCheck}
+                onClick={() => onTab("attendance")}
+              >
+                {tr("hopeRep:tabAttendance")}
+              </Button>
+            ) : null}
           </div>
         </div>
 
@@ -200,7 +216,7 @@ export default function AdminSessionView({
         </nav>
       </div>
 
-      <div className="min-w-0 p-4" data-slot-id={session.id}>
+      <div className="min-w-0 p-5" data-slot-id={session.id}>
         {tab === "overview" ? (
           <SessionOverviewPanel session={toOverview(session, number)} />
         ) : null}

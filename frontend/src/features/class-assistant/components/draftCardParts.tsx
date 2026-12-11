@@ -17,7 +17,7 @@ export interface AssistantLinks {
 }
 
 export const inputClass =
-  "h-9 w-full rounded-lg border border-line bg-white px-2.5 text-sm text-ink transition-colors focus-visible:border-brand-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/20";
+  "h-9 w-full rounded-lg border border-line bg-surface px-2.5 text-sm text-ink transition-colors focus-visible:border-brand-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/20";
 
 export function DraftCardShell({
   label,
@@ -25,6 +25,8 @@ export function DraftCardShell({
   icon: Icon,
   canConfirm,
   notices,
+  variant = "card",
+  headerRight,
   children,
 }: {
   label: string;
@@ -32,6 +34,8 @@ export function DraftCardShell({
   icon: HeaderIcon;
   canConfirm: boolean;
   notices: ClassAssistantNotice[] | null;
+  variant?: "card" | "panel";
+  headerRight?: ReactNode;
   children: ReactNode;
 }) {
   const { t } = useTranslation("classAssistant");
@@ -46,21 +50,28 @@ export function DraftCardShell({
   return (
     <section
       aria-label={label}
-      className="overflow-hidden rounded-2xl border border-brand-200/80 bg-white shadow-[0_6px_22px_rgb(8_46_79_/_0.07)]"
+      className={cn(
+        variant === "panel"
+          ? "flex h-full min-h-0 flex-1 flex-col bg-surface"
+          : "overflow-hidden rounded-2xl border border-line bg-surface",
+      )}
     >
-      <div className="dashboard-hero-surface flex items-center justify-between gap-2 border-b border-brand-100 px-3.5 py-2.5">
+      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-line bg-surface-muted/55 px-4 py-2.5">
         <div className="flex min-w-0 items-center gap-2">
           <span
             aria-hidden="true"
-            className="grid h-6 w-6 shrink-0 place-items-center rounded-lg border border-brand-200/80 bg-white text-brand-700 shadow-2xs"
+            className="grid size-6 shrink-0 place-items-center rounded-lg bg-brand-50 text-brand-700"
           >
             <Icon size={13} />
           </span>
-          <h3 className="m-0 truncate text-xs font-bold tracking-tight text-brand-950">
+          <h3 className="m-0 truncate text-xs font-semibold tracking-tight text-ink">
             {title}
           </h3>
         </div>
-        <Badge tone={tone}>{t(badgeKey)}</Badge>
+        <div className="flex shrink-0 items-center gap-1.5">
+          <Badge tone={tone}>{t(badgeKey)}</Badge>
+          {headerRight}
+        </div>
       </div>
       {children}
     </section>
@@ -96,7 +107,7 @@ export function DraftRow({
           disabled={disabled}
           aria-label={editLabel}
           title={editLabel}
-          className="grid h-7 w-7 cursor-pointer place-items-center rounded-lg text-ink-subtle transition-colors hover:bg-brand-50 hover:text-brand-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 disabled:cursor-not-allowed disabled:opacity-40"
+          className="grid size-7 cursor-pointer place-items-center rounded-lg text-ink-subtle transition-colors hover:bg-surface-hover hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 disabled:cursor-not-allowed disabled:opacity-40"
         >
           <Pencil size={13} aria-hidden="true" />
         </button>
@@ -134,7 +145,7 @@ export function EditActions({
         type="button"
         onClick={onCancel}
         disabled={busy}
-        className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg border border-line bg-white px-3 text-xs font-semibold text-ink-muted transition-colors hover:bg-slate-100 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-40"
+        className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg border border-line bg-surface px-3 text-xs font-semibold text-ink-muted transition-colors hover:bg-surface-hover hover:text-ink active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-40"
       >
         <X size={14} aria-hidden="true" />
         {t("draft.cancel")}
@@ -170,7 +181,7 @@ export function DraftNotices({
   return (
     <ul
       aria-label={t("draft.notices")}
-      className="m-0 list-none space-y-1.5 border-t border-slate-100 px-3.5 py-2.5"
+      className="m-0 list-none space-y-1.5 border-t border-line px-3.5 py-2.5"
     >
       {notices.map((notice, index) => {
         const Icon = notice.blocking ? AlertTriangle : Info;
@@ -182,8 +193,8 @@ export function DraftNotices({
             className={cn(
               "flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs",
               notice.blocking
-                ? "border-[#efcbc8] bg-[#fff7f6] text-[var(--red-700)]"
-                : "border-amber-200/80 bg-amber-50/55 text-amber-900",
+                ? "border-rose-500/25 bg-rose-500/[0.08] text-ink"
+                : "border-amber-500/30 bg-amber-500/10 text-ink",
             )}
           >
             <div className="flex min-w-0 flex-1 items-start gap-2">
@@ -191,7 +202,7 @@ export function DraftNotices({
                 size={14}
                 className={cn(
                   "mt-0.5 shrink-0",
-                  notice.blocking ? "text-[var(--red-700)]" : "text-amber-600",
+                  notice.blocking ? "text-rose-600" : "text-amber-600",
                 )}
                 aria-hidden="true"
               />
@@ -213,10 +224,8 @@ export function DraftNotices({
                     className={cn(
                       "inline-flex h-7 cursor-pointer items-center rounded-lg border px-2.5 text-[11px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 disabled:cursor-not-allowed disabled:opacity-40",
                       action.icon === "use"
-                        ? "border-brand-300 bg-white text-brand-800 hover:bg-brand-50"
-                        : notice.blocking
-                          ? "border-[#e9b6b2] bg-white text-[var(--red-700)] hover:bg-[#fae8e7]/50"
-                          : "border-amber-300/80 bg-white text-amber-900 hover:bg-amber-100/60",
+                        ? "border-brand-400 bg-surface text-brand-700 hover:bg-brand-50"
+                        : "border-line-dark bg-surface text-ink hover:bg-surface-hover",
                     )}
                   >
                     {action.label}
@@ -259,11 +268,11 @@ export function DraftFooter({
   onConfirm: () => void;
 }) {
   return (
-    <div className="flex items-center justify-between gap-3 border-t border-slate-100 bg-slate-50/80 px-3.5 py-3">
+    <div className="flex shrink-0 items-center justify-between gap-3 border-t border-line bg-surface-muted/45 px-4 py-3">
       <p
         className={cn(
           "m-0 text-xs font-medium tabular-nums",
-          canConfirm ? "text-[var(--green-700)]" : "text-ink-muted",
+          canConfirm ? "text-emerald-700" : "text-ink-muted",
         )}
         aria-live="polite"
       >

@@ -8,7 +8,7 @@ import {
 } from "react";
 import { useOptionalAuth } from "@/features/auth/AuthContext";
 
-export type AssistantView = "chat" | "history";
+export type AssistantView = "chat" | "draft" | "history";
 
 interface StoredState {
   /** Whose state this is. A different account (or none) sees the defaults. */

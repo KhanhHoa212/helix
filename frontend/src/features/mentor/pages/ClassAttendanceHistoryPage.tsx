@@ -44,7 +44,7 @@ function ClassHistory({ rawId }: { rawId: string }) {
         <ErrorState error={resource.error} onRetry={resource.reload} />
       ) : (
         <>
-          <h1 className="break-words text-xl font-semibold text-ink">
+          <h1 className="m-0 break-words text-2xl font-bold leading-tight tracking-tight text-ink">
             {resource.data?.name}
           </h1>
           <ClassAttendanceHistory

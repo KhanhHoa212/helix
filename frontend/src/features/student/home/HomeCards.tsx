@@ -85,8 +85,9 @@ export function UpNextCard({
     const start = sessionInstant(session, "start");
     const end = sessionInstant(session, "end");
     const live = now >= start && now < end;
-    const canJoin = Boolean(session.meetingLink) && now >= start - JOIN_LEAD_MS;
-    icon = live || canJoin ? Video : CalendarDays;
+    const hasOnline = Boolean(session.hasMeetingLink || session.meetingLink);
+    const canJoin = Boolean(session.meetingLink) && now < end;
+    icon = live || canJoin || hasOnline ? Video : CalendarDays;
     eyebrow = live ? t("liveNow") : countdown(start - now);
     title = session.classSessionNumber
       ? t("lessonNumber", {
@@ -110,7 +111,7 @@ export function UpNextCard({
     );
     actions = (
       <>
-        {session.meetingLink && (
+        {hasOnline && (
           <button
             type="button"
             className={orangeAction}
@@ -130,7 +131,7 @@ export function UpNextCard({
         >
           {t("openLesson")}
         </button>
-        {session.meetingLink && !canJoin && (
+        {hasOnline && !canJoin && (
           <span className="text-xs text-ink-muted">
             {t("joinOpensAt", { time: vnTime(start - JOIN_LEAD_MS) })}
           </span>
@@ -276,8 +277,17 @@ export function WeekTide({
                     onClick={() => onOpenSession(s)}
                     className="rounded-lg bg-[var(--blue-50)] px-2 py-1 text-left text-[var(--blue-800)] ring-1 ring-inset ring-[var(--blue-100)] transition-colors hover:bg-[var(--blue-100)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--blue-700)]"
                   >
-                    <span className="block text-xs font-semibold">
-                      {t("lessonAt", { time: s.startTime.slice(0, 5) })}
+                    <span className="flex items-center justify-between gap-1 text-xs font-semibold">
+                      <span className="truncate">
+                        {t("lessonAt", { time: s.startTime.slice(0, 5) })}
+                      </span>
+                      {(s.hasMeetingLink || s.meetingLink) && (
+                        <Video
+                          size={11}
+                          className="shrink-0 text-emerald-600"
+                          aria-hidden="true"
+                        />
+                      )}
                     </span>
                     <span className="block truncate text-[11px] text-[var(--blue-700)]">
                       {s.className}

@@ -35,7 +35,6 @@ import {
   RotateCcw,
   Copy,
   Plus,
-  Search,
   Eye,
   FileCheck,
   Tv,
@@ -53,7 +52,7 @@ import { EditDeadlineModal } from "./EditDeadlineModal";
 import ReuseAssignmentModal from "@/features/mentor/components/ReuseAssignmentModal";
 import { ExercisePreviewModal } from "./ExercisePreviewModal";
 import ConfirmDialog from "@/components/common/ConfirmDialog";
-import { StatusBadge, Button } from "@/components/ui";
+import { StatusBadge, Button, SearchField } from "@/components/ui";
 import Pagination from "@/components/common/Pagination";
 import ActionMenu from "@/components/common/ActionMenu";
 import { SkeletonState, ErrorState } from "@/components/common/AsyncStates";
@@ -338,92 +337,41 @@ export function ClassAssignmentsView({
   };
 
   return (
-    <div className="flex min-w-0 flex-col bg-transparent p-4 sm:p-6">
-      {/* 1. Header & Actions Bar */}
-      <div className="flex min-w-0 flex-col gap-4 pb-4 xl:flex-row xl:items-start xl:justify-between border-b border-line">
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="break-words rounded-lg bg-brand-50 px-2 py-1 text-xs font-semibold text-brand-700 [overflow-wrap:anywhere]">
-              {currentClass.name}
-            </span>
-            <span className="text-slate-300">•</span>
-            <span className="text-xs font-bold text-ink-muted">
-              {assignmentsPage?.totalCount ?? assignments.length}{" "}
-              {(assignmentsPage?.totalCount ?? assignments.length) === 1
-                ? mentorText("assignment")
-                : mentorText("assignments")}
-            </span>
+    <div className="flex min-w-0 flex-col gap-4 bg-transparent px-4 pb-6 pt-1 sm:px-5 lg:px-6">
+      {/* Compact Toolbar: Status Filter + Search + Session Filter + Actions */}
+      <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
+        <div className="flex flex-wrap items-center gap-2.5">
+          {/* Status Filter Tabs */}
+          <div className="inline-flex items-center gap-1 overflow-x-auto rounded-xl border border-line bg-surface-muted/70 p-1">
+            {[
+              { id: "", label: mentorText("all") },
+              { id: "Draft", label: mentorText("drafts") },
+              { id: "Published", label: mentorText("published") },
+              { id: "Closed", label: mentorText("closed") },
+            ].map((tab) => {
+              const isSelected = statusFilter === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => updateFilters({ status: tab.id, page: 1 })}
+                  className={`shrink-0 rounded-lg px-3 py-1.5 text-xs font-semibold transition-all ${
+                    isSelected
+                      ? "bg-surface text-ink shadow-xs"
+                      : "text-ink-muted hover:text-ink"
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              );
+            })}
           </div>
-          <h2 className="mt-2 text-xl font-semibold text-ink">
-            {mentorText("classAssignments")}{" "}
-          </h2>
-          <p className="mt-1 text-sm leading-5 text-ink-muted text-pretty">
-            {mentorText(
-              "manageAssignmentsTrackStudentSubmissionsAndGradeAnswersForThisClass",
-            )}{" "}
-          </p>
-        </div>
 
-        <div className="flex flex-col gap-2 min-[400px]:flex-row xl:shrink-0">
-          <Button
-            size="sm"
-            variant="secondary"
-            icon={BookOpen}
-            onClick={() => setLibraryModalOpen(true)}
-          >
-            {mentorText("reuseAssignment")}{" "}
-          </Button>
-          <Button
-            size="sm"
-            variant="primary"
-            icon={Plus}
-            onClick={() => setCreateModalOpen(true)}
-          >
-            {mentorText("createAssignment")}{" "}
-          </Button>
-        </div>
-      </div>
-
-      {/* 2. Filter & Search Controls */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 py-4">
-        {/* Status Filter Tabs */}
-        <div className="flex items-center gap-1 p-1 rounded-xl border border-line bg-surface-2/60 overflow-x-auto">
-          {[
-            { id: "", label: mentorText("all") },
-            { id: "Draft", label: mentorText("drafts") },
-            { id: "Published", label: mentorText("published") },
-            { id: "Closed", label: mentorText("closed") },
-          ].map((tab) => {
-            const isSelected = statusFilter === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => updateFilters({ status: tab.id, page: 1 })}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all shrink-0 ${
-                  isSelected
-                    ? "bg-surface text-ink shadow-xs"
-                    : "text-ink-muted hover:text-ink hover:bg-surface/50"
-                }`}
-              >
-                {tab.label}
-              </button>
-            );
-          })}
-        </div>
-
-        {/* Right Search & Session Filter */}
-        <div className="flex min-w-0 flex-col gap-2">
-          <div className="relative min-w-0 flex-1">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-ink-muted pointer-events-none" />
-            <input
-              type="text"
+          <div className="min-w-0 flex-1 sm:w-56 sm:flex-none">
+            <SearchField
               value={search}
-              onChange={(e) =>
-                updateFilters({ search: e.target.value, page: 1 })
-              }
+              onChange={(value) => updateFilters({ search: value, page: 1 })}
               placeholder={mentorText("searchAssignments")}
-              className="w-full pl-8 pr-3 py-1.5 text-xs rounded-xl border border-line bg-surface text-ink placeholder:text-ink-muted focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-600 transition-all"
             />
           </div>
 
@@ -436,7 +384,7 @@ export function ClassAssignmentsView({
                 page: 1,
               });
             }}
-            className="text-xs rounded-xl border border-line bg-surface py-1.5 px-3 text-ink-muted focus:outline-none focus:ring-1 focus:ring-brand-600 truncate max-w-[160px]"
+            className="h-10 max-w-[190px] truncate rounded-xl border border-line bg-surface px-3 text-sm text-ink focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-500/20"
           >
             <option value="">{mentorText("allSessions")}</option>
             {selectedSession.data?.classId === currentClass.id &&
@@ -458,6 +406,7 @@ export function ClassAssignmentsView({
               </option>
             ))}
           </select>
+
           {(sessionsData?.totalPages ?? 1) > 1 && (
             <div className="flex items-center gap-2 text-xs text-ink-muted">
               <Button
@@ -467,7 +416,7 @@ export function ClassAssignmentsView({
                 disabled={sessionOptionsPage <= 1 || sessionOptions.isFetching}
                 onClick={() => setSessionOptionsPage((p) => p - 1)}
               >
-                {mentorText("previous")}{" "}
+                {mentorText("previous")}
               </Button>
               <span>
                 {sessionOptionsPage}/{sessionsData?.totalPages}
@@ -482,10 +431,37 @@ export function ClassAssignmentsView({
                 }
                 onClick={() => setSessionOptionsPage((p) => p + 1)}
               >
-                {mentorText("next")}{" "}
+                {mentorText("next")}
               </Button>
             </div>
           )}
+        </div>
+
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
+          <Button
+            size="sm"
+            variant="secondary"
+            icon={BookOpen}
+            onClick={() => setLibraryModalOpen(true)}
+          >
+            {mentorText("reuseAssignment")}
+          </Button>
+          <Button
+            size="sm"
+            variant="primary"
+            icon={Plus}
+            onClick={() => setCreateModalOpen(true)}
+          >
+            {mentorText("createAssignment")}
+          </Button>
+        </div>
+      </div>
+
+      {(sessionOptions.isError ||
+        (selectedSession.isError &&
+          normalizeApiError(selectedSession.error).status !== 403 &&
+          normalizeApiError(selectedSession.error).status !== 404)) && (
+        <div className="space-y-2">
           {sessionOptions.isError && (
             <ErrorState
               error={normalizeApiError(sessionOptions.error)}
@@ -501,7 +477,7 @@ export function ClassAssignmentsView({
               />
             )}
         </div>
-      </div>
+      )}
 
       {/* 3. Main Assignments List */}
       <div className="flex-1 space-y-3">
@@ -513,7 +489,7 @@ export function ClassAssignmentsView({
             onRetry={() => void refetch()}
           />
         ) : assignments.length === 0 ? (
-          <div className="p-12 text-center border border-dashed border-line rounded-2xl bg-surface-2/30 my-4">
+          <div className="p-12 text-center border border-dashed border-line rounded-2xl bg-surface-muted/30 my-4">
             <BookOpen className="h-10 w-10 text-ink-muted mx-auto mb-3" />
             <h3 className="text-base font-bold text-ink">
               {mentorText("noAssignmentsFound")}{" "}
@@ -540,7 +516,7 @@ export function ClassAssignmentsView({
               return (
                 <div
                   key={assignment.id}
-                  className="p-4 sm:p-5 rounded-xl border border-line/90 bg-white hover:border-brand-300 hover:shadow-xs transition-all flex flex-col md:flex-row md:items-center justify-between gap-3.5"
+                  className="flex flex-col justify-between gap-3.5 rounded-2xl border border-line bg-surface p-4 transition-colors hover:border-brand-300 sm:p-5 md:flex-row md:items-center"
                 >
                   {/* Left info */}
                   <div className="space-y-1.5 flex-1 min-w-0">

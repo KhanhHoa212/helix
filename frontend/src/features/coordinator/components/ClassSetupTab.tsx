@@ -1,7 +1,4 @@
-import {
-  classClosureMessage,
-  classSettingsStatus,
-} from "@/features/coordinator/utils/classMessages";
+import { classSettingsStatus } from "@/features/coordinator/utils/classMessages";
 import {
   formatAcademicMessage,
   type AcademicError,
@@ -99,7 +96,7 @@ function SettingsSection({
   return (
     <section
       data-setup-section={section}
-      className="scroll-mt-4 overflow-hidden rounded-xl border border-line bg-white shadow-2xs"
+      className="scroll-mt-4 overflow-hidden rounded-2xl border border-line bg-surface"
     >
       <h3>
         <button
@@ -107,27 +104,25 @@ function SettingsSection({
           aria-expanded={open}
           aria-controls={panelId}
           onClick={onToggle}
-          className="flex w-full items-start justify-between gap-3 p-4 text-left hover:bg-surface-muted/40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-600 sm:p-5"
+          className="flex w-full items-start justify-between gap-3 p-4 text-left transition-colors hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-600 sm:p-5"
         >
           <span className="min-w-0">
-            <span className="block text-sm font-bold text-brand-950">
-              {title}
-            </span>
-            <span className="mt-1 block text-xs font-normal leading-relaxed text-ink-muted">
+            <span className="block text-base font-bold text-ink">{title}</span>
+            <span className="mt-1 block text-sm font-normal leading-relaxed text-ink-muted">
               {summary}
             </span>
           </span>
           <span className="flex shrink-0 items-center gap-2">
             <span
               className={cn(
-                "inline-flex items-center rounded-md border px-2 py-0.5 text-[11px] font-semibold tracking-wide",
+                "inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold",
                 getStatusBadgeTone(status),
               )}
             >
               {classSettingsStatus(status)}
             </span>
             <ChevronDown
-              size={15}
+              size={16}
               className={cn(
                 "text-ink-muted transition-transform",
                 open && "rotate-180",
@@ -355,23 +350,7 @@ export default function ClassSetupTab({
   };
 
   return (
-    <div ref={sectionRef} className="min-w-0 p-4 pb-16 sm:p-5 sm:pb-16">
-      <div className="mb-5">
-        <h2 className="text-lg font-bold text-brand-950">
-          {t("academic:classSettings.title")}
-        </h2>
-        <p className="mt-1 text-sm text-ink-muted">
-          {workspace.closed
-            ? t("academic:classSettings.closedIntro", {
-                reason: classClosureMessage(workspace.closedReasonCode),
-              })
-            : workspace.started
-              ? t("academic:classSettings.startedIntro")
-              : workspace.draftProgram
-                ? t("academic:classSettings.draftIntro")
-                : t("academic:classSettings.intro")}
-        </p>
-      </div>
+    <div ref={sectionRef} className="min-w-0 pb-10">
       <div className="space-y-3">
         <SettingsSection
           section="period"

@@ -1,7 +1,7 @@
 import { Tabs } from "@/components/ui";
 import { Navigate, useParams, useSearchParams } from "react-router-dom";
 import { useApiResource } from "@/shared/hooks/useApiResource";
-import { classesApi } from "@/features/coordinator/api/classesApi";
+import { classesApi } from "@/features/classes/api/classesApi";
 import {
   loadClassSessions,
   loadClassTasks,
@@ -12,6 +12,7 @@ import {
   ErrorState,
   SkeletonState,
 } from "@/components/common/AsyncStates";
+import { ClassQaPanel } from "@/features/class-messages/components/ClassQaPanel";
 import { ClassCoursework } from "@/features/student/components/ClassCoursework";
 import { sessionInstant } from "@/features/student/home/homeTime";
 import type { Session } from "@/features/sessions/types";
@@ -45,28 +46,43 @@ export default function ClassEntryPage() {
   const slots = useApiResource(
     (signal) => loadClassSessions(classId, signal),
     [classId],
-    { enabled: valid, queryKey: studentClassKeys.sessions(classId) },
+    {
+      enabled: valid,
+      queryKey: studentClassKeys.sessions(classId),
+      staleTime: 60_000,
+    },
   );
+  const redirectTarget = slots.data ? nextOrLastSession(slots.data) : null;
   const tasks = useApiResource(
     (signal) => loadClassTasks(classId, signal),
     [classId],
-    { enabled: valid, queryKey: studentClassKeys.tasks(classId) },
+    {
+      enabled: valid,
+      queryKey: studentClassKeys.tasks(classId),
+      staleTime: 60_000,
+    },
   );
+  // Only fetch class detail when there is no session to redirect into.
   const classDetail = useApiResource(
     (signal) => classesApi.get(classId, { signal }).catch(() => null),
     [classId],
-    { enabled: valid, queryKey: ["student", "class-detail", classId] },
+    {
+      enabled: valid && Boolean(slots.data && !redirectTarget),
+      queryKey: ["student", "class-detail", classId],
+      staleTime: 60_000,
+    },
   );
   if (!valid) return <Navigate to="/student/courses" replace />;
   if (slots.error)
     return <ErrorState error={slots.error} onRetry={slots.reload} />;
   if (!slots.data) return <SkeletonState />;
-  const target = nextOrLastSession(slots.data);
+  const target = redirectTarget;
   const requestedView = params.get("view");
   const requestedTab = params.get("tab");
   const view =
     requestedView === "materials" ||
     requestedView === "tasks" ||
+    requestedView === "messages" ||
     requestedView === "attendance"
       ? requestedView
       : null;
@@ -89,15 +105,17 @@ export default function ClassEntryPage() {
   const taskList = tasks.data;
   const detail = classDetail.data;
   const fallbackSection =
-    view === "attendance" || requestedTab === "attendance"
-      ? "attendance"
-      : view === "materials" || requestedTab === "materials"
-        ? "materials"
-        : tab === "grades"
-          ? "grades"
-          : "tasks";
+    view === "messages" || requestedTab === "messages"
+      ? "messages"
+      : view === "attendance" || requestedTab === "attendance"
+        ? "attendance"
+        : view === "materials" || requestedTab === "materials"
+          ? "materials"
+          : tab === "grades"
+            ? "grades"
+            : "tasks";
   return (
-    <section className="mx-auto max-w-6xl overflow-hidden rounded-2xl border border-line bg-white">
+    <section className="mx-auto max-w-6xl overflow-hidden rounded-2xl border border-line bg-surface">
       <header className="border-b border-line p-5">
         <h1 className="text-xl font-semibold">
           {detail?.name || taskList[0]?.className || t("workspaceClasses")}
@@ -118,12 +136,22 @@ export default function ClassEntryPage() {
             { key: "tasks", label: t("workspaceAssignments") },
             { key: "grades", label: t("workspaceGrades") },
             { key: "materials", label: t("classSpace:tab.materials") },
+            { key: "messages", label: t("classSpace:askMentor") },
             { key: "attendance", label: t("workspaceAttendance") },
           ]}
           onChange={(value) => setParams({ tab: value }, { replace: true })}
         />
       </div>
-      {fallbackSection === "attendance" ? (
+      {fallbackSection === "messages" ? (
+        <div className="p-5">
+          <ClassQaPanel
+            classId={classId}
+            role="student"
+            partnerName={detail?.mentor?.fullName}
+            classNameLabel={detail?.name || taskList[0]?.className}
+          />
+        </div>
+      ) : fallbackSection === "attendance" ? (
         <div className="p-5">
           <EmptyState
             title={t("classSpace:attendanceNoSessions")}

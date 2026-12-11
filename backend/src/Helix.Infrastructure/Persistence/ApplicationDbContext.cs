@@ -103,6 +103,8 @@ public partial class ApplicationDbContext : DbContext, IApplicationDbContext
     public DbSet<AssignmentAttachment> AssignmentAttachments => Set<AssignmentAttachment>();
     public DbSet<Submission> Submissions => Set<Submission>();
     public DbSet<SubmissionFile> SubmissionFiles => Set<SubmissionFile>();
+    public DbSet<ClassMessage> ClassMessages => Set<ClassMessage>();
+    public DbSet<ClassMessageAttachment> ClassMessageAttachments => Set<ClassMessageAttachment>();
     public DbSet<Grade> Grades => Set<Grade>();
     public DbSet<GradeComment> GradeComments => Set<GradeComment>();
     public DbSet<ExerciseQuestionFeedback> ExerciseQuestionFeedbacks => Set<ExerciseQuestionFeedback>();

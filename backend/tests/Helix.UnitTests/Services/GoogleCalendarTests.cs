@@ -254,6 +254,29 @@ public sealed class GoogleCalendarTests
     }
 
     [Fact]
+    public async Task Upsert_with_meet_creates_event_and_meet_link_in_one_roundtrip()
+    {
+        string? body = null; string? query = null;
+        var transport = new FakeHttp(request =>
+        {
+            body = request.Content!.ReadAsStringAsync().GetAwaiter().GetResult();
+            query = request.RequestUri!.Query;
+            return Json(HttpStatusCode.OK, """{"etag":"e1","hangoutLink":"https://meet.google.com/fast-meet-xyz"}""");
+        });
+        using var http = new HttpClient(transport);
+        var lesson = new CalendarLesson(42, 7, "AWR-01", "Lesson 1", "Mentor", new(2026, 12, 13), new(7, 0), new(9, 0), 5);
+        var createBody = GoogleCalendarEvent.BodyWithMeet(lesson, "conn1", "http://localhost:5173", UserRole.Mentor);
+        var patchBody = GoogleCalendarEvent.Body(lesson, "conn1", "http://localhost:5173", UserRole.Mentor);
+        var result = await new GoogleCalendarClient(http, Options).UpsertWithMeetAsync("calendar", "ab123", createBody, patchBody, false, "access", default);
+        Assert.Equal("e1", result.ETag);
+        Assert.Equal("https://meet.google.com/fast-meet-xyz", result.Meet.Url);
+        Assert.Equal(1, transport.Count);
+        Assert.Equal([HttpMethod.Post], transport.Methods);
+        Assert.Contains("conferenceDataVersion=1", query);
+        Assert.Contains("hangoutsMeet", body);
+    }
+
+    [Fact]
     public async Task Meet_is_requested_by_patch_with_stable_request_id_and_preserves_existing_events()
     {
         string? body = null; string? query = null;
@@ -422,6 +445,26 @@ public sealed class GoogleCalendarTests
         using var http = new HttpClient(transport);
         var error = await Assert.ThrowsAsync<CalendarRemoteException>(() => new GoogleCalendarClient(http, Options).RefreshAsync("refresh", default));
         Assert.Equal("GoogleUnavailable", error.Reason);
+    }
+
+    [Fact]
+    public async Task UpsertWithMeet_recreates_event_with_Meet_when_existing_event_was_deleted_remotely()
+    {
+        var transport = new FakeHttp(req =>
+        {
+            if (req.Method == HttpMethod.Patch)
+                return Json(HttpStatusCode.NotFound, """{"error":{"code":404}}""");
+            if (req.Method == HttpMethod.Post)
+                return Json(HttpStatusCode.OK, """{"etag":"e-recreated","hangoutLink":"https://meet.google.com/abc-defg-hij"}""");
+            throw new InvalidOperationException("Unexpected method: " + req.Method);
+        });
+        using var http = new HttpClient(transport);
+        var client = new GoogleCalendarClient(http, Options);
+        var result = await client.UpsertWithMeetAsync("cal-1", "evt-1", new { id = "evt-1" }, new { summary = "A" }, exists: true, "access-token", default);
+
+        Assert.Equal("e-recreated", result.ETag);
+        Assert.Equal("https://meet.google.com/abc-defg-hij", result.Meet.Url);
+        Assert.Equal([HttpMethod.Patch, HttpMethod.Post], transport.Methods);
     }
 
     private static HttpResponseMessage Json(HttpStatusCode code, string json) => new(code) { Content = new StringContent(json, Encoding.UTF8, "application/json") };

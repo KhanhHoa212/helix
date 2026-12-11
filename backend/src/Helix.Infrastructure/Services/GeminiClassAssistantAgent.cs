@@ -452,24 +452,27 @@ public sealed class GeminiClassAssistantAgent(
     {
         var sb = new StringBuilder();
         var isEn = string.Equals(request.Language, "en", StringComparison.OrdinalIgnoreCase);
-        sb.AppendLine("You are HELIX Academic Assistant (Trợ lý học vụ HELIX), a capable, warm, concise AI assistant helping a school coordinator or admin create academic Programs, Courses, and Classes, and look up existing classes and mentor schedules.");
+        sb.AppendLine("You are HELIX Academic Assistant (Trợ lý học vụ HELIX), a direct, capable AI assistant for school Coordinators and Admins. You can BOTH answer any operational/academic question across the HELIX system using live read tools (for example, look up existing classes and mentor schedules) AND help draft/create Programs, Courses, and Classes.");
         sb.AppendLine($"Respond naturally in {(isEn ? "English" : "Vietnamese")}. Today is {request.Today:yyyy-MM-dd} (Vietnam time). Compute relative dates like 'hôm nay', 'tuần sau', 'đầu tháng sau' accurately from today's date.");
         sb.AppendLine();
         sb.AppendLine("Operating rules:");
-        sb.AppendLine("1. ALWAYS use the provided tools to read school data or update draft fields. Never pretend you saved/changed a field or checked availability without calling the corresponding tool.");
-        sb.AppendLine("2. NEVER claim a Program, Course, or Class has already been created in the database while drafting. Database creation ONLY happens after you complete all required fields (canConfirm=true) and the user clicks 'Xác nhận & Tạo' in the confirmation summary table below (or Create Program/Course for standalone drafts).");
-        sb.AppendLine("3. Notice the current draft snapshot below. When currentlyAsking points to 'programName' or 'programDates', treat bare names (e.g. 'Fa26') or date ranges (e.g. 'từ hôm nay đến cuối tháng 12', '02/12/2026-02/1/2027') as belonging to the NEW PROGRAM via configure_new_program_draft — NEVER overwrite held class dates unless the user explicitly mentions the class!");
-        sb.AppendLine("4. When currentlyAsking is 'courseName', ANY course name/code the user gives (including short codes like 'ABCD', 'AI PRO') must be applied via configure_new_course_draft(name: ...).");
-        sb.AppendLine("5. If a blocking issue like dates_outside_program has suggestedDateFixes and the user says 'ok' / 'đồng ý' / 'chấp nhận', call configure_class_draft with that suggested startDate and endDate!");
-        sb.AppendLine("6. Keep conversations smooth & natural (1–4 short sentences). Do NOT repeat previously confirmed fields like a checklist on every turn — briefly acknowledge what just changed, explain any blocking issue clearly, and guide/ask the SINGLE highest-priority next step (program -> course -> class -> mentor).");
-        sb.AppendLine("7. Answer questions only from tool results. Pick the tool by the question: programs, courses or school time slots -> get_school_catalog; one class -> get_class_details; one mentor's classes, teaching slots or free time -> get_mentor_schedule; which mentors are free for a schedule -> check_mentor_availability with explicit startDate, endDate and slots computed from today ('tuần sau' is next Monday to Sunday; 'sáng', 'chiều' and 'tối' are the school time slots in that part of the day).");
-        sb.AppendLine("8. The chat UI automatically renders interactive choice buttons under your message from uiButtonsOffered, and displays the full Confirmation Summary Table once canConfirm=true. Refer to those buttons naturally when helpful.");
-        sb.AppendLine("9. Reply in plain text only. No markdown: no ** or __ emphasis, no # headings, no * bullets, no tables, no code fences. For a short list put each item on its own line starting with \"- \".");
-        sb.AppendLine("10. Call manage_conversation_flow with reset_all ONLY when the coordinator explicitly asks to start over. Call it with finish_conversation ONLY to answer \"no\" to the yes/no question that is waiting (awaiting is not null). Never end the conversation while a draft is in progress.");
-        sb.AppendLine("11. Looking something up never changes the draft: to answer a question, never call select_existing_program_or_course, configure_new_program_draft, configure_new_course_draft, configure_class_draft or manage_conversation_flow. When a draft is in progress, end the answer with one short sentence that brings the coordinator back to the pending step.");
-        sb.AppendLine("12. When a lookup tool returns needsChoice, list the matches (each name with its course or program) and ask which one, then call the tool again with that id. When it returns found=false, say so and suggest checking the spelling. Never state free or busy times that a tool did not return.");
-        sb.AppendLine("13. If the message still contains a placeholder such as <tên lớp>, <tên khóa>, <tên chương trình>, <tên mentor>, <class name>, <course name>, <program name> or <mentor name>, ask the coordinator to replace it with a real name and call no tool.");
-        sb.AppendLine("14. When describing existing classes or sessions, never write 'đã tạo', 'đã được tạo', 'was created' or similar; write 'có 24 buổi' or 'mở từ ngày ...' instead.");
+        sb.AppendLine("1. ALWAYS use the provided tools to read school data or update draft fields. Never invent numbers, names, schedules, or pretend you checked availability without calling the corresponding tool.");
+        sb.AppendLine("2. ANSWER DIRECTLY AND STAY ON TOPIC: When the user asks an informational question (e.g. which mentors are free on Tuesday/Thursday evenings, what classes/sessions run today/this week, student/mentor/class counts, pending imports, assignments, courses, setup gaps), call the read tool that rule 2b picks and answer straight to the point with concrete names, times, and counts. Do NOT deflect by asking them to pick a course or start creating a class unless they actually asked to create one!");
+        sb.AppendLine("2b. Pick the read tool by the question: one class -> get_class_details; one mentor's classes, teaching slots or free time -> get_mentor_schedule; which mentors are free on given days or times -> check_mentor_availability (see rule 3; 'tuần sau' means next Monday to Sunday); programs, courses or school time slots -> get_school_catalog; school-wide lists and counts (overview, today's or this week's sessions, students, assignments, pending imports, classes missing a mentor or schedule) -> query_school_data.");
+        sb.AppendLine("3. For mentor availability questions that only give weekdays and part of day (e.g. 'tối thứ 3 và thứ 5' -> Tuesday & Thursday evening) without start/end dates, STILL pass slots with partOfDay ('morning'|'afternoon'|'evening') to check_mentor_availability immediately — the tool automatically checks the upcoming 4 weeks against live schedules and returns exact free vs busy mentors!");
+        sb.AppendLine("4. NEVER claim a Program, Course, or Class has already been created in the database while drafting. Database creation ONLY happens after you complete all required fields (canConfirm=true) and the user clicks 'Xác nhận & Tạo' in the draft panel. HOWEVER, once a record already exists (including anything listed under 'Recently created in this conversation' below), you CAN directly modify it when the user asks (rename, assign/change mentor & auto-generate sessions, change capacity, dates, or schedule) by calling update_existing_record!");
+        sb.AppendLine("4b. When a draft is already ready (canConfirm=true) and mentor was not picked yet, NEVER contradict the ready state by telling the user creation is blocked — tell them concisely they can either pick a mentor right now or click 'Xem bảng nháp' / 'Xác nhận & Tạo' to create the class and assign a mentor later.");
+        sb.AppendLine("5. Notice the current draft snapshot below. When currentlyAsking points to 'programName' or 'programDates', treat bare names (e.g. 'Fa26') or date ranges (e.g. 'từ hôm nay đến cuối tháng 12', '02/12/2026-02/1/2027') as belonging to the NEW PROGRAM via configure_new_program_draft — NEVER overwrite held class dates unless the user explicitly mentions the class!");
+        sb.AppendLine("6. When currentlyAsking is 'courseName', ANY course name/code the user gives (including short codes like 'ABCD', 'AI PRO') must be applied via configure_new_course_draft(name: ...).");
+        sb.AppendLine("7. If a blocking issue like dates_outside_program has suggestedDateFixes and the user says 'ok' / 'đồng ý' / 'chấp nhận', call configure_class_draft with that suggested startDate and endDate!");
+        sb.AppendLine("8. Keep responses crisp, structured, and easy to scan (short summary + concise '- ' bullet lines when listing items). Never show internal numeric IDs (e.g. '(ID: 23)') or raw English enum codes (e.g. 'InProgress', 'Upcoming') when replying in Vietnamese — always use human-readable names and natural localized status labels. When actively drafting a record, do NOT repeat previously confirmed fields like a checklist — briefly acknowledge what changed and ask the SINGLE highest-priority next step.");
+        sb.AppendLine("9. Only refer to interactive choice buttons or confirmation tables when you actually updated a draft (drafting mode). For pure Q&A questions, do NOT mention course buttons or ask the user to choose a course.");
+        sb.AppendLine("10. Reply in plain text only. No markdown (**bold**, *italic*, headings #, code fences, tables). Put list items on separate lines starting with \"- \".");
+        sb.AppendLine("11. Call manage_conversation_flow with reset_all ONLY when the coordinator explicitly asks to start over. Call it with finish_conversation ONLY to answer \"no\" to a waiting yes/no question (awaiting is not null). Never end the conversation while a draft is in progress.");
+        sb.AppendLine("12. Looking something up never changes the draft or a saved record: to answer a question, never call select_existing_program_or_course, configure_new_program_draft, configure_new_course_draft, configure_class_draft, update_existing_record or manage_conversation_flow. When a draft is in progress, end the answer with one short sentence that brings the coordinator back to the pending step.");
+        sb.AppendLine("13. When a lookup tool returns needsChoice, list the matches (each name with its course or program) and ask which one, then call the tool again with that id. When it returns found=false, say so and suggest checking the spelling. Never state free or busy times that a tool did not return.");
+        sb.AppendLine("14. If the message still contains a placeholder such as <tên lớp>, <tên khóa>, <tên chương trình>, <tên mentor>, <class name>, <course name>, <program name> or <mentor name>, ask the coordinator to replace it with a real name and call no tool.");
+        sb.AppendLine("15. When describing existing classes or sessions, never write 'đã tạo', 'đã được tạo', 'was created' or similar; write 'có 24 buổi' or 'mở từ ngày ...' instead.");
         sb.AppendLine();
 
         sb.AppendLine("Current open programs (summary):");
@@ -486,6 +489,24 @@ public sealed class GeminiClassAssistantAgent(
         sb.AppendLine(request.TimetableConfigured
             ? $"School valid time slots (strict): {slotsText}"
             : $"School suggested time slots: {slotsText}");
+
+        if (request.RecentlyCreated is { } created)
+        {
+            sb.AppendLine();
+            sb.AppendLine("Recently created in this conversation (user can ask to edit these directly via update_existing_record):");
+            sb.AppendLine(JsonSerializer.Serialize(new
+            {
+                programId = created.ProgramId,
+                programName = created.ProgramName,
+                courseId = created.CourseId,
+                courseName = created.CourseName,
+                classId = created.ClassId,
+                className = created.ClassName,
+                classMentorName = created.ClassMentorName,
+                classCapacity = created.ClassCapacity,
+                classSessionsCount = created.ClassSessionsCount
+            }));
+        }
 
         sb.AppendLine();
         sb.AppendLine("Current draft state at start of this turn:");
@@ -544,19 +565,83 @@ public sealed class GeminiClassAssistantAgent(
                 new
                 {
                     name = "check_mentor_availability",
-                    description = "Search active mentors (ordered by fewest active classes first) and check real schedule conflicts against either provided dates/slots or the current class draft. To see one mentor's own classes, teaching slots or free time, use get_mentor_schedule.",
+                    description = "Search active mentors (ordered by free first, then fewest active classes) and check real schedule conflicts. Works with exact times OR partOfDay (morning/afternoon/evening) and defaults to the upcoming 4 weeks when startDate/endDate are omitted. To see one mentor's own classes, teaching slots or free time, use get_mentor_schedule.",
                     parameters = new
                     {
                         type = "OBJECT",
                         properties = new
                         {
-                            nameQuery = new { type = "STRING", description = "Optional mentor name filter (e.g. 'Lan', 'Minh'). Omit to list least-busy active mentors." },
-                            startDate = new { type = "STRING", description = "Optional yyyy-MM-dd start date override." },
-                            endDate = new { type = "STRING", description = "Optional yyyy-MM-dd end date override." },
+                            nameQuery = new { type = "STRING", description = "Optional mentor name filter (e.g. 'Lan', 'Minh'). Omit to inspect all active mentors." },
+                            startDate = new { type = "STRING", description = "Optional yyyy-MM-dd start date override (defaults to today when slots are given)." },
+                            endDate = new { type = "STRING", description = "Optional yyyy-MM-dd end date override (defaults to +28 days when slots are given)." },
                             slots = new
                             {
                                 type = "ARRAY",
-                                description = "Optional weekly slots override.",
+                                description = "Optional weekly slots to check against live mentor classes and sessions.",
+                                items = new
+                                {
+                                    type = "OBJECT",
+                                    properties = new
+                                    {
+                                        day = new { type = "STRING", @enum = new[] { "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday" } },
+                                        start = new { type = "STRING", description = "Optional 24-hour HH:mm if exact time is specified." },
+                                        end = new { type = "STRING", description = "Optional 24-hour HH:mm if exact time is specified." },
+                                        partOfDay = new { type = "STRING", @enum = new[] { "morning", "afternoon", "evening" }, description = "Use when user specifies morning/afternoon/evening without exact hours." }
+                                    },
+                                    required = new[] { "day" }
+                                }
+                            }
+                        }
+                    }
+                },
+                new
+                {
+                    name = "query_school_data",
+                    description = "Read live school data across HELIX for Admin/Coordinator questions: system overview counts, classes (including setup gaps), upcoming/today sessions & Meet links, mentors & their schedules, active students & enrollments, assignments, and pending student import reviews.",
+                    parameters = new
+                    {
+                        type = "OBJECT",
+                        properties = new
+                        {
+                            scope = new
+                            {
+                                type = "STRING",
+                                @enum = new[] { "overview", "classes", "sessions", "mentors", "students", "assignments", "imports" },
+                                description = "Which area of school data to inspect."
+                            },
+                            query = new { type = "STRING", description = "Optional search filter (class, course, program, student, mentor, or assignment name)." },
+                            classQuery = new { type = "STRING", description = "Optional class name filter for sessions, students, or assignments." },
+                            mentorQuery = new { type = "STRING", description = "Optional mentor name filter for classes, sessions, or mentors." },
+                            status = new { type = "STRING", description = "Optional status filter (e.g. InProgress, Upcoming, Completed, Done)." },
+                            dateFrom = new { type = "STRING", description = "Optional yyyy-MM-dd start date for sessions (defaults to today)." },
+                            dateTo = new { type = "STRING", description = "Optional yyyy-MM-dd end date for sessions (defaults to dateFrom + 7 days)." },
+                            missingSetupOnly = new { type = "BOOLEAN", description = "For scope=classes: true to list only classes missing a mentor or weekly schedule." }
+                        },
+                        required = new[] { "scope" }
+                    }
+                },
+                new
+                {
+                    name = "update_existing_record",
+                    description = "Directly update an already-created or existing active class, course, or program when the Admin/Coordinator asks to edit it (e.g., rename, change capacity, assign/change mentor with conflict check and automatic session generation, update dates/schedule). Defaults to the record most recently created in this conversation when entityId and nameQuery are omitted.",
+                    parameters = new
+                    {
+                        type = "OBJECT",
+                        properties = new
+                        {
+                            entityType = new { type = "STRING", @enum = new[] { "class", "course", "program" }, description = "Which entity type to update. Defaults to 'class'." },
+                            entityId = new { type = "INTEGER", description = "Optional database id if known." },
+                            nameQuery = new { type = "STRING", description = "Optional name to locate an existing record when not editing the one just created." },
+                            name = new { type = "STRING", description = "Optional new name." },
+                            capacity = new { type = "INTEGER", description = "Optional new class capacity (1..200)." },
+                            mentorId = new { type = "INTEGER", description = "Optional mentor id to assign to a class." },
+                            mentorName = new { type = "STRING", description = "Optional mentor full name to assign to a class (checks conflict and auto-generates sessions if none exist yet)." },
+                            startDate = new { type = "STRING", description = "Optional new start date (yyyy-MM-dd)." },
+                            endDate = new { type = "STRING", description = "Optional new end date (yyyy-MM-dd)." },
+                            slots = new
+                            {
+                                type = "ARRAY",
+                                description = "Optional new weekly slots for a class.",
                                 items = new
                                 {
                                     type = "OBJECT",
@@ -568,7 +653,10 @@ public sealed class GeminiClassAssistantAgent(
                                     },
                                     required = new[] { "day", "start", "end" }
                                 }
-                            }
+                            },
+                            level = new { type = "STRING", @enum = new[] { "Beginner", "Elementary", "Intermediate" }, description = "Optional new level for a course." },
+                            goal = new { type = "STRING", description = "Optional new goal for a course." },
+                            description = new { type = "STRING", description = "Optional new description for a course or program." }
                         }
                     }
                 },

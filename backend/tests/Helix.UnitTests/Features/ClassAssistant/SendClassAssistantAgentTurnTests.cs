@@ -320,4 +320,60 @@ public class SendClassAssistantAgentTurnTests
         Assert.NotEqual("Đã tạo xong hết rồi!", turn.AssistantMessage.Content);
         Assert.False(string.IsNullOrWhiteSpace(turn.AssistantMessage.Content));
     }
+
+    [Fact]
+    public async Task Handle_WhenPureInquiryWithoutDraftChange_DoesNotAttachDraftChoicesPayload()
+    {
+        const string reply = "Tối thứ 3 và thứ 5 hiện có 2 mentor đang rảnh: Đỗ Minh Đức và Vũ Hải Yến.";
+        var f = new Fixture().Returns(Result(reply: reply, draft: ClassAssistantDraft.Empty, draftChanged: false));
+
+        var turn = await f.SendAsync();
+
+        Assert.Equal(reply, turn.AssistantMessage.Content);
+        Assert.Null(turn.AssistantMessage.Payload);
+    }
+
+    [Fact]
+    public async Task Handle_WhenConversationCompletedAfterClassCreation_ReopensToDraftingAndPassesCreatedContext()
+    {
+        var f = new Fixture();
+        f.Conversation.Status = AssistantConversationStatus.Completed;
+        f.Conversation.CreatedClassId = 77;
+        f.Conversation.CurrentDraftJson = ClassAssistantConversations.WriteDraft(ClassAssistantDraft.Empty with { Name = "Old Draft" });
+        f.T.Classes.Add(new Class
+        {
+            Id = 77,
+            Name = "Tiếng Anh Sơ Cấp 01",
+            Capacity = 25,
+            Status = ClassStatus.Upcoming
+        });
+
+        AssistantAgentRequest? captured = null;
+        f.Agent.Setup(a => a.RunTurnAsync(It.IsAny<AssistantAgentRequest>(), It.IsAny<IAssistantToolSession>(), It.IsAny<CancellationToken>()))
+            .Callback<AssistantAgentRequest, IAssistantToolSession, CancellationToken>((req, _, _) => captured = req)
+            .ReturnsAsync(Result(reply: "Đã cập nhật tên lớp thành K02."));
+
+        var turn = await f.SendAsync();
+
+        Assert.Equal(AssistantConversationStatus.Drafting, turn.Status);
+        Assert.Equal(AssistantConversationStatus.Drafting, f.Conversation.Status);
+        Assert.Null(ClassAssistantConversations.ReadDraft(f.Conversation).Name);
+        Assert.NotNull(captured?.RecentlyCreated);
+        Assert.Equal(77, captured!.RecentlyCreated!.ClassId);
+        Assert.Equal("Tiếng Anh Sơ Cấp 01", captured.RecentlyCreated.ClassName);
+    }
+
+    [Fact]
+    public async Task Handle_WhenLookupOnlyTurnAfterARecordWasCreated_KeepsReplyMentioningTheCreation()
+    {
+        const string reply = "Lớp Tiếng Anh Sơ Cấp 01 đã được tạo và hiện có 24 buổi.";
+        var f = new Fixture().Returns(Result(reply: reply, draft: ClassAssistantDraft.Empty));
+        f.Conversation.CreatedClassId = 77;
+        f.T.Classes.Add(new Class { Id = 77, Name = "Tiếng Anh Sơ Cấp 01", Capacity = 25, Status = ClassStatus.Upcoming });
+
+        var turn = await f.SendAsync();
+
+        Assert.Equal(reply, turn.AssistantMessage.Content);
+        Assert.Null(turn.AssistantMessage.Payload);
+    }
 }

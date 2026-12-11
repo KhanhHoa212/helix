@@ -1,6 +1,14 @@
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowRight, Loader2, Play, Search, X } from "lucide-react";
+import {
+  ArrowRight,
+  Keyboard,
+  ListChecks,
+  Loader2,
+  Play,
+  Search,
+  X,
+} from "lucide-react";
 import { Button } from "@/components/ui";
 import { useAuth } from "@/features/auth/AuthContext";
 import { getApiErrorMessage } from "@/shared/api/getApiErrorMessage";
@@ -8,10 +16,12 @@ import { cn } from "@/shared/utils/cn";
 import { aiPracticeApi } from "../../api/aiPracticeApi";
 import { formatDuration } from "../../data/listeningLessons";
 import type {
+  ListeningDictation,
   ListeningQuiz,
   ListeningQuizResultItem,
   ListeningVideo,
 } from "../../types/listening";
+import { wordShare } from "./listeningDictation";
 import {
   clearListeningProgress,
   readListeningProgress,
@@ -21,13 +31,50 @@ import {
   type ListeningProgress,
 } from "./listeningProgress";
 
+/**
+ * What starting a video does: `quiz` has the AI write questions about what is said (understanding the meaning);
+ * `dictation` plays real sentences of it one by one to type (hearing every word).
+ */
+export type ListeningMode = "quiz" | "dictation";
+
 interface ListeningLobbyViewProps {
+  mode: ListeningMode;
+  onModeChange: (mode: ListeningMode) => void;
   /** `resume` is set when the student continues a quiz they did not finish. */
   onOpen: (
     quiz: ListeningQuiz,
     resume: { answers: Record<string, ListeningAnswer>; index: number } | null,
   ) => void;
+  onOpenDictation: (dictation: ListeningDictation) => void;
 }
+
+const MODES: Record<
+  ListeningMode,
+  {
+    label: string;
+    icon: typeof ListChecks;
+    title: string;
+    description: string;
+    loading: string;
+  }
+> = {
+  quiz: {
+    label: "Quiz",
+    icon: ListChecks,
+    title: "Understand the video",
+    description:
+      "Watch a real 5-6 minute English video. When you start it, the AI writes questions about what is said, for your level. The video pauses to ask them, and you can replay the part with the answer.",
+    loading: "Writing questions for your level…",
+  },
+  dictation: {
+    label: "Dictation",
+    icon: Keyboard,
+    title: "Hear every word",
+    description:
+      "Hear real sentences from a video one at a time and type exactly what is said. You see every word you heard or missed, and at the end what kind of words you miss most: endings, small grammar words, numbers…",
+    loading: "Picking sentences…",
+  },
+};
 
 const LEVELS = ["All", "A1", "A2", "B1", "B2", "C1"] as const;
 
@@ -39,9 +86,6 @@ const RECENT_LIMIT = 4;
 
 const RESULTS_KEY = ["ai-practice", "listening-quiz-results"] as const;
 const VIDEOS_KEY = ["ai-practice", "listening-videos"] as const;
-
-// Every start waits while the AI writes new questions for the student's level.
-const LOADING_LABEL = "Writing questions for your level…";
 
 const thumbnail = (videoId: string) =>
   `https://img.youtube.com/vi/${videoId}/hqdefault.jpg`;
@@ -63,6 +107,28 @@ function BestBars({ best, total }: { best: number; total: number }) {
         />
       ))}
     </span>
+  );
+}
+
+/** The best dictation of a video: a bar filled to its share of right words, and the share. */
+function BestDictation({ result }: { result: ListeningQuizResultItem }) {
+  const share = wordShare(
+    result.bestDictationCorrectWords,
+    result.bestDictationTotalWords,
+  );
+  return (
+    <>
+      <span
+        aria-hidden
+        className="relative inline-block h-[5px] w-16 overflow-hidden rounded-sm bg-line-dark"
+      >
+        <i
+          className="absolute inset-y-0 left-0 bg-emerald-600"
+          style={{ width: `${share}%` }}
+        />
+      </span>
+      Best {share}% of words
+    </>
   );
 }
 
@@ -121,7 +187,13 @@ function VideoThumb({
 function cardState(
   progress: ListeningProgress | null | undefined,
   result: ListeningQuizResultItem | undefined,
+  mode: ListeningMode = "quiz",
 ) {
+  if (mode === "dictation") {
+    if (result && result.dictationAttempts > 0)
+      return { action: "Try again", status: null };
+    return { action: "Start", status: "Not tried yet" };
+  }
   if (progress) {
     return {
       action: "Continue",
@@ -140,6 +212,7 @@ function VideoCard({
   video,
   result,
   progress,
+  mode,
   loading,
   disabled,
   onStart,
@@ -148,13 +221,15 @@ function VideoCard({
   video: ListeningVideo;
   result?: ListeningQuizResultItem;
   progress?: ListeningProgress | null;
+  mode: ListeningMode;
   loading: boolean;
   disabled: boolean;
   onStart: () => void;
   /** Only in "Recent videos", for a video that was never finished. */
   onForget?: () => void;
 }) {
-  const { action, status } = cardState(progress, result);
+  const { action, status } = cardState(progress, result, mode);
+  const loadingLabel = MODES[mode].loading;
   return (
     <div className="relative h-full">
       {onForget && (
@@ -190,18 +265,21 @@ function VideoCard({
         <span className="flex items-center justify-between gap-3 px-4 pb-3.5 pt-2">
           <span className="inline-flex items-center gap-2 text-[12.5px] font-semibold text-ink-muted">
             {status ??
-              (result && (
-                <>
-                  <BestBars
-                    best={result.bestFirstTryCorrect}
-                    total={result.totalQuestions}
-                  />
-                  Best {result.bestFirstTryCorrect}/{result.totalQuestions}
-                </>
-              ))}
+              (result &&
+                (mode === "dictation" ? (
+                  <BestDictation result={result} />
+                ) : (
+                  <>
+                    <BestBars
+                      best={result.bestFirstTryCorrect}
+                      total={result.totalQuestions}
+                    />
+                    Best {result.bestFirstTryCorrect}/{result.totalQuestions}
+                  </>
+                )))}
           </span>
           <span className="inline-flex items-center gap-1.5 text-[13.5px] font-semibold text-brand-700 group-hover:text-brand-800">
-            {loading ? LOADING_LABEL : action}
+            {loading ? loadingLabel : action}
             {!loading && <ArrowRight size={15} aria-hidden />}
           </span>
         </span>
@@ -210,7 +288,13 @@ function VideoCard({
   );
 }
 
-export function ListeningLobbyView({ onOpen }: ListeningLobbyViewProps) {
+export function ListeningLobbyView({
+  mode,
+  onModeChange,
+  onOpen,
+  onOpenDictation,
+}: ListeningLobbyViewProps) {
+  const current = MODES[mode];
   const queryClient = useQueryClient();
   const userId = useAuth().user?.id;
   const library = useQuery({
@@ -260,6 +344,10 @@ export function ListeningLobbyView({ onOpen }: ListeningLobbyViewProps) {
     return map;
   }, [allVideos, userId, progressVersion, results]);
 
+  // Unfinished quizzes kept in the browser only matter when starting a quiz.
+  const progressOf = (videoId: string) =>
+    mode === "quiz" ? progressByVideo.get(videoId) : undefined;
+
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return allVideos.filter(
@@ -281,6 +369,20 @@ export function ListeningLobbyView({ onOpen }: ListeningLobbyViewProps) {
     video: ListeningVideo;
     result?: ListeningQuizResultItem;
   } | null>(() => {
+    if (mode === "dictation") {
+      // The last video the student dictated, else the first in the library.
+      const last = (results ?? [])
+        .filter((r) => r.dictationAttempts > 0)
+        .sort((a, b) => b.lastOpenedAt.localeCompare(a.lastOpenedAt))
+        .map((result) => ({
+          result,
+          video: allVideos.find((v) => v.videoId === result.videoId),
+        }))
+        .find((entry) => entry.video);
+      if (last?.video) return { video: last.video, result: last.result };
+      const first = allVideos[0];
+      return first ? { video: first } : null;
+    }
     const unfinished = [...progressByVideo.values()].sort(
       (a, b) => b.savedAt - a.savedAt,
     )[0];
@@ -306,7 +408,7 @@ export function ListeningLobbyView({ onOpen }: ListeningLobbyViewProps) {
     if (latest?.video) return { video: latest.video, result: latest.result };
     const first = allVideos[0];
     return first ? { video: first } : null;
-  }, [allVideos, results, progressByVideo]);
+  }, [allVideos, results, progressByVideo, mode]);
 
   /** Library videos the student opened lately, newest first, without the one already featured above. */
   const recent = useMemo(
@@ -337,7 +439,7 @@ export function ListeningLobbyView({ onOpen }: ListeningLobbyViewProps) {
    */
   const openVideo = async (videoId: string) => {
     setError(null);
-    const progress = progressByVideo.get(videoId);
+    const progress = progressOf(videoId);
     if (progress) {
       onOpen(progress.quiz, {
         answers: progress.answers,
@@ -347,13 +449,18 @@ export function ListeningLobbyView({ onOpen }: ListeningLobbyViewProps) {
     }
     setLoadingId(videoId);
     try {
-      const quiz = await aiPracticeApi.getListeningQuiz(
-        videoId,
-        readPreviousQuestions(userId, videoId),
-      );
-      // Opening a video counts as a visit, even if the quiz is left unfinished.
+      if (mode === "dictation")
+        onOpenDictation(await aiPracticeApi.getListeningDictation(videoId));
+      else
+        onOpen(
+          await aiPracticeApi.getListeningQuiz(
+            videoId,
+            readPreviousQuestions(userId, videoId),
+          ),
+          null,
+        );
+      // Opening a video counts as a visit, even if it is left unfinished.
       void queryClient.invalidateQueries({ queryKey: RESULTS_KEY });
-      onOpen(quiz, null);
     } catch (e) {
       setError(getApiErrorMessage(e, "Could not load this video. Try again."));
     } finally {
@@ -369,7 +476,7 @@ export function ListeningLobbyView({ onOpen }: ListeningLobbyViewProps) {
   const featuredLoading =
     featured !== null && loadingId === featured.video.videoId;
   const featuredProgress = featured
-    ? progressByVideo.get(featured.video.videoId)
+    ? progressOf(featured.video.videoId)
     : undefined;
   const browsing = level === "All" && search.trim() === "";
 
@@ -387,10 +494,59 @@ export function ListeningLobbyView({ onOpen }: ListeningLobbyViewProps) {
             Listening
           </h1>
           <p className="max-w-2xl text-[15px] text-ink-muted xl:max-w-3xl xl:text-lg">
-            Watch a real 5-6 minute English video. When you start it, the AI
-            writes questions about what is said, for your level. The video
-            pauses to ask them, and you can replay the part with the answer.
+            {current.description}
           </p>
+        </div>
+
+        <div
+          role="radiogroup"
+          aria-label="How to practise"
+          className="grid grid-cols-2 gap-2 sm:max-w-2xl"
+        >
+          {(Object.keys(MODES) as ListeningMode[]).map((key) => {
+            const m = MODES[key];
+            const Icon = m.icon;
+            const selected = key === mode;
+            return (
+              <button
+                key={key}
+                type="button"
+                role="radio"
+                aria-checked={selected}
+                disabled={busy}
+                onClick={() => {
+                  setError(null);
+                  onModeChange(key);
+                }}
+                className={cn(
+                  "flex cursor-pointer items-center gap-2.5 rounded-2xl border bg-white px-3 py-3 text-left sm:gap-3 sm:px-4 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 disabled:cursor-wait",
+                  selected
+                    ? "border-brand-600 ring-2 ring-brand-200"
+                    : "border-line hover:border-brand-300",
+                )}
+              >
+                <span
+                  aria-hidden
+                  className={cn(
+                    "grid size-10 shrink-0 place-items-center rounded-xl",
+                    selected
+                      ? "bg-brand-600 text-white"
+                      : "bg-brand-50 text-brand-800",
+                  )}
+                >
+                  <Icon size={20} />
+                </span>
+                <span className="min-w-0">
+                  <span className="block text-[15px] font-bold text-ink">
+                    {m.label}
+                  </span>
+                  <span className="block text-[13px] text-ink-muted">
+                    {m.title}
+                  </span>
+                </span>
+              </button>
+            );
+          })}
         </div>
 
         {library.isError && (
@@ -436,7 +592,7 @@ export function ListeningLobbyView({ onOpen }: ListeningLobbyViewProps) {
               type="button"
               disabled={busy}
               onClick={() => void openVideo(featured.video.videoId)}
-              aria-label={`${cardState(featuredProgress, featured.result).action}: ${featured.video.title}`}
+              aria-label={`${cardState(featuredProgress, featured.result, mode).action}: ${featured.video.title}`}
               className="group block w-full cursor-pointer overflow-hidden rounded-xl text-left shadow-md ring-1 ring-black/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 disabled:cursor-wait"
             >
               <VideoThumb
@@ -452,11 +608,15 @@ export function ListeningLobbyView({ onOpen }: ListeningLobbyViewProps) {
                   aria-hidden
                   className="size-2 rounded-full bg-orange-500"
                 />
-                {featuredProgress
-                  ? `Continue where you left off · Question ${featuredProgress.index + 1} of ${featuredProgress.quiz.questions.length}`
-                  : featured.result && featured.result.attempts > 0
-                    ? `Practise again · Best ${featured.result.bestFirstTryCorrect}/${featured.result.totalQuestions}`
-                    : "Start here"}
+                {mode === "dictation"
+                  ? featured.result && featured.result.dictationAttempts > 0
+                    ? `Dictate again · Best ${wordShare(featured.result.bestDictationCorrectWords, featured.result.bestDictationTotalWords)}% of words`
+                    : "Start here"
+                  : featuredProgress
+                    ? `Continue where you left off · Question ${featuredProgress.index + 1} of ${featuredProgress.quiz.questions.length}`
+                    : featured.result && featured.result.attempts > 0
+                      ? `Practise again · Best ${featured.result.bestFirstTryCorrect}/${featured.result.totalQuestions}`
+                      : "Start here"}
               </p>
               <h2 className="text-balance text-2xl font-bold leading-tight tracking-tight text-ink sm:text-[28px] xl:text-4xl">
                 {featured.video.title}
@@ -477,10 +637,10 @@ export function ListeningLobbyView({ onOpen }: ListeningLobbyViewProps) {
                 onClick={() => void openVideo(featured.video.videoId)}
               >
                 {featuredLoading
-                  ? LOADING_LABEL
+                  ? current.loading
                   : featuredProgress
                     ? `Continue from question ${featuredProgress.index + 1}`
-                    : cardState(featuredProgress, featured.result).action}
+                    : cardState(featuredProgress, featured.result, mode).action}
               </Button>
             </div>
           </section>
@@ -500,12 +660,13 @@ export function ListeningLobbyView({ onOpen }: ListeningLobbyViewProps) {
                   key={video.videoId}
                   video={video}
                   result={result}
-                  progress={progressByVideo.get(video.videoId)}
+                  progress={progressOf(video.videoId)}
+                  mode={mode}
                   loading={loadingId === video.videoId}
                   disabled={busy}
                   onStart={() => void openVideo(video.videoId)}
                   onForget={
-                    result.attempts === 0
+                    result.attempts === 0 && result.dictationAttempts === 0
                       ? () => forgetVideo(video.videoId)
                       : undefined
                   }
@@ -577,7 +738,8 @@ export function ListeningLobbyView({ onOpen }: ListeningLobbyViewProps) {
               key={video.videoId}
               video={video}
               result={resultOf(video.videoId)}
-              progress={progressByVideo.get(video.videoId)}
+              progress={progressOf(video.videoId)}
+              mode={mode}
               loading={loadingId === video.videoId}
               disabled={busy}
               onStart={() => void openVideo(video.videoId)}

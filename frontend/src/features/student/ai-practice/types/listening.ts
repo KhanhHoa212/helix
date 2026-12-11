@@ -132,4 +132,98 @@ export interface ListeningQuizResultItem {
   /** From the listening library; empty for a video no longer in it. */
   title: string;
   channelTitle: string;
+  /** Finished dictations of the video (0: none yet). */
+  dictationAttempts: number;
+  /** The best dictation (by share of words): its right words and its own number of words. */
+  bestDictationCorrectWords: number;
+  bestDictationTotalWords: number;
+}
+
+/** One sentence of a dictation and the clip of the video it is said in (a little wider, so no sound is cut). */
+export interface ListeningDictationItem {
+  id: string;
+  /** Shown after the student typed it; the saved grade comes from the server. */
+  text: string;
+  startSeconds: number;
+  endSeconds: number;
+  wordCount: number;
+}
+
+/** Real sentences of a video to hear one at a time and type, picked for the student's level. */
+export interface ListeningDictation {
+  videoId: string;
+  title: string;
+  channelTitle: string;
+  cefrLevel: string;
+  /** How many times each sentence may be played again after the first time. */
+  maxReplays: number;
+  items: ListeningDictationItem[];
+  /** The sentences, protected, sent back with the typing. */
+  token: string;
+}
+
+export interface ListeningDictationAnswer {
+  id: string;
+  text: string;
+  replays: number;
+  hintUsed: boolean;
+}
+
+/**
+ * What a word of the sentence came out as: right, or the kind of mistake. `extra` (a typed word that matches nothing)
+ * only appears in the summary.
+ */
+export type ListeningDictationStatus =
+  | "correct"
+  | "ending"
+  | "function_word"
+  | "number"
+  | "spelling"
+  | "missed"
+  | "wrong_word"
+  | "extra";
+
+/** One word of the sentence as compared (lower case, contractions written out, numbers in figures). */
+export interface ListeningDictationWord {
+  word: string;
+  /** What was typed in its place; null when nothing was. */
+  typed: string | null;
+  status: ListeningDictationStatus;
+}
+
+export interface ListeningDictationSentenceResult {
+  id: string;
+  text: string;
+  typed: string;
+  /** At most one mistake in six words. */
+  correct: boolean;
+  correctWords: number;
+  totalWords: number;
+  words: ListeningDictationWord[];
+  /** Typed words that match nothing in the sentence. */
+  extra: string[];
+  replays: number;
+  hintUsed: boolean;
+}
+
+export interface ListeningDictationMistakeCount {
+  category: ListeningDictationStatus;
+  count: number;
+  /** "walks → walk", "the → —" (left out), "+ really" (extra). */
+  examples: string[];
+}
+
+/** A dictation as the server graded and saved it (one sent twice is saved once). */
+export interface ListeningDictationResult {
+  totalSentences: number;
+  correctSentences: number;
+  totalWords: number;
+  correctWords: number;
+  sentences: ListeningDictationSentenceResult[];
+  /** Most first. */
+  mistakes: ListeningDictationMistakeCount[];
+  /** The best dictation of this video, by share of words: both numbers from that one attempt. */
+  bestCorrectWords: number;
+  bestTotalWords: number;
+  attempts: number;
 }

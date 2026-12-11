@@ -273,6 +273,34 @@ public class RecommendationPlannerTests
     }
 
     [Fact]
+    public void HigherCefrSkillWithLowerAccuracy_NeverBeatsStrictlyLowerCefrSkill()
+    {
+        // Grammar is still at PreA1 (placement-only confidence or solid at PreA1), while Reading is already A1 with lower accuracy.
+        var placementOnlyLower = State(
+            Skill("Grammar", 0.9m, 0.33m, "PreA1", 1),
+            Skill("Vocabulary", 0.75m, 0.7m, "A1", 1),
+            Skill("Reading", 0.45m, 0.75m, "A1", 1));
+        var solidLower = State(
+            Skill("Grammar", 0.85m, 0.8m, "PreA1", 1),
+            Skill("Vocabulary", 0.75m, 0.7m, "A1", 1),
+            Skill("Reading", 0.45m, 0.75m, "A1", 1));
+
+        Assert.Equal((RecommendationKind.Practice, RecommendationReason.LowestLevel, (string?)"Grammar"), Plan(Input(placementOnlyLower))[0]);
+        Assert.Equal((RecommendationKind.Practice, RecommendationReason.LowestLevel, (string?)"Grammar"), Plan(Input(solidLower))[0]);
+    }
+
+    [Fact]
+    public void StrictlyLowerCefrSkillWithSufficientConfidence_IsNamedWeakestAheadOfHigherBand()
+    {
+        var state = State(
+            Skill("Grammar", 0.65m, 0.7m, "PreA1", 1),
+            Skill("Vocabulary", 0.8m, 0.8m, "A1", 1),
+            Skill("Reading", 0.4m, 0.8m, "A1", 1));
+
+        Assert.Equal((RecommendationKind.Practice, RecommendationReason.WeakestSkill, (string?)"Grammar"), Plan(Input(state))[0]);
+    }
+
+    [Fact]
     public void WhenSkillMastersCeilingDuringRetakeCooldown_UncappedSkillIsSuggestedInsteadOfPlacement()
     {
         var state = State(Skill("Grammar", 0.4m, 0.8m, "PreA1", 1), Skill("Vocabulary", 0.7m, 0.8m, "PreA1", 1), Skill("Reading", 0.8m, 0.8m, "PreA1", 1));

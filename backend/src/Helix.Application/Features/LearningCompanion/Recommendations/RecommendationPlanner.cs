@@ -43,7 +43,15 @@ public static class RecommendationPlanner
                 rules.PlacementMinutes));
 
         // 3. The weakest skill, among those known well enough to rank, unless it is already solid.
-        var weakest = practicePool
+        //    When skills have measured CEFR levels, never call a higher-level skill "weakest" ahead of a strictly lower-level skill.
+        var lowestMeasuredRank = practicePool
+            .Where(s => s.Measured is not null)
+            .Select(s => (int?)AdaptivePlacementPolicy.Rank(s.Measured!.Band))
+            .Min();
+        var weakestPool = lowestMeasuredRank is { } minRank
+            ? practicePool.Where(s => s.Measured is not null && AdaptivePlacementPolicy.Rank(s.Measured.Band) == minRank).ToList()
+            : practicePool;
+        var weakest = weakestPool
             .Where(s => s.Score is not null && s.Confidence >= rules.RankingConfidence)
             .OrderBy(s => s.Score)
             .FirstOrDefault();

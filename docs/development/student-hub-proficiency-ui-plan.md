@@ -1,7 +1,7 @@
 # Kế hoạch Nâng cấp Giao diện & Trải nghiệm Học tập Học sinh (Learning Hub & Hồ sơ năng lực)
 
 > **Ngày lập:** 2026-12-04  
-> **Cập nhật lần cuối:** 2026-12-04 (cập nhật kiến trúc 3 tầng dung hòa cho Hồ sơ năng lực sau khi rà soát ảnh thực tế trên tài khoản `PreA1`)  
+> **Cập nhật lần cuối:** 2026-12-08 (trạng thái thật: B1 và B2-v2 đã commit; thêm bài kiểm tra chạy thật trên backend thật)  
 > **Nhánh làm việc:** `feature/de180869/personalised-learning`  
 > **Phạm vi:** Nâng cấp trực quan hóa, phân cấp hành động (CTA hierarchy), nhịp học tập (engagement/momentum) và mật độ thông tin hợp lý cho 2 màn hình lõi của học sinh:
 > - **Learning Hub** (`/student/learning`)
@@ -17,12 +17,13 @@
 ## 0. Trạng thái hiện tại & Tổng hợp chẩn đoán
 
 ### 0.1. Trạng thái tiến độ
-- **Chặng A (Hoàn tất nền tảng Pha 3 & tối ưu DB):** **ĐÃ XONG** — đã xác nhận `db 7 cmd` trên DB chung (`log-20261204_004.txt`), qua toàn bộ kiểm thử (`4712/4712` unit tests, `--self-study`, `--self-study-ai`, `--native`, frontend static & Playwright), đã tạo 5 commit cục bộ (`d807491b` → `13254c59`) và đã áp migration `20261203194221_AddDailyStudyPlans` để bật **Kế hoạch hôm nay** cùng mục tiêu **5 / 10 / 15 phút/ngày**.
-- **Chặng B — Đợt B1 (Learning Hub — Ocean Brand Hero & thẻ trực quan):** **ĐÃ TRIỂN KHAI** (đang nằm trong working tree, đã qua `typecheck`, `lint`, `test:i18n`, `test:quality`, `build`, `test:learning-hub`, `test:self-study`):
+- **Chặng A (Hoàn tất nền tảng Pha 3 & tối ưu DB):** **ĐÃ XONG** — đã xác nhận `db 7 cmd` trên DB chung (`log-20261204_004.txt`), qua toàn bộ kiểm thử (`4712/4712` unit tests, `--self-study`, `--self-study-ai`, `--native`, frontend static & Playwright), đã commit (`d807491b` → `13254c59`, vào `develop` qua PR #183) và đã áp migration `20261203194221_AddDailyStudyPlans` để bật **Kế hoạch hôm nay** cùng mục tiêu **5 / 10 / 15 phút/ngày**.
+- **Chặng B — Đợt B1 (Learning Hub — Ocean Brand Hero & thẻ trực quan):** **ĐÃ TRIỂN KHAI VÀ COMMIT** (`45f5a1c9`; lúc triển khai đã qua `typecheck`, `lint`, `test:i18n`, `test:quality`, `build`, `test:learning-hub`, `test:self-study`):
   - Ocean Hero đại dương HELIX với `ProgressRing` ôm cá heo **Phin**, Stepping-Stone Path bấm thẳng vào bước kế tiếp, nút nhấn vật lý 3D trắng và `DailyGoalPicker tone="ocean"`.
   - 3 thẻ Tự học pastel có độ nổi đáy (`indigo` Ngữ pháp, `emerald` Từ vựng, `sky` Đọc hiểu), nhãn `Số câu:`, tách `Trình độ đo` khỏi `Đang luyện`, thanh tiến độ mức theo `SelfStudyLevelProgress`, và 3 cổng `Nói / Nghe / Game` sắc nét trong khung nhìn đầu tiên.
   - Thẻ cột phải `StudentProficiencyCard`: vòng tròn CEFR `ProgressRing`, thanh 7 nấc CEFR rời (`PreA1 → C2`), phân cấp rõ nút **`Xem hồ sơ năng lực →`** với khung **`Làm lại bài kiểm tra`** đặt gọn ở chân thẻ.
-- **Chặng B — Đợt B2-v2 (Hồ sơ năng lực — Kiến trúc 3 tầng dung hòa, `PR-1` → `PR-6`):** **ĐÃ CHỐT KẾ HOẠCH (CHỜ TRIỂN KHAI)** — thay thế bản nháp `UI-4` → `UI-6` trước đó bằng thiết kế gọn hóa theo 3 tầng (giảm từ ~4 màn hình xuống ~1,4–1,6 màn hình, giữ 100% thông tin đánh giá).
+- **Chặng B — Đợt B2-v2 (Hồ sơ năng lực — Kiến trúc 3 tầng dung hòa, `PR-1` → `PR-6`):** **ĐÃ TRIỂN KHAI VÀ COMMIT** (`86a9d2bc`) — thay thế bản nháp `UI-4` → `UI-6` trước đó bằng thiết kế gọn hóa theo 3 tầng (giảm từ ~4 màn hình xuống ~1,4–1,6 màn hình, giữ 100% thông tin đánh giá).
+- **Kiểm tra chạy thật (2026-12-08):** Hub và Hồ sơ năng lực đã được kiểm trên backend và PostgreSQL thật qua trình duyệt, không còn chỉ dựa vào API giả lập: `backend/tools/Helix.LearningAcceptance` (`--serve`) cùng `npm run test:learning:live`. Đạt cho học sinh chưa xếp lớp, đang làm dở bài xếp lớp và đã xếp lớp; Hub, Kế hoạch hôm nay và Hồ sơ năng lực cùng chỉ một kỹ năng. Chi tiết ở mục 3.2 của [student-learning-flow-plan.md](student-learning-flow-plan.md).
 
 ### 0.2. Chẩn đoán thực tế trên 4 ảnh chụp trang Hồ sơ năng lực (`/student/proficiency`, tài khoản `PreA1`)
 
@@ -50,7 +51,7 @@ Mọi thay đổi trong kế hoạch này **bắt buộc** tuân thủ:
    - **Không đánh đồng mục tiêu ngày với thời lượng 1 bài:** `5 | 10 | 15 phút` là **mục tiêu mỗi ngày (`DailyPlan.goalMinutes`)** (tổng 1–3 bước); 1 bài lẻ chỉ khoảng ~5 phút. Không viết kiểu `Luyện Đọc hiểu · 15 phút`.
    - **4 kỹ năng chưa đo trỏ đúng lối luyện riêng:** Bài xếp lớp hiện tại **chỉ đo 3 kỹ năng (Ngữ pháp, Từ vựng, Đọc hiểu)**, không đo Nghe / Nói / Viết / Phát âm. Không được gom 4 kỹ năng chưa đo kèm lời kêu gọi sai `"Làm bài kiểm tra"`; mỗi chip kỹ năng chưa đo vẫn mở đúng hướng dẫn mở khóa & lối luyện tương ứng (Nghe → Listening YouTube, Nói/Phát âm → AI Speaking, Viết → Bài tập trên lớp).
    - **Thanh tiến độ tự luyện 100% theo dữ liệu server (`computeLevelProgressVisual`):** Chỉ tính từ `SelfStudyLevelProgress` (`answered/window`, `correct/neededCorrect`, `sessions/minSessions`, trần/đỉnh), không bịa số.
-   - **Không ẩn bớt kỹ năng ưu tiên học sinh đã chọn** trong `LearningGoalsCard`; không đụng vào Speaking/Roleplay, thuật toán Placement, AI sinh câu hỏi, hay 3 tệp `TemporaryDeepSeekBridge*`.
+   - **Không ẩn bớt kỹ năng ưu tiên học sinh đã chọn** trong `LearningGoalsCard`; không đụng vào Speaking/Roleplay, thuật toán Placement, AI sinh câu hỏi, hay cầu nối DeepSeek tạm thời (đã gỡ ngày 2026-12-09).
 4. **Song ngữ EN/VI & kiểm thử minh bạch:**
    - Mọi khóa chữ mới trong `frontend/src/shared/i18n/locales/en.json` và `frontend/src/shared/i18n/locales/vi.json` phải đối xứng 100% (`npm run test:i18n` xanh).
    - Khi thay đổi cấu trúc hiển thị mặc định (ví dụ đưa `LearningGoalsCard` vào Drawer, thu gọn Nhận xét AI, thu gọn bảng Lịch sử), **cập nhật rõ ràng các ca kiểm thử tương ứng** trong `frontend/scripts/proficiency.browser.mjs` và bảo toàn toàn bộ hợp đồng `data-*` cốt lõi.

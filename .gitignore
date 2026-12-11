@@ -201,5 +201,7 @@ speaking-eval/
 claude.md
 ai-practice-analysis.md
 readme.md
-docs/
+## Diagrams & local report drafts (images, drawio, docx)
+docs/diagrams/
+docs/reports/
 TestResults/

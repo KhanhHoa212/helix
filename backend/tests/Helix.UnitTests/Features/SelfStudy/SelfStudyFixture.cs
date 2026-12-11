@@ -44,6 +44,8 @@ internal sealed class SelfStudyFixture
     public List<AttemptDeliverySnapshot> Snapshots { get; } = [];
     public List<LearningProfile> Profiles { get; } = [];
     public List<DailyStudyPlan> Plans { get; } = [];
+    public List<AiPracticeSession> SpeakingSessions { get; } = [];
+    public List<ListeningQuizAttempt> ListeningAttempts { get; } = [];
     public Mock<IApplicationDbContext> Context { get; } = new();
     public int Saves { get; private set; }
 
@@ -84,6 +86,8 @@ internal sealed class SelfStudyFixture
         var plans = MockDbSetFactory.Create(Plans);
         plans.Setup(p => p.Add(It.IsAny<DailyStudyPlan>())).Callback<DailyStudyPlan>(plan => { plan.Id = ++_nextId; Plans.Add(plan); });
         Context.Setup(c => c.DailyStudyPlans).Returns(plans.Object);
+        Context.Setup(c => c.AiPracticeSessions).Returns(MockDbSetFactory.Create(SpeakingSessions).Object);
+        Context.Setup(c => c.ListeningQuizAttempts).Returns(MockDbSetFactory.Create(ListeningAttempts).Object);
         Context.Setup(c => c.HasDailyPlanSchemaAsync(It.IsAny<CancellationToken>())).ReturnsAsync(planSchema);
 
         Context.Setup(c => c.HasSelfStudySchemaAsync(It.IsAny<CancellationToken>())).ReturnsAsync(schema);
@@ -319,5 +323,42 @@ internal sealed class SelfStudyFixture
         };
         Store(session);
         return session;
+    }
+
+    /// <summary>An AI Speaking practice session in the database.</summary>
+    public AiPracticeSession AddSpeakingSession(string status = "Completed", int daysAgo = 0, long student = StudentId)
+    {
+        var at = Now.AddDays(-daysAgo);
+        var session = new AiPracticeSession
+        {
+            Id = ++_nextId,
+            StudentId = student,
+            ScenarioId = "daily-chat",
+            ScenarioTitle = "Daily Chat",
+            AiRole = "Partner",
+            Status = status,
+            CreatedAt = at,
+            UpdatedAt = at,
+            CompletedAt = status == "Completed" ? at : null,
+        };
+        SpeakingSessions.Add(session);
+        return session;
+    }
+
+    /// <summary>A finished listening video quiz attempt in the database.</summary>
+    public ListeningQuizAttempt AddListeningAttempt(int totalQuestions = 4, int daysAgo = 0, long student = StudentId)
+    {
+        var attempt = new ListeningQuizAttempt
+        {
+            Id = ++_nextId,
+            StudentId = student,
+            VideoId = "dQw4w9WgXcQ",
+            TotalQuestions = totalQuestions,
+            FirstTryCorrect = totalQuestions,
+            FinalCorrect = totalQuestions,
+            CreatedAt = Now.AddDays(-daysAgo),
+        };
+        ListeningAttempts.Add(attempt);
+        return attempt;
     }
 }

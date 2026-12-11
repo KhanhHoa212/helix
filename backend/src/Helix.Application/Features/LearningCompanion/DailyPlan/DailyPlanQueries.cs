@@ -111,11 +111,31 @@ public sealed class DailyPlanHandler : IRequestHandler<GetDailyPlanQuery, DailyP
         }
 
         // The start of the Vietnam day, as an instant in UTC: the database accepts no other offset.
+        // Read self-study, speaking, and listening completions in one round trip (UNION ALL) to stay within the DB latency budget.
         var dayStart = new DateTimeOffset(day.ToDateTime(TimeOnly.MinValue), TimeSpan.FromHours(7)).ToUniversalTime();
-        var finished = await _context.SelfStudySessions.AsNoTracking()
+        var finishedQuery = _context.SelfStudySessions.AsNoTracking()
             .Where(s => s.StudentId == studentId && s.Status == SelfStudyStatuses.Completed && s.EndedAt >= dayStart)
-            .Select(s => new FinishedSet(s.Skill, s.Items.Count(i => i.AnsweredAt != null), s.QuestionCount))
-            .ToListAsync(cancellationToken);
+            .Select(s => new { s.Skill, Answered = s.Items.Count(i => i.AnsweredAt != null), s.QuestionCount });
+
+        if (steps!.Any(s => s.Skill == CompanionSkills.Speaking) && _context.AiPracticeSessions is not null)
+        {
+            finishedQuery = finishedQuery.Concat(
+                _context.AiPracticeSessions.AsNoTracking()
+                    .Where(s => s.StudentId == studentId && s.Status == "Completed" && s.CompletedAt >= dayStart)
+                    .Select(_ => new { Skill = CompanionSkills.Speaking, Answered = 1, QuestionCount = 1 }));
+        }
+
+        if (steps!.Any(s => s.Skill == CompanionSkills.Listening) && _context.ListeningQuizAttempts is not null)
+        {
+            finishedQuery = finishedQuery.Concat(
+                _context.ListeningQuizAttempts.AsNoTracking()
+                    .Where(a => a.StudentId == studentId && a.CreatedAt >= dayStart && a.TotalQuestions > 0)
+                    .Select(_ => new { Skill = CompanionSkills.Listening, Answered = 1, QuestionCount = 1 }));
+        }
+
+        var finished = (await finishedQuery.ToListAsync(cancellationToken))
+            .Select(x => new FinishedSet(x.Skill, x.Answered, x.QuestionCount))
+            .ToList();
 
         return DailyPlanner.ToDto(day, goal, steps!, finished);
     }

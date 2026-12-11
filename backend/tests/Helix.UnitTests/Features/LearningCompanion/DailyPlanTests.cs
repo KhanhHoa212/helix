@@ -24,13 +24,24 @@ public class DailyPlanTests
     // --- the rules ---
 
     [Fact]
-    public void Build_TenMinutes_IsTwoStepsStartingWithThePlannersSuggestion()
+    public void Build_TenMinutes_IsTwoStepsStartingWithThePlannersSuggestionAndSpeaking()
     {
         var steps = DailyPlanner.Build([Practice("Vocabulary", "articles")], AllSkills, [], 10);
 
-        Assert.Equal(["Vocabulary", "Grammar"], steps.Select(s => s.Skill));
+        Assert.Equal(["Vocabulary", "Speaking"], steps.Select(s => s.Skill));
         Assert.Equal(("WeakestSkill", "articles"), (steps[0].Reason, steps[0].DetailTag));
         Assert.Equal("KeepSharp", steps[1].Reason);
+    }
+
+    [Fact]
+    public void Build_FifteenMinutes_SpansSelfStudySpeakingAndListening()
+    {
+        var steps = DailyPlanner.Build([Practice("Grammar", "tenses")], AllSkills, [], 15);
+
+        Assert.Equal(["Grammar", "Speaking", "Listening"], steps.Select(s => s.Skill));
+        Assert.Equal(("WeakestSkill", "tenses"), (steps[0].Reason, steps[0].DetailTag));
+        Assert.Equal("KeepSharp", steps[1].Reason);
+        Assert.Equal("KeepSharp", steps[2].Reason);
     }
 
     [Theory]
@@ -52,17 +63,18 @@ public class DailyPlanTests
     [Fact]
     public void Build_SkillsAtTheirCeilingComeLast()
     {
-        var steps = DailyPlanner.Build([Practice("Reading")], AllSkills, ["Grammar"], 15);
+        // When the planner only suggests Placement, the fallback written pillar avoids a ceiling-ready skill first.
+        var steps = DailyPlanner.Build([Placement()], AllSkills, ["Grammar"], 15);
 
-        Assert.Equal(["Reading", "Vocabulary", "Grammar"], steps.Select(s => s.Skill));
+        Assert.Equal(["Vocabulary", "Speaking", "Listening"], steps.Select(s => s.Skill));
     }
 
     [Fact]
-    public void Build_OneSkillToStudy_RepeatsItForALongerGoal()
+    public void Build_OneSkillToStudy_StillPairsWithSpeakingAndListening()
     {
         var steps = DailyPlanner.Build([Practice("Grammar", "tenses")], ["Grammar"], [], 15);
 
-        Assert.Equal(["Grammar", "Grammar", "Grammar"], steps.Select(s => s.Skill));
+        Assert.Equal(["Grammar", "Speaking", "Listening"], steps.Select(s => s.Skill));
         Assert.Equal("tenses", steps[0].DetailTag);
         Assert.Null(steps[1].DetailTag);
     }
@@ -72,7 +84,7 @@ public class DailyPlanTests
     {
         var steps = DailyPlanner.Build([Placement()], AllSkills, [], 10);
 
-        Assert.Equal(["Grammar", "Vocabulary"], steps.Select(s => s.Skill));
+        Assert.Equal(["Grammar", "Speaking"], steps.Select(s => s.Skill));
     }
 
     [Fact]
@@ -82,17 +94,22 @@ public class DailyPlanTests
     [Fact]
     public void Done_AFinishedSetOfTheSkillPaysTheStep_AnEarlyEndNeedsThreeAnswers()
     {
-        var steps = DailyPlanner.Build([Practice("Grammar")], AllSkills, [], 10);
+        var steps = DailyPlanner.Build([Practice("Grammar")], AllSkills, [], 15);
 
-        Assert.Equal([false, false], DailyPlanner.Done(steps, [new FinishedSet("Grammar", 2, 5)]));
-        Assert.Equal([true, false], DailyPlanner.Done(steps, [new FinishedSet("Grammar", 3, 5)]));
-        Assert.Equal([true, true], DailyPlanner.Done(steps, [new FinishedSet("Vocabulary", 5, 5), new FinishedSet("Grammar", 5, 5)]));
+        Assert.Equal([false, false, false], DailyPlanner.Done(steps, [new FinishedSet("Grammar", 2, 5)]));
+        Assert.Equal([true, false, false], DailyPlanner.Done(steps, [new FinishedSet("Grammar", 3, 5)]));
+        Assert.Equal([true, true, true], DailyPlanner.Done(steps,
+            [new FinishedSet("Listening", 1, 1), new FinishedSet("Speaking", 1, 1), new FinishedSet("Grammar", 5, 5)]));
     }
 
     [Fact]
     public void Done_ASkillInThePlanTwiceNeedsTwoSets()
     {
-        var steps = DailyPlanner.Build([Practice("Grammar")], ["Grammar"], [], 10);
+        DailyPlanStep[] steps =
+        [
+            new("Practice", "Grammar", null, "WeakestSkill"),
+            new("Practice", "Grammar", null, "KeepSharp"),
+        ];
 
         Assert.Equal([true, false], DailyPlanner.Done(steps, [new FinishedSet("Grammar", 5, 5)]));
         Assert.Equal([true, true], DailyPlanner.Done(steps, [new FinishedSet("Grammar", 5, 5), new FinishedSet("Grammar", 5, 5)]));
@@ -111,7 +128,7 @@ public class DailyPlanTests
         var bigger = DailyPlanner.Resize(current, fresh, 15);
         var smaller = DailyPlanner.Resize(current, fresh, 5);
 
-        Assert.Equal(["Vocabulary", "Grammar", "Reading"], bigger.Select(s => s.Skill));
+        Assert.Equal(["Vocabulary", "Speaking", "Listening"], bigger.Select(s => s.Skill));
         Assert.Equal(["Vocabulary"], smaller.Select(s => s.Skill));
     }
 
@@ -137,12 +154,12 @@ public class DailyPlanTests
         var second = await world.DailyPlan.Handle(new GetDailyPlanQuery(), CancellationToken.None);
 
         Assert.True(first.Ready);
-        Assert.Equal((new DateOnly(2026, 11, 27), 10, 2), (first.PlanDate, first.GoalMinutes, first.Steps.Count));
+        Assert.Equal((new DateOnly(2026, 11, 27), 15, 3), (first.PlanDate, first.GoalMinutes, first.Steps.Count));
         Assert.Equal(1, savesAfterFirst);
         Assert.Equal(savesAfterFirst, world.Saves);
         Assert.Equal(first.Steps.Select(s => s.Skill), second.Steps.Select(s => s.Skill));
         var stored = Assert.Single(world.Plans);
-        Assert.Equal((SelfStudyFixture.StudentId, 10), (stored.StudentId, stored.GoalMinutes));
+        Assert.Equal((SelfStudyFixture.StudentId, 15), (stored.StudentId, stored.GoalMinutes));
     }
 
     [Fact]
@@ -182,8 +199,9 @@ public class DailyPlanTests
     {
         var world = World();
         var plan = await world.DailyPlan.Handle(new GetDailyPlanQuery(), CancellationToken.None);
-        foreach (var step in plan.Steps)
-            world.AddSession(step.Skill, SelfStudyStatuses.Completed, answers: [true, true, true, true, true]);
+        world.AddSession(plan.Steps[0].Skill, SelfStudyStatuses.Completed, answers: [true, true, true, true, true]);
+        world.AddSpeakingSession(status: "Completed", daysAgo: 0);
+        world.AddListeningAttempt(totalQuestions: 4, daysAgo: 0);
 
         var done = await world.DailyPlan.Handle(new GetDailyPlanQuery(), CancellationToken.None);
 
@@ -193,12 +211,39 @@ public class DailyPlanTests
     }
 
     [Fact]
+    public async Task Get_SpeakingAndListeningCompletionsToday_MarkTheirStepsDone_YesterdayOrActiveDoesNot()
+    {
+        var world = World();
+        var plan = await world.DailyPlan.Handle(new GetDailyPlanQuery(), CancellationToken.None);
+        Assert.Equal(["Speaking", "Listening"], plan.Steps.Skip(1).Select(s => s.Skill));
+
+        // Active speaking call and yesterday's activities do not count toward today's plan.
+        world.AddSpeakingSession(status: "Active", daysAgo: 0);
+        world.AddSpeakingSession(status: "Completed", daysAgo: 1);
+        world.AddListeningAttempt(totalQuestions: 4, daysAgo: 1);
+        var beforeToday = await world.DailyPlan.Handle(new GetDailyPlanQuery(), CancellationToken.None);
+        Assert.Equal(0, beforeToday.DoneCount);
+
+        // Today's completed speaking call and listening attempt mark steps 2 and 3 done.
+        world.AddSpeakingSession(status: "Completed", daysAgo: 0);
+        world.AddListeningAttempt(totalQuestions: 4, daysAgo: 0);
+        var afterToday = await world.DailyPlan.Handle(new GetDailyPlanQuery(), CancellationToken.None);
+
+        Assert.Equal(2, afterToday.DoneCount);
+        Assert.False(afterToday.Steps[0].Done);
+        Assert.True(afterToday.Steps[1].Done);
+        Assert.True(afterToday.Steps[2].Done);
+        Assert.Equal(0, afterToday.NextStepIndex);
+    }
+
+    [Fact]
     public async Task Get_ASetStillOpenOrLeftWithoutAnswersDoesNotCount()
     {
         var world = World();
         var plan = await world.DailyPlan.Handle(new GetDailyPlanQuery(), CancellationToken.None);
         world.AddSession(plan.Steps[0].Skill, SelfStudyStatuses.Completed, answers: [true, null, null, null, null]);
-        world.AddSession(plan.Steps[1].Skill, SelfStudyStatuses.InProgress, answers: [true, true, true, true, true]);
+        world.AddSession(plan.Steps[0].Skill, SelfStudyStatuses.InProgress, answers: [true, true, true, true, true]);
+        world.AddSpeakingSession(status: "Active", daysAgo: 0);
 
         var read = await world.DailyPlan.Handle(new GetDailyPlanQuery(), CancellationToken.None);
 
@@ -248,12 +293,12 @@ public class DailyPlanTests
         var world = World();
         world.Plans.Add(new DailyStudyPlan
         {
-            Id = 1, StudentId = SelfStudyFixture.OtherStudentId, PlanDate = new DateOnly(2026, 11, 27), GoalMinutes = 15, StepsJson = "[]",
+            Id = 1, StudentId = SelfStudyFixture.OtherStudentId, PlanDate = new DateOnly(2026, 11, 27), GoalMinutes = 5, StepsJson = "[]",
         });
 
         var mine = await world.DailyPlan.Handle(new GetDailyPlanQuery(), CancellationToken.None);
 
-        Assert.Equal(10, mine.GoalMinutes);
+        Assert.Equal(15, mine.GoalMinutes);
         Assert.Equal(2, world.Plans.Count);
     }
 
@@ -261,7 +306,7 @@ public class DailyPlanTests
     public async Task SetGoal_AMidDayChangeKeepsTodaysSteps_AndAddsTheNewOnesAtTheEnd()
     {
         var world = World();
-        var before = await world.DailyPlan.Handle(new GetDailyPlanQuery(), CancellationToken.None);
+        var before = await world.DailyPlan.Handle(new SetDailyGoalCommand(10), CancellationToken.None);
 
         var bigger = await world.DailyPlan.Handle(new SetDailyGoalCommand(15), CancellationToken.None);
         var smaller = await world.DailyPlan.Handle(new SetDailyGoalCommand(5), CancellationToken.None);

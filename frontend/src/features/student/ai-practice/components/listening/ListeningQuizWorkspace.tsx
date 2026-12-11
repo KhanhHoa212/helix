@@ -304,9 +304,12 @@ export function ListeningQuizWorkspace({
   const save = useMutation({
     mutationFn: aiPracticeApi.submitListeningQuizAttempt,
     onSuccess: () => {
-      // A finished quiz counts as a study day on the Hub's streak / week.
+      // A finished quiz counts as a study day on the Hub's streak / week and ticks Listening in today's plan.
       void queryClient.invalidateQueries({
         queryKey: ["ai-practice", "context"],
+      });
+      void queryClient.invalidateQueries({
+        queryKey: ["self-study", "daily-plan"],
       });
       return queryClient.invalidateQueries({
         queryKey: ["ai-practice", "listening-quiz-results"],

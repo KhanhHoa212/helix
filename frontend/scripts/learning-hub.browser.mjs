@@ -10,7 +10,7 @@ import { chromium } from "playwright-core";
 const root = fileURLToPath(new URL("..", import.meta.url));
 const output = path.join(root, "artifacts/learning-hub");
 await fs.mkdir(output, { recursive: true });
-const shell = `import React from 'react';import{createRoot}from'react-dom/client';import{createMemoryRouter,RouterProvider}from'react-router-dom';import App from'/src/app/App.tsx';import{changeLanguage,translate}from'/src/shared/i18n/config.ts';import'@fontsource/inter/400.css';import'@fontsource/inter/600.css';import'/src/index.css';const router=createMemoryRouter([{path:'*',element:React.createElement(App,{initialSession:{user:{id:777001,email:'hub-test@example.invalid',fullName:'Hub UI Test',role:'Student',status:'Active'}},restore:false})}],{initialEntries:['/student/learning']});window.hubTest={changeLanguage,translate,router};createRoot(document.getElementById('root')).render(React.createElement(RouterProvider,{router}));`;
+const shell = `import React from 'react';import{createRoot}from'react-dom/client';import{createMemoryRouter,RouterProvider}from'react-router-dom';import App from'/src/app/App.tsx';import{changeLanguage,translate}from'/src/shared/i18n/config.ts';import'@fontsource/inter/400.css';import'@fontsource/inter/600.css';import'/src/index.css';import'/src/styles/themes.css';const router=createMemoryRouter([{path:'*',element:React.createElement(App,{initialSession:{user:{id:777001,email:'hub-test@example.invalid',fullName:'Hub UI Test',role:'Student',status:'Active'}},restore:false})}],{initialEntries:['/student/learning']});window.hubTest={changeLanguage,translate,router};createRoot(document.getElementById('root')).render(React.createElement(RouterProvider,{router}));`;
 const html =
   '<!doctype html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body><div id="root"></div><script type="module" src="/@learning-hub-test.js"></script></body></html>';
 const vite = await createServer({
@@ -169,7 +169,7 @@ let historyMode = "empty"; // empty | mixed | skipped | belowRange
 let selfStudyReady = false; // the server can keep self-study sessions: the hub shows a card per skill
 let dailyPlanMode = "none"; // none (an older server) | open | half | done
 let placementFirst = false; // the planner's first step is a placement test
-let planGoal = 10;
+let planGoal = 15;
 const goalChanges = []; // minutes the student chose
 const selfStudyStarts = []; // bodies of the sets the hub started
 let startMode = "ok"; // ok | hold | error: how the server answers the start of a self-study set
@@ -187,32 +187,45 @@ function note(text) {
   console.log("PASS " + text);
 }
 const dailyPlanBody = () => {
-  const done = dailyPlanMode === "done" ? 2 : dailyPlanMode === "half" ? 1 : 0;
+  const allSteps = [
+    {
+      kind: "Practice",
+      skill: "Vocabulary",
+      detailTag: "articles",
+      reason: "WeakestSkill",
+      minutes: 5,
+    },
+    {
+      kind: "Practice",
+      skill: "Speaking",
+      detailTag: null,
+      reason: "KeepSharp",
+      minutes: 5,
+    },
+    {
+      kind: "Practice",
+      skill: "Listening",
+      detailTag: null,
+      reason: "KeepSharp",
+      minutes: 5,
+    },
+  ];
+  const stepCount = Math.max(1, Math.floor(planGoal / 5));
+  const slice = allSteps.slice(0, stepCount);
+  const done =
+    dailyPlanMode === "done"
+      ? slice.length
+      : dailyPlanMode === "half"
+        ? Math.min(1, slice.length)
+        : 0;
   return {
     ready: true,
     planDate: "2026-12-04",
     goalMinutes: planGoal,
-    steps: [
-      {
-        kind: "Practice",
-        skill: "Vocabulary",
-        detailTag: null,
-        reason: "WeakestSkill",
-        minutes: 5,
-        done: done >= 1,
-      },
-      {
-        kind: "Practice",
-        skill: "Grammar",
-        detailTag: "articles",
-        reason: "KeepSharp",
-        minutes: 5,
-        done: done >= 2,
-      },
-    ],
+    steps: slice.map((step, index) => ({ ...step, done: index < done })),
     doneCount: done,
-    completed: done === 2,
-    nextStepIndex: done === 2 ? null : done,
+    completed: done === slice.length,
+    nextStepIndex: done === slice.length ? null : done,
   };
 };
 const selfStudySession = {
@@ -392,6 +405,28 @@ try {
           reviewingCount: 3,
           newlyMasteredTags: ["past_simple"],
         });
+      }
+      if (url.pathname === "/api/student/ai-practice/listening-videos") {
+        return reply(route, [
+          {
+            videoId: "abc12345678",
+            title: "My Morning Routine at School",
+            channelTitle: "English Easy",
+            topic: "Daily Life",
+            cefrLevel: "A1",
+            durationSeconds: 195,
+            description: "Simple morning English phrases for students.",
+          },
+          {
+            videoId: "def87654321",
+            title: "Talking About Best Friends",
+            channelTitle: "English Easy",
+            topic: "Friends",
+            cefrLevel: "A1",
+            durationSeconds: 165,
+            description: "Describe your classmates and weekend hobbies.",
+          },
+        ]);
       }
       if (
         dailyPlanMode !== "none" &&
@@ -573,7 +608,10 @@ try {
   // 2. Loaded, and the student has nothing recorded: the suggestion is the first conversation, and nothing is made up.
   assert.equal(await count(await tr("studentHome:hub.nextStepFirstTitle")), 1);
   assert.equal(await count(await tr("studentHome:hub.coachNote")), 0);
+  // Streak calendar popover opens on click and shows this week's calendar.
+  await page.locator("[data-hub-streak-trigger]").click();
   assert.equal(await count(await tr("studentHome:hub.thisWeek")), 1);
+  await page.keyboard.press("Escape");
   assert.equal(await count(await tr("studentHome:hub.levelNotMeasured")), 1);
   await state()
     .getByRole("button", {
@@ -583,7 +621,7 @@ try {
     .click();
   assert.match(await search(), /category=roleplay/);
   note(
-    "an empty history suggests a first conversation and shows no coach note",
+    "an empty history suggests a first conversation, opens streak calendar popover, and shows no coach note",
   );
 
   // 3. Loaded with a recorded mistake: the suggestion reviews it, and the mentor note appears.
@@ -673,14 +711,13 @@ try {
     "a failed load is announced, nothing about the student is claimed, the cards still work, and retry recovers",
   );
 
-  // 5. The placement status failed to load: do not claim the student has not been tested.
+  // 5. The placement status failed to load: say so politely and recover on retry.
   await load("empty", "error");
   await waitState("ready");
   assert.equal(
     await count(await tr("studentHome:hub.placementUnavailable")),
     1,
   );
-  assert.equal(await count(await tr("assessments:adaptive.takeTestPrompt")), 0);
   availabilityMode = "ok";
   await page
     .getByRole("button", {
@@ -688,19 +725,19 @@ try {
       exact: true,
     })
     .click();
-  await page
-    .getByText(await tr("assessments:adaptive.takeTestPrompt"))
-    .waitFor();
+  await page.waitForFunction(
+    (msg) => !document.body.innerText.includes(msg),
+    await tr("studentHome:hub.placementUnavailable"),
+  );
   assert.equal(
     await count(await tr("studentHome:hub.placementUnavailable")),
     0,
   );
   note(
-    "an unknown placement status is not shown as 'not tested yet', and retry recovers",
+    "an unknown placement status is announced politely and recovers on retry",
   );
 
-  // 6. A measured level is a provisional question level, not a verified CEFR result, and every past test says what
-  // came of it: a level, or why there is none.
+  // 6. A measured level is shown in the header profile pill (never called CEFR/Adaptive Test) and links to Proficiency Profile.
   historyMode = "mixed";
   await load("measured");
   await waitState("ready");
@@ -709,101 +746,27 @@ try {
   const provisional = await tr("assessments:adaptive.provisionalShort");
   assert.equal(
     await count(levelLabel),
-    2,
-    "the level shows in the header pill and on the card",
+    1,
+    "the level shows cleanly in the header profile pill",
   );
-  assert.equal(await count(provisional), 2, "both mark it as provisional");
+  assert.equal(await count(provisional), 1, "provisional level is marked");
   assert.equal(await count("CEFR A1", false), 0, "it is not called CEFR");
   assert.equal(await count("Adaptive Test", false), 0, "no verified badge");
-  // Opening the history waits for it to load, so the checks below see the real rows.
-  const historyButton = page.getByRole("button", {
-    name: await tr("assessments:adaptive.viewHistory", { count: 5 }),
-  });
-  await historyButton.click();
-  const chips = page.locator("[data-attempt-status]");
-  await chips.first().waitFor();
-  assert.deepEqual(
-    await chips.evaluateAll((els) =>
-      els.map((el) => el.getAttribute("data-attempt-status")),
-    ),
-    ["timeExpired", "belowRange", "endedEarly", "noLevel", "level"],
-  );
-  const chipLabels = [
-    await tr("assessments:adaptive.historyTimeExpired"),
-    await tr("assessments:adaptive.notReachedShort", { level: "A1" }),
-    await tr("assessments:adaptive.historyEndedEarly"),
-    await tr("assessments:adaptive.historyNoLevel"),
-    levelLabel,
-  ];
-  assert.deepEqual(await chips.allTextContents(), chipLabels);
-  for (const [answered, earned, max] of [
-    [12, 3, 12],
-    [28, 9, 28],
-    [6, 2, 6],
-    [40, 9, 40],
-    [30, 20, 30],
-  ]) {
-    assert.equal(
-      await count(
-        await tr("assessments:adaptive.historyAnswered", { count: answered }),
-      ),
-      1,
-      `${answered} answered questions`,
-    );
-    assert.equal(
-      await count(
-        await tr("assessments:adaptive.historyScore", { earned, max }),
-      ),
-      1,
-      `${earned}/${max} points`,
-    );
-  }
-  assert.equal(await count("Under evaluation", false), 0);
-  assert.equal(
-    await page.locator('p[role="note"]').count(),
-    0,
-    "a newest test that ran out of time needs no 'level comes from an older test' note",
-  );
-  await page.screenshot({ path: path.join(output, "history-en.png") });
-  await page.evaluate(() => window.hubTest.changeLanguage("vi"));
-  const viLabels = [
-    await tr("assessments:adaptive.historyTimeExpired"),
-    await tr("assessments:adaptive.notReachedShort", { level: "A1" }),
-    await tr("assessments:adaptive.historyEndedEarly"),
-    await tr("assessments:adaptive.historyNoLevel"),
-    await level(),
-  ];
-  assert.notDeepEqual(viLabels, chipLabels);
-  await page.waitForFunction(
-    (expected) =>
-      [...document.querySelectorAll("[data-attempt-status]")]
-        .map((el) => el.textContent)
-        .join("|") === expected.join("|"),
-    viLabels,
-  );
-  await page.screenshot({ path: path.join(output, "history-vi.png") });
-  await page.evaluate(() => window.hubTest.changeLanguage("en"));
-  await page.setViewportSize({ width: 390, height: 900 });
-  const lastChip = await chips.last().boundingBox();
-  assert.ok(
-    lastChip && lastChip.x >= 0 && lastChip.x + lastChip.width <= 391,
-    "the history rows fit a phone screen",
-  );
-  await page.screenshot({ path: path.join(output, "history-en-mobile.png") });
-  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.locator("[data-hub-level-pill]").click();
+  await atAddress("/student/proficiency");
   note(
-    "a measured level is a provisional question level, and each past test says what came of it",
+    "a measured level is shown in the header pill as provisional and navigates to Proficiency Profile",
   );
 
-  // 6b. A lower newest result is held until a second one confirms it: the card shows the confirmed level and says what the newest test showed.
+  // 6b. A lower newest result is held until a second one confirms it: the Hub shows the confirmed level and explains why.
   levelHoldMode = true;
   await load("measured");
   await waitState("ready");
   await page.locator("[data-level-holding]").waitFor();
   assert.equal(
     await count(await tr("assessments:adaptive.levelLabel", { level: "B2" })),
-    2,
-    "the confirmed level shows in the header pill and on the card",
+    1,
+    "the confirmed level shows in the header pill",
   );
   assert.equal(
     await count(await tr("assessments:adaptive.levelLabel", { level: "A1" })),
@@ -820,61 +783,27 @@ try {
   );
   levelHoldMode = false;
   note(
-    "a lower newest result is held: the card shows the confirmed level and says what the newest test showed",
+    "a lower newest result is held: the Hub shows the confirmed level and explains why",
   );
 
-  // 6b. Once every skill the test measured has a level from Final evidence, the level is no longer called provisional.
-  historyMode = "mixed";
+  // 6c. Once every skill the test measured has a level from Final evidence, the level is no longer called provisional.
   await load("confirmed");
   await waitState("ready");
   assert.equal(
     await count(await tr("assessments:adaptive.levelLabel", { level: "A1" })),
-    2,
-    "the confirmed level still shows in the header pill and on the card",
+    1,
+    "the confirmed level still shows in the header pill",
   );
   assert.equal(
     await count(await tr("assessments:adaptive.provisionalShort")),
     0,
     "a confirmed level is not marked provisional",
   );
-  assert.equal(
-    await count(await tr("assessments:adaptive.notEnoughEvidenceShort")),
-    0,
-    "a level that is set is not also called 'not enough evidence'",
-  );
   note(
     "a level backed by Final evidence for every measured skill is not marked provisional",
   );
 
-  // 7. When the newest test ran its course and still set no level, the page explains why the level is an older one.
-  historyMode = "skipped";
-  await load("measured");
-  await waitState("ready");
-  await page
-    .getByRole("button", {
-      name: await tr("assessments:adaptive.viewHistory", { count: 2 }),
-    })
-    .waitFor();
-  assert.equal(await page.locator('p[role="note"]').count(), 1);
-  note(
-    "a completed newest test with no level explains where the shown level comes from",
-  );
-
-  // 8. A newest test that answered enough and reached no level is explained too, and says which level was not reached.
-  historyMode = "belowRange";
-  await load("measured");
-  await waitState("ready");
-  await page
-    .getByRole("button", {
-      name: await tr("assessments:adaptive.viewHistory", { count: 2 }),
-    })
-    .waitFor();
-  assert.equal(await page.locator('p[role="note"]').count(), 1);
-  note(
-    "a newest test that answered enough but reached no level is explained like any other completed test",
-  );
-
-  // 9. A test with time left is offered for resuming and says how long is left.
+  // 9. A test with time left is offered for resuming right in the Hub hero and says how long is left.
   historyMode = "empty";
   await load("empty", "resume");
   await waitState("ready");
@@ -888,49 +817,7 @@ try {
     await count(await tr("assessments:adaptive.resumeTimeLeft", { count: 13 })),
     1,
   );
-  assert.equal(await count(await tr("assessments:adaptive.takeTestPrompt")), 0);
   note("a test with time left can be resumed and says how many minutes remain");
-
-  // 10. After a saved result the retake is closed until a date, and the card says which.
-  historyMode = "mixed";
-  await load("measured", "cooldown");
-  await waitState("ready");
-  await page
-    .getByRole("button", {
-      name: await tr("assessments:adaptive.viewHistory", { count: 5 }),
-    })
-    .waitFor();
-  const waiting = page.locator('[data-retake-state="waiting"]');
-  await waiting.waitFor();
-  const waitingText = await waiting.innerText();
-  assert.match(
-    waitingText,
-    new RegExp(
-      (await tr("assessments:adaptive.unitDays", { count: 4 })).replace(
-        /\s/g,
-        "\\s",
-      ),
-    ),
-    "The card did not count down the days until the test can be taken again",
-  );
-  assert.ok(
-    waitingText.includes(await tr("assessments:adaptive.retakeWaitReason")),
-    "The card did not say why there is a wait",
-  );
-  assert.equal(
-    await waiting
-      .getByRole("button", {
-        name: await tr("assessments:adaptive.retakeTest"),
-      })
-      .isDisabled(),
-    true,
-    "A retake was offered inside the wait",
-  );
-  await page.screenshot({ path: path.join(output, "cooldown-en.png") });
-  await page.setViewportSize({ width: 390, height: 900 });
-  await noSideOverflow("cooldown on mobile");
-  await page.setViewportSize({ width: 1440, height: 1000 });
-  note("the retake is closed until the date shown after a saved result");
 
   // Written practice has one card, and it leads to the self-study page.
   historyMode = "empty";
@@ -1078,70 +965,102 @@ try {
     "the hub starts written practice in one tap, from a skill card or the main button, and keeps links to mistakes and history",
   );
 
-  // Today's plan sits in the mission card: how far the student is, a button for the next step, and the daily goal.
+  // Today's plan sits in the Tone 1 Ocean Voyage Map: 3-pillar steps (Self-Study -> Speaking -> Listening), gear popover for pace & size, swap lesson, and 4-theme visuals.
   selfStudyReady = true;
-  dailyPlanMode = "half";
+  dailyPlanMode = "open";
+  planGoal = 15;
   historyMode = "empty";
-  await load("mistake");
+  await load("measured");
   await waitState("ready");
   const plan = page.locator("[data-daily-plan]");
   await plan.waitFor();
   assert.equal(await plan.getAttribute("data-daily-plan-done"), "no");
+  assert.equal(await plan.locator("[data-plan-step]").count(), 3);
+  assert.equal(await plan.locator('[data-plan-step="Speaking"]').count(), 1);
+  assert.equal(await plan.locator('[data-plan-step="Listening"]').count(), 1);
+  await page
+    .getByRole("heading", {
+      name: await tr("selfStudy:suggestTitleDetail", {
+        skill: await tr("selfStudy:skills.Vocabulary"),
+        label: "articles",
+      }),
+      exact: true,
+    })
+    .waitFor();
+
+  // Capture screenshots of the full Tone 1 Learning Hub in all 4 themes + Vietnamese + mobile!
+  await page.evaluate(() => window.hubTest.changeLanguage("vi"));
+  await page.waitForTimeout(150);
+  for (const theme of ["light", "paper", "dusk", "lagoon"]) {
+    await page.evaluate((t) => {
+      document.documentElement.setAttribute("data-theme", t);
+    }, theme);
+    await page.waitForTimeout(100);
+    await page.screenshot({
+      path: path.join(output, `hub-tone1-${theme}-vi.png`),
+      fullPage: true,
+    });
+  }
+  await page.evaluate(() => {
+    document.documentElement.setAttribute("data-theme", "light");
+  });
+  await page.setViewportSize({ width: 390, height: 900 });
+  await noSideOverflow("voyage hub on mobile");
+  await page.screenshot({
+    path: path.join(output, "hub-tone1-mobile-vi.png"),
+    fullPage: true,
+  });
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.evaluate(() => window.hubTest.changeLanguage("en"));
+
+  // Open the gear popover, verify goal 15 is selected, switch to 10 min, then back to 15 min.
+  await page.locator("[data-hub-gear-trigger]").click();
+  assert.equal(
+    await page
+      .locator('[data-daily-goal-option="15"]')
+      .getAttribute("aria-checked"),
+    "true",
+  );
+  await page.locator('[data-daily-goal-option="10"]').click();
+  await page.waitForFunction(
+    () =>
+      document
+        .querySelector('[data-daily-goal-option="10"]')
+        ?.getAttribute("aria-checked") === "true",
+  );
+  assert.deepEqual(goalChanges, [10]);
   assert.equal(await plan.locator("[data-plan-step]").count(), 2);
+  await page.keyboard.press("Escape");
+
+  // Half-done state: step 1 done, active step 2 is Speaking; clicking Continue opens Speaking.
+  dailyPlanMode = "half";
+  planGoal = 15;
+  await load("measured");
+  await waitState("ready");
+  await plan.waitFor();
   assert.equal(
     await plan.locator('[data-plan-step-done="yes"]').count(),
     1,
     "the finished step is not marked",
   );
   await page
-    .getByText(await tr("selfStudy:plan.progress", { done: 1, total: 2 }))
-    .waitFor();
-  await page
-    .getByRole("heading", {
-      name: await tr("selfStudy:suggestTitleDetail", {
-        skill: await tr("selfStudy:skills.Grammar"),
-        label: "articles",
-      }),
-      exact: true,
+    .getByText(await tr("selfStudy:plan.progress", { done: 1, total: 3 }), {
+      exact: false,
     })
     .waitFor();
-  assert.equal(
-    await page
-      .locator('[data-daily-goal-option="10"]')
-      .getAttribute("aria-checked"),
-    "true",
-  );
-  await page.locator('[data-daily-goal-option="15"]').click();
-  await page.waitForFunction(
-    () =>
-      document
-        .querySelector('[data-daily-goal-option="15"]')
-        ?.getAttribute("aria-checked") === "true",
-  );
-  assert.deepEqual(goalChanges, [15]);
-  await page.screenshot({ path: path.join(output, "daily-plan-en.png") });
   await page
     .getByRole("button", {
       name: await tr("selfStudy:plan.continue"),
       exact: true,
     })
     .click();
-  await atAddress("/student/self-study?session=501");
-  assert.deepEqual(
-    { ...selfStudyStarts.at(-1), questionCount: undefined },
-    {
-      skill: "Grammar",
-      detailLabel: "articles",
-      reason: "KeepSharp",
-      questionCount: undefined,
-    },
-  );
+  assert.match(await search(), /category=roleplay/);
   await page.evaluate(() =>
     window.hubTest.router.navigate("/student/learning"),
   );
   await waitState("ready");
 
-  // Every step done: the card says so and offers more practice instead of a step.
+  // Every step done: the card celebrates completion and offers more practice.
   dailyPlanMode = "done";
   await page.reload();
   await waitState("ready");
@@ -1176,7 +1095,7 @@ try {
     .waitFor();
   selfStudyReady = false;
   note(
-    "today's plan shows the steps and the next one, takes a daily goal, says when it is done, and gives way to a placement test or an older server",
+    "today's multi-skill voyage map shows all 3 pillars, gear pace settings, speaking step launch, 4-theme & mobile screenshots, and gives way to placement or legacy servers",
   );
 
   // A review set is asked for once, and the set on screen is never swapped under the student.

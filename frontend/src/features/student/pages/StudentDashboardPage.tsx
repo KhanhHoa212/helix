@@ -11,6 +11,7 @@ import { assignmentsApi } from "@/features/assignments/api/assignmentsApi";
 import { aiPracticeApi } from "@/features/student/ai-practice/api/aiPracticeApi";
 import { dictationPracticeApi } from "@/features/student/dictation-practice/api/dictationPracticeApi";
 import { selfStudyApi } from "@/features/student/self-study/api/selfStudyApi";
+import { isSelfStudySkill } from "@/features/student/self-study/types";
 import { VOCAB_KEY, vocabApi } from "@/features/student/vocab/vocabApi";
 import type { Session } from "@/features/sessions/types";
 import type { Assignment } from "@/features/assignments/types";
@@ -262,14 +263,20 @@ export default function StudentDashboardPage() {
       allVocabLessons[0] ??
       null;
 
-    const planNextStep =
-      dailyPlan && dailyPlan.steps.length > 0
-        ? (dailyPlan.steps[dailyPlan.nextStepIndex ?? 0] ?? dailyPlan.steps[0])
-        : null;
+    const selfStudyStep =
+      dailyPlan?.steps.find((step) => isSelfStudySkill(step.skill)) ?? null;
+    const speakingStep =
+      dailyPlan?.steps.find((step) => step.skill === "Speaking") ?? null;
+    const listeningStep =
+      dailyPlan?.steps.find((step) => step.skill === "Listening") ?? null;
     const selfStudyDone = Boolean(
-      dailyPlan && (dailyPlan.completed || dailyPlan.doneCount > 0),
+      dailyPlan &&
+        (dailyPlan.steps.some(
+          (step) => isSelfStudySkill(step.skill) && step.done,
+        ) ||
+          (dailyPlan.steps.length === 0 && dailyPlan.completed)),
     );
-    const targetSkill = planNextStep?.skill ?? null;
+    const targetSkill = selfStudyStep?.skill ?? null;
     const levelTag = currentLevel ?? "";
     const skillTitle =
       targetSkill === "Grammar" && levelTag
@@ -282,16 +289,18 @@ export default function StudentDashboardPage() {
               ? t("dailyQuest.skillFallback", { level: levelTag })
               : t("dailyQuest.skillDefault");
 
-    const aiDoneToday = Boolean(
-      aiContext?.weeklyActiveDays?.includes(todayWeekdayIdx),
-    );
-    const listeningDoneToday = Boolean(
-      listeningResults?.some(
-        (item) =>
-          item.lastAttemptAt &&
-          vnDateKey(Date.parse(item.lastAttemptAt)) === today,
-      ),
-    );
+    const aiDoneToday = speakingStep
+      ? speakingStep.done
+      : Boolean(aiContext?.weeklyActiveDays?.includes(todayWeekdayIdx));
+    const listeningDoneToday =
+      Boolean(listeningStep?.done) ||
+      Boolean(
+        listeningResults?.some(
+          (item) =>
+            item.lastAttemptAt &&
+            vnDateKey(Date.parse(item.lastAttemptAt)) === today,
+        ),
+      );
     const gamesDoneToday =
       Boolean(
         dictationHistory?.items?.some(
@@ -327,7 +336,7 @@ export default function StudentDashboardPage() {
         icon: "skill",
         title: skillTitle,
         hint: t("dailyQuest.skillMinutes", {
-          count: planNextStep?.minutes ?? 5,
+          count: selfStudyStep?.minutes ?? 5,
         }),
         done: selfStudyDone,
         to: "/student/self-study",

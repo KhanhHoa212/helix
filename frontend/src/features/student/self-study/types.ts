@@ -230,9 +230,15 @@ export interface StartSelfStudyInput {
 export const DAILY_GOALS = [5, 10, 15] as const;
 export type DailyGoalMinutes = (typeof DAILY_GOALS)[number];
 
+/** A daily plan step can target a written self-study skill, AI Speaking, or Listening video. */
+export type DailyPlanSkill = SelfStudySkill | "Speaking" | "Listening";
+
+export const isSelfStudySkill = (skill: string): skill is SelfStudySkill =>
+  skill === "Grammar" || skill === "Vocabulary" || skill === "Reading";
+
 export interface DailyPlanStep {
   kind: "Practice" | "Warmup";
-  skill: SelfStudySkill;
+  skill: DailyPlanSkill;
   detailTag?: string | null;
   reason: SelfStudyRecommendationReason;
   minutes: number;

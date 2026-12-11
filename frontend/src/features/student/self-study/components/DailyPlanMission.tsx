@@ -3,13 +3,19 @@ import {
   Check,
   CheckCircle2,
   Clock,
+  Headphones,
   Loader2,
+  Mic,
   Tag,
 } from "lucide-react";
 import { DolphinMascot } from "@/components/common/DolphinMascot";
 import { cn } from "@/shared/utils/cn";
 import { useTranslation } from "@/shared/i18n";
-import type { DailyPlan, DailyPlanStep } from "../types";
+import {
+  isSelfStudySkill,
+  type DailyPlan,
+  type DailyPlanStep,
+} from "../types";
 import { SELF_STUDY_SKILL_THEMES } from "../levelProgressVisual";
 import { DailyGoalPicker } from "./DailyGoalPicker";
 import { SELF_STUDY_SKILL_ICONS } from "./PracticeStage";
@@ -149,8 +155,22 @@ export function DailyPlanMission({
             className="flex flex-wrap items-center gap-1.5 pt-1"
           >
             {plan.steps.map((step, index) => {
-              const Icon = SELF_STUDY_SKILL_ICONS[step.skill];
-              const theme = SELF_STUDY_SKILL_THEMES[step.skill];
+              const Icon = isSelfStudySkill(step.skill)
+                ? SELF_STUDY_SKILL_ICONS[step.skill]
+                : step.skill === "Speaking"
+                  ? Mic
+                  : Headphones;
+              const theme = isSelfStudySkill(step.skill)
+                ? SELF_STUDY_SKILL_THEMES[step.skill]
+                : step.skill === "Speaking"
+                  ? {
+                      iconBg: "bg-sky-50/90",
+                      iconText: "text-sky-600",
+                    }
+                  : {
+                      iconBg: "bg-teal-50/90",
+                      iconText: "text-teal-600",
+                    };
               const current = index === plan.nextStepIndex;
               const nodeContent = (
                 <>

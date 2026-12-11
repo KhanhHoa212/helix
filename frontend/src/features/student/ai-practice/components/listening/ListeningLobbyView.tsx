@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowRight, Loader2, Play, Search, X } from "lucide-react";
 import { Button } from "@/components/ui";
@@ -27,6 +27,9 @@ interface ListeningLobbyViewProps {
     quiz: ListeningQuiz,
     resume: { answers: Record<string, ListeningAnswer>; index: number } | null,
   ) => void;
+  /** Optional video id passed from the Hub's 1-tap card to start/resume immediately. */
+  autoStartVideoId?: string | null;
+  onAutoStartConsumed?: () => void;
 }
 
 const LEVELS = ["All", "A1", "A2", "B1", "B2", "C1"] as const;
@@ -210,7 +213,11 @@ function VideoCard({
   );
 }
 
-export function ListeningLobbyView({ onOpen }: ListeningLobbyViewProps) {
+export function ListeningLobbyView({
+  onOpen,
+  autoStartVideoId = null,
+  onAutoStartConsumed,
+}: ListeningLobbyViewProps) {
   const queryClient = useQueryClient();
   const userId = useAuth().user?.id;
   const library = useQuery({
@@ -360,6 +367,22 @@ export function ListeningLobbyView({ onOpen }: ListeningLobbyViewProps) {
   };
 
   const busy = loadingId !== null;
+  const autoStartedRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!autoStartVideoId || allVideos.length === 0) return;
+    if (autoStartedRef.current === autoStartVideoId) return;
+    if (!allVideos.some((v) => v.videoId === autoStartVideoId)) return;
+    autoStartedRef.current = autoStartVideoId;
+    onAutoStartConsumed?.();
+    let cancelled = false;
+    void Promise.resolve().then(() => {
+      if (!cancelled) void openVideo(autoStartVideoId);
+    });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoStartVideoId, allVideos.length]);
   const levelCount = (item: (typeof LEVELS)[number]) =>
     item === "All"
       ? allVideos.length

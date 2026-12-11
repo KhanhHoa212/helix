@@ -1,7 +1,16 @@
 import type { ListeningQuiz } from "../../types/listening";
 
-/** The first choice, and a second one only when the first was wrong. */
-export type ListeningAnswer = { first: number; second?: number };
+/**
+ * One try at a question: the option chosen (multiple choice, word choice), the options in the order the student put
+ * them (order), or the words typed, one per gap or the whole sentence (gap fill, dictation).
+ */
+export type ListeningResponse = number | number[] | string[];
+
+/** The first try, and a second one only when the first was wrong. */
+export type ListeningAnswer = {
+  first: ListeningResponse;
+  second?: ListeningResponse;
+};
 
 /** Where a student stopped in a quiz they have not finished. */
 export interface ListeningProgress {

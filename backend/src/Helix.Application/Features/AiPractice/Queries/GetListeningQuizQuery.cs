@@ -49,15 +49,48 @@ public static class ListeningQuizRules
     public const int MinSentences = 5;
     public const int MinValidQuestions = 3;
 
+    /// <summary>Four options about what the speaker means; one is right.</summary>
     public const string MultipleChoice = "multiple_choice";
-    public const string TrueFalse = "true_false";
+    /// <summary>Which of four words that sound alike the speaker said, in the sentence just heard with that word blanked.</summary>
+    public const string WordChoice = "word_choice";
+    /// <summary>The sentence just heard with one or two words blanked: the student types them.</summary>
+    public const string GapFill = "gap_fill";
+    /// <summary>The student types the whole short sentence just heard.</summary>
+    public const string Dictation = "dictation";
+    /// <summary>Three things the speaker just said, shuffled: the student puts them in the order they were said.</summary>
+    public const string Order = "order";
+    /// <summary>
+    /// No longer written: with a second try, the one option left was always the answer. Quizzes and answer keys written
+    /// before may still have it (they are graded without a second try).
+    /// </summary>
+    public const string LegacyTrueFalse = "true_false";
+
+    /// <summary>Kinds where the student chooses one option (null: a key written before there were other kinds).</summary>
+    public static bool IsChoice(string? kind) => kind is null or MultipleChoice or WordChoice or LegacyTrueFalse;
 
     private const int MaxQuestionLength = 300;
     private const int MaxOptionLength = 150;
     private const int MaxExplanationLength = 600;
 
+    /// <summary>A word-choice option is a word or a short phrase.</summary>
+    private const int MaxWordOptionLength = 40;
+    private const int MaxWordOptionWords = 3;
+
+    /// <summary>At most this many words are blanked in a gap-fill sentence.</summary>
+    public const int MaxGaps = 2;
+    /// <summary>A gap-fill or dictation sentence has at least this many words (a sentence, not a fragment).</summary>
+    public const int MinSentenceWords = 4;
+    /// <summary>A dictation sentence is short enough to hold in mind and type.</summary>
+    public const int MaxDictationWords = 15;
+    /// <summary>An order question has this many items, one per evidence sentence.</summary>
+    public const int OrderItems = 3;
+
+    /// <summary>What stands in the gap text for a missing word.</summary>
+    public const string Blank = "_____";
+
     /// <summary>At most this many questions of the last try are sent back to be avoided.</summary>
     public const int MaxPreviousQuestions = 10;
+    private const int LabelEvidenceLength = 200;
 
     public const int MinQuestions = 3;
     public const int MaxQuestions = 8;
@@ -129,6 +162,22 @@ public static class ListeningQuizRules
     }
 
     /// <summary>
+    /// How a question is listed among "the student's last try", which is sent back to the AI on the next start and used
+    /// to drop a repeat. A multiple-choice question is its own wording; the other kinds have a fixed wording, so they are
+    /// told apart by the sentence they are about. The browser builds the same label (listeningAnswers.ts).
+    /// </summary>
+    public static string PreviousLabel(ListeningQuizQuestionDto q) => q.Kind switch
+    {
+        WordChoice => $"Which word was said in \"{Clip(q.EvidenceText)}\"",
+        GapFill => $"Missing words in \"{Clip(q.EvidenceText)}\"",
+        Dictation => $"Dictation of \"{Clip(q.EvidenceText)}\"",
+        Order => $"Order of \"{Clip(q.EvidenceText)}\"",
+        _ => q.Question
+    };
+
+    private static string Clip(string text) => text.Length <= LabelEvidenceLength ? text : text[..LabelEvidenceLength];
+
+    /// <summary>
     /// True for text with letters only Vietnamese uses (đ, ă, â-with-tone, ơ, ư and the tone-marked vowels of the
     /// Latin Extended Additional block). English, even with a borrowed "café", has none of them.
     /// </summary>
@@ -143,19 +192,30 @@ public static class ListeningQuizRules
     public static int WordCount(string text) =>
         text.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length;
 
+    /// <summary>What a kind adds to the question, before the evidence it shares with every kind is attached.</summary>
+    private sealed record Built(
+        string Kind,
+        string Question,
+        IReadOnlyList<string> Options,
+        int CorrectIndex,
+        string? GapText = null,
+        IReadOnlyList<string>? Answers = null,
+        IReadOnlyList<int>? CorrectOrder = null);
+
     /// <summary>
-    /// Keeps only questions that can be trusted: a known kind, the right number of distinct options,
-    /// an answer inside the options, and evidence that is a real sentence of the covered transcript.
-    /// The video stops for each question right after its evidence, so questions are put in video
-    /// order and each sentence is used once (two questions on one sentence would stop it twice in a row).
-    /// Multiple-choice options are shuffled (the AI tends to put the answer first) in a way that is
-    /// the same every time for a video.
+    /// Keeps only questions that can be trusted: a known kind built exactly as that kind needs (see the builders below),
+    /// an explanation, nothing in Vietnamese, and evidence that is real consecutive sentences of the covered transcript.
+    /// The video stops for each question right after its evidence, so questions are put in video order and each sentence
+    /// is used once (two questions on one sentence would stop it twice in a row). Options are shuffled (the AI tends to
+    /// put the answer first) in a way that is the same every time for a video. True/false is no longer accepted.
     /// </summary>
+    /// <param name="allowDictation">False for automatic captions: their words cannot be trusted enough to grade typing against.</param>
     public static IReadOnlyList<ListeningQuizQuestionDto> Check(
         IEnumerable<GeneratedListeningQuestion>? generated,
         IReadOnlyList<TranscriptSentenceDto> covered,
         string videoId,
-        int maxQuestions)
+        int maxQuestions,
+        bool allowDictation = true)
     {
         var byId = covered.ToDictionary(s => s.Id, StringComparer.OrdinalIgnoreCase);
         var seenQuestions = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -167,61 +227,213 @@ public static class ListeningQuizRules
             if (result.Count >= maxQuestions) break;
             if (q is null) continue;
 
-            var question = q.Question?.Trim() ?? string.Empty;
+            var kind = q.Kind?.Trim().ToLowerInvariant();
             var explanation = q.Explanation?.Trim() ?? string.Empty;
-            if (question.Length is 0 or > MaxQuestionLength) continue;
             if (explanation.Length is 0 or > MaxExplanationLength) continue;
-            // This is English listening practice: a question or option the AI wrote in Vietnamese is useless. Checked
-            // before the duplicate check, so a rejected question does not hide a good one with the same wording.
-            if (LooksVietnamese(question) || (q.Options ?? []).Any(LooksVietnamese)) continue;
-            if (!seenQuestions.Add(question)) continue;
+            var options = (q.Options ?? []).Select(o => o?.Trim() ?? string.Empty).ToList();
+            // This is English listening practice: a question, option or word the AI wrote in Vietnamese is useless.
+            if (LooksVietnamese(q.Question) || options.Any(LooksVietnamese) || (q.AnswerWords ?? []).Any(LooksVietnamese))
+                continue;
             var window = EvidenceWindow(q.EvidenceSentenceIds, covered, byId);
             if (window is null) continue;
             if (window.Any(s => usedEvidence.Contains(s.Id))) continue;
 
-            var kind = q.Kind?.Trim().ToLowerInvariant();
-            var options = (q.Options ?? []).Select(o => o?.Trim() ?? string.Empty).ToList();
-            if (q.CorrectIndex < 0 || q.CorrectIndex >= options.Count) continue;
-            if (GivesAwayAnswer(question, options[q.CorrectIndex], kind)) continue;
-
-            List<string> finalOptions;
-            int correct;
-            if (kind == TrueFalse)
+            var seed = StableSeed(videoId, result.Count);
+            var built = kind switch
             {
-                // Accept the answer only when it is clearly True or False, then use fixed wording.
-                var answer = options[q.CorrectIndex].ToLowerInvariant();
-                if (options.Count != 2 || answer is not ("true" or "false")) continue;
-                finalOptions = ["True", "False"];
-                correct = answer == "true" ? 0 : 1;
-            }
-            else if (kind == MultipleChoice)
-            {
-                if (options.Count != 4 ||
-                    options.Any(o => o.Length is 0 or > MaxOptionLength) ||
-                    options.Distinct(StringComparer.OrdinalIgnoreCase).Count() != 4)
-                    continue;
-                (finalOptions, correct) = Shuffle(options, q.CorrectIndex, StableSeed(videoId, result.Count));
-            }
-            else continue;
+                MultipleChoice => BuildMultipleChoice(q.Question, options, q.CorrectIndex, seed),
+                WordChoice => BuildWordChoice(options, q.CorrectIndex, window, seed),
+                GapFill => BuildGapFill(q.AnswerWords, window),
+                Dictation when allowDictation => BuildDictation(window),
+                Order => BuildOrder(options, q.OptionSentenceIds, window, seed),
+                _ => null
+            };
+            if (built is null) continue;
+            // Two multiple-choice questions with one wording would be the same question twice.
+            if (built.Kind == MultipleChoice && !seenQuestions.Add(built.Question)) continue;
 
             foreach (var s in window) usedEvidence.Add(s.Id);
             result.Add(new ListeningQuizQuestionDto(
                 string.Empty,
-                kind!,
-                question,
-                finalOptions,
-                correct,
+                built.Kind,
+                built.Question,
+                built.Options,
+                built.CorrectIndex,
                 explanation,
                 string.Join(' ', window.Select(s => s.Text)),
                 window[0].StartSeconds,
                 window[^1].EndSeconds,
-                window.Count));
+                window.Count,
+                built.GapText,
+                built.Answers,
+                built.CorrectOrder));
         }
 
         return result
             .OrderBy(q => q.StartSeconds)
             .Select((q, i) => q with { Id = $"q{i + 1}" })
             .ToList();
+    }
+
+    /// <summary>Four distinct short options, one right, and a question that does not contain its own answer.</summary>
+    private static Built? BuildMultipleChoice(string? rawQuestion, List<string> options, int correctIndex, int seed)
+    {
+        var question = rawQuestion?.Trim() ?? string.Empty;
+        if (question.Length is 0 or > MaxQuestionLength) return null;
+        if (options.Count != 4 ||
+            options.Any(o => o.Length is 0 or > MaxOptionLength) ||
+            options.Distinct(StringComparer.OrdinalIgnoreCase).Count() != 4)
+            return null;
+        if (correctIndex is < 0 or >= 4) return null;
+        if (GivesAwayAnswer(question, options[correctIndex])) return null;
+        var (shuffled, correct) = Shuffle(options, correctIndex, seed);
+        return new Built(MultipleChoice, question, shuffled, correct);
+    }
+
+    /// <summary>
+    /// Four distinct words or short phrases. The right one is said in the one evidence sentence (it becomes the gap) and
+    /// no wrong one is, or it would be right too.
+    /// </summary>
+    private static Built? BuildWordChoice(List<string> options, int correctIndex, List<TranscriptSentenceDto> window, int seed)
+    {
+        if (window.Count != 1 || options.Count != 4 || correctIndex is < 0 or >= 4) return null;
+        var tokens = options.Select(ListeningTextAnswers.Tokens).ToList();
+        if (options.Any(o => o.Length is 0 or > MaxWordOptionLength) ||
+            tokens.Any(t => t.Count is 0 or > MaxWordOptionWords) ||
+            tokens.Select(t => string.Join(' ', t)).Distinct().Count() != 4)
+            return null;
+
+        var sentence = window[0].Text;
+        var gapText = BlankPhrase(sentence, tokens[correctIndex]);
+        if (gapText is null) return null;
+        var spoken = ListeningTextAnswers.Tokens(sentence);
+        if (tokens.Where((_, i) => i != correctIndex).Any(t => ContainsRun(spoken, t))) return null;
+
+        var (shuffled, correct) = Shuffle(options, correctIndex, seed);
+        var question = tokens[correctIndex].Count == 1
+            ? "Which word did you hear in the gap?"
+            : "Which words did you hear in the gap?";
+        return new Built(WordChoice, question, shuffled, correct, gapText);
+    }
+
+    /// <summary>One sentence of a few words, with one or two of its words (each said as one word) blanked in order.</summary>
+    private static Built? BuildGapFill(IEnumerable<string>? answerWords, List<TranscriptSentenceDto> window)
+    {
+        if (window.Count != 1) return null;
+        var words = (answerWords ?? []).Select(w => w?.Trim() ?? string.Empty).ToList();
+        if (words.Count is 0 or > MaxGaps) return null;
+        var sentence = window[0].Text;
+        if (ListeningTextAnswers.Words(sentence).Count < MinSentenceWords) return null;
+
+        var blanked = BlankWords(sentence, words);
+        if (blanked is null) return null;
+        var question = words.Count == 1
+            ? "Type the missing word you heard."
+            : $"Type the {words.Count} missing words you heard.";
+        return new Built(GapFill, question, [], -1, blanked.Value.GapText, blanked.Value.Answers);
+    }
+
+    /// <summary>One sentence, short enough to hold in mind and type.</summary>
+    private static Built? BuildDictation(List<TranscriptSentenceDto> window)
+    {
+        if (window.Count != 1) return null;
+        var words = ListeningTextAnswers.Tokens(window[0].Text).Count;
+        if (words is < MinSentenceWords or > MaxDictationWords) return null;
+        return new Built(Dictation, "Type the sentence you heard.", [], -1, Answers: [window[0].Text]);
+    }
+
+    /// <summary>
+    /// Three distinct items, each restating a different one of the three evidence sentences. The right order is the
+    /// order of those sentences; the items are shown shuffled, never already in that order.
+    /// </summary>
+    private static Built? BuildOrder(
+        List<string> options, IEnumerable<string>? optionSentenceIds, List<TranscriptSentenceDto> window, int seed)
+    {
+        if (window.Count != OrderItems || options.Count != OrderItems) return null;
+        if (options.Any(o => o.Length is 0 or > MaxOptionLength) ||
+            options.Distinct(StringComparer.OrdinalIgnoreCase).Count() != OrderItems)
+            return null;
+        var ids = (optionSentenceIds ?? []).Select(i => i?.Trim() ?? string.Empty).ToList();
+        var position = window.Select((s, i) => (s.Id, i)).ToDictionary(x => x.Id, x => x.i, StringComparer.OrdinalIgnoreCase);
+        if (ids.Count != OrderItems || !ids.All(position.ContainsKey) ||
+            ids.Select(i => position[i]).Distinct().Count() != OrderItems)
+            return null;
+
+        var random = new Random(seed);
+        // shown[k]: the item (as the AI listed it) at place k on the page.
+        var shown = Enumerable.Range(0, OrderItems).OrderBy(_ => random.Next()).ToList();
+        if (shown.Select(i => position[ids[i]]).SequenceEqual(Enumerable.Range(0, OrderItems)))
+            shown = [.. shown.Skip(1), shown[0]];
+        var placeOf = shown.Select((item, place) => (item, place)).ToDictionary(x => x.item, x => x.place);
+        var correctOrder = Enumerable.Range(0, OrderItems)
+            .OrderBy(item => position[ids[item]])
+            .Select(item => placeOf[item])
+            .ToList();
+        return new Built(Order, "Put these in the order the speaker says them.",
+            shown.Select(i => options[i]).ToList(), -1, CorrectOrder: correctOrder);
+    }
+
+    /// <summary>The sentence with the first run of words that reads as <paramref name="phrase"/> blanked; null when it is not said.</summary>
+    private static string? BlankPhrase(string sentence, IReadOnlyList<string> phrase)
+    {
+        var words = ListeningTextAnswers.Words(sentence);
+        for (var i = 0; i < words.Count; i++)
+        {
+            var heard = new List<string>();
+            for (var j = i; j < words.Count && heard.Count < phrase.Count; j++)
+            {
+                heard.AddRange(words[j].Tokens);
+                if (heard.SequenceEqual(phrase))
+                {
+                    var from = words[i].Index;
+                    var to = words[j].Index + words[j].Length;
+                    return sentence[..from] + Blank + sentence[to..];
+                }
+            }
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// Blanks each wanted word in order (a word said as one token: no contraction), and gives the words as written in the
+    /// transcript. A gap is a real word of three letters or more, or a number, never "a" or "of".
+    /// </summary>
+    private static (string GapText, IReadOnlyList<string> Answers)? BlankWords(string sentence, IReadOnlyList<string> wanted)
+    {
+        var words = ListeningTextAnswers.Words(sentence);
+        var picked = new List<SpokenWord>();
+        var from = 0;
+        foreach (var raw in wanted)
+        {
+            var tokens = ListeningTextAnswers.Tokens(raw);
+            if (tokens.Count != 1) return null;
+            var token = tokens[0];
+            if (!(token.All(char.IsDigit) || (token.Length >= 3 && token.Any(char.IsLetter)))) return null;
+            var at = -1;
+            for (var i = from; i < words.Count; i++)
+            {
+                if (words[i].Tokens.Count == 1 && words[i].Tokens[0] == token)
+                {
+                    at = i;
+                    break;
+                }
+            }
+            if (at < 0) return null;
+            picked.Add(words[at]);
+            from = at + 1;
+        }
+
+        var text = sentence;
+        foreach (var word in Enumerable.Reverse(picked))
+            text = text[..word.Index] + Blank + text[(word.Index + word.Length)..];
+        return (text, picked.Select(w => w.Text).ToList());
+    }
+
+    private static bool ContainsRun(IReadOnlyList<string> spoken, IReadOnlyList<string> run)
+    {
+        for (var i = 0; i + run.Count <= spoken.Count; i++)
+            if (spoken.Skip(i).Take(run.Count).SequenceEqual(run)) return true;
+        return false;
     }
 
     /// <summary>
@@ -257,8 +469,7 @@ public static class ListeningQuizRules
     }
 
     /// <summary>A multiple-choice question that already contains its answer tests nothing.</summary>
-    private static bool GivesAwayAnswer(string question, string answer, string? kind) =>
-        kind == MultipleChoice &&
+    private static bool GivesAwayAnswer(string question, string answer) =>
         WordCount(answer) >= 2 &&
         question.Contains(answer.TrimEnd('.', '!', '?'), StringComparison.OrdinalIgnoreCase);
 
@@ -331,7 +542,10 @@ public sealed class GetListeningQuizQueryHandler : IRequestHandler<GetListeningQ
             request.VideoId,
             studentId,
             level,
-            written.Questions.Select(q => new ListeningAnswerKeyItem(q.Id, q.CorrectIndex)).ToList()));
+            written.Questions.Select(q => new ListeningAnswerKeyItem(
+                q.Id, q.CorrectIndex, q.Options.Count, q.Kind, q.Answers, q.CorrectOrder)).ToList(),
+            // One quiz is saved at most once: submitting the same token again returns the first result.
+            Guid.NewGuid().ToString("N")));
 
         await RememberOpenedAsync(studentId, request.VideoId, cancellationToken);
         return new ListeningQuizDto(
@@ -396,11 +610,17 @@ public sealed class GetListeningQuizQueryHandler : IRequestHandler<GetListeningQ
         // Write a few more than needed, drop malformed ones, let a strict second reading drop the
         // weak ones, then keep the right number spread over the video.
         var candidates = plan.CandidateCount;
-        var generated = await _writer.GenerateAsync(transcript.Title, covered, candidates, level, plan.Mix, previous, cancellationToken);
-        // A question asked word for word last time is dropped: the student already knows its answer.
+        // Typing is graded against the transcript word for word, which automatic captions cannot be trusted for.
+        var allowDictation = !transcript.IsAutoGenerated;
+        var kinds = allowDictation ? plan.Kinds : plan.Kinds.WithoutDictation();
+        var generated = await _writer.GenerateAsync(
+            transcript.Title, covered, candidates, level, plan.Mix, kinds, previous, cancellationToken);
+        // A question asked last time is dropped: the student already knows its answer. Questions are compared by the
+        // label the browser kept for them (their wording, or the sentence for the kinds with a fixed wording).
         var asked = previous.Select(ListeningQuizRules.Normalize).ToHashSet();
-        var fresh = generated.Where(q => q is not null && !asked.Contains(ListeningQuizRules.Normalize(q.Question))).ToList();
-        var wellFormed = ListeningQuizRules.Check(fresh, covered, videoId, candidates);
+        var wellFormed = ListeningQuizRules.Check(generated, covered, videoId, candidates, allowDictation)
+            .Where(q => !asked.Contains(ListeningQuizRules.Normalize(ListeningQuizRules.PreviousLabel(q))))
+            .ToList();
         if (wellFormed.Count < ListeningQuizRules.MinValidQuestions) throw NoGoodQuestions();
 
         var reviews = await _writer.ReviewAsync(transcript.Title, covered, wellFormed, level, cancellationToken);

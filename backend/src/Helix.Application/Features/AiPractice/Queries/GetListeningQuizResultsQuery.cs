@@ -1,5 +1,6 @@
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
+using Helix.Application.Features.AiPractice.Common;
 using Helix.Application.Features.AiPractice.DTOs;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
@@ -34,19 +35,28 @@ public sealed class GetListeningQuizResultsQueryHandler
         if (!_currentUser.IsAuthenticated || !long.TryParse(_currentUser.UserId, out var studentId))
             throw new UnauthorizedAccessException();
 
-        var finished = await _context.ListeningQuizAttempts
+        // Every quiz has its own number of questions, so the best attempt is picked by share and its count and total
+        // are kept together (a 3/3 and a 2/8 make "Best 3/3", never "3/8"). A student has few attempts: grouped here.
+        var attempts = await _context.ListeningQuizAttempts
             .AsNoTracking()
             .Where(a => a.StudentId == studentId)
-            .GroupBy(a => a.VideoId)
-            .Select(g => new
-            {
-                VideoId = g.Key,
-                Attempts = g.Count(),
-                Best = g.Max(a => a.FirstTryCorrect),
-                Total = g.Max(a => a.TotalQuestions),
-                Last = g.Max(a => a.CreatedAt)
-            })
+            .Select(a => new { a.VideoId, a.FirstTryCorrect, a.TotalQuestions, a.CreatedAt })
             .ToListAsync(cancellationToken);
+        var finished = attempts
+            .GroupBy(a => a.VideoId)
+            .Select(g =>
+            {
+                var best = ListeningScores.Best(g.Select(a => new ListeningScore(a.FirstTryCorrect, a.TotalQuestions)));
+                return new
+                {
+                    VideoId = g.Key,
+                    Attempts = g.Count(),
+                    Best = best?.FirstTryCorrect ?? 0,
+                    Total = best?.TotalQuestions ?? 0,
+                    Last = g.Max(a => a.CreatedAt)
+                };
+            })
+            .ToList();
 
         var opened = await _context.StudentListeningVideos
             .AsNoTracking()

@@ -148,6 +148,7 @@ export default function AiPracticePage() {
           quiz={listeningQuiz.quiz}
           resume={listeningQuiz.resume}
           onBackToLobby={() => setListeningQuiz(null)}
+          onNewQuiz={(quiz) => setListeningQuiz({ quiz, resume: null })}
         />
       );
     }

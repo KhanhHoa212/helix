@@ -19,7 +19,6 @@ interface YtPlayer {
   setPlaybackRate?(rate: number): void;
   destroy(): void;
   /** Undocumented but long-stable: unloading "captions" hides the subtitles and the CC button. */
-  loadModule?(name: string): void;
   unloadModule?(name: string): void;
 }
 
@@ -85,10 +84,10 @@ function loadYoutubeApi(): Promise<YtNamespace> {
   return apiPromise;
 }
 
-function applyCaptions(player: YtPlayer | null, enabled: boolean) {
+/** Subtitles are always off in listening: they would give the answers away, and the page has its own transcript. */
+function hideCaptions(player: YtPlayer | null) {
   try {
-    if (enabled) player?.loadModule?.("captions");
-    else player?.unloadModule?.("captions");
+    player?.unloadModule?.("captions");
   } catch {
     // The module calls are not part of the documented API; the video still works without them.
   }
@@ -116,8 +115,6 @@ export function useYoutubeClip(
   const playerRef = useRef<YtPlayer | null>(null);
   const clipEndRef = useRef<number | null>(null);
   const stopTimerRef = useRef<number | undefined>(undefined);
-  /** Subtitles would give the answer away, so they stay off until the student is done. */
-  const captionsRef = useRef(false);
   const stopAtRef = useRef(options.stopAt ?? null);
   const onStoppedRef = useRef(options.onStopped);
   const [ready, setReady] = useState(false);
@@ -177,7 +174,7 @@ export function useYoutubeClip(
           events: {
             onReady: () => {
               if (cancelled) return;
-              applyCaptions(playerRef.current, captionsRef.current);
+              hideCaptions(playerRef.current);
               setReady(true);
               timer = window.setInterval(() => {
                 const player = playerRef.current;
@@ -231,11 +228,6 @@ export function useYoutubeClip(
     cancelStop();
     clipEndRef.current = null;
     playerRef.current?.pauseVideo();
-  };
-
-  const setCaptions = (enabled: boolean) => {
-    captionsRef.current = enabled;
-    applyCaptions(playerRef.current, enabled);
   };
 
   /** Plays from <paramref name="startSeconds"/> without stopping on its own (except at <c>stopAt</c>). */
@@ -308,7 +300,6 @@ export function useYoutubeClip(
     resume,
     playFrom,
     playClip,
-    setCaptions,
     setRate,
     getRate,
     getTime,

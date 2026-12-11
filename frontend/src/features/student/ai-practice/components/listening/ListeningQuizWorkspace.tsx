@@ -6,6 +6,7 @@ import {
   Check,
   ChevronDown,
   FileText,
+  Loader2,
   Lock,
   Play,
   RotateCcw,
@@ -19,6 +20,8 @@ import {
 import { Button } from "@/components/ui";
 import { useAuth } from "@/features/auth/AuthContext";
 import { PhinBubble } from "@/pages/shared/welcome/PhinBubble";
+import { normalizeApiError } from "@/shared/api/apiError";
+import { getApiErrorMessage } from "@/shared/api/getApiErrorMessage";
 import { cn } from "@/shared/utils/cn";
 import { aiPracticeApi } from "../../api/aiPracticeApi";
 import type {
@@ -42,16 +45,35 @@ import {
 } from "./YoutubeClipPlayer";
 import {
   clearListeningProgress,
+  readPreviousQuestions,
   saveListeningProgress,
   savePreviousQuestions,
   type ListeningAnswer,
+  type ListeningResponse,
 } from "./listeningProgress";
+import {
+  correctAnswerText,
+  firstTryRight,
+  hasSecondTry,
+  isChoice,
+  isRevealed,
+  kindLabel,
+  kindsLine,
+  previousLabel,
+  responseText,
+  reviewTitle,
+  rightInTheEnd,
+  toResponseInput,
+} from "./listeningAnswers";
+import { QuestionAnswer } from "./ListeningAnswerInputs";
 
 interface ListeningQuizWorkspaceProps {
   quiz: ListeningQuiz;
   /** Where the student stopped last time, when they continue an unfinished quiz. */
   resume?: { answers: Record<string, ListeningAnswer>; index: number } | null;
   onBackToLobby: () => void;
+  /** "Try again" got a new quiz for this video (new questions): the page opens it in place of this one. */
+  onNewQuiz: (quiz: ListeningQuiz) => void;
 }
 
 /** "outro": every question is answered and the rest of the video plays until the student presses Finish. */
@@ -69,16 +91,19 @@ const formatTime = (seconds: number) => {
   return `${m}:${s.toString().padStart(2, "0")}`;
 };
 
-const firstTryRight = (q: ListeningQuizQuestion, a?: Answer) =>
-  a !== undefined && a.first === q.correctIndex;
-const rightInTheEnd = (q: ListeningQuizQuestion, a?: Answer) =>
-  firstTryRight(q, a) || a?.second === q.correctIndex;
-/** The answer is shown once the student is right, or has used both tries. */
-const isRevealed = (q: ListeningQuizQuestion, a?: Answer) =>
-  a !== undefined && (a.first === q.correctIndex || a.second !== undefined);
-
-const optionKey = (q: ListeningQuizQuestion, index: number) =>
-  q.kind === "true_false" ? (index === 0 ? "T" : "F") : ("ABCD"[index] ?? "");
+/** What to do after a wrong first try, for each kind of question. */
+const secondTryLine = (q: ListeningQuizQuestion) => {
+  switch (q.kind) {
+    case "gap_fill":
+      return "Not quite. Listen to this part again, then fix what is marked in red.";
+    case "dictation":
+      return "Not quite. Listen to this part again, then fix your sentence.";
+    case "order":
+      return "Not quite. Listen to this part again, then put them in order once more.";
+    default:
+      return "Not quite. Listen to this part again, then try once more.";
+  }
+};
 
 const LABEL =
   "text-[12px] font-bold uppercase tracking-[0.08em] text-ink-muted";
@@ -266,6 +291,7 @@ export function ListeningQuizWorkspace({
   quiz,
   resume = null,
   onBackToLobby,
+  onNewQuiz,
 }: ListeningQuizWorkspaceProps) {
   const queryClient = useQueryClient();
   const userId = useAuth().user?.id;
@@ -279,10 +305,11 @@ export function ListeningQuizWorkspace({
   /** Coming back to an unfinished quiz: the intro offers to continue from where the student stopped. */
   const resuming = phase === "intro" && index > 0;
 
-  // An unfinished quiz is kept in this browser so the student can continue it later; finishing it drops it.
+  // An unfinished quiz is kept in this browser so the student can continue it later. It is dropped only once the
+  // result is saved (see `save`): if saving fails, the answers are still there to send again.
   useEffect(() => {
-    if (phase === "finished") clearListeningProgress(userId, quiz.videoId);
-    else saveListeningProgress(userId, { quiz, answers, index });
+    if (phase !== "finished")
+      saveListeningProgress(userId, { quiz, answers, index });
   }, [userId, quiz, answers, index, phase]);
   /** Which questions are opened for review at the end. A question that was missed starts open. */
   const [reviewOpen, setReviewOpen] = useState<Record<string, boolean>>({});
@@ -298,12 +325,10 @@ export function ListeningQuizWorkspace({
     setScriptMode(mode);
     saveScriptMode(mode);
   };
-  /** Counts the tries in this window, so the script panel starts fresh on "Try again". */
-  const [attempt, setAttempt] = useState(0);
-
   const save = useMutation({
     mutationFn: aiPracticeApi.submitListeningQuizAttempt,
     onSuccess: () => {
+      clearListeningProgress(userId, quiz.videoId);
       // A finished quiz counts as a study day on the Hub's streak / week.
       void queryClient.invalidateQueries({
         queryKey: ["ai-practice", "context"],
@@ -312,7 +337,33 @@ export function ListeningQuizWorkspace({
         queryKey: ["ai-practice", "listening-quiz-results"],
       });
     },
+    onError: (error) => {
+      // An expired answer key cannot be graded any more: keeping the quiz to send again would not help.
+      if (normalizeApiError(error).status === 404)
+        clearListeningProgress(userId, quiz.videoId);
+    },
   });
+  /** The answer key expired (after a few hours): saving again cannot work, only new questions can. */
+  const saveExpired =
+    save.isError && normalizeApiError(save.error).status === 404;
+
+  /**
+   * "Try again" asks the AI for new questions (it avoids the ones just asked): answering the same questions again would
+   * only measure what the student remembers. Passed to `mutate`, so a student who left meanwhile is not taken back.
+   */
+  const nextQuiz = useMutation({
+    mutationFn: () =>
+      aiPracticeApi.getListeningQuiz(
+        quiz.videoId,
+        readPreviousQuestions(userId, quiz.videoId),
+      ),
+    onSuccess: () =>
+      // Opening a video counts as a visit, like a start from the lobby.
+      queryClient.invalidateQueries({
+        queryKey: ["ai-practice", "listening-quiz-results"],
+      }),
+  });
+  const tryAgain = () => nextQuiz.mutate(undefined, { onSuccess: onNewQuiz });
 
   // The transcript runs under the video in "Follow script" and is read at the end (it is cached on the server).
   const transcript = useQuery({
@@ -349,13 +400,6 @@ export function ListeningQuizWorkspace({
   const secondTryCount = finalCount - firstTryCount;
   const missedCount = total - finalCount;
 
-  // Subtitles would give the answers away, so they come back only for the review at the end.
-  const { setCaptions } = player;
-  useEffect(() => {
-    setCaptions(phase === "finished");
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [phase, player.ready]);
-
   // "Show in transcript" switches tabs, then brings the sentence into view.
   useEffect(() => {
     if (tab === "transcript" && focusQ !== null) {
@@ -385,40 +429,46 @@ export function ListeningQuizWorkspace({
     player.playFrom(index > 0 ? stopAt(index - 1) : 0);
   };
 
-  const pick = (option: number) => {
+  /** A try at the question on screen: the first, or the second after a wrong first one. */
+  const answerWith = (response: ListeningResponse) => {
     if (!question || revealed) return;
     setAnswers((prev) => {
       const current = prev[question.id];
       return {
         ...prev,
         [question.id]: current
-          ? { ...current, second: option }
-          : { first: option },
+          ? { ...current, second: response }
+          : { first: response },
       };
     });
   };
+
+  /** Sends the answers to be graded and saved. Sending the same quiz again is safe: the server saves it once. */
+  const submit = () =>
+    save.mutate({
+      videoId: quiz.videoId,
+      quizToken: quiz.quizToken,
+      answers: questions.flatMap((q) => {
+        const a = answers[q.id];
+        if (!a) return [];
+        return [
+          {
+            questionId: q.id,
+            first: toResponseInput(q, a.first),
+            second:
+              a.second === undefined ? null : toResponseInput(q, a.second),
+          },
+        ];
+      }),
+    });
 
   /** Ends the quiz: the result is saved and shown. The student decides when, so the video is never cut short by itself. */
   const finish = () => {
     player.pause();
     setPhase("finished");
-    // The next try at this video asks the AI to avoid these questions.
-    savePreviousQuestions(
-      userId,
-      quiz.videoId,
-      questions.map((q) => q.question),
-    );
-    save.mutate({
-      videoId: quiz.videoId,
-      quizToken: quiz.quizToken,
-      answers: questions
-        .map((q) => ({
-          questionId: q.id,
-          firstChoice: answers[q.id]?.first ?? -1,
-          secondChoice: answers[q.id]?.second ?? null,
-        }))
-        .filter((a) => a.firstChoice >= 0),
-    });
+    // The next try at this video asks the AI to avoid these questions (and these sentences, for the kinds about words).
+    savePreviousQuestions(userId, quiz.videoId, questions.map(previousLabel));
+    submit();
   };
 
   const goOn = () => {
@@ -432,20 +482,6 @@ export function ListeningQuizWorkspace({
     setIndex(index + 1);
     setPhase("watching");
     player.playFrom(resumeAt);
-  };
-
-  const restart = () => {
-    player.pause();
-    setAnswers({});
-    setReviewOpen({});
-    setTab("review");
-    setShowAll(false);
-    setFullTranscript(false);
-    setFocusQ(null);
-    setIndex(0);
-    setAttempt((n) => n + 1);
-    save.reset();
-    setPhase("intro");
   };
 
   const status =
@@ -541,6 +577,16 @@ export function ListeningQuizWorkspace({
 
   const finished = phase === "finished";
   const evidenceShown = phase === "question" && question && revealed;
+
+  // A wrong first answer gets a second try, except on a true/false question of an older quiz (see hasSecondTry).
+  const anySecondTry = questions.some(hasSecondTry);
+  const anyOneTry = questions.some((q) => !hasSecondTry(q));
+  const triesLine = !anyOneTry
+    ? "Get one wrong? Listen to that part again and try once more."
+    : !anySecondTry
+      ? "True or false gets one try, so listen closely."
+      : "Get a question wrong? Listen to that part again and try once more. True or false gets one try.";
+  const mixLine = kindsLine(questions);
 
   const feedbackTone = question
     ? firstTryRight(question, answer)
@@ -668,25 +714,56 @@ export function ListeningQuizWorkspace({
                     </p>
                   )}
                   {save.isError && (
-                    <p role="alert" className="text-[13px] text-red-700">
-                      Your result could not be saved.
-                    </p>
+                    <div
+                      role="alert"
+                      className="flex flex-col items-center gap-2 text-[13px] text-red-700"
+                    >
+                      <p>
+                        {getApiErrorMessage(
+                          save.error,
+                          "Your result could not be saved.",
+                        )}
+                      </p>
+                      {!saveExpired && (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          icon={RotateCcw}
+                          onClick={submit}
+                        >
+                          Save my result again
+                        </Button>
+                      )}
+                    </div>
                   )}
                   {save.data && (
                     <p className="text-[13px] text-ink-muted">
+                      {/* The best try may have had another number of questions: its own total goes with it. */}
                       Best first-try score: {save.data.bestFirstTryCorrect}/
-                      {total} in {save.data.attempts}{" "}
+                      {save.data.bestTotalQuestions ?? total} in{" "}
+                      {save.data.attempts}{" "}
                       {save.data.attempts === 1 ? "try" : "tries"}
                     </p>
                   )}
                   <div className="grid w-full gap-2">
                     <Button
-                      icon={RotateCcw}
-                      onClick={restart}
+                      icon={nextQuiz.isPending ? Loader2 : RotateCcw}
+                      disabled={nextQuiz.isPending}
+                      onClick={tryAgain}
                       className="justify-center"
                     >
-                      Try again
+                      {nextQuiz.isPending
+                        ? "Writing new questions…"
+                        : "Try again with new questions"}
                     </Button>
+                    {nextQuiz.isError && (
+                      <p role="alert" className="text-[13px] text-red-700">
+                        {getApiErrorMessage(
+                          nextQuiz.error,
+                          "Could not write new questions. Try again.",
+                        )}
+                      </p>
+                    )}
                     <Button
                       variant="outline"
                       onClick={onBackToLobby}
@@ -717,7 +794,6 @@ export function ListeningQuizWorkspace({
               */}
               {!finished && (
                 <ScriptPanel
-                  key={attempt}
                   mode={scriptMode}
                   onModeChange={changeScriptMode}
                   player={player}
@@ -824,9 +900,11 @@ export function ListeningQuizWorkspace({
                           const final = rightInTheEnd(q, a);
                           // A missed question starts open: that is the one worth reading about.
                           const open = reviewOpen[q.id] ?? !final;
-                          const chosen = [a?.first, a?.second]
-                            .filter((n): n is number => n !== undefined)
-                            .map((n) => `${optionKey(q, n)}. ${q.options[n]}`);
+                          const tries = [a?.first, a?.second]
+                            .filter(
+                              (r): r is ListeningResponse => r !== undefined,
+                            )
+                            .map((r) => responseText(q, r));
                           return (
                             <li key={q.id}>
                               <button
@@ -872,7 +950,7 @@ export function ListeningQuizWorkspace({
                                   )}
                                 </span>
                                 <span className="line-clamp-2 min-w-0 flex-1">
-                                  {i + 1}. {q.question}
+                                  {i + 1}. {reviewTitle(q)}
                                 </span>
                                 {!first && (
                                   <span
@@ -900,18 +978,45 @@ export function ListeningQuizWorkspace({
                                   className="mb-3 ml-9 space-y-3 rounded-xl bg-surface-muted p-3.5"
                                 >
                                   <div className="space-y-0.5">
-                                    <h4 className={LABEL}>Correct answer</h4>
-                                    <p className="text-[15px] font-semibold text-ink">
-                                      {optionKey(q, q.correctIndex)}.{" "}
-                                      {q.options[q.correctIndex]}
-                                    </p>
-                                  </div>
-                                  {!first && chosen.length > 0 && (
-                                    <div className="space-y-0.5">
-                                      <h4 className={LABEL}>You chose</h4>
-                                      <p className="text-sm text-ink-muted">
-                                        {chosen.join("  →  ")}
+                                    <h4 className={LABEL}>
+                                      {q.kind === "order"
+                                        ? "Order they were said"
+                                        : "Correct answer"}
+                                    </h4>
+                                    {q.kind === "order" ? (
+                                      <ol className="space-y-0.5 text-[15px] font-semibold text-ink">
+                                        {(q.correctOrder ?? []).map(
+                                          (item, place) => (
+                                            <li key={item}>
+                                              {place + 1}. {q.options[item]}
+                                            </li>
+                                          ),
+                                        )}
+                                      </ol>
+                                    ) : (
+                                      <p className="text-[15px] font-semibold text-ink">
+                                        {correctAnswerText(q)}
                                       </p>
+                                    )}
+                                  </div>
+                                  {!first && tries.length > 0 && (
+                                    <div className="space-y-0.5">
+                                      <h4 className={LABEL}>
+                                        {isChoice(q)
+                                          ? "You chose"
+                                          : q.kind === "order"
+                                            ? "Your order"
+                                            : "You typed"}
+                                      </h4>
+                                      <ul className="space-y-0.5 text-sm text-ink-muted">
+                                        {tries.map((line, k) => (
+                                          <li key={k}>
+                                            {tries.length > 1 &&
+                                              `${k === 0 ? "1st" : "2nd"} try: `}
+                                            {line}
+                                          </li>
+                                        ))}
+                                      </ul>
                                     </div>
                                   )}
                                   <p
@@ -1064,10 +1169,11 @@ export function ListeningQuizWorkspace({
                       <ol className="space-y-3.5">
                         {[
                           "The video pauses right after the part that answers each question. The yellow dots on the video's timeline show where.",
+                          ...(mixLine ? [mixLine] : []),
                           scriptMode === "follow"
                             ? "The script follows the video. The part that answers a question stays hidden until you answer it."
                             : "The script is hidden while you listen. What the speaker says appears after you answer.",
-                          "Get one wrong? Listen to that part again and try once more.",
+                          triesLine,
                           "At the end, review your answers and read the transcript.",
                         ].map((line, i) => (
                           <li
@@ -1104,93 +1210,21 @@ export function ListeningQuizWorkspace({
                       <div className="space-y-2">
                         <p className={LABEL}>
                           Question {index + 1} of {total} ·{" "}
-                          {question.kind === "true_false"
-                            ? "True or false?"
-                            : "Choose the best answer"}
+                          {kindLabel(question)}
                         </p>
                         <h3 className="text-xl font-semibold leading-snug tracking-tight text-ink xl:text-2xl">
                           {question.question}
                         </h3>
                       </div>
 
-                      <div
-                        className={cn(
-                          "grid gap-2.5",
-                          question.kind === "true_false" && "sm:grid-cols-2",
-                        )}
-                        role="group"
-                        aria-label="Answers"
-                      >
-                        {question.options.map((option, i) => {
-                          const wrongFirst =
-                            answer?.first === i && i !== question.correctIndex;
-                          const pickedNow =
-                            revealed && (answer?.second ?? answer?.first) === i;
-                          const isCorrect = i === question.correctIndex;
-                          return (
-                            <button
-                              key={i}
-                              type="button"
-                              disabled={revealed || wrongFirst}
-                              aria-pressed={
-                                answer?.first === i || answer?.second === i
-                              }
-                              onClick={() => pick(i)}
-                              className={cn(
-                                "flex min-h-14 w-full items-center gap-3 rounded-xl border px-3 py-2.5 text-left text-[15px] transition-colors xl:min-h-16 xl:gap-4 xl:px-4 xl:text-[17px]",
-                                !revealed &&
-                                  !wrongFirst &&
-                                  "cursor-pointer border-line bg-white text-ink hover:border-brand-400 hover:bg-brand-50",
-                                wrongFirst &&
-                                  "border-red-300 bg-red-50 text-red-950",
-                                revealed &&
-                                  isCorrect &&
-                                  "border-emerald-600 bg-emerald-50 font-semibold text-ink",
-                                revealed &&
-                                  pickedNow &&
-                                  !isCorrect &&
-                                  "border-red-300 bg-red-50 text-red-950",
-                                revealed &&
-                                  !pickedNow &&
-                                  !isCorrect &&
-                                  !wrongFirst &&
-                                  "border-line bg-white text-ink-muted",
-                              )}
-                            >
-                              <span
-                                aria-hidden
-                                className={cn(
-                                  "grid size-8 shrink-0 place-items-center rounded-lg border text-[13px] font-bold xl:size-10 xl:text-sm",
-                                  revealed && isCorrect
-                                    ? "border-emerald-600 bg-emerald-600 text-white"
-                                    : wrongFirst ||
-                                        (revealed && pickedNow && !isCorrect)
-                                      ? "border-red-600 bg-red-600 text-white"
-                                      : "border-brand-100 bg-brand-50 text-brand-800",
-                                )}
-                              >
-                                {optionKey(question, i)}
-                              </span>
-                              <span className="min-w-0 flex-1">{option}</span>
-                              {revealed && isCorrect && (
-                                <Check
-                                  size={18}
-                                  className="shrink-0 text-emerald-700"
-                                  aria-label="Correct answer"
-                                />
-                              )}
-                              {(wrongFirst ||
-                                (revealed && pickedNow && !isCorrect)) && (
-                                <X
-                                  size={18}
-                                  className="shrink-0 text-red-700"
-                                  aria-label="Wrong answer"
-                                />
-                              )}
-                            </button>
-                          );
-                        })}
-                      </div>
+                      {/* A new key for the second try, so typed drafts start again from the first try. */}
+                      <QuestionAnswer
+                        key={`${question.id}:${answer === undefined ? 1 : 2}`}
+                        question={question}
+                        answer={answer}
+                        revealed={revealed}
+                        onAnswer={answerWith}
+                      />
 
                       {secondChance && (
                         <div
@@ -1198,8 +1232,7 @@ export function ListeningQuizWorkspace({
                           className="space-y-3 rounded-xl border border-amber-200 bg-amber-50 p-4"
                         >
                           <p className="text-[15px] font-semibold text-amber-950">
-                            Not quite. Listen to this part again, then try once
-                            more.
+                            {secondTryLine(question)}
                           </p>
                           {/* On a wide screen the ringed button under the video does this. */}
                           <Button

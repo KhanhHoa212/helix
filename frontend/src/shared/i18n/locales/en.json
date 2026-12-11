@@ -11412,19 +11412,34 @@
     "empty": {
       "title": "Academic assistant",
       "description": "Ask about classes, mentor schedules, or school data — or describe a program, course, or class to draft.",
-      "chipsLabel": "Try asking",
+      "groups": {
+        "create": "Create",
+        "lookup": "Look up"
+      },
       "chips": {
         "createClass": {
           "label": "Create a class for an existing course",
-          "prompt": "Create a class for the basic AI course, Mon Wed Fri 19:00 to 21:00, starting next Monday, for 8 weeks"
+          "prompt": "Create a class for the <course name> course, Mon Wed Fri 19:00 to 21:00, starting next Monday, for 8 weeks"
         },
         "createAll": {
           "label": "Create a program, course and class in one go",
-          "prompt": "Create a new program called General English, a Basic course and one class on Tuesday and Thursday 18:30 to 20:30, starting next Monday, for 10 weeks"
+          "prompt": "Create a new program called <program name>, a <course name> course and one class on Tuesday and Thursday 18:30 to 20:30, starting next Monday, for 10 weeks"
+        },
+        "classInfo": {
+          "label": "Class details",
+          "prompt": "Show me the details of class <class name>"
+        },
+        "mentorSchedule": {
+          "label": "A mentor's teaching",
+          "prompt": "Which classes does mentor <mentor name> teach, and at what times?"
+        },
+        "mentorFree": {
+          "label": "When is a mentor free",
+          "prompt": "Which time slots is mentor <mentor name> free next week?"
         },
         "freeMentors": {
           "label": "Which mentors are free?",
-          "prompt": "Which mentors are free on Tuesday and Thursday evenings?"
+          "prompt": "Which mentors are free on Tuesday and Thursday evenings next week?"
         },
         "openCourses": {
           "label": "See the open courses",
@@ -11438,6 +11453,7 @@
       "postCreatePlaceholder": "Ask to edit the created class, assign a mentor, or keep chatting…",
       "send": "Send",
       "stop": "Stop response",
+      "placeholderHint": "Replace <…> with a real name before sending.",
       "completedHint": "This conversation has ended; press New to start another."
     },
     "messages": {
@@ -11483,6 +11499,8 @@
         "configure_new_course_draft": "Updating course draft",
         "configure_class_draft": "Building class schedule and draft",
         "manage_conversation_flow": "Preparing next step",
+        "get_class_details": "Looking up class details",
+        "get_mentor_schedule": "Checking the mentor's schedule",
         "default": "Checking school data"
       }
     },

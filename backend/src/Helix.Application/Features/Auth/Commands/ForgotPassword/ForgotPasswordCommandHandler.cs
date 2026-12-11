@@ -47,14 +47,15 @@ public class ForgotPasswordCommandHandler : IRequestHandler<ForgotPasswordComman
 
         var user = await _context.Users
             .AsNoTracking()
-            .Where(u => u.Email.ToLower() == normalizedEmail)
+            .Where(u => u.Email.ToLower() == normalizedEmail && u.Status == UserStatus.Active)
             .Select(u => new { u.Id, u.FullName, u.Email })
             .FirstOrDefaultAsync(cancellationToken);
 
         // BR-04: do not reveal whether the email exists, neither in the answer nor in the timing.
-        // An unknown email runs the same work as a known one (token, template, one database
-        // statement) against user id 0, which cannot exist: the statement matches no row and
-        // queues no email, but the round trip is spent on both paths.
+        // An unknown email, or an account that is not Active (Pending or Inactive: it cannot log
+        // in, so a reset link would only mislead), runs the same work as a known one (token,
+        // template, one database statement) against user id 0, which cannot exist: the statement
+        // matches no row and queues no email, but the round trip is spent on both paths.
         var isKnownAccount = user is not null;
         user ??= new { Id = 0L, FullName = string.Empty, Email = normalizedEmail };
 

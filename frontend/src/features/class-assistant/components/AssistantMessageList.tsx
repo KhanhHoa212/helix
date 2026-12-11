@@ -183,6 +183,8 @@ type ProgressKey =
   | "progress.tools.configure_new_course_draft"
   | "progress.tools.configure_class_draft"
   | "progress.tools.manage_conversation_flow"
+  | "progress.tools.get_class_details"
+  | "progress.tools.get_mentor_schedule"
   | "progress.tools.default";
 
 function progressKeyFor(entry: AssistantProgressEntry): ProgressKey {
@@ -207,6 +209,10 @@ function progressKeyFor(entry: AssistantProgressEntry): ProgressKey {
       return "progress.tools.configure_class_draft";
     case "manage_conversation_flow":
       return "progress.tools.manage_conversation_flow";
+    case "get_class_details":
+      return "progress.tools.get_class_details";
+    case "get_mentor_schedule":
+      return "progress.tools.get_mentor_schedule";
     default:
       return "progress.tools.default";
   }

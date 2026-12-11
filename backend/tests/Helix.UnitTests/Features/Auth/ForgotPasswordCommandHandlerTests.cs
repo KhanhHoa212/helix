@@ -108,6 +108,34 @@ public class ForgotPasswordCommandHandlerTests
         _outboxMock.Verify(o => o.Trigger(), Times.Never);
     }
 
+    [Theory]
+    [InlineData(UserStatus.Pending)]
+    [InlineData(UserStatus.Inactive)]
+    public async Task Handle_WhenAccountIsNotActive_ReturnsGenericMessageAndQueuesNoEmail(UserStatus status)
+    {
+        // Arrange — an invited/imported (Pending) or deactivated account cannot log in, so it gets no link.
+        var user = new User
+        {
+            Id = 12, FullName = "Not Active", Email = "inactive@helix.local",
+            PasswordHash = "hashed-pw", Role = UserRole.Student, Status = status
+        };
+        Arrange(user);
+
+        // Act
+        var result = await _handler.Handle(new ForgotPasswordCommand("inactive@helix.local"), CancellationToken.None);
+
+        // Assert — same answer and same statement against id 0 as an unknown email (BR-04).
+        Assert.True(result.Success);
+        Assert.Contains("If your email is registered", result.Message);
+        Assert.Empty(_outboxJobs);
+        Assert.Null(user.PasswordResetToken);
+        _contextMock.Verify(c => c.IssuePasswordResetAsync(0, It.IsAny<string>(), It.IsAny<DateTimeOffset>(),
+            It.IsAny<DateTimeOffset>(), It.IsAny<OutboxEmailJob>(), It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()), Times.Once);
+        _contextMock.Verify(c => c.IssuePasswordResetAsync(user.Id, It.IsAny<string>(), It.IsAny<DateTimeOffset>(),
+            It.IsAny<DateTimeOffset>(), It.IsAny<OutboxEmailJob>(), It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()), Times.Never);
+        _outboxMock.Verify(o => o.Trigger(), Times.Never);
+    }
+
     [Fact]
     public async Task Handle_WhenUserHasEmptyPasswordHash_GeneratesTokenAndQueuesEmail()
     {

@@ -23,6 +23,8 @@ internal static class AssistantMentorSchedule
     private const int MaxQueryLength = 100;
 
     private const string PastPeriod = "Past periods are not supported: free time is computed from today on.";
+    private const string StartMovedNote =
+        "The requested start was before today; free time and substitute sessions are computed from today on, so tell the coordinator the period starts today.";
     private const string EndBeforeStart = "endDate must be on or after startDate.";
     private const string NotReservingNote =
         "Weekly slots do not block this mentor yet (program or course not active, or dates or slots missing); only its dated sessions do.";
@@ -43,7 +45,8 @@ internal static class AssistantMentorSchedule
 
         var (today, now) = AcademicDeliveryPolicy.LocalTime(utcNow);
         var start = parsedStart ?? today;
-        if (start < today) start = today;
+        var startMovedToToday = start < today;
+        if (startMovedToToday) start = today;
         var end = parsedEnd ?? AddDays(start, 6);
         if (end < today) return new { error = PastPeriod };
         if (end < start) return new { error = EndBeforeStart };
@@ -211,7 +214,7 @@ internal static class AssistantMentorSchedule
         {
             found = true,
             mentor = new { mentorId = mentor.Id, fullName = mentor.FullName },
-            period = new { startDate = FormatIso(start), endDate = FormatIso(end), rangeClamped },
+            period = new { startDate = FormatIso(start), endDate = FormatIso(end), rangeClamped, startMovedToToday, note = startMovedToToday ? StartMovedNote : null },
             slotSource = catalog.Timetable.IsConfigured ? "school_timetable" : "suggested_slots",
             classes = classes.Select(c =>
             {

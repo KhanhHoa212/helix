@@ -199,8 +199,23 @@ public sealed class AssistantMentorScheduleTests
 
         var result = await RunAsync(t, """{"mentorId":7,"startDate":"2026-11-20","endDate":"2026-12-05"}""");
 
-        Assert.Equal("2026-12-03", result.GetProperty("period").GetProperty("startDate").GetString());
+        var period = result.GetProperty("period");
+        Assert.Equal("2026-12-03", period.GetProperty("startDate").GetString());
+        Assert.True(period.GetProperty("startMovedToToday").GetBoolean());
+        Assert.False(string.IsNullOrWhiteSpace(period.GetProperty("note").GetString()));
         Assert.Equal(3, result.GetProperty("free").GetProperty("byDate").GetArrayLength());
+    }
+
+    [Fact]
+    public async Task GetMentorSchedule_StartTodayOrLater_DoesNotFlagAMovedStart()
+    {
+        var t = Seed();
+
+        var result = await RunAsync(t, """{"mentorId":7,"startDate":"2026-12-03","endDate":"2026-12-05"}""");
+
+        var period = result.GetProperty("period");
+        Assert.False(period.GetProperty("startMovedToToday").GetBoolean());
+        Assert.Equal(JsonValueKind.Null, period.GetProperty("note").ValueKind);
     }
 
     [Fact]

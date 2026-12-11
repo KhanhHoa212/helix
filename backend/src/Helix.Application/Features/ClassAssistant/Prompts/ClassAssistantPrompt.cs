@@ -17,7 +17,7 @@ public static class ClassAssistantPrompt
     public const string Version = "class-assistant-v4";
 
     /// <summary>Prompt version stamped on replies written by the conversational Gemini agent.</summary>
-    public const string AgentVersion = "class-assistant-agent-v3";
+    public const string AgentVersion = "class-assistant-agent-v4";
 
     private static readonly JsonSerializerOptions SummaryJson = new()
     {

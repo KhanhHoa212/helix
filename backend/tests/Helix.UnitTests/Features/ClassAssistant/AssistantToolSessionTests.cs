@@ -398,7 +398,7 @@ public sealed class AssistantToolSessionTests
         Assert.Equal("Fa26", turn1.AssistantMessage.Payload.Program!.Name);
         Assert.Equal(210, conversations[0].InputTokensTotal);
         Assert.Equal(55, conversations[0].OutputTokensTotal);
-        Assert.Equal("class-assistant-agent-v3", messages.Last().PromptVersion);
+        Assert.Equal("class-assistant-agent-v4", messages.Last().PromptVersion);
 
         // Turn 2: the coordinator answered "no" to the waiting yes/no question, so finish_conversation is allowed.
         conversations[0].CurrentDraftJson = Helix.Application.Features.ClassAssistant.Common.ClassAssistantConversations.WriteDraft(

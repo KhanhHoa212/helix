@@ -91,6 +91,7 @@ export function MistakeReview({ fromSessionId, onExit }: MistakeReviewProps) {
           // A different set starts clean: no answer, position or result of the previous one is carried over.
           key={workout.setKey}
           questions={workout.questions}
+          workoutToken={workout.workoutToken}
           onNewSet={workout.askForNewSet}
           onExit={onExit}
         />
@@ -101,10 +102,12 @@ export function MistakeReview({ fromSessionId, onExit }: MistakeReviewProps) {
 
 function ReviewSet({
   questions,
+  workoutToken,
   onNewSet,
   onExit,
 }: {
   questions: AiWorkoutQuestion[];
+  workoutToken: string | null;
   onNewSet: () => void;
   onExit: () => void;
 }) {
@@ -129,14 +132,17 @@ function ReviewSet({
   const check = async () => {
     const next = { ...checked, [question.id]: true };
     setChecked(next);
-    // The results are sent once, when the last question of the set is checked.
+    // The answers are sent once, when the last question of the set is checked. Only the chosen options go, with the set's
+    // answer key: the server grades them itself.
     if (!questions.every((q) => next[q.id])) return;
-    const results = questions
+    const answers = questions
       .filter((q) => q.mistakeId)
-      .map((q) => ({ mistakeId: q.mistakeId!, isCorrect: isRight(q) }));
-    if (results.length === 0) return;
+      .map((q) => ({ questionId: q.id, optionId: picked[q.id] ?? null }));
+    if (answers.length === 0 || !workoutToken) return;
     try {
-      setSummary(await aiPracticeApi.submitWorkoutResults(results));
+      setSummary(
+        await aiPracticeApi.submitWorkoutResults(workoutToken, answers),
+      );
       void queryClient.invalidateQueries({
         queryKey: ["ai-practice", "context"],
       });

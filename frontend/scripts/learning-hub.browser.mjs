@@ -395,7 +395,11 @@ try {
         await new Promise((resolve) =>
           setTimeout(resolve, set % 2 === 1 ? 900 : 150),
         );
-        return reply(route, workoutSet(set));
+        // The set comes with its protected answer key, which goes back with the answers.
+        return reply(route, {
+          questions: workoutSet(set),
+          workoutToken: `token-of-set-${set}`,
+        });
       }
       if (url.pathname === "/api/student/ai-practice/workout/submit-results") {
         submissions.push(route.request().postDataJSON());
@@ -1179,8 +1183,14 @@ try {
   await page.waitForTimeout(500);
   assert.equal(submissions.length, 1, "looking again sent the results twice");
   assert.deepEqual(
-    submissions[0].results.map((result) => result.mistakeId),
-    ["mistake-1", "mistake-2", "mistake-3", "mistake-4"],
+    submissions[0].answers.map((answer) => answer.questionId),
+    ["q_1", "q_2", "q_3", "q_4"],
+  );
+  assert.ok(
+    submissions[0].answers.every(
+      (answer) => answer.optionId && !("isCorrect" in answer),
+    ),
+    "an answer said whether it was right instead of which option was chosen",
   );
   assert.equal(workoutCalls.length, 2, "answering asked for another set");
   await page.screenshot({ path: path.join(output, "review-en.png") });
@@ -1248,6 +1258,8 @@ try {
     .click();
   assert.match(await search(), /category=roleplay/);
   assert.equal(workoutCalls.length, beforeSound);
+  // Only the chosen options go, with the set's key: the server grades them, the browser never says what was right.
+  assert.equal(submissions[0].workoutToken, "token-of-set-2");
   note(
     "a weak sound is never suggested for the multiple-choice review: it leads to speaking",
   );

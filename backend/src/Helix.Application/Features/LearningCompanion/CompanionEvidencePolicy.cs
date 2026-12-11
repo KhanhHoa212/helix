@@ -25,6 +25,12 @@ public sealed record CompanionEvidencePolicy
     /// <summary>A skill is only named the weakest or strongest once its confidence reaches this.</summary>
     public decimal RankingConfidence { get; init; } = 0.6m;
 
+    /// <summary>
+    /// Fewer answers than this on one skill (a short mistake review, a short listening quiz) are too few to score it: the row only shows the
+    /// student practised. Self-study keeps its own rule (<c>SelfStudyPolicy.MinScoredAnswers</c>), with the same value.
+    /// </summary>
+    public int MinScoredAnswers { get; init; } = 3;
+
     private static readonly Dictionary<(string Source, EvidenceFinality Finality), decimal> Weights = new()
     {
         [(EvidenceSources.MentorGrade, EvidenceFinality.Final)] = 1.0m,
@@ -34,21 +40,30 @@ public sealed record CompanionEvidencePolicy
         [(EvidenceSources.SelfStudy, EvidenceFinality.Provisional)] = 0.4m,
         [(EvidenceSources.SpeakingSession, EvidenceFinality.Provisional)] = 0.6m,
         [(EvidenceSources.SpeakingAssessment, EvidenceFinality.Final)] = 1.0m,
-        [(EvidenceSources.SpeakingMistake, EvidenceFinality.Provisional)] = 0.5m,
         [(EvidenceSources.ListeningQuiz, EvidenceFinality.Provisional)] = 0.4m,
         [(EvidenceSources.FixIt, EvidenceFinality.Provisional)] = 0.4m,
         [(EvidenceSources.Workout, EvidenceFinality.Provisional)] = 0.4m,
-        [(EvidenceSources.SkillDrill, EvidenceFinality.Provisional)] = 0.4m,
         [(EvidenceSources.Vocabulary, EvidenceFinality.Provisional)] = 0.3m,
+    };
+
+    /// <summary>
+    /// A source that measures some skills better than others. A speaking call's grammar part only checks the sentences the student happened to
+    /// say, so it counts for less than its pronunciation part, which the pronunciation service measures (decision D2, 2026-12-11).
+    /// </summary>
+    private static readonly Dictionary<(string Source, EvidenceFinality Finality, string Skill), decimal> SkillWeights = new()
+    {
+        [(EvidenceSources.SpeakingSession, EvidenceFinality.Provisional, CompanionSkills.Grammar)] = 0.3m,
+        [(EvidenceSources.SpeakingSession, EvidenceFinality.Provisional, CompanionSkills.Pronunciation)] = 0.6m,
     };
 
     /// <summary>
     /// The weight a new evidence row gets, or null when the source may not claim that finality (a speaking session is
     /// never Final). Engagement always weighs 0: it shows the student studied and says nothing about how well.
     /// </summary>
-    public decimal? WeightFor(string source, EvidenceFinality finality)
+    public decimal? WeightFor(string source, EvidenceFinality finality, string? skill = null)
     {
         if (finality == EvidenceFinality.Engagement) return 0m;
+        if (skill is not null && SkillWeights.TryGetValue((source, finality, skill), out var skillWeight)) return skillWeight;
         return Weights.TryGetValue((source, finality), out var weight) ? weight : null;
     }
 }

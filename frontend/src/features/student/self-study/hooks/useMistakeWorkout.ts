@@ -32,7 +32,9 @@ export function useMistakeWorkout(fromSessionId: number | null) {
   });
 
   return {
-    questions: query.data ?? NO_QUESTIONS,
+    questions: query.data?.questions ?? NO_QUESTIONS,
+    /** The set's protected answer key: the answers are sent back with it. */
+    workoutToken: query.data?.workoutToken ?? null,
     isGenerating: query.isFetching,
     error: query.isError && !query.isFetching ? query.error : null,
     setKey: `${fromSessionId ?? ""}:${setNumber}`,

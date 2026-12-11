@@ -11,14 +11,26 @@ public class CompanionPolicyAndSkillsTests
     [InlineData(EvidenceSources.Placement, EvidenceFinality.Final, 1.0)]
     [InlineData(EvidenceSources.SpeakingSession, EvidenceFinality.Provisional, 0.6)]
     [InlineData(EvidenceSources.SpeakingAssessment, EvidenceFinality.Final, 1.0)]
-    [InlineData(EvidenceSources.SpeakingMistake, EvidenceFinality.Provisional, 0.5)]
     [InlineData(EvidenceSources.ListeningQuiz, EvidenceFinality.Provisional, 0.4)]
     [InlineData(EvidenceSources.FixIt, EvidenceFinality.Provisional, 0.4)]
     [InlineData(EvidenceSources.Workout, EvidenceFinality.Provisional, 0.4)]
-    [InlineData(EvidenceSources.SkillDrill, EvidenceFinality.Provisional, 0.4)]
     [InlineData(EvidenceSources.Vocabulary, EvidenceFinality.Provisional, 0.3)]
     public void WeightFor_GivesEachSourceItsAgreedWeight(string source, EvidenceFinality finality, double expected) =>
         Assert.Equal((decimal)expected, Policy.WeightFor(source, finality));
+
+    // A speaking call's parts (decision D2): its grammar check counts for less than the pronunciation service's measure, the call itself
+    // keeps the source's weight, and a skill without its own weight falls back to the source's.
+    [Theory]
+    [InlineData(CompanionSkills.Speaking, 0.6)]
+    [InlineData(CompanionSkills.Grammar, 0.3)]
+    [InlineData(CompanionSkills.Pronunciation, 0.6)]
+    [InlineData(null, 0.6)]
+    public void WeightFor_ASpeakingCallsParts_HaveTheirAgreedWeights(string? skill, double expected) =>
+        Assert.Equal((decimal)expected, Policy.WeightFor(EvidenceSources.SpeakingSession, EvidenceFinality.Provisional, skill));
+
+    [Fact]
+    public void WeightFor_ASkillWeightNeverLetsASourceClaimAFinalityItDoesNotHave() =>
+        Assert.Null(Policy.WeightFor(EvidenceSources.SpeakingSession, EvidenceFinality.Final, CompanionSkills.Grammar));
 
     [Theory]
     [InlineData(EvidenceSources.Placement)]
@@ -34,6 +46,8 @@ public class CompanionPolicyAndSkillsTests
     [InlineData(EvidenceSources.SpeakingAssessment, EvidenceFinality.Provisional)] // only the progression rule sets a speaking level
     [InlineData(EvidenceSources.MentorGrade, EvidenceFinality.Provisional)]
     [InlineData("SomethingNew", EvidenceFinality.Provisional)]
+    [InlineData("SkillDrill", EvidenceFinality.Provisional)]      // the feature was removed
+    [InlineData("SpeakingMistake", EvidenceFinality.Provisional)] // counted through the call's parts and the mistake list instead
     public void WeightFor_ASourceMayNotClaimAFinalityItDoesNotHave(string source, EvidenceFinality finality) =>
         Assert.Null(Policy.WeightFor(source, finality));
 

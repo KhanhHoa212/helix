@@ -1,19 +1,23 @@
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using FluentValidation;
 using Helix.Application.Common.Exceptions;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
 using Helix.Application.Features.AiPractice.DTOs;
+using Helix.Application.Features.LearningCompanion;
 using Helix.Domain.Entities;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 
 namespace Helix.Application.Features.AiPractice.Commands.ListeningQuizResults;
 
 /// <summary>
 /// Saves a finished listening quiz. Quizzes are not stored, so the browser sends back the protected answer key it got
 /// with the quiz (<c>QuizToken</c>); the server opens it and grades the choices itself, so the stored score does not
-/// depend on what the browser claims.
+/// depend on what the browser claims. The first-try score also goes to the learning ledger as Listening evidence, in the same save.
 /// </summary>
 public sealed record SubmitListeningQuizAttemptCommand(
     string VideoId,
@@ -47,17 +51,20 @@ public sealed class SubmitListeningQuizAttemptCommandHandler
     private readonly ICurrentUserService _currentUser;
     private readonly IDateTimeService _clock;
     private readonly IListeningAnswerKeyProtector _keys;
+    private readonly ILogger<SubmitListeningQuizAttemptCommandHandler>? _logger;
 
     public SubmitListeningQuizAttemptCommandHandler(
         IApplicationDbContext context,
         ICurrentUserService currentUser,
         IDateTimeService clock,
-        IListeningAnswerKeyProtector keys)
+        IListeningAnswerKeyProtector keys,
+        ILogger<SubmitListeningQuizAttemptCommandHandler>? logger = null)
     {
         _context = context;
         _currentUser = currentUser;
         _clock = clock;
         _keys = keys;
+        _logger = logger;
     }
 
     public async Task<ListeningQuizAttemptResultDto> Handle(
@@ -100,7 +107,8 @@ public sealed class SubmitListeningQuizAttemptCommandHandler
             CreatedAt = new DateTimeOffset(DateTime.SpecifyKind(_clock.UtcNow, DateTimeKind.Utc))
         };
         _context.ListeningQuizAttempts.Add(attempt);
-        await _context.SaveChangesAsync(cancellationToken);
+        await LearningActivity.RecordAsync(_context, studentId, Evidence(studentId, request.QuizToken!, key, attempt),
+            token => _context.SaveChangesAsync(token), attempt.CreatedAt, cancellationToken, _logger);
 
         var previous = await _context.ListeningQuizAttempts.AsNoTracking()
             .Where(a => a.StudentId == studentId && a.VideoId == request.VideoId && a.Id != attempt.Id)
@@ -113,6 +121,38 @@ public sealed class SubmitListeningQuizAttemptCommandHandler
             attempt.FinalCorrect,
             previous.Append(attempt.FirstTryCorrect).Max(),
             previous.Count + 1);
+    }
+
+    /// <summary>
+    /// The quiz's ledger row: Listening, right at the first try over questions (a second try was helped by the first). The quiz is not
+    /// stored, so its token names it: the same quiz sent again adds a new attempt but no second row, while a new quiz on the same video
+    /// (new questions) is new evidence.
+    /// </summary>
+    internal static IReadOnlyCollection<LearningEvidenceDraft> Evidence(long studentId, string quizToken, ListeningAnswerKey key,
+        ListeningQuizAttempt attempt)
+    {
+        if (attempt.TotalQuestions < 1) return [];
+        var quiz = "listening-quiz:" + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(quizToken)))[..32];
+        return
+        [
+            LearningActivity.Practice(
+                studentId,
+                EvidenceSources.ListeningQuiz,
+                quiz,
+                CompanionSkills.Listening,
+                answered: attempt.TotalQuestions,
+                correct: attempt.FirstTryCorrect,
+                attempt.CreatedAt,
+                quiz,
+                new
+                {
+                    videoId = attempt.VideoId,
+                    level = key.CefrLevel,
+                    total = attempt.TotalQuestions,
+                    firstTryCorrect = attempt.FirstTryCorrect,
+                    finalCorrect = attempt.FinalCorrect,
+                }),
+        ];
     }
 }
 

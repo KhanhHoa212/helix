@@ -295,7 +295,7 @@ public sealed class StudentAiPracticeController : ControllerBase
         [FromBody] SubmitWorkoutResultsRequest request,
         CancellationToken cancellationToken)
     {
-        var command = new SubmitWorkoutResultsCommand(request.Results ?? []);
+        var command = new SubmitWorkoutResultsCommand(request.WorkoutToken ?? string.Empty, request.Answers ?? []);
         var result = await _sender.Send(command, cancellationToken);
         return Ok(result);
     }
@@ -318,4 +318,5 @@ public sealed class FixItAttemptFormRequest
 
 public sealed record GenerateMistakeWorkoutRequest(string? Mode, long? FromSessionId);
 
-public sealed record SubmitWorkoutResultsRequest(IReadOnlyList<WorkoutAnswerResultItem>? Results);
+/// <summary>The set's protected answer key, as the set came, and the option chosen for each question.</summary>
+public sealed record SubmitWorkoutResultsRequest(string? WorkoutToken, IReadOnlyList<WorkoutAnswerInput>? Answers);

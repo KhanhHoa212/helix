@@ -5,7 +5,9 @@ using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
 using Helix.Application.Features.AiPractice.Commands.SubmitFixItAttempt;
 using Helix.Application.Features.AiPractice.DTOs;
+using Helix.Application.Features.LearningCompanion;
 using Helix.Domain.Entities;
+using Helix.UnitTests.TestSupport;
 using MockQueryable.Moq;
 using Moq;
 
@@ -51,10 +53,17 @@ public class SubmitFixItAttemptCommandHandlerTests
             .ToList());
 
     private static (SubmitFixItAttemptCommandHandler Handler, Mock<IPronunciationAssessmentService> Gop, Mock<IApplicationDbContext> Context, StudentAiMemory Memory)
-        Create(StudentAiMemory memory, PronunciationAssessmentResult? result, PronunciationAssessmentResult? originalResult = null)
+        Create(StudentAiMemory memory, PronunciationAssessmentResult? result, PronunciationAssessmentResult? originalResult = null,
+            List<StudentLearningEvidence>? ledger = null)
     {
         var context = new Mock<IApplicationDbContext>();
         context.Setup(c => c.StudentAiMemories).Returns(new List<StudentAiMemory> { memory }.BuildMockDbSet().Object);
+        if (ledger is not null)
+        {
+            context.Setup(c => c.LearningEvidenceLedger).Returns(MockDbSetFactory.Create(ledger).Object);
+            context.Setup(c => c.SkillAreas).Returns(MockDbSetFactory.Create(new List<SkillArea>()).Object);
+            context.Setup(c => c.HasLearningLedgerSchemaAsync(It.IsAny<CancellationToken>())).ReturnsAsync(true);
+        }
         context.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
         var user = new Mock<ICurrentUserService>();
         user.SetupGet(u => u.IsAuthenticated).Returns(true);
@@ -159,6 +168,60 @@ public class SubmitFixItAttemptCommandHandlerTests
 
         Assert.True(result.IsFinal);
         Assert.Equal(0, Stored(memory, SoundId).ConsecutiveCorrectCount);
+    }
+
+    // A sound drill is measured by the pronunciation service: its end is a right or wrong answer for Pronunciation, tagged with the sound.
+    [Fact]
+    public async Task SoundItem_PassedDrill_WritesAPronunciationRowTaggedWithTheSound()
+    {
+        var ledger = new List<StudentLearningEvidence>();
+        var (handler, _, _, memory) = Create(Memory(), Gop("think, three, thank, mouth", 90), ledger: ledger);
+
+        await handler.Handle(Attempt(SoundId, 2), CancellationToken.None);
+
+        var row = Assert.Single(ledger);
+        Assert.Equal((EvidenceSources.FixIt, $"fixit:{SoundId}:{Now.UtcTicks}", CompanionSkills.Pronunciation, "sound./θ/"),
+            (row.Source, row.SourceRef, row.Skill, row.DetailTag));
+        Assert.Equal(("Provisional", 1m, 0.4m, Now), (row.Finality, row.ScoreRatio!.Value, row.Weight, row.OccurredAt));
+        Assert.Contains("\"attempts\":2", row.DetailJson);
+        Assert.Contains("\"ledgerRows\":1", memory.SkillMasteryJson);
+    }
+
+    [Fact]
+    public async Task SoundItem_FailedLastAttempt_WritesAMiss()
+    {
+        var ledger = new List<StudentLearningEvidence>();
+        var (handler, _, _, _) = Create(Memory(), Gop("think, three, thank, mouth", 55), ledger: ledger);
+
+        await handler.Handle(Attempt(SoundId, 3), CancellationToken.None);
+
+        Assert.Equal(0m, Assert.Single(ledger).ScoreRatio);
+    }
+
+    // Retries inside one drill are not several answers: only its end is recorded.
+    [Fact]
+    public async Task SoundItem_FailedEarlyAttempt_WritesNothing()
+    {
+        var ledger = new List<StudentLearningEvidence>();
+        var (handler, _, _, _) = Create(Memory(), Gop("think, three, thank, mouth", 55), ledger: ledger);
+
+        await handler.Handle(Attempt(SoundId, 1), CancellationToken.None);
+
+        Assert.Empty(ledger);
+    }
+
+    // The acoustic check cannot hear grammar, so a sentence drill moves no score; it is still practice, and makes a study day.
+    [Fact]
+    public async Task GrammarItem_WritesAnEngagementRowOnly()
+    {
+        var ledger = new List<StudentLearningEvidence>();
+        var (handler, _, _, _) = Create(Memory(), Gop("I went to the market", 88), ledger: ledger);
+
+        await handler.Handle(Attempt(GrammarId, 1), CancellationToken.None);
+
+        var row = Assert.Single(ledger);
+        Assert.Equal((EvidenceSources.FixIt, CompanionSkills.Grammar, "Engagement"), (row.Source, row.Skill, row.Finality));
+        Assert.Equal(((decimal?)null, 0m, (string?)null), (row.ScoreRatio, row.Weight, row.DetailTag));
     }
 
     [Fact]

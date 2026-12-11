@@ -39,13 +39,12 @@ public static class PracticePrompts
             2. Each question has:
                - id: a unique string like "q_1", "q_2", etc.
                - mistakeId: the exact [ID: ...] from the target mistake this question addresses (or null if it's a general question).
-               - grammarRuleTag: the relevant rule slug (e.g. "past-simple-irregular").
-               - skillAreaName: e.g. "Grammar" or "Vocabulary" or "Speaking".
+               - skillAreaName: "Grammar" or "Vocabulary".
                - type: "SingleChoice".
-               - prompt: the question prompt (e.g. "Choose the correct sentence to complete the sentence: ...").
-               - options: array of 4 options with id "A", "B", "C", "D" and content string.
+               - prompt: one short sentence with a gap or a short question (at most 20 words).
+               - options: array of 4 options with id "A", "B", "C", "D"; each option at most 8 words.
                - acceptedAnswers: array with the 1 correct option id like ["A"].
-               - explanation: a warm, clear explanation of why the correct option is right.
+               - explanation: one warm, clear sentence (at most 25 words) saying why the correct option is right.
             """);
     }
 

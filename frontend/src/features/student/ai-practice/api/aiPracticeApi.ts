@@ -14,11 +14,11 @@ import type {
   AiConversationTurn,
   AiPracticeSession,
   AiSessionSummary,
-  AiWorkoutQuestion,
+  AiMistakeWorkout,
   StudentAiContextSummary,
   StudentAiPracticeSessionDetail,
   StudentAiPracticeSessionSummary,
-  WorkoutAnswerResultItem,
+  WorkoutAnswerInput,
   WorkoutMasteryUpdateSummary,
   WorkoutMode,
 } from "../types";
@@ -284,9 +284,9 @@ export const aiPracticeApi = {
   generateMistakeWorkout: async (options?: {
     mode?: WorkoutMode;
     fromSessionId?: number;
-  }): Promise<AiWorkoutQuestion[]> =>
+  }): Promise<AiMistakeWorkout> =>
     (
-      await client.post<AiWorkoutQuestion[]>(
+      await client.post<AiMistakeWorkout>(
         "/student/ai-practice/workout/mistakes",
         {
           mode: options?.mode ?? "adaptive_mix",
@@ -295,13 +295,15 @@ export const aiPracticeApi = {
       )
     ).data,
 
+  /** The chosen options go back with the set's answer key: the server grades them, the browser never says what was right. */
   submitWorkoutResults: async (
-    results: WorkoutAnswerResultItem[],
+    workoutToken: string,
+    answers: WorkoutAnswerInput[],
   ): Promise<WorkoutMasteryUpdateSummary> =>
     (
       await client.post<WorkoutMasteryUpdateSummary>(
         "/student/ai-practice/workout/submit-results",
-        { results },
+        { workoutToken, answers },
       )
     ).data,
 

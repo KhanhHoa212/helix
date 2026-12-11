@@ -4,6 +4,9 @@ import type { ApiRequestConfig, PagedResponse } from "@/shared/types/api";
 import type {
   AiCallState,
   FixItAttemptResult,
+  ListeningDictation,
+  ListeningDictationAnswer,
+  ListeningDictationResult,
   ListeningLesson,
   ListeningQuiz,
   ListeningQuizAnswer,
@@ -255,6 +258,32 @@ export const aiPracticeApi = {
         "/student/ai-practice/listening-quiz",
         { videoId, previousQuestions },
         { timeout: 150_000 },
+      )
+    ).data,
+
+  /**
+   * A dictation of a video: real sentences of it, of a length for the student's level, to hear and type one by one.
+   * No AI writes it, so it is ready at once. Each start picks other sentences.
+   */
+  getListeningDictation: async (videoId: string): Promise<ListeningDictation> =>
+    (
+      await client.post<ListeningDictation>(
+        "/student/ai-practice/listening-dictation",
+        { videoId },
+      )
+    ).data,
+
+  /** Saves a finished dictation; the server grades the typing word by word itself. */
+  submitListeningDictation: async (input: {
+    videoId: string;
+    /** The dictation's protected sentences (from the dictation): the server grades with this. */
+    token: string;
+    answers: ListeningDictationAnswer[];
+  }): Promise<ListeningDictationResult> =>
+    (
+      await client.post<ListeningDictationResult>(
+        "/student/ai-practice/listening-dictation/attempts",
+        input,
       )
     ).data,
 

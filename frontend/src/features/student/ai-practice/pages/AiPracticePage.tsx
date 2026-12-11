@@ -8,13 +8,18 @@ import { aiPracticeApi } from "../api/aiPracticeApi";
 import { AiPracticeHubView } from "../components/AiPracticeHubView";
 import { AiRoleplayWorkspace } from "../components/AiRoleplayWorkspace";
 import { ListeningQuizWorkspace } from "../components/listening/ListeningQuizWorkspace";
-import { ListeningLobbyView } from "../components/listening/ListeningLobbyView";
+import { ListeningDictationWorkspace } from "../components/listening/ListeningDictationWorkspace";
+import {
+  ListeningLobbyView,
+  type ListeningMode,
+} from "../components/listening/ListeningLobbyView";
 import type { ListeningAnswer } from "../components/listening/listeningProgress";
 import { useAiRoleplaySession } from "../hooks/useAiRoleplaySession";
 import { isFreeChat } from "../data/freeChat";
 import type {
   PracticeCategory,
   StudentAiContextSummary,
+  ListeningDictation,
   ListeningQuiz,
 } from "../types";
 
@@ -41,6 +46,18 @@ export default function AiPracticePage() {
     quiz: ListeningQuiz;
     resume: { answers: Record<string, ListeningAnswer>; index: number } | null;
   } | null>(null);
+  // The dictation the student opened (listening in dictation mode).
+  const [listeningDictation, setListeningDictation] =
+    useState<ListeningDictation | null>(null);
+  // Listening has two modes: a quiz about the video, or a dictation of its sentences. Kept in the address so
+  // coming back from a video returns to the same mode.
+  const listeningMode: ListeningMode =
+    searchParams.get("mode") === "dictation" ? "dictation" : "quiz";
+  const setListeningMode = (mode: ListeningMode) => {
+    const next = new URLSearchParams({ category: "listening" });
+    if (mode === "dictation") next.set("mode", "dictation");
+    setSearchParams(next, { replace: true });
+  };
 
   // Roleplay Session Hook
   const {
@@ -141,6 +158,16 @@ export default function AiPracticePage() {
 
   // Category: Listening (AI quiz on YouTube videos)
   if (activeCategory === "listening") {
+    if (listeningDictation) {
+      return (
+        <ListeningDictationWorkspace
+          key={listeningDictation.token}
+          dictation={listeningDictation}
+          onBackToLobby={() => setListeningDictation(null)}
+          onNewDictation={setListeningDictation}
+        />
+      );
+    }
     if (listeningQuiz) {
       return (
         <ListeningQuizWorkspace
@@ -168,7 +195,10 @@ export default function AiPracticePage() {
         </header>
         <main className="flex-1 min-h-0 overflow-hidden">
           <ListeningLobbyView
+            mode={listeningMode}
+            onModeChange={setListeningMode}
             onOpen={(quiz, resume) => setListeningQuiz({ quiz, resume })}
+            onOpenDictation={setListeningDictation}
           />
         </main>
       </div>

@@ -14,6 +14,7 @@ export interface Session {
   status: SessionStatus;
   title?: string | null;
   meetingLink?: string | null;
+  hasMeetingLink?: boolean;
   recordingLink?: string | null;
   notes?: string | null;
   materialsCount?: number;

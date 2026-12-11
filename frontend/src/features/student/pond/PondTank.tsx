@@ -1,11 +1,11 @@
 import {
+  memo,
   useCallback,
   useSyncExternalStore,
   useEffect,
   useId,
   useRef,
   useState,
-  type CSSProperties,
   type ReactNode,
 } from "react";
 import {
@@ -17,7 +17,7 @@ import {
   type PondMood,
 } from "./PondArt";
 import { SURFACE, SWIMMERS, swimWidth, STAGE_ORDER } from "./pondCatalog";
-import { waterDepth } from "./pondMotion";
+import { resolvePointerSwimTarget, waterDepth } from "./pondMotion";
 import { createFrameMonitor, pondPerf } from "./pondPerf";
 import type { PondEquipment, PondStage } from "./pondTypes";
 
@@ -54,6 +54,7 @@ interface Sim {
   lastBubble: number;
   food: FallingFood | null;
   foods: FallingFood[];
+  pointer: { x: number; y: number } | null;
 }
 
 const TRAIL_POOL = 22;
@@ -144,11 +145,8 @@ const BIG = new Set(["kelp", "castle", "sunken_ship", "stone_arch"]);
 const rand = (min: number, max: number) => min + Math.random() * (max - min);
 const clamp = (v: number, min: number, max: number) =>
   Math.min(max, Math.max(min, v));
-const parallax = (k: number): CSSProperties => ({
-  transform: `translateX(calc(var(--cam, 0) * ${-k}px))`,
-});
 
-function FarRidge({ color }: { color: string }) {
+const FarRidge = memo(function FarRidge({ color }: { color: string }) {
   return (
     <svg
       viewBox="0 0 1600 300"
@@ -168,9 +166,9 @@ function FarRidge({ color }: { color: string }) {
       />
     </svg>
   );
-}
+});
 
-function Seabed({ sand }: { sand: [string, string] }) {
+const Seabed = memo(function Seabed({ sand }: { sand: [string, string] }) {
   const id = useId().replace(/:/g, "");
   return (
     <svg
@@ -247,9 +245,9 @@ function Seabed({ sand }: { sand: [string, string] }) {
       </g>
     </svg>
   );
-}
+});
 
-function Foreground() {
+const Foreground = memo(function Foreground() {
   return (
     <>
       <svg
@@ -291,19 +289,19 @@ function Foreground() {
       </svg>
     </>
   );
-}
+});
 
-/** Drifting specks of marine snow, laid out once for the whole page. */
-const FLAKES = Array.from({ length: 28 }, (_, i) => ({
-  left: (i * 37.3) % 100,
-  top: 10 + ((i * 53.7) % 90),
-  size: i % 5 === 0 ? 4 + (i % 3) : 1.5 + (i % 4) * 0.6,
-  duration: 10 + ((i * 7) % 12),
-  delay: -((i * 3.1) % 22),
-  blur: i % 5 === 0,
+/** Drifting specks of marine snow, laid out once for the whole page (zero live CSS blur filters). */
+const FLAKES = Array.from({ length: 16 }, (_, i) => ({
+  left: (i * 41.3) % 100,
+  top: 12 + ((i * 53.7) % 86),
+  size: i % 4 === 0 ? 4 : 2 + (i % 3) * 0.6,
+  duration: 11 + ((i * 7) % 10),
+  delay: -((i * 3.1) % 20),
+  soft: i % 4 === 0,
 }));
 
-function MarineSnow() {
+const MarineSnow = memo(function MarineSnow() {
   const flakes = FLAKES;
   return (
     <div aria-hidden className="pointer-events-none absolute inset-0">
@@ -316,8 +314,7 @@ function MarineSnow() {
             top: `${f.top}%`,
             width: f.size,
             height: f.size,
-            opacity: f.blur ? 0.35 : 0.55,
-            filter: f.blur ? "blur(2px)" : undefined,
+            opacity: f.soft ? 0.25 : 0.48,
             animationDuration: `${f.duration}s`,
             animationDelay: `${f.delay}s`,
           }}
@@ -325,11 +322,11 @@ function MarineSnow() {
       ))}
     </div>
   );
-}
+});
 
 /** Light shafts as soft gradient bands. They sway with a transform only, so
  * the browser moves them on the graphics card instead of repainting. */
-function GodRays({ strength }: { strength: number }) {
+const GodRays = memo(function GodRays({ strength }: { strength: number }) {
   return (
     <div
       className="pond-rays-water pointer-events-none absolute inset-0"
@@ -355,14 +352,14 @@ function GodRays({ strength }: { strength: number }) {
       ))}
     </div>
   );
-}
+});
 
 /**
  * The pond with real depth: far ridges in haze, light shafts from the
  * surface, a sandy floor, decorations in two rows, companions, and a dolphin
- * that swims nearer and further, turns by arching up, and leaps.
+ * that swims nearer and further, dashes swiftly to dropped food, and leaps.
  */
-export function PondTank({
+export const PondTank = memo(function PondTank({
   species,
   equipment,
   stage,
@@ -389,6 +386,10 @@ export function PondTank({
   children?: ReactNode;
 }) {
   const box = useRef<HTMLDivElement>(null);
+  const ridgeLayer = useRef<HTMLDivElement>(null);
+  const seabedLayer = useRef<HTMLDivElement>(null);
+  const frontLayer = useRef<HTMLDivElement>(null);
+  const fgLayer = useRef<HTMLDivElement>(null);
   const fish = useRef<HTMLButtonElement>(null);
   const shadow = useRef<HTMLSpanElement>(null);
   const foodEls = useRef(new Map<number, HTMLDivElement>());
@@ -560,20 +561,26 @@ export function PondTank({
   useEffect(() => {
     if (!sim.current) return;
     const s = sim.current;
-    const { w, dw } = dims();
+    const { w, h, dw, surfaceY } = dims();
+    const b = bounds();
     const ids = new Set(foods.map((food) => food.id));
     s.foods = s.foods.filter((food) => ids.has(food.id));
+    const padX = Math.max(44, dw * 0.35);
     for (const food of foods) {
       if (s.foods.some((drop) => drop.id === food.id)) continue;
+      // Drop food right into visible water close ahead of the dolphin so it dashes immediately.
+      const preferredX = s.x + s.face * (dw * 0.55 + 48 + (food.id % 4) * 20);
+      const dropX = clamp(preferredX, padX, Math.max(padX, w - padX));
+      const dropY = clamp(
+        s.y - 54 - (food.id % 3) * 14,
+        Math.max(surfaceY + 14, 18),
+        Math.max(surfaceY + 24, h * 0.58),
+      );
       s.foods.push({
         id: food.id,
-        x: clamp(
-          s.x + s.face * (dw * 0.65 + 36 + (food.id % 5) * 24),
-          24,
-          w - 24,
-        ),
-        y: -30 - (food.id % 3) * 12,
-        waitY: s.y,
+        x: dropX,
+        y: dropY,
+        waitY: clamp(s.y, b.top, b.bottom),
         t: 0,
       });
     }
@@ -584,6 +591,9 @@ export function PondTank({
       s.air = false;
       s.nextJump = performance.now() + 16000;
       s.tz = 1;
+      if (Math.abs(s.food.x - s.x) > 12) {
+        s.face = s.food.x >= s.x ? 1 : -1;
+      }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [foods]);
@@ -613,6 +623,7 @@ export function PondTank({
       lastBubble: 0,
       food: null,
       foods: [],
+      pointer: null,
     };
     sim.current = s;
 
@@ -629,7 +640,7 @@ export function PondTank({
       const inside = Math.min(s.x, w - s.x) + dw * 0.5;
       const emerge = clamp(inside / (dw * 0.9), 0, 1);
       if (fish.current) {
-        fish.current.style.transform = `translate(${s.x - dw / 2}px,${s.y - dh / 2}px) rotate(${rot.toFixed(2)}deg) scale(${(s.face * depthScale).toFixed(4)},${depthScale.toFixed(4)})`;
+        fish.current.style.transform = `translate3d(${(s.x - dw / 2).toFixed(1)}px,${(s.y - dh / 2).toFixed(1)}px,0) rotate(${rot.toFixed(2)}deg) scale(${(s.face * depthScale).toFixed(4)},${depthScale.toFixed(4)})`;
         fish.current.style.opacity = String(
           (depth.opacity * (0.25 + 0.75 * emerge)).toFixed(3),
         );
@@ -642,18 +653,26 @@ export function PondTank({
       if (shadow.current) {
         const floor = h * (0.9 - (1 - s.z) * 0.06);
         const lift = clamp((floor - s.y) / h, 0, 1);
-        shadow.current.style.transform = `translate(${s.x}px,${floor}px) translate(-50%,-50%) scale(${(0.5 + 0.5 * s.z) * (1 - lift * 0.5)})`;
+        shadow.current.style.transform = `translate3d(${s.x.toFixed(1)}px,${floor.toFixed(1)}px,0) translate(-50%,-50%) scale(${((0.5 + 0.5 * s.z) * (1 - lift * 0.5)).toFixed(3)})`;
         shadow.current.style.opacity = s.air
           ? "0"
-          : String(0.35 * (1 - lift) * s.z * emerge);
+          : String((0.35 * (1 - lift) * s.z * emerge).toFixed(3));
         shadow.current.style.width = `${dw * 0.7}px`;
       }
-      if (box.current) box.current.style.setProperty("--cam", s.cam.toFixed(3));
+      // Update parallax layers directly via GPU translate3d instead of mutating a root CSS variable at 60fps.
+      if (ridgeLayer.current)
+        ridgeLayer.current.style.transform = `translate3d(${(-s.cam * 10).toFixed(1)}px,0,0)`;
+      if (seabedLayer.current)
+        seabedLayer.current.style.transform = `translate3d(${(-s.cam * 24).toFixed(1)}px,0,0)`;
+      if (frontLayer.current)
+        frontLayer.current.style.transform = `translate3d(${(-s.cam * 40).toFixed(1)}px,0,0)`;
+      if (fgLayer.current)
+        fgLayer.current.style.transform = `translate3d(${(-s.cam * 70).toFixed(1)}px,0,0)`;
       for (const drop of s.foods) {
         const el = foodEls.current.get(drop.id);
         if (el) {
           el.style.opacity = "1";
-          el.style.transform = `translate(${drop.x - 18}px,${drop.y - 18}px) rotate(${reduced ? 0 : Math.sin(drop.t * 3) * 16}deg)`;
+          el.style.transform = `translate3d(${(drop.x - 18).toFixed(1)}px,${(drop.y - 18).toFixed(1)}px,0) rotate(${reduced ? 0 : (Math.sin(drop.t * 4) * 14).toFixed(1)}deg)`;
         }
       }
     };
@@ -676,15 +695,21 @@ export function PondTank({
 
       for (const drop of s.foods) {
         drop.t += dt;
-        drop.y = Math.min(drop.y + 70 * dt, b.bottom);
-        drop.x = clamp(drop.x + Math.sin(drop.t * 2.2) * 8 * dt, 24, w - 24);
+        drop.y = Math.min(drop.y + 150 * dt, b.bottom);
+        drop.x = clamp(drop.x + Math.sin(drop.t * 2.4) * 6 * dt, 24, w - 24);
       }
       if (s.food) {
-        s.tx = s.food.x - s.face * dw * 0.42 * depthScale;
-        s.ty = clamp(Math.max(s.food.y, s.food.waitY), b.top, b.bottom);
-        const mouthX = s.x + s.face * dw * 0.42 * depthScale;
+        // Turn directly toward dropped food instead of wrapping around the edge of the tank.
+        if (Math.abs(s.food.x - s.x) > dw * 0.14) {
+          s.face = s.food.x >= s.x ? 1 : -1;
+        }
+        s.tx = s.food.x - s.face * dw * 0.36 * depthScale;
+        s.ty = clamp(s.food.y, b.top, b.bottom);
+        const mouthX = s.x + s.face * dw * 0.4 * depthScale;
         const eaten = s.foods.filter(
-          (drop) => Math.hypot(mouthX - drop.x, s.y - drop.y) < dw * 0.14 + 18,
+          (drop) =>
+            Math.hypot(mouthX - drop.x, s.y - drop.y) < dw * 0.25 + 28 ||
+            (reduced && drop.t > 0.12),
         );
         if (eaten.length) {
           const ids = new Set(eaten.map((drop) => drop.id));
@@ -694,7 +719,7 @@ export function PondTank({
           for (const drop of eaten) {
             const el = foodEls.current.get(drop.id);
             if (el) el.style.opacity = "0";
-            if (!reduced) splash(drop.x, drop.y, 0.35);
+            if (!reduced) splash(drop.x, drop.y, 0.45);
             live.current.onEat(drop.id);
           }
           if (!s.food) pickTarget(s);
@@ -716,32 +741,81 @@ export function PondTank({
           s.ty = rand((b.top + b.bottom) / 2, b.bottom);
         }
       } else {
+        const followingPointer =
+          !reduced && !s.food && !s.jumping && s.pointer !== null;
         if (
           !reduced &&
           !s.jumping &&
           !s.food &&
+          !followingPointer &&
           now > s.nextJump &&
           surfaceY > 0
         )
           jump(s);
-        // Targets are always ahead, so the dolphin never needs to turn.
-        const dx = s.face * ahead(s, s.tx);
-        const dy = s.ty - s.y;
-        const dist = Math.hypot(dx, dy) || 1;
-        const cruise = s.food ? 140 : s.jumping ? 260 : 60;
-        // Free swimming glides on between targets instead of stopping at each.
+        let dx: number;
+        let dy: number;
+        let dist: number;
+        if (s.food) {
+          // Sprint directly at food with snappy acceleration so feeding finishes almost immediately (~0.35s).
+          dx = s.tx - s.x;
+          dy = s.ty - s.y;
+          dist = Math.hypot(dx, dy) || 1;
+        } else if (followingPointer && s.pointer) {
+          const steered = resolvePointerSwimTarget({
+            pointerX: s.pointer.x,
+            pointerY: s.pointer.y,
+            fishX: s.x,
+            fishY: s.y,
+            currentFace: s.face,
+            bounds: b,
+          });
+          s.tx = steered.tx;
+          s.ty = steered.ty;
+          s.tz = steered.tz;
+          if (steered.turned) {
+            s.face = steered.nextFace;
+            steering.current = s.face * 0.45;
+          }
+          dx = steered.dx;
+          dy = steered.dy;
+          dist = Math.max(steered.dist, 1);
+        } else {
+          // Targets during autonomous patrol stay ahead so edge wraps cleanly.
+          dx = s.face * ahead(s, s.tx);
+          dy = s.ty - s.y;
+          dist = Math.hypot(dx, dy) || 1;
+        }
+
+        const cruise = s.food
+          ? 560
+          : s.jumping
+            ? 260
+            : followingPointer
+              ? 125
+              : 62;
         const ease = Math.min(1, dist / 90);
-        const speed = s.jumping
+        const speed = s.food
           ? cruise
-          : cruise * (s.food ? ease : Math.max(0.6, ease));
+          : s.jumping
+            ? cruise
+            : followingPointer
+              ? cruise * (dist < 24 ? 0 : ease)
+              : cruise * Math.max(0.6, ease);
+        const accel = s.food ? 14 : followingPointer ? 3.4 : 2.2;
         steering.current += (0 - steering.current) * Math.min(1, dt * 5);
-        s.vx += ((dx / dist) * speed - s.vx) * 2.2 * dt;
+        s.vx += ((dx / dist) * speed - s.vx) * Math.min(1, accel * dt);
         s.vy +=
-          ((dy / dist) * speed - s.vy) * 2.2 * dt +
-          Math.sin(now / 900) * 6 * dt;
+          ((dy / dist) * speed - s.vy) * Math.min(1, accel * dt) +
+          (s.food ? 0 : Math.sin(now / 900) * 6 * dt);
         s.x += s.vx * dt;
         s.y += s.vy * dt;
-        wrap(s);
+        if (!s.food && !followingPointer) {
+          wrap(s);
+        } else if (s.food) {
+          s.x = clamp(s.x, b.left * 0.4, w - b.left * 0.4);
+        } else {
+          s.x = clamp(s.x, b.left, b.right);
+        }
         if (s.jumping && s.y < surfaceY + 4 && s.vy < -60) {
           s.air = true;
           s.vy = Math.min(s.vy * 1.3, -300);
@@ -749,7 +823,8 @@ export function PondTank({
           splash(s.x, surfaceY, 0.8);
         } else {
           if (!s.jumping) s.y = clamp(s.y, b.top, b.bottom);
-          if (!s.food && !s.jumping && dist < 26) pickTarget(s);
+          if (!s.food && !s.jumping && !followingPointer && dist < 26)
+            pickTarget(s);
         }
       }
 
@@ -925,27 +1000,66 @@ export function PondTank({
     </div>
   );
 
+  const updatePointerTarget = (clientX: number, clientY: number) => {
+    const el = box.current;
+    const s = sim.current;
+    if (!el || !s) return;
+    const rect = el.getBoundingClientRect();
+    s.pointer = {
+      x: clientX - rect.left,
+      y: clientY - rect.top,
+    };
+  };
+
   return (
     <div
       ref={box}
       data-lite={lite || undefined}
+      onPointerMove={(e) => {
+        if (e.pointerType === "mouse") {
+          updatePointerTarget(e.clientX, e.clientY);
+        }
+      }}
+      onPointerDown={(e) => {
+        if (!(e.target as HTMLElement | null)?.closest("[data-pond-dolphin]")) {
+          updatePointerTarget(e.clientX, e.clientY);
+          if (sim.current && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+            const rect = box.current?.getBoundingClientRect();
+            if (rect) {
+              const lx = e.clientX - rect.left;
+              const ly = e.clientY - rect.top;
+              const { surfaceY } = dims();
+              if (ly > surfaceY) {
+                splash(lx, ly, 0.28);
+              }
+            }
+          }
+        }
+      }}
+      onPointerLeave={() => {
+        const s = sim.current;
+        if (!s) return;
+        s.pointer = null;
+        if (!s.food && !s.jumping) {
+          pickTarget(s);
+        }
+      }}
       className="pond-tank absolute inset-0 isolate overflow-hidden"
     >
       <PondScenery background={equipment.background} />
       <div
+        ref={ridgeLayer}
         aria-hidden
-        className="pointer-events-none absolute inset-0"
-        style={parallax(10)}
+        className="pointer-events-none absolute inset-0 will-change-transform"
       >
         <FarRidge color={theme.far} />
       </div>
       {swimmers.includes("manta_ray") && (
         <div
           aria-hidden
-          className="pond-companion pond-cross-slow pointer-events-none absolute"
+          className="pond-companion pond-cross-slow pointer-events-none absolute opacity-60"
           style={{
             top: `${surface * 100 + 14}%`,
-            filter: "brightness(.7) saturate(.6) blur(.8px)",
           }}
         >
           <DecorPiece itemKey="manta_ray" height={70 * unit} />
@@ -989,9 +1103,9 @@ export function PondTank({
       )}
       <MarineSnow />
       <div
+        ref={seabedLayer}
         aria-hidden
-        className="pointer-events-none absolute inset-0"
-        style={parallax(24)}
+        className="pointer-events-none absolute inset-0 will-change-transform"
       >
         <Seabed sand={theme.sand} />
         {placed
@@ -1024,11 +1138,7 @@ export function PondTank({
           className="pond-companion pointer-events-none absolute"
           style={{ left: "72%", top: `${surface * 100 + 8}%` }}
         >
-          <DecorPiece
-            itemKey="jellyfish"
-            height={96 * unit}
-            style={{ filter: "drop-shadow(0 0 8px #e9d5ff)" }}
-          />
+          <DecorPiece itemKey="jellyfish" height={96 * unit} />
         </div>
       )}
       {swimmers.includes("clownfish") && (
@@ -1081,7 +1191,11 @@ export function PondTank({
       <span
         ref={shadow}
         aria-hidden
-        className="pointer-events-none absolute left-0 top-0 h-5 rounded-[50%] bg-slate-950 opacity-0 blur-md"
+        className="pointer-events-none absolute left-0 top-0 h-6 rounded-[50%] opacity-0 will-change-transform"
+        style={{
+          background:
+            "radial-gradient(ellipse at center, rgba(2,12,28,0.55) 0%, rgba(2,12,28,0.18) 55%, transparent 75%)",
+        }}
       />
       {foods.map((food) => (
         <div
@@ -1129,9 +1243,9 @@ export function PondTank({
         />
       </button>
       <div
+        ref={frontLayer}
         aria-hidden
-        className="pointer-events-none absolute inset-0"
-        style={parallax(40)}
+        className="pointer-events-none absolute inset-0 will-change-transform"
       >
         {placed
           .filter((p) => p.slot.row === "front")
@@ -1143,9 +1257,9 @@ export function PondTank({
         )}
       </div>
       <div
+        ref={fgLayer}
         aria-hidden
-        className="pointer-events-none absolute inset-0"
-        style={parallax(70)}
+        className="pointer-events-none absolute inset-0 will-change-transform"
       >
         <Foreground />
       </div>
@@ -1173,12 +1287,12 @@ export function PondTank({
       {children}
     </div>
   );
-}
+});
 
 /** Motion for the pond, its decorations and companions; the page injects it once. */
 export const POND_TANK_CSS = `
 .pond-water-light{background:radial-gradient(ellipse at 32% 0%,rgba(167,243,250,.21),transparent 58%),linear-gradient(180deg,transparent 40%,rgba(3,32,54,.14));mix-blend-mode:screen}
-.pond-tank{container-type:size}
+.pond-tank{container-type:size;contain:layout paint style}
 .pond-rays-water{mix-blend-mode:soft-light}
 .pond-ray{transform-origin:50% 0;transform:skewX(14deg);background:linear-gradient(180deg,rgba(224,252,255,.8),rgba(212,249,255,.24) 55%,transparent);-webkit-mask-image:linear-gradient(90deg,transparent,#000 35%,#000 65%,transparent);mask-image:linear-gradient(90deg,transparent,#000 35%,#000 65%,transparent);will-change:transform}
 .pond-caustics{overflow:hidden;mix-blend-mode:soft-light}

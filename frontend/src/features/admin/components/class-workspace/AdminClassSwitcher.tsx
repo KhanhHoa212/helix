@@ -71,9 +71,9 @@ export default function AdminClassSwitcher({
   return (
     <div
       ref={rootRef}
-      className="relative flex min-w-0 flex-wrap items-center gap-3"
+      className="relative flex min-w-0 flex-wrap items-center gap-2.5"
     >
-      <h1 className="min-w-0 break-words text-xl font-semibold text-ink">
+      <h1 className="m-0 min-w-0 break-words text-2xl font-bold leading-tight tracking-tight text-ink">
         {className}
       </h1>
       <button
@@ -86,14 +86,14 @@ export default function AdminClassSwitcher({
         aria-label={tr("hopeRep:changeClassNamed", { name: className })}
         aria-expanded={open}
         aria-controls={popoverId}
-        className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg text-ink-muted transition-colors hover:bg-white"
+        className="inline-flex size-8 shrink-0 items-center justify-center rounded-xl border border-line bg-surface text-ink-muted transition-colors hover:border-brand-300 hover:text-ink"
       >
         <ChevronsUpDown className="size-4" />
       </button>
       {open ? (
         <div
           id={popoverId}
-          className="absolute left-0 top-full z-50 mt-1.5 w-72 max-w-[calc(100vw-32px)] rounded-xl border border-line/90 bg-white p-2 shadow-xl ring-1 ring-slate-900/5 sm:w-80"
+          className="absolute left-0 top-full z-50 mt-1.5 w-72 max-w-[calc(100vw-32px)] rounded-2xl border border-line bg-surface p-2 shadow-xl animate-in fade-in zoom-in-95 duration-150 sm:w-80"
         >
           <div className="px-2 py-1 text-xs font-semibold text-ink-subtle">
             {tr("hopeRep:switcherTitle", {
@@ -104,7 +104,7 @@ export default function AdminClassSwitcher({
             <div className="px-1 pb-1.5">
               <div className="relative">
                 <Search
-                  className="absolute left-2.5 top-1/2 size-3 -translate-y-1/2 text-ink-subtle"
+                  className="absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-ink-subtle"
                   aria-hidden
                 />
                 <input
@@ -114,7 +114,7 @@ export default function AdminClassSwitcher({
                   onChange={(event) => setSearch(event.target.value)}
                   placeholder={tr("hopeRep:filterClasses")}
                   aria-label={tr("hopeRep:filterClasses")}
-                  className="w-full rounded-lg border border-line bg-surface-2 py-1 pl-7 pr-2 text-xs focus:bg-white focus:outline-none focus:ring-1 focus:ring-brand-500"
+                  className="w-full rounded-xl border border-line bg-surface-muted py-1.5 pl-8 pr-2.5 text-xs text-ink focus:border-brand-600 focus:bg-surface focus:outline-none focus:ring-2 focus:ring-brand-500/20"
                 />
               </div>
             </div>
@@ -144,19 +144,19 @@ export default function AdminClassSwitcher({
                     onSelect(c.id);
                   }}
                   className={cn(
-                    "flex w-full cursor-pointer items-center justify-between gap-2 rounded-xl border p-3 text-left text-sm transition-colors",
+                    "flex w-full cursor-pointer items-center justify-between gap-2 rounded-xl border p-2.5 text-left text-sm transition-colors",
                     selected
-                      ? "border-brand-200/80 bg-brand-50/90 font-bold text-brand-950 shadow-2xs"
-                      : "border-transparent text-ink-2 hover:bg-slate-50 hover:text-ink",
+                      ? "border-brand-200 bg-brand-50 font-semibold text-ink"
+                      : "border-transparent text-ink-muted hover:bg-surface-hover hover:text-ink",
                   )}
                 >
-                  <span className="flex min-w-0 items-center gap-1.5">
+                  <span className="flex min-w-0 items-center gap-2">
                     <span
                       aria-hidden
                       className={cn(
-                        "size-1.5 shrink-0 rounded-full",
+                        "size-2 shrink-0 rounded-full",
                         c.status === "InProgress"
-                          ? "bg-emerald-500 ring-2 ring-emerald-100"
+                          ? "bg-emerald-500"
                           : "bg-amber-500",
                       )}
                     />
@@ -169,12 +169,12 @@ export default function AdminClassSwitcher({
                       </span>
                     </span>
                   </span>
-                  <span className="flex shrink-0 items-center gap-1">
-                    <span className="rounded border border-line/60 bg-surface-2 px-1.5 text-xs font-medium text-ink-subtle">
+                  <span className="flex shrink-0 items-center gap-1.5">
+                    <span className="rounded-md border border-line bg-surface-muted px-1.5 py-0.5 text-xs font-medium tabular-nums text-ink-muted">
                       {c.activeEnrollmentsCount}
                     </span>
                     {selected ? (
-                      <Check className="size-3 text-brand-700" aria-hidden />
+                      <Check className="size-3.5 text-brand-700" aria-hidden />
                     ) : null}
                   </span>
                 </button>

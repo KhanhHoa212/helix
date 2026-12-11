@@ -38,6 +38,7 @@ import { NotificationPopover } from "@/features/notifications/components/Notific
 import { NotificationErrorBoundary } from "@/features/notifications/components/NotificationErrorBoundary";
 import { useAuth } from "@/features/auth/AuthContext";
 import ClassAssistantDock from "@/features/class-assistant/components/ClassAssistantDock";
+import GlobalPhinDock from "@/features/phin-dock/GlobalPhinDock";
 import { invalidateAcademicOperations } from "@/features/coordinator/queryKeys";
 import {
   readNumericLayoutPreference,
@@ -826,7 +827,7 @@ export default function AdminLayout({
                         {t("notifications")}
                       </span>
                       {unreadNotificationsCount > 0 && (
-                        <span className="py-0.2 rounded-full border border-rose-200/60 bg-rose-50 px-1.5 text-[10px] font-bold text-rose-600">
+                        <span className="py-0.5 rounded-full border border-rose-200/60 bg-rose-50 px-1.5 text-[10px] font-bold text-rose-600">
                           {unreadNotificationsCount}
                         </span>
                       )}
@@ -872,6 +873,7 @@ export default function AdminLayout({
       </div>
       {accountRole === "Admin" ? (
         <ClassAssistantDock
+          hideLauncher
           links={{
             program: (id) => `/admin/academic/programs/${id}`,
             course: (id) => `/admin/academic/courses/${id}`,
@@ -880,6 +882,7 @@ export default function AdminLayout({
           onCreated={() => void invalidateAcademicOperations(queryClient)}
         />
       ) : null}
+      <GlobalPhinDock />
     </div>
   );
 }

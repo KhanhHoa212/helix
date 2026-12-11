@@ -24,7 +24,8 @@ public sealed record PracticeStageSummaryDto(
     int BestAccuracyMeaning,
     int AttemptsCount,
     DateTimeOffset? LastPlayedAt,
-    int TodayCoinsEarned = 0);
+    int TodayCoinsEarned = 0,
+    string GradeBand = "Cap2");
 
 public sealed record PracticeItemDto(
     long Id,
@@ -51,7 +52,8 @@ public sealed record PracticeStageDetailDto(
     int BestAccuracyListen,
     int BestStarsMeaning,
     int BestAccuracyMeaning,
-    IReadOnlyList<PracticeItemDto> Items);
+    IReadOnlyList<PracticeItemDto> Items,
+    string GradeBand = "Cap2");
 
 public sealed record PlayerGameStatsDto(
     int TotalXp,

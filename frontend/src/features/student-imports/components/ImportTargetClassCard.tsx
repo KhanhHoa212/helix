@@ -104,10 +104,8 @@ export default function ImportTargetClassCard({
   return (
     <div
       className={cn(
-        "rounded-2xl p-4 shadow-xs sm:p-5",
-        isRejected
-          ? "border border-line bg-white"
-          : "border border-brand-200 bg-brand-50/50",
+        "rounded-2xl border border-line bg-surface p-4 sm:p-5",
+        !isRejected && "border-brand-200/80",
       )}
     >
       <div className="flex items-start gap-3">

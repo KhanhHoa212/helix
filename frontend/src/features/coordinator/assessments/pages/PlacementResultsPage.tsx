@@ -23,6 +23,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui";
 import Pagination from "@/components/common/Pagination";
+import { SectionPillTabs } from "@/components/common/SectionPillTabs";
 import { cn } from "@/shared/utils/cn";
 import { useTranslation } from "@/shared/i18n";
 import { formatUiMessage, normalizeUiError } from "@/shared/i18n/message";
@@ -448,12 +449,12 @@ export function PlacementResultsPage() {
 
   return (
     <div
-      className="flex h-full min-h-0 w-full flex-col overflow-y-auto bg-transparent"
+      className="flex h-full min-h-0 w-full flex-col overflow-y-auto bg-transparent px-4 sm:px-6 lg:px-[clamp(22px,3.2vw,52px)]"
       data-placement-results
     >
-      {/* ─── 1. Floating Transparent Top Bar on Canvas (exact TeachingWorkspacePage clone) ─── */}
-      <header className="relative z-30 shrink-0 px-4 py-2 sm:px-5 lg:px-6">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+      {/* ─── 1. Unified Page Header + Vibrant Squircle Section Bar (1:1 Student parity) ─── */}
+      <header className="relative z-30 mx-auto w-full max-w-[1480px] shrink-0 space-y-3 pb-3 pt-5">
+        <div className="flex flex-wrap items-end justify-between gap-3">
           <div className="min-w-0">
             <div className="mb-1 flex min-w-0 items-center gap-1.5 text-xs text-ink-muted">
               <Link
@@ -467,60 +468,27 @@ export function PlacementResultsPage() {
               <span className="truncate">{t("assessments:resultsTitle")}</span>
             </div>
 
-            <div className="flex min-w-0 flex-wrap items-center gap-3">
-              <h1 className="min-w-0 break-words text-xl font-semibold text-ink">
+            <div className="flex min-w-0 flex-wrap items-center gap-2.5">
+              <h1 className="m-0 min-w-0 break-words text-2xl font-bold leading-tight tracking-tight text-ink">
                 {t("assessments:resultsTitle")}
               </h1>
-              <span className="hidden items-center gap-1.5 text-xs tabular-nums text-ink-muted sm:inline-flex">
-                <Users className="size-3.5" />
+              <span className="inline-flex h-6 items-center gap-1 rounded-full bg-brand-50 px-2.5 text-xs font-semibold tabular-nums text-brand-700">
+                <Users className="size-3.5" aria-hidden="true" />
                 {metric("resultCount")} / {metric("totalStudents")}
               </span>
             </div>
           </div>
 
-          <div className="flex min-w-0 max-w-full items-center gap-1.5">
-            <nav
-              aria-label={t("assessments:resultsTitle")}
-              className="flex min-w-0 items-center gap-1 overflow-x-auto rounded-xl border border-line bg-white p-1"
+          <div className="flex min-w-0 max-w-full items-center gap-2">
+            <Link
+              to="/coordinator/assessments"
+              className="inline-flex h-10 shrink-0 items-center gap-2 whitespace-nowrap rounded-xl border border-line-dark bg-surface px-3.5 text-sm font-semibold text-ink transition-colors hover:bg-surface-hover"
             >
-              <button
-                type="button"
-                aria-current={activeTab === "overview" ? "page" : undefined}
-                onClick={() => setActiveTab("overview")}
-                className={cn(
-                  "inline-flex min-h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-xs transition-colors sm:px-3",
-                  activeTab === "overview"
-                    ? "bg-brand-50 font-semibold text-brand-800"
-                    : "text-ink-muted hover:bg-slate-100 hover:text-ink",
-                )}
-              >
-                <BarChart3 className="size-4 shrink-0" />
-                <span>{t("assessments:resultsView.tabs.overview")}</span>
-              </button>
-              <button
-                type="button"
-                aria-current={activeTab === "detail" ? "page" : undefined}
-                onClick={() => setActiveTab("detail")}
-                className={cn(
-                  "inline-flex min-h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-xs transition-colors sm:px-3",
-                  activeTab === "detail"
-                    ? "bg-brand-50 font-semibold text-brand-800"
-                    : "text-ink-muted hover:bg-slate-100 hover:text-ink",
-                )}
-              >
-                <UserCheck className="size-4 shrink-0" />
-                <span>{t("assessments:resultsView.tabs.studentDetail")}</span>
-              </button>
-              <Link
-                to="/coordinator/assessments"
-                className="inline-flex min-h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-xs text-ink-muted transition-colors hover:bg-slate-100 hover:text-ink sm:px-3"
-              >
-                <Layers className="size-4 shrink-0 text-brand-600" />
-                <span>
-                  {t("assessments:catalog.results.openQuestionBankBtn")}
-                </span>
-              </Link>
-            </nav>
+              <Layers className="size-4 shrink-0 text-brand-600" />
+              <span>
+                {t("assessments:catalog.results.openQuestionBankBtn")}
+              </span>
+            </Link>
 
             <button
               type="button"
@@ -528,7 +496,7 @@ export function PlacementResultsPage() {
               onClick={() => void overviewQuery.refetch()}
               aria-label={t("common:actions.refresh")}
               title={t("common:actions.refresh")}
-              className="hidden size-10 shrink-0 items-center justify-center rounded-xl text-ink-muted transition-colors hover:bg-white hover:text-brand-700 sm:inline-flex"
+              className="inline-flex size-10 shrink-0 items-center justify-center rounded-xl border border-line-dark bg-surface text-ink-muted transition-colors hover:border-brand-300 hover:text-brand-700"
             >
               <RotateCcw
                 className={cn(
@@ -539,15 +507,37 @@ export function PlacementResultsPage() {
             </button>
           </div>
         </div>
+
+        <SectionPillTabs
+          ariaLabel={t("assessments:resultsTitle")}
+          active={activeTab}
+          onChange={(next) => setActiveTab(next as "overview" | "detail")}
+          items={[
+            {
+              key: "overview",
+              label: t("assessments:resultsView.tabs.overview"),
+              icon: BarChart3,
+              tone: "brand",
+              count: metric("resultCount"),
+            },
+            {
+              key: "detail",
+              label: t("assessments:resultsView.tabs.studentDetail"),
+              icon: UserCheck,
+              tone: "emerald",
+              count: null,
+            },
+          ]}
+        />
       </header>
 
       {/* Collapsed Student Panel Re-Open Bar */}
       {!panelOpen && (
-        <div className="mx-4 mb-3 sm:mx-5 lg:mx-6">
+        <div className="mx-auto mb-3 w-full max-w-[1480px]">
           <Button
             variant="secondary"
             size="sm"
-            className="w-full justify-between bg-white min-[900px]:w-auto"
+            className="w-full justify-between bg-surface min-[900px]:w-auto"
             onClick={() => setPanelOpen(true)}
           >
             <span className="inline-flex items-center gap-2">
@@ -564,13 +554,13 @@ export function PlacementResultsPage() {
         </div>
       )}
 
-      {/* ─── 2. 2-Column Floating Rounded-2xl Cards over Sky-Blue Grid Canvas ─── */}
-      <div className="mx-4 mb-5 flex min-w-0 flex-1 flex-col items-start gap-3 sm:mx-5 lg:mx-6 min-[900px]:flex-row">
-        {/* Left Floating Card: Student List (exact ClassMasterPanel clone) */}
+      {/* ─── 2. 2-Column Floating Rounded-2xl Cards aligned to AppShell margins ─── */}
+      <div className="mx-auto mb-6 flex w-full max-w-[1480px] min-w-0 flex-1 flex-col items-start gap-4 min-[900px]:flex-row">
+        {/* Left Floating Card: Student List */}
         {panelOpen && (
           <aside
             aria-label={t("assessments:resultsTitle")}
-            className="flex w-full shrink-0 flex-col self-start rounded-2xl border border-line/70 bg-white min-[900px]:w-64"
+            className="flex w-full shrink-0 flex-col self-start rounded-2xl border border-line bg-surface min-[900px]:w-64"
           >
             <div className="flex shrink-0 items-center justify-between gap-2 px-4 pb-2 pt-3">
               <h2 className="text-sm font-semibold text-ink">
@@ -590,15 +580,17 @@ export function PlacementResultsPage() {
             {/* Slim Progress + Search + 2 Compact Dropdowns */}
             <div className="space-y-2 px-3 pb-3">
               <div className="px-1">
-                <div className="mb-1 flex justify-between gap-2 text-[10px] tabular-nums text-ink-muted">
+                <div className="mb-1 flex justify-between gap-2 text-xs tabular-nums text-ink-muted">
                   <span>
                     {metric("resultCount")} / {metric("totalStudents")}
                   </span>
-                  <span>{completedPercent}%</span>
+                  <span className="font-semibold text-ink">
+                    {completedPercent}%
+                  </span>
                 </div>
-                <div className="h-1 overflow-hidden rounded-full bg-slate-100">
+                <div className="h-1.5 overflow-hidden rounded-full bg-slate-100">
                   <div
-                    className="h-full rounded-full bg-brand-500 transition-all duration-300"
+                    className="h-full rounded-full bg-brand-600 transition-all duration-300"
                     style={{ width: `${completedPercent}%` }}
                   />
                 </div>
@@ -606,7 +598,7 @@ export function PlacementResultsPage() {
 
               <div className="relative">
                 <Search
-                  size={13}
+                  size={15}
                   className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-muted"
                 />
                 <input
@@ -615,7 +607,7 @@ export function PlacementResultsPage() {
                   onChange={(e) => setSearch(e.target.value)}
                   aria-label={t("assessments:searchStudent")}
                   placeholder={t("assessments:searchStudent")}
-                  className="h-8 w-full rounded-lg border border-line bg-slate-50/50 pl-8 pr-3 text-xs text-ink placeholder:text-ink-muted focus:border-brand-600 focus:bg-white focus:outline-none focus:ring-1 focus:ring-brand-600"
+                  className="h-9 w-full rounded-xl border border-line-dark bg-surface pl-9 pr-3 text-sm text-ink placeholder:text-ink-subtle focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/20"
                 />
               </div>
 
@@ -722,36 +714,37 @@ export function PlacementResultsPage() {
                       aria-pressed={isSelected}
                       onClick={() => openResult(row)}
                       className={cn(
-                        "flex min-h-11 w-full items-center gap-2 rounded-xl border border-transparent px-2 py-1.5 text-left transition-colors",
+                        "relative flex min-h-12 w-full items-center gap-2.5 rounded-xl border px-2.5 py-2 text-left transition-colors",
                         isSelected
-                          ? "border-brand-100 bg-brand-50 text-ink"
-                          : "text-ink-muted hover:bg-slate-50 hover:text-ink",
+                          ? "border-line-dark bg-surface-muted text-ink shadow-xs"
+                          : "border-transparent text-ink-muted hover:bg-surface-hover hover:text-ink",
                       )}
                     >
+                      {isSelected && (
+                        <span
+                          className="absolute inset-y-2 left-0.5 w-1 rounded-full bg-brand-600"
+                          aria-hidden="true"
+                        />
+                      )}
                       <span
                         className={cn(
-                          "grid size-4 shrink-0 place-items-center rounded-full",
+                          "grid h-7 w-7 shrink-0 place-items-center rounded-full",
                           row.hasResult
                             ? "bg-emerald-600 text-white"
                             : isSelected
-                              ? "border-2 border-brand-500 ring-2 ring-brand-100"
-                              : "border border-slate-300 bg-white",
+                              ? "border-[1.5px] border-ink bg-surface"
+                              : "border border-line-dark bg-surface",
                         )}
                       >
                         {row.hasResult && (
-                          <Check className="size-3" aria-hidden />
+                          <Check className="h-3.5 w-3.5" aria-hidden />
                         )}
                       </span>
                       <span className="min-w-0 flex-1">
-                        <span
-                          className={cn(
-                            "block truncate text-xs leading-4 text-ink",
-                            isSelected && "font-semibold",
-                          )}
-                        >
+                        <span className="block truncate text-sm font-semibold leading-tight text-ink">
                           {row.fullName}
                         </span>
-                        <span className="mt-0.5 block truncate text-[10px] leading-3 text-ink-muted">
+                        <span className="mt-0.5 block truncate text-xs leading-tight tabular-nums text-ink-muted">
                           {row.hasResult && isResultNumber(row.percent)
                             ? `${formatPercentageValue(row.percent)} · ${row.testedAt ? formatDate(row.testedAt) : "—"}`
                             : statusText(row)}
@@ -760,7 +753,7 @@ export function PlacementResultsPage() {
                       {cefr && row.hasResult && (
                         <span
                           className={cn(
-                            "shrink-0 rounded-full border px-1.5 py-0.5 text-[10px] font-bold leading-none",
+                            "shrink-0 rounded-full border px-2 py-0.5 text-xs font-bold leading-none",
                             getCefrBadgeStyle(cefr),
                           )}
                         >
@@ -788,40 +781,34 @@ export function PlacementResultsPage() {
           </aside>
         )}
 
-        {/* Right Floating Main White Card */}
-        <div className="flex w-full min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border border-line/70 bg-white">
-          {/* Card Top Bar */}
-          <div className="shrink-0 bg-white px-4 pt-4 sm:px-5">
-            <div className="flex flex-wrap items-start justify-between gap-3">
+        {/* Right Floating Main Card */}
+        <div className="flex w-full min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border border-line bg-surface">
+          {/* Student Detail Header (only shown in student detail tab) */}
+          {activeTab === "detail" && selected ? (
+            <div className="flex flex-wrap items-start justify-between gap-3 border-b border-line bg-surface px-4 py-4 sm:px-5">
               <div className="flex min-w-0 flex-1 items-start gap-3">
                 <div
                   aria-hidden="true"
-                  className="flex h-12 w-12 shrink-0 flex-col items-center justify-center rounded-xl bg-brand-50 text-brand-800"
+                  className="flex h-12 w-12 shrink-0 flex-col items-center justify-center rounded-xl border border-brand-200 bg-brand-50 text-brand-800"
                 >
-                  <strong className="text-lg font-semibold leading-6 tabular-nums">
-                    {activeTab === "detail" && selected
-                      ? (selected.currentCefr ?? selected.estimatedCefr ?? "—")
-                      : metric("resultCount")}
+                  <strong className="text-base font-bold leading-5 tabular-nums">
+                    {selected.currentCefr ?? selected.estimatedCefr ?? "—"}
                   </strong>
-                  <span className="text-[10px] font-medium leading-3">
-                    {activeTab === "detail" && selected ? "CEFR" : "KQ"}
+                  <span className="text-[10px] font-semibold leading-3">
+                    CEFR
                   </span>
                 </div>
                 <div className="min-w-0 flex-1">
-                  <h2 className="break-words text-lg font-semibold text-ink">
-                    {activeTab === "detail" && selected
-                      ? selected.fullName
-                      : t("assessments:resultsTitle")}
+                  <h2 className="break-words text-lg font-bold text-ink">
+                    {selected.fullName}
                   </h2>
-                  <p className="mt-0.5 text-xs tabular-nums text-ink-muted">
-                    {activeTab === "detail" && selected
-                      ? `${selected.email}${selected.testedAt ? ` · ${formatDateTime(selected.testedAt)}` : ""}`
-                      : `${metric("resultCount")} ${t("assessments:resultsView.resultsCount")} · ${metric("inProgressCount")} ${t("assessments:resultsView.takingCount")} · ${metric("totalStudents")} ${t("assessments:resultsView.scopeStudents")}`}
+                  <p className="mt-0.5 text-sm tabular-nums text-ink-muted">
+                    {`${selected.email}${selected.testedAt ? ` · ${formatDateTime(selected.testedAt)}` : ""}`}
                   </p>
                 </div>
               </div>
 
-              {activeTab === "detail" && selected && items.length > 1 && (
+              {items.length > 1 && (
                 <div className="flex shrink-0 items-center gap-1.5">
                   <button
                     type="button"
@@ -831,7 +818,7 @@ export function PlacementResultsPage() {
                       if (prev) openResult(prev);
                     }}
                     aria-label={t("assessments:aiWorkspace.prevItem")}
-                    className="grid size-8 place-items-center rounded-lg border border-line text-ink-muted hover:bg-slate-50 disabled:opacity-35"
+                    className="grid size-9 place-items-center rounded-xl border border-line-dark bg-surface text-ink hover:bg-surface-hover disabled:opacity-35"
                   >
                     <ChevronLeft className="size-4" />
                   </button>
@@ -845,47 +832,14 @@ export function PlacementResultsPage() {
                       if (next) openResult(next);
                     }}
                     aria-label={t("assessments:aiWorkspace.nextItem")}
-                    className="grid size-8 place-items-center rounded-lg border border-line text-ink-muted hover:bg-slate-50 disabled:opacity-35"
+                    className="grid size-9 place-items-center rounded-xl border border-line-dark bg-surface text-ink hover:bg-surface-hover disabled:opacity-35"
                   >
                     <ChevronRight className="size-4" />
                   </button>
                 </div>
               )}
             </div>
-
-            {/* Sub-Tabs Bar INSIDE White Card */}
-            <nav
-              aria-label={t("assessments:resultsTitle")}
-              className="mt-3 flex min-w-0 items-center gap-6 overflow-x-auto border-b border-line/60"
-            >
-              <button
-                type="button"
-                aria-current={activeTab === "overview" ? "page" : undefined}
-                onClick={() => setActiveTab("overview")}
-                className={cn(
-                  "min-h-9 shrink-0 whitespace-nowrap border-b-2 text-xs font-medium transition-colors",
-                  activeTab === "overview"
-                    ? "border-brand-600 text-brand-700"
-                    : "border-transparent text-ink-muted hover:text-ink",
-                )}
-              >
-                {t("assessments:resultsView.tabs.overview")}
-              </button>
-              <button
-                type="button"
-                aria-current={activeTab === "detail" ? "page" : undefined}
-                onClick={() => setActiveTab("detail")}
-                className={cn(
-                  "min-h-9 shrink-0 whitespace-nowrap border-b-2 text-xs font-medium transition-colors",
-                  activeTab === "detail"
-                    ? "border-brand-600 text-brand-700"
-                    : "border-transparent text-ink-muted hover:text-ink",
-                )}
-              >
-                {t("assessments:resultsView.tabs.studentDetail")}
-              </button>
-            </nav>
-          </div>
+          ) : null}
 
           {/* Card Body */}
           <div
@@ -900,13 +854,15 @@ export function PlacementResultsPage() {
                 >
                   <div
                     data-placement-metric="resultCount"
-                    className="rounded-xl border border-line/80 bg-white p-4"
+                    className="rounded-2xl border border-line bg-surface p-4"
                   >
-                    <div className="flex items-center justify-between gap-2 text-xs text-ink-muted">
+                    <div className="flex items-center justify-between gap-2 text-sm font-medium text-ink-muted">
                       <span>{t("assessments:resultsView.resultsCount")}</span>
-                      <CheckCircle2 size={15} className="text-emerald-600" />
+                      <span className="grid h-8 w-8 place-items-center rounded-xl bg-emerald-600 text-white">
+                        <CheckCircle2 size={16} />
+                      </span>
                     </div>
-                    <p className="mt-2 text-2xl font-bold tabular-nums text-ink">
+                    <p className="mt-2.5 text-2xl font-bold tabular-nums text-ink">
                       {overviewQuery.isLoading ? (
                         <span className="inline-block h-7 w-12 rounded assessments-shimmer" />
                       ) : (
@@ -917,13 +873,15 @@ export function PlacementResultsPage() {
 
                   <div
                     data-placement-metric="inProgressCount"
-                    className="rounded-xl border border-line/80 bg-white p-4"
+                    className="rounded-2xl border border-line bg-surface p-4"
                   >
-                    <div className="flex items-center justify-between gap-2 text-xs text-ink-muted">
+                    <div className="flex items-center justify-between gap-2 text-sm font-medium text-ink-muted">
                       <span>{t("assessments:resultsView.takingCount")}</span>
-                      <Clock size={15} className="text-amber-600" />
+                      <span className="grid h-8 w-8 place-items-center rounded-xl bg-amber-500 text-white">
+                        <Clock size={16} />
+                      </span>
                     </div>
-                    <p className="mt-2 text-2xl font-bold tabular-nums text-ink">
+                    <p className="mt-2.5 text-2xl font-bold tabular-nums text-ink">
                       {overviewQuery.isLoading ? (
                         <span className="inline-block h-7 w-12 rounded assessments-shimmer" />
                       ) : (
@@ -934,13 +892,15 @@ export function PlacementResultsPage() {
 
                   <div
                     data-placement-metric="totalStudents"
-                    className="rounded-xl border border-line/80 bg-white p-4"
+                    className="rounded-2xl border border-line bg-surface p-4"
                   >
-                    <div className="flex items-center justify-between gap-2 text-xs text-ink-muted">
+                    <div className="flex items-center justify-between gap-2 text-sm font-medium text-ink-muted">
                       <span>{t("assessments:resultsView.scopeStudents")}</span>
-                      <Users size={15} className="text-brand-600" />
+                      <span className="grid h-8 w-8 place-items-center rounded-xl bg-brand-600 text-white">
+                        <Users size={16} />
+                      </span>
                     </div>
-                    <p className="mt-2 text-2xl font-bold tabular-nums text-ink">
+                    <p className="mt-2.5 text-2xl font-bold tabular-nums text-ink">
                       {overviewQuery.isLoading ? (
                         <span className="inline-block h-7 w-12 rounded assessments-shimmer" />
                       ) : (
@@ -951,7 +911,7 @@ export function PlacementResultsPage() {
                 </div>
 
                 {cefrLevels.length > 0 && (
-                  <section className="space-y-3 rounded-xl border border-line/80 bg-white p-4">
+                  <section className="space-y-3 rounded-2xl border border-line bg-surface p-4">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <h3 className="flex items-center gap-2 text-xs font-semibold text-ink">
                         <BarChart3 size={14} className="text-brand-600" />

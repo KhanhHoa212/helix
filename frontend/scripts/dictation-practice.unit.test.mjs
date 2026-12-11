@@ -286,4 +286,229 @@ test("stagePresentation maps real backend slugs and categories without mock deck
     }),
     false,
   );
+  assert.equal(
+    presentation.isPersonalStarterStage({
+      slug: "personal-starter-1-animals-family",
+    }),
+    true,
+  );
+  assert.equal(
+    presentation.getStageIcon({
+      slug: "personal-starter-2-school-backpack",
+      category: "Education",
+      source: "System",
+    }),
+    "🎒",
+  );
+  assert.equal(
+    presentation.getStageIcon({
+      slug: "highschool-science-discovery",
+      category: "Technology",
+      source: "System",
+    }),
+    "🔬",
+  );
+  assert.equal(
+    presentation.resolveStageGradeBand({
+      cefrLevel: "A1",
+    }),
+    "Cap1",
+  );
+  assert.equal(
+    presentation.resolveStageGradeBand({
+      cefrLevel: "B2",
+      gradeBand: "Cap2",
+    }),
+    "Cap2",
+  );
+  assert.equal(
+    presentation.resolveStageGradeBand({
+      cefrLevel: "B1",
+    }),
+    "Cap3",
+  );
+});
+
+test("roundLifecycle resolves terminal won/lost states once and blocks finished input", async () => {
+  const lifecycle = await vite.ssrLoadModule(
+    "/src/features/student/dictation-practice/utils/roundLifecycle.ts",
+  );
+
+  assert.equal(
+    lifecycle.resolveRoundOutcome(
+      {
+        queueIdx: 10,
+        activeCount: 0,
+        hits: 8,
+        misses: 2,
+        hearts: 3,
+        finished: false,
+      },
+      10,
+      "Challenge",
+    ),
+    "won",
+  );
+
+  assert.equal(
+    lifecycle.resolveRoundOutcome(
+      {
+        queueIdx: 5,
+        activeCount: 1,
+        hits: 3,
+        misses: 5,
+        hearts: 0,
+        finished: false,
+      },
+      10,
+      "Challenge",
+    ),
+    "lost",
+  );
+
+  assert.equal(
+    lifecycle.resolveRoundOutcome(
+      {
+        queueIdx: 5,
+        activeCount: 1,
+        hits: 3,
+        misses: 5,
+        hearts: 0,
+        finished: false,
+      },
+      10,
+      "Chill",
+    ),
+    null,
+  );
+
+  assert.equal(
+    lifecycle.resolveRoundOutcome(
+      {
+        queueIdx: 10,
+        activeCount: 0,
+        hits: 10,
+        misses: 0,
+        hearts: 5,
+        finished: true,
+      },
+      10,
+      "Challenge",
+    ),
+    null,
+  );
+
+  assert.equal(
+    lifecycle.canAcceptArenaInput({
+      finished: true,
+      paused: false,
+      activeCount: 1,
+    }),
+    false,
+  );
+  assert.equal(
+    lifecycle.canAcceptArenaInput({
+      finished: false,
+      paused: true,
+      activeCount: 1,
+    }),
+    false,
+  );
+  assert.equal(
+    lifecycle.canAcceptArenaInput({
+      finished: false,
+      paused: false,
+      activeCount: 1,
+    }),
+    true,
+  );
+});
+
+test("rainLaneScheduler spreads drops across lanes without overlapping upper cards", async () => {
+  const scheduler = await vite.ssrLoadModule(
+    "/src/features/student/dictation-practice/utils/rainLaneScheduler.ts",
+  );
+
+  for (const mode of ["sound", "meaning", "meteor", "word"]) {
+    const first = scheduler.pickRainSpawnSlot({
+      subMode: mode,
+      pace: "normal",
+      queueIdx: 0,
+      activeCards: [],
+      lastLaneX: null,
+    });
+    assert.ok(first);
+
+    const second = scheduler.pickRainSpawnSlot({
+      subMode: mode,
+      pace: "normal",
+      queueIdx: 1,
+      activeCards: [{ xPct: first.xPct, yPct: 14, speedMultiplier: first.speedMultiplier }],
+      lastLaneX: first.xPct,
+    });
+    assert.ok(second);
+    assert.notEqual(second.xPct, first.xPct);
+  }
+
+  // When every lane is still crowded near the top, scheduler returns null instead of overlapping.
+  const crowded = scheduler
+    .getRainLanesForMode("meaning")
+    .map((xPct) => ({ xPct, yPct: 16, speedMultiplier: 1 }));
+  assert.equal(
+    scheduler.pickRainSpawnSlot({
+      subMode: "meaning",
+      pace: "hard",
+      queueIdx: 4,
+      activeCards: crowded,
+      lastLaneX: 50,
+    }),
+    null,
+  );
+
+  // Upper card in same lane is clamped so it cannot overtake a slower lower card.
+  const sameLane = scheduler.pickRainSpawnSlot({
+    subMode: "meaning",
+    pace: "normal",
+    queueIdx: 2,
+    activeCards: [
+      { xPct: 17, yPct: 12 },
+      { xPct: 33, yPct: 12 },
+      { xPct: 50, yPct: 60, speedMultiplier: 0.94 },
+      { xPct: 67, yPct: 12 },
+      { xPct: 81, yPct: 12 },
+    ],
+    lastLaneX: 33,
+  });
+  assert.ok(sameLane);
+  assert.equal(sameLane.xPct, 50);
+  assert.ok(sameLane.speedMultiplier <= 0.94);
+
+  const lowest = scheduler.pickLowestActiveCard([
+    { uid: "top", xPct: 20, yPct: 22 },
+    { uid: "low", xPct: 60, yPct: 71 },
+    { uid: "mid", xPct: 40, yPct: 45 },
+  ]);
+  assert.equal(lowest?.uid, "low");
+
+  const safeSpot = scheduler.pickPopupSafeSpot({
+    originX: 50,
+    originY: 40,
+    activeCards: [{ xPct: 50, yPct: 36 }],
+  });
+  assert.ok(Math.hypot(safeSpot.xPct - 50, safeSpot.yPct - 36) >= 15);
+  assert.ok(safeSpot.xPct >= 14 && safeSpot.xPct <= 82);
+  assert.ok(safeSpot.yPct >= 16 && safeSpot.yPct <= 76);
+});
+
+test("gameSfx exposes combat feedback cues and degrades safely without Web Audio", async () => {
+  const { gameSfx } = await vite.ssrLoadModule(
+    "/src/features/student/dictation-practice/utils/gameSfx.ts",
+  );
+  assert.doesNotThrow(() => {
+    gameSfx.playWrongKeyTap();
+    gameSfx.playHintReveal();
+    gameSfx.playTargetLock();
+    gameSfx.playLaserShot(2);
+    gameSfx.playWordExplosion(4);
+  });
 });

@@ -44,4 +44,35 @@ public static class GoogleCalendarEvent
             extendedProperties = new { @private = new { helixOwner = connectionKey, helixSession = lesson.Id.ToString(System.Globalization.CultureInfo.InvariantCulture) } }
         };
     }
+
+    public static object BodyWithMeet(CalendarLesson lesson, string connectionKey, string frontend, UserRole role)
+    {
+        var eventId = Id(connectionKey, lesson.Id);
+        var date = lesson.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        var start = lesson.Start.ToString("HH:mm:ss", CultureInfo.InvariantCulture);
+        var end = lesson.End.ToString("HH:mm:ss", CultureInfo.InvariantCulture);
+        var link = role is UserRole.Student or UserRole.Mentor
+            ? $"{frontend}/{RolePath(role)}/classes/{lesson.ClassId}/sessions/{lesson.Id}"
+            : $"{frontend}/{RolePath(role)}/timetable?week={date}";
+        return new
+        {
+            id = eventId,
+            status = "confirmed",
+            summary = string.IsNullOrWhiteSpace(lesson.Title) ? lesson.ClassName : $"{lesson.ClassName} · {lesson.Title}",
+            description = $"HELIX\n{lesson.ClassName}\n{lesson.Mentor}\n\n{link}",
+            start = new { dateTime = $"{date}T{start}+07:00", timeZone = "Asia/Ho_Chi_Minh" },
+            end = new { dateTime = $"{date}T{end}+07:00", timeZone = "Asia/Ho_Chi_Minh" },
+            source = new { title = "HELIX", url = link },
+            reminders = new { useDefault = false, overrides = new[] { new { method = "popup", minutes = 15 } } },
+            extendedProperties = new { @private = new { helixOwner = connectionKey, helixSession = lesson.Id.ToString(System.Globalization.CultureInfo.InvariantCulture) } },
+            conferenceData = new
+            {
+                createRequest = new
+                {
+                    requestId = "helix-meet-" + eventId,
+                    conferenceSolutionKey = new { type = "hangoutsMeet" }
+                }
+            }
+        };
+    }
 }

@@ -25,6 +25,7 @@ public sealed class PracticeDeckConfiguration : IEntityTypeConfiguration<Practic
         builder.Property(x => x.Description).HasColumnName("description").HasMaxLength(600).IsRequired();
         builder.Property(x => x.Category).HasColumnName("category").HasMaxLength(60).IsRequired();
         builder.Property(x => x.CefrLevel).HasColumnName("cefr_level").HasMaxLength(10).IsRequired();
+        builder.Ignore(x => x.GradeBand);
         builder.Property(x => x.TopicTag).HasColumnName("topic_tag").HasMaxLength(80).IsRequired();
         builder.Property(x => x.EstimatedMinutes).HasColumnName("estimated_minutes").HasDefaultValue(3);
         builder.Property(x => x.SortOrder).HasColumnName("sort_order").HasDefaultValue(0);

@@ -11,8 +11,8 @@ export function ProgramStatusBadge({ status }: { status: string }) {
     color = "bg-emerald-50 text-emerald-700 ring-emerald-200/80";
     dot = "bg-emerald-500";
   } else if (status === "Completed") {
-    color = "bg-purple-50 text-purple-700 ring-purple-200/80";
-    dot = "bg-purple-500";
+    color = "bg-brand-50 text-brand-700 ring-brand-200/80";
+    dot = "bg-brand-500";
   } else if (status === "Draft") {
     color = "bg-slate-100 text-slate-600 ring-slate-200/70";
     dot = "bg-slate-400";

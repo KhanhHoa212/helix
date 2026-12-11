@@ -47,7 +47,7 @@ export function MaterialIcon({
         itemKey === "sea_pearl"
           ? "text-sky-300"
           : itemKey === "reef_crystal"
-            ? "text-violet-300"
+            ? "text-cyan-300"
             : "text-amber-300",
         className,
       )}
@@ -254,115 +254,118 @@ export function PondUpgradePanel({
         data-pond-forge
         className="rounded-2xl bg-[#0b1d2f] p-4 text-slate-200 sm:p-5"
       >
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <h2 className="text-lg font-bold text-white">
-              {t("upgrade.title")}
-            </h2>
-            <p className="mt-1 max-w-lg text-sm text-slate-300">
-              {t(rule ? "upgrade.intro" : "upgrade.maxed")}
-            </p>
-          </div>
-          {rule && (
-            <div className="text-right">
-              <strong className="text-3xl font-black tabular-nums text-amber-200">
-                {rule.successPercent}%
-              </strong>
-              <p className="text-xs text-slate-300">{t("upgrade.chance")}</p>
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] lg:items-center lg:gap-6">
+          <div className="relative flex h-40 items-center justify-center overflow-hidden rounded-xl sm:h-48">
+            <div className="absolute inset-0 opacity-65">
+              <PondScenery background={dolphin.equipment.background} />
             </div>
-          )}
-        </div>
-        <div className="relative my-4 flex h-44 items-center justify-center overflow-hidden rounded-xl sm:h-48">
-          <div className="absolute inset-0 opacity-65">
-            <PondScenery background={dolphin.equipment.background} />
+            <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#071421] via-transparent to-[#071421]/30" />
+            <PondDolphin
+              species={dolphin.species}
+              equipment={dolphin.equipment}
+              stage={dolphin.stage}
+              width={210}
+              swim
+              mood="happy"
+              className="relative h-auto max-w-[68%]"
+            />
+            <div className="absolute inset-x-3 bottom-2.5 flex items-center justify-center gap-2 text-sm">
+              <span className="max-w-[75%] truncate font-semibold text-white">
+                {dolphin.name}
+              </span>
+              <span className="rounded-md bg-amber-400/20 px-1.5 py-0.5 text-xs font-black text-amber-200">
+                +{STAGE_ORDER.indexOf(dolphin.stage)}
+              </span>
+            </div>
           </div>
-          <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#071421] via-transparent to-[#071421]/30" />
-          <PondDolphin
-            species={dolphin.species}
-            equipment={dolphin.equipment}
-            stage={dolphin.stage}
-            width={230}
-            swim
-            mood="happy"
-            className="relative h-auto max-w-[70%]"
-          />
-          <div className="absolute inset-x-3 bottom-2 flex items-center justify-center gap-2 text-sm">
-            <span className="max-w-[75%] truncate font-semibold text-white">
-              {dolphin.name}
-            </span>
-            <span className="font-bold text-amber-200">
-              +{STAGE_ORDER.indexOf(dolphin.stage)}
-            </span>
-          </div>
-        </div>
-        {rule && (
-          <div className="mb-4 flex flex-wrap items-center justify-center gap-x-5 gap-y-3">
-            <p
-              className={cn(
-                "flex items-center gap-2 text-sm",
-                readyWeight ? "text-emerald-300" : "text-slate-300",
+
+          <div className="flex min-w-0 flex-col gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="min-w-0">
+                <h2 className="m-0 text-base font-bold text-white">
+                  {t("upgrade.title")}
+                </h2>
+                <p className="m-0 mt-0.5 text-xs text-slate-300">
+                  {t(rule ? "upgrade.introShort" : "upgrade.maxed")}
+                </p>
+              </div>
+              {rule && (
+                <div className="shrink-0 rounded-xl bg-white/10 px-3 py-1.5 text-right">
+                  <strong className="block text-xl font-black leading-none tabular-nums text-amber-200">
+                    {rule.successPercent}%
+                  </strong>
+                  <span className="text-[10px] font-medium text-slate-300">
+                    {t("upgrade.chance")}
+                  </span>
+                </div>
               )}
-            >
-              {readyWeight && <Check className="h-4 w-4" aria-hidden />}
-              {t("upgrade.weight", { kg: formatKg(rule.weightGrams) })}
-            </p>
-            {materials.map((m) => (
-              <div key={m.itemKey} className="flex items-center gap-2">
-                <MaterialIcon itemKey={m.itemKey} className="h-5 w-5" />
-                <span className="text-xs">
-                  {t(`items.${m.itemKey}`, { defaultValue: m.itemKey })}
-                </span>
-                <strong
+            </div>
+
+            {rule && (
+              <div className="flex flex-wrap items-center gap-2">
+                <span
                   className={cn(
-                    "text-xs tabular-nums",
-                    m.owned >= m.quantity
-                      ? "text-emerald-300"
-                      : "text-amber-200",
+                    "inline-flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs font-semibold",
+                    readyWeight
+                      ? "bg-emerald-500/20 text-emerald-200 ring-1 ring-emerald-400/40"
+                      : "bg-white/10 text-slate-200",
                   )}
                 >
-                  {m.owned}/{m.quantity}
-                </strong>
+                  {readyWeight && <Check className="size-3.5" aria-hidden />}
+                  {t("upgrade.weight", { kg: formatKg(rule.weightGrams) })}
+                </span>
+                {materials.map((m) => (
+                  <span
+                    key={m.itemKey}
+                    className={cn(
+                      "inline-flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs font-semibold",
+                      m.owned >= m.quantity
+                        ? "bg-emerald-500/20 text-emerald-200 ring-1 ring-emerald-400/40"
+                        : "bg-white/10 text-slate-200",
+                    )}
+                  >
+                    <MaterialIcon itemKey={m.itemKey} className="size-4" />
+                    <span>
+                      {t(`items.${m.itemKey}`, { defaultValue: m.itemKey })}
+                    </span>
+                    <strong className="tabular-nums text-amber-200">
+                      {m.owned}/{m.quantity}
+                    </strong>
+                  </span>
+                ))}
               </div>
-            ))}
+            )}
+
+            {rule && (
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-3">
+                <button
+                  type="button"
+                  onClick={onShop}
+                  className="cursor-pointer rounded-xl px-3 py-2 text-xs font-semibold text-sky-200 transition-colors hover:bg-white/10"
+                >
+                  {t("upgrade.getMaterials")}
+                </button>
+                <button
+                  type="button"
+                  onClick={show}
+                  disabled={!attempt && (!readyWeight || !readyMaterials)}
+                  className="inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-xl bg-amber-300 px-5 text-sm font-bold text-slate-950 transition-all hover:bg-amber-200 active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-slate-700 disabled:text-slate-400"
+                >
+                  <Hammer className="size-4" aria-hidden />
+                  {t(attempt ? "upgrade.recover" : "upgrade.open")}
+                </button>
+              </div>
+            )}
+
+            <p className="m-0 flex items-center gap-1.5 text-[11px] leading-4 text-slate-300">
+              <ShieldCheck
+                className="size-3.5 shrink-0 text-emerald-300"
+                aria-hidden
+              />
+              {t("upgrade.failureRuleShort")}
+            </p>
           </div>
-        )}
-        {rule && (
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/10 pt-4">
-            <button
-              type="button"
-              onClick={onShop}
-              className="rounded-lg px-3 py-2 text-sm font-semibold text-sky-200 hover:bg-white/10"
-            >
-              {t("upgrade.getMaterials")}
-            </button>
-            <button
-              type="button"
-              onClick={show}
-              disabled={!attempt && (!readyWeight || !readyMaterials)}
-              className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-amber-300 px-5 font-bold text-slate-950 hover:bg-amber-200 disabled:cursor-not-allowed disabled:bg-slate-700 disabled:text-slate-400"
-            >
-              <Hammer className="h-5 w-5" aria-hidden />
-              {t(attempt ? "upgrade.recover" : "upgrade.open")}
-            </button>
-          </div>
-        )}
-        <p className="mt-4 flex items-start gap-2 text-xs leading-5 text-slate-300">
-          <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
-          {t("upgrade.failureRule")}
-        </p>
-        <ol className="mt-5 grid grid-cols-2 gap-x-4 gap-y-2 border-t border-white/10 pt-4 text-xs sm:grid-cols-4">
-          {UPGRADES.map((r) => (
-            <li
-              key={r.targetLevel}
-              className="flex justify-between gap-2 text-slate-300"
-            >
-              <span>
-                +{r.targetLevel - 1} · {r.weightGrams / 1000} kg
-              </span>
-              <strong className="text-amber-200">{r.successPercent}%</strong>
-            </li>
-          ))}
-        </ol>
+        </div>
       </div>
       <Modal
         open={open}

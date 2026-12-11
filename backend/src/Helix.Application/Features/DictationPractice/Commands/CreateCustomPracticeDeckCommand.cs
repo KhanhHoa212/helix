@@ -176,7 +176,8 @@ public sealed partial class CreateCustomPracticeDeckCommandHandler
                     i.DefaultVoiceName,
                     i.DifficultyRank,
                     DictationGameScoringHelper.ParseFocusWords(i.FocusWordsJson)))
-                .ToList());
+                .ToList(),
+            GradeBand: DictationGameScoringHelper.DeriveGradeBand(deck.CefrLevel));
     }
 
     private static List<FocusWordDto> ExtractFocusWords(string englishText, string vietnameseMeaning)

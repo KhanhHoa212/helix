@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ComponentType } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   keepPreviousData,
   useQuery,
@@ -29,7 +29,6 @@ import {
 } from "lucide-react";
 import { useTranslation } from "@/shared/i18n";
 import { translate as tr } from "@/shared/i18n/config";
-import { formatNumber } from "@/shared/i18n/formatting";
 import { normalizeApiError } from "@/shared/api/apiError";
 import { useApiResource } from "@/shared/hooks/useApiResource";
 import { toast } from "@/shared/utils/toast";
@@ -37,6 +36,10 @@ import { cn } from "@/shared/utils/cn";
 import { Button, StatusBadge, Toast } from "@/components/ui";
 import ActionMenu from "@/components/common/ActionMenu";
 import ConfirmDialog from "@/components/common/ConfirmDialog";
+import {
+  SectionPillTabs,
+  type SectionPillItem,
+} from "@/components/common/SectionPillTabs";
 import {
   EmptyState,
   ErrorState,
@@ -241,20 +244,6 @@ function ClassWorkspace() {
     );
   }, [view, sessionId, pinned, classId, tab, navigate, routes]);
 
-  // On narrow screens the view switcher scrolls sideways: keep the open view visible.
-  const viewsNavRef = useRef<HTMLElement>(null);
-  const loaded = classDetail !== null;
-  useEffect(() => {
-    const nav = viewsNavRef.current;
-    const active = nav?.querySelector<HTMLElement>('[aria-current="page"]');
-    if (!nav || !active) return;
-    const navBox = nav.getBoundingClientRect();
-    const box = active.getBoundingClientRect();
-    if (box.left < navBox.left) nav.scrollLeft -= navBox.left - box.left;
-    else if (box.right > navBox.right)
-      nav.scrollLeft += box.right - navBox.right;
-  }, [view, loaded]);
-
   const base = routes.class(classId ?? 0);
   const scrollTop = () => workspaceRef.current?.scrollTo({ top: 0 });
 
@@ -413,53 +402,52 @@ function ClassWorkspace() {
   const workspace = getClassWorkspaceState(classDetail);
 
   const counted = slots.filter((s) => s.status !== "Cancelled");
-  const views: {
-    mode: View;
-    label: string;
-    icon: ComponentType<{ className?: string }>;
-    count: number | undefined;
-  }[] = [
+  const doneSessions = classDetail.completedSessionsCount ?? 0;
+  const totalSessions = classDetail.nonCancelledSessionsCount ?? counted.length;
+  const workspaceTabs: ReadonlyArray<SectionPillItem<View>> = [
     {
-      mode: "session",
+      key: "session",
       label: tr("hopeRep:viewSlots"),
       icon: Calendar,
+      tone: "brand",
       count: sessionsKnown ? counted.length : undefined,
     },
     {
-      mode: "materials",
+      key: "materials",
       label: tr("hopeRep:viewMaterials"),
       icon: Folder,
-      count: undefined,
+      tone: "sky",
     },
     {
-      mode: "assignments",
+      key: "assignments",
       label: tr("hopeRep:viewAssignments"),
       icon: BookOpen,
-      count: undefined,
+      tone: "amber",
     },
     {
-      mode: "results",
+      key: "results",
       label: tr("hopeRep:viewResults"),
       icon: BarChart3,
-      count: undefined,
+      tone: "emerald",
     },
     {
-      mode: "students",
+      key: "students",
       label: t("academic:classWorkspace.students"),
       icon: Users,
+      tone: "cyan",
       count: classDetail.activeEnrollmentsCount,
     },
     {
-      mode: "sessions",
-      label: t("academic:classWorkspace.sessions"),
+      key: "sessions",
+      label: tr("admin:classWorkspace.manageSessions"),
       icon: CalendarClock,
-      count: undefined,
+      tone: "rose",
     },
     {
-      mode: "setup",
+      key: "setup",
       label: t("academic:classWorkspace.settings"),
       icon: Settings2,
-      count: undefined,
+      tone: "slate",
     },
   ];
 
@@ -475,24 +463,24 @@ function ClassWorkspace() {
       data-workspace-scroll
       className="flex h-full min-h-0 w-full flex-col overflow-y-auto bg-transparent"
     >
-      <header className="relative z-40 shrink-0 px-4 py-2 sm:px-5 lg:px-6">
-        <div className="flex flex-wrap items-center justify-between gap-4">
+      <header className="relative z-40 shrink-0 space-y-3 px-4 pb-3 pt-3 sm:px-5 lg:px-6">
+        <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
-            <div className="mb-1.5 flex min-w-0 items-center gap-2 text-xs text-ink-muted">
+            <div className="mb-1 flex min-w-0 items-center gap-1.5 text-xs font-medium text-ink-muted">
               <Link
                 to={routes.classes}
                 aria-label={tr("hopeRep:classesTitle")}
-                className="inline-flex min-h-6 shrink-0 items-center gap-1 hover:text-brand-700"
+                className="inline-flex min-h-6 shrink-0 items-center gap-1 transition-colors hover:text-brand-700"
               >
-                <ChevronLeft className="size-4" />
+                <ChevronLeft className="size-3.5" />
                 {tr("hopeRep:classesTitle")}
               </Link>
-              <span aria-hidden="true">/</span>
+              <span aria-hidden="true">·</span>
               <Link
                 to={routes.course(classDetail.courseId)}
                 aria-label={t("academic:navigation.course")}
                 title={t("academic:navigation.course")}
-                className="min-w-0 truncate hover:text-brand-700"
+                className="min-w-0 truncate transition-colors hover:text-brand-700"
               >
                 {classDetail.courseName}
               </Link>
@@ -502,55 +490,28 @@ function ClassWorkspace() {
               className={classDetail.name}
               onSelect={openClass}
             >
-              <span className="inline-flex items-center gap-1.5 text-xs text-ink-muted">
-                <Users className="size-4" />
+              {totalSessions > 0 ? (
+                <span className="inline-flex items-center rounded-full bg-brand-50 px-2.5 py-0.5 text-xs font-semibold tabular-nums text-brand-700">
+                  {doneSessions}/{totalSessions}{" "}
+                  {tr("hopeRep:viewSlots").toLowerCase()}
+                </span>
+              ) : null}
+              <span className="hidden items-center gap-1 rounded-full border border-line bg-surface px-2.5 py-0.5 text-xs font-medium tabular-nums text-ink-muted sm:inline-flex">
+                <Users className="size-3.5" aria-hidden="true" />
                 {classDetail.activeEnrollmentsCount}/{classDetail.capacity}{" "}
                 {t("academic:classWorkspace.enrolledLabel")}
               </span>
               <StatusBadge status={classDetail.status} />
             </AdminClassSwitcher>
           </div>
-          <div className="flex min-w-0 max-w-full items-center gap-2">
-            <nav
-              ref={viewsNavRef}
-              aria-label={tr("hopeRep:workspaceViews")}
-              className="flex min-w-0 items-center gap-1 overflow-x-auto rounded-xl border border-line bg-white p-1"
-            >
-              {views.map(({ mode, label, icon: Icon, count }) => (
-                <button
-                  type="button"
-                  key={mode}
-                  onClick={() => openView(mode)}
-                  aria-current={view === mode ? "page" : undefined}
-                  className={cn(
-                    "inline-flex min-h-9 min-w-0 shrink-0 items-center gap-2 rounded-lg px-2 text-xs transition-colors sm:px-3",
-                    view === mode
-                      ? "bg-brand-50 font-semibold text-brand-800"
-                      : "text-ink-muted hover:bg-slate-100",
-                  )}
-                >
-                  <Icon className="size-4 shrink-0" />
-                  <span>{label}</span>
-                  {count !== undefined ? (
-                    <span
-                      className={cn(
-                        "text-xs tabular-nums",
-                        view !== mode && "hidden sm:inline",
-                      )}
-                    >
-                      {formatNumber(count)}
-                    </span>
-                  ) : null}
-                </button>
-              ))}
-            </nav>
+          <div className="flex shrink-0 items-center gap-2">
             {!workspace.closed ? (
               <Button
                 variant="secondary"
                 icon={Pencil}
                 size="sm"
                 onClick={() => setEditingClass(true)}
-                className="h-10 shrink-0 text-xs font-bold"
+                className="h-9 shrink-0 rounded-xl"
               >
                 {t("academic:classes.edit")}
               </Button>
@@ -619,6 +580,13 @@ function ClassWorkspace() {
             />
           </div>
         </div>
+
+        <SectionPillTabs
+          items={workspaceTabs}
+          active={view}
+          onChange={(nextView) => openView(nextView)}
+          ariaLabel={tr("hopeRep:workspaceViews")}
+        />
       </header>
 
       <div className="flex w-full min-w-0 flex-1 flex-col bg-transparent">
@@ -635,13 +603,13 @@ function ClassWorkspace() {
         ) : null}
 
         {view === "students" ? (
-          <div className="min-w-0 p-4 sm:p-6">
+          <div className="min-w-0 px-4 pb-6 pt-1 sm:px-5 lg:px-6">
             <ClassStudentsTab classDetail={classDetail} />
           </div>
         ) : null}
 
         {view === "sessions" ? (
-          <div className="min-w-0">
+          <div className="min-w-0 px-4 pb-6 pt-1 sm:px-5 lg:px-6">
             <ClassSessionsTab
               key={classDetail.id}
               classDetail={classDetail}
@@ -653,7 +621,7 @@ function ClassWorkspace() {
         ) : null}
 
         {view === "setup" ? (
-          <div className="min-w-0">
+          <div className="min-w-0 px-4 pb-6 pt-1 sm:px-5 lg:px-6">
             <ClassSetupTab
               key={`setup-${location.hash}`}
               classDetail={classDetail}
@@ -676,7 +644,7 @@ function ClassWorkspace() {
                   aria-expanded={railOpen}
                   aria-controls="session-slots"
                   aria-label={tr("hopeRep:showSlots")}
-                  className="w-full justify-between bg-white lg:w-auto"
+                  className="w-full justify-between bg-surface lg:w-auto"
                   onClick={() => setRailOpen(true)}
                 >
                   <span className="inline-flex items-center gap-2 text-left">
@@ -731,7 +699,7 @@ function ClassWorkspace() {
                     })
                   }
                 />
-                <div className="flex w-full min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border border-line/70 bg-white">
+                <div className="flex w-full min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border border-line/70 bg-surface">
                   {session.isError || wrongClass ? (
                     <div className="p-6">
                       <ErrorState

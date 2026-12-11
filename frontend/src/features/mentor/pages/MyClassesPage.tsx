@@ -1,27 +1,34 @@
 import { formatDate } from "@/shared/utils/date";
-import { getLocale, useTranslation } from "@/shared/i18n";
-
+import { useTranslation } from "@/shared/i18n";
 import { mentorText } from "@/features/mentor/i18n";
-
-import React, { useState, useMemo } from "react";
+import { useState, useMemo } from "react";
 import {
   ArrowRight,
   BookOpen,
   Calendar,
+  CalendarDays,
+  CheckCircle2,
+  ClipboardList,
   Clock,
+  Layers,
   LayoutGrid,
   List,
-  Search,
+  PlayCircle,
   Users,
-  X,
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import {
   Button,
   DataTable,
+  SearchField,
   StatusBadge,
   type DataTableColumn,
 } from "@/components/ui";
+import { WorkspacePageHeader } from "@/components/common/WorkspacePageHeader";
+import {
+  SectionPillTabs,
+  type SectionPillItem,
+} from "@/components/common/SectionPillTabs";
 import Pagination from "@/components/common/Pagination";
 import { ErrorState, SkeletonState } from "@/components/common/AsyncStates";
 import { classesApi } from "@/features/coordinator/api/classesApi";
@@ -33,6 +40,12 @@ import {
 } from "@/shared/hooks/useApiResource";
 import { DEFAULT_PAGE_SIZE } from "@/shared/constants/pagination";
 import type { ClassRecord, ClassStatus } from "@/features/coordinator/types";
+import { cn } from "@/shared/utils/cn";
+
+function formatShortTime(time?: string | null) {
+  if (!time) return "";
+  return time.slice(0, 5);
+}
 
 export default function MyClassesPage() {
   useTranslation("mentor");
@@ -64,24 +77,35 @@ export default function MyClassesPage() {
     () => pageItems(resource.data),
     [resource.data],
   );
+  const totalCount = resource.data?.totalCount ?? classes.length;
 
-  // Compute summary metrics from loaded classes & server total
-  const stats = useMemo(() => {
-    const totalCount = resource.data?.totalCount ?? classes.length;
-    const totalStudents = classes.reduce(
-      (sum, c) => sum + (c.activeEnrollmentsCount || 0),
-      0,
-    );
-    const upcomingSessions = classes.reduce(
-      (sum, c) => sum + (c.upcomingSessionsCount || 0),
-      0,
-    );
-    return { totalCount, totalStudents, upcomingSessions };
-  }, [resource.data, classes]);
-
-  const summaryAvailable = resource.data !== null && !resource.error;
-  const summaryValue = (value: number) =>
-    summaryAvailable ? value.toLocaleString(getLocale()) : "—";
+  const statusTabs: SectionPillItem<ClassStatus | "">[] = [
+    {
+      key: "",
+      label: mentorText("allClasses"),
+      icon: Layers,
+      tone: "brand",
+      count: statusFilter === "" ? totalCount : undefined,
+    },
+    {
+      key: "InProgress",
+      label: mentorText("inProgress"),
+      icon: PlayCircle,
+      tone: "sky",
+    },
+    {
+      key: "Upcoming",
+      label: mentorText("upcoming"),
+      icon: Clock,
+      tone: "amber",
+    },
+    {
+      key: "Completed",
+      label: mentorText("completed"),
+      icon: CheckCircle2,
+      tone: "emerald",
+    },
+  ];
 
   const columns: DataTableColumn<ClassRecord>[] = [
     {
@@ -89,17 +113,12 @@ export default function MyClassesPage() {
       label: mentorText("classCourse"),
       render: (row) => (
         <div className="py-1">
-          <div className="font-bold text-ink text-sm hover:text-brand-700 transition-colors">
+          <div className="text-sm font-bold text-ink transition-colors hover:text-brand-700">
             {row.name}
           </div>
-          <div className="text-xs text-brand-700 font-medium">
+          <div className="text-xs font-medium text-ink-muted">
             {row.courseName}
-            {row.programName ? (
-              <span className="text-ink-muted font-normal">
-                {" "}
-                • {row.programName}
-              </span>
-            ) : null}
+            {row.programName ? ` · ${row.programName}` : ""}
           </div>
         </div>
       ),
@@ -117,14 +136,14 @@ export default function MyClassesPage() {
         return (
           <div className="w-36 space-y-1">
             <div className="flex items-center justify-between text-xs font-semibold text-ink">
-              <span>
+              <span className="tabular-nums">
                 {row.activeEnrollmentsCount} / {row.capacity}
               </span>
-              <span className="text-[11px] text-ink-muted font-normal">
+              <span className="text-[11px] font-normal text-ink-muted tabular-nums">
                 {percent}%
               </span>
             </div>
-            <div className="h-1.5 w-full overflow-hidden rounded-full bg-line">
+            <div className="h-1.5 w-full overflow-hidden rounded-full bg-surface-muted">
               <div
                 className="h-full rounded-full bg-brand-600 transition-all duration-300"
                 style={{ width: `${percent}%` }}
@@ -140,15 +159,16 @@ export default function MyClassesPage() {
       render: (row) => (
         <div className="text-xs">
           {row.nextSessionDate ? (
-            <span className="inline-flex items-center gap-1.5 font-semibold text-brand-800 bg-brand-50 px-2.5 py-1 rounded-md border border-brand-200/70">
-              <Clock className="h-3 w-3 text-brand-600 shrink-0" />
+            <span className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-surface-muted/70 px-2.5 py-1 font-medium text-ink tabular-nums">
+              <Clock className="h-3 w-3 shrink-0 text-brand-600" />
               {formatDate(row.nextSessionDate)}
-              {row.nextSessionStartTime && ` • ${row.nextSessionStartTime}`}
+              {row.nextSessionStartTime &&
+                ` · ${formatShortTime(row.nextSessionStartTime)}`}
             </span>
           ) : (
-            <span className="text-ink-muted font-normal flex items-center gap-1">
+            <span className="flex items-center gap-1 font-normal text-ink-muted">
               <Calendar className="h-3 w-3" />
-              {row.sessionsCount || 0} {mentorText("scheduled")}{" "}
+              {row.sessionsCount || 0} {mentorText("scheduled")}
             </span>
           )}
         </div>
@@ -166,12 +186,11 @@ export default function MyClassesPage() {
         <div className="text-right">
           <Button
             size="sm"
-            variant="outline"
-            icon={ArrowRight}
+            variant="secondary"
+            trailingIcon={<ArrowRight size={14} aria-hidden="true" />}
             onClick={() => navigate(`/mentor/classes/${row.id}`)}
-            className="hover:border-brand-500 hover:text-brand-700"
           >
-            {mentorText("workspace")}{" "}
+            {mentorText("openWorkspace")}
           </Button>
         </div>
       ),
@@ -180,169 +199,92 @@ export default function MyClassesPage() {
 
   return (
     <div className="space-y-5">
-      <header
-        aria-labelledby="my-classes-heading"
-        aria-busy={resource.loading || resource.refreshing}
-        className="flex min-w-0 flex-col gap-4 rounded-2xl border border-line bg-surface p-4 sm:px-5 lg:flex-row lg:items-center lg:justify-between lg:gap-6"
-      >
-        <div className="flex min-w-0 items-center gap-4">
-          <div className="flex min-w-20 shrink-0 flex-col items-center justify-center gap-1 rounded-xl bg-brand-700 px-4 py-3 text-primary-foreground">
-            <span className="text-xl font-semibold leading-none tabular-nums sm:text-2xl">
-              {summaryValue(stats.totalCount)}
-            </span>
-            <span className="text-xs font-medium">
-              {search || statusFilter
-                ? mentorText("matching")
-                : stats.totalCount === 1
-                  ? mentorText("class")
-                  : mentorText("classes")}
-            </span>
-          </div>
-          <div className="min-w-0">
-            <h1 id="my-classes-heading" className="text-xl font-bold text-ink">
-              {mentorText("myClasses2")}{" "}
-            </h1>
-            <p className="mt-1 text-sm text-ink-muted">
-              {mentorText("yourLessonsStudentsAndClassWorkspaces")}{" "}
-            </p>
-          </div>
-        </div>
-
-        <div className="min-w-0 rounded-xl bg-brand-50 px-4 py-2 lg:w-80 lg:shrink-0">
-          <dl
-            aria-describedby="class-summary-scope"
-            className="grid min-w-0 grid-cols-2 divide-x divide-line text-center"
+      <WorkspacePageHeader
+        title={mentorText("myClasses2")}
+        count={totalCount}
+        actions={
+          <Button
+            size="sm"
+            variant="secondary"
+            icon={CalendarDays}
+            onClick={() => navigate("/mentor/timetable")}
           >
-            <div className="flex min-w-0 flex-col gap-1 pr-3">
-              <dt className="text-xs font-medium leading-4 text-ink-muted">
-                {mentorText("students2")}{" "}
-              </dt>
-              <dd className="order-first break-words text-xl font-semibold leading-none text-brand-800 tabular-nums">
-                {summaryValue(stats.totalStudents)}
-              </dd>
-            </div>
-            <div className="flex min-w-0 flex-col gap-1 pl-3">
-              <dt className="text-xs font-medium leading-4 text-ink-muted">
-                {mentorText("upcomingLessons")}{" "}
-              </dt>
-              <dd className="order-first break-words text-xl font-semibold leading-none text-brand-800 tabular-nums">
-                {summaryValue(stats.upcomingSessions)}
-              </dd>
-            </div>
-          </dl>
-          <p
-            id="class-summary-scope"
-            className="mt-1 text-center text-xs leading-4 text-ink-muted"
-          >
-            {mentorText("onThisPage")}{" "}
-          </p>
-        </div>
-      </header>
+            {mentorText("viewTimetable")}
+          </Button>
+        }
+      />
 
-      {/* 2. Control Bar: Unified Filter Tabs + Search + View Mode Switcher */}
-      <div className="flex min-w-0 flex-col xl:flex-row xl:items-center justify-between gap-3 pt-1">
-        {/* Status Filter Tabs */}
-        <div className="inline-flex max-w-full items-center overflow-x-auto p-1 rounded-xl border border-line bg-surface-muted self-start shadow-2xs">
-          {[
-            { id: "", label: mentorText("allClasses") },
-            { id: "InProgress", label: mentorText("inProgress") },
-            { id: "Upcoming", label: mentorText("upcoming") },
-            { id: "Completed", label: mentorText("completed") },
-          ].map((tab) => {
-            const isSelected = statusFilter === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => {
-                  setStatusFilter(tab.id as ClassStatus | "");
-                  setPageNumber(1);
-                }}
-                className={`min-h-8 shrink-0 whitespace-nowrap px-2 sm:px-3 py-1.5 rounded-lg text-xs font-bold transition-all duration-150 ${
-                  isSelected
-                    ? "bg-white text-brand-900 shadow-xs border border-line/60"
-                    : "text-ink-muted hover:text-ink hover:bg-white/60"
-                }`}
-              >
-                {tab.label}
-              </button>
-            );
-          })}
-        </div>
+      {/* Synchronized colored-circle pill tabs + Search + Grid/Table switch */}
+      <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
+        <SectionPillTabs
+          items={statusTabs}
+          active={statusFilter}
+          ariaLabel={mentorText("status")}
+          onChange={(next) => {
+            setStatusFilter(next);
+            setPageNumber(1);
+          }}
+        />
 
-        {/* Search Box & View Mode Toggle */}
-        <div className="flex items-center gap-2.5">
-          <div className="relative min-w-0 flex-1 xl:w-64">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-ink-muted pointer-events-none" />
-            <input
-              type="text"
+        <div className="flex items-center gap-2">
+          <div className="min-w-0 flex-1 xl:w-64">
+            <SearchField
               value={search}
-              onChange={(e) => {
-                setSearch(e.target.value);
+              onChange={(value) => {
+                setSearch(value);
                 setPageNumber(1);
               }}
               placeholder={mentorText("searchByClassOrCourse")}
-              className="h-10 w-full pl-8 pr-10 text-base md:text-sm rounded-xl border border-line bg-white text-ink placeholder:text-ink-muted focus:outline-none focus:ring-2 focus:ring-brand-600/20 focus:border-brand-700 transition-all shadow-2xs"
             />
-            {search && (
-              <button
-                type="button"
-                onClick={() => {
-                  setSearch("");
-                  setPageNumber(1);
-                }}
-                className="absolute inset-y-0 right-1 my-auto inline-flex h-8 w-8 items-center justify-center text-ink-muted hover:text-ink"
-                aria-label={mentorText("clearSearch")}
-                title={mentorText("clearSearch")}
-              >
-                <X className="h-3 w-3" />
-              </button>
-            )}
           </div>
 
-          <div className="flex items-center rounded-xl border border-line bg-white p-0.5 shadow-2xs">
+          <div className="inline-flex shrink-0 items-center rounded-xl border border-line bg-surface p-1">
             <button
               type="button"
               title={mentorText("gridView")}
+              aria-label={mentorText("gridView")}
               onClick={() => setViewMode("grid")}
-              className={`inline-flex h-8 w-8 items-center justify-center p-1.5 rounded-lg transition-colors ${
+              className={cn(
+                "inline-flex size-8 items-center justify-center rounded-lg transition-colors",
                 viewMode === "grid"
-                  ? "bg-brand-50 text-brand-800 font-bold"
-                  : "text-ink-muted hover:text-ink"
-              }`}
+                  ? "bg-brand-50 text-brand-700"
+                  : "text-ink-muted hover:text-ink",
+              )}
             >
-              <LayoutGrid className="h-4 w-4" />
+              <LayoutGrid className="size-4" />
             </button>
             <button
               type="button"
               title={mentorText("tableView")}
+              aria-label={mentorText("tableView")}
               onClick={() => setViewMode("table")}
-              className={`inline-flex h-8 w-8 items-center justify-center p-1.5 rounded-lg transition-colors ${
+              className={cn(
+                "inline-flex size-8 items-center justify-center rounded-lg transition-colors",
                 viewMode === "table"
-                  ? "bg-brand-50 text-brand-800 font-bold"
-                  : "text-ink-muted hover:text-ink"
-              }`}
+                  ? "bg-brand-50 text-brand-700"
+                  : "text-ink-muted hover:text-ink",
+              )}
             >
-              <List className="h-4 w-4" />
+              <List className="size-4" />
             </button>
           </div>
         </div>
       </div>
 
-      {/* 3. Content Area */}
+      {/* Content Area */}
       {resource.loading ? (
         <SkeletonState />
       ) : resource.error ? (
         <ErrorState error={resource.error} onRetry={resource.reload} />
       ) : classes.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-line-dark bg-white p-12 text-center shadow-2xs">
-          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-brand-50 text-brand-700 mb-3">
-            <BookOpen className="h-6 w-6" />
+        <div className="rounded-2xl border border-dashed border-line-dark bg-surface p-12 text-center">
+          <div className="mx-auto mb-3 flex size-12 items-center justify-center rounded-2xl bg-brand-50 text-brand-700">
+            <BookOpen className="size-6" />
           </div>
-          <h3 className="text-base font-bold text-ink">
+          <h3 className="m-0 text-base font-bold text-ink">
             {mentorText("noClassesFound")}
           </h3>
-          <p className="text-xs text-ink-muted mt-1 max-w-sm mx-auto">
+          <p className="mx-auto mt-1 max-w-sm text-xs text-ink-muted">
             {search || statusFilter
               ? mentorText(
                   "noClassesMatchYourCurrentSearchQueryOrFilterSelection",
@@ -354,7 +296,7 @@ export default function MyClassesPage() {
           {(search || statusFilter) && (
             <Button
               size="sm"
-              variant="outline"
+              variant="secondary"
               className="mt-4"
               onClick={() => {
                 setSearch("");
@@ -362,114 +304,156 @@ export default function MyClassesPage() {
                 setPageNumber(1);
               }}
             >
-              {mentorText("resetFilters2")}{" "}
+              {mentorText("resetFilters2")}
             </Button>
           )}
         </div>
       ) : viewMode === "grid" ? (
-        /* Rich Class Cards Grid — High contrast, crisp typography, no muddy gradients */
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+        /* Student & Coordinator synchronized 3-column Class Cards */
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
           {classes.map((c) => {
-            const enrollmentPercent = Math.min(
-              100,
-              Math.round(
-                ((c.activeEnrollmentsCount || 0) / (c.capacity || 1)) * 100,
-              ),
-            );
+            const totalSessions = c.sessionsCount || 0;
+            const upcomingSessions = c.upcomingSessionsCount || 0;
+            const doneSessions = Math.max(0, totalSessions - upcomingSessions);
+            const sessionPercent =
+              totalSessions > 0
+                ? Math.min(
+                    100,
+                    Math.round((doneSessions / totalSessions) * 100),
+                  )
+                : 0;
+            const isCompleted = c.status === "Completed";
+            const isUpcoming = c.status === "Upcoming";
+            const iconBg = isCompleted
+              ? "bg-emerald-600 text-white"
+              : isUpcoming
+                ? "bg-amber-500 text-white"
+                : "bg-brand-600 text-white";
 
             return (
-              <div
+              <article
                 key={c.id}
-                className="group relative flex flex-col rounded-2xl border border-line bg-white p-5 shadow-xs hover:border-brand-500 hover:shadow-md transition-all duration-200"
+                className="group flex min-w-0 flex-col rounded-2xl border border-line bg-surface p-5 transition-colors hover:border-brand-400"
               >
-                {/* Top Meta: Level Tag + Status Badge */}
-                <div className="flex items-center justify-between gap-2 mb-3">
-                  <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-bold bg-brand-50 text-brand-800 border border-brand-200/80">
-                    {c.courseName
-                      ? c.courseName.slice(0, 24)
-                      : mentorText("general")}
-                  </span>
+                {/* Header: 40px icon square + Class Name + Course Subtitle + Status */}
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <span
+                      className={cn(
+                        "grid size-10 shrink-0 place-items-center rounded-xl",
+                        iconBg,
+                      )}
+                    >
+                      {isCompleted ? (
+                        <CheckCircle2 size={18} aria-hidden="true" />
+                      ) : (
+                        <BookOpen size={18} aria-hidden="true" />
+                      )}
+                    </span>
+                    <div className="min-w-0">
+                      <h3 className="m-0 truncate text-base font-bold text-ink transition-colors group-hover:text-brand-700">
+                        {c.name}
+                      </h3>
+                      <p className="m-0 mt-0.5 truncate text-xs text-ink-muted">
+                        {c.courseName}
+                        {c.programName ? ` · ${c.programName}` : ""}
+                      </p>
+                    </div>
+                  </div>
                   <StatusBadge status={c.status || "Unknown"} />
                 </div>
 
-                {/* Class Title & Program Hierarchy */}
-                <div className="mb-4">
-                  <h3 className="text-base font-bold text-ink group-hover:text-brand-700 transition-colors line-clamp-1">
-                    {c.name}
-                  </h3>
-                  <div className="text-xs text-ink-muted line-clamp-1 mt-0.5">
-                    {c.courseName}
-                    {c.programName ? ` • ${c.programName}` : ""}
-                  </div>
-                </div>
-
-                {/* Enrollment and capacity */}
-                <div className="mb-4 rounded-xl border border-line/80 bg-surface-muted p-3.5 space-y-2">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="flex items-center gap-1.5 font-semibold text-ink">
-                      <Users className="h-3.5 w-3.5 text-brand-700" />
-                      {mentorText("enrollment")}{" "}
+                {/* Enrollment & Session progress matching Student Class Card */}
+                <div className="mt-4 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2 text-xs text-ink-muted">
+                    <span className="inline-flex items-center gap-1.5 font-medium text-ink">
+                      <Users
+                        size={14}
+                        className="text-ink-subtle"
+                        aria-hidden="true"
+                      />
+                      <span className="tabular-nums">
+                        {c.activeEnrollmentsCount}/{c.capacity}{" "}
+                        {mentorText("students")}
+                      </span>
                     </span>
-                    <span className="font-extrabold text-ink">
-                      {c.activeEnrollmentsCount}{" "}
-                      <span className="text-ink-muted font-normal text-[11px]">
-                        / {c.capacity} {mentorText("students")}{" "}
+                    <span className="tabular-nums font-semibold text-ink">
+                      {doneSessions}/{totalSessions}{" "}
+                      <span className="font-normal text-ink-muted">
+                        ({sessionPercent}%)
                       </span>
                     </span>
                   </div>
-                  <div className="h-2 w-full overflow-hidden rounded-full bg-line/80">
+                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-surface-muted">
                     <div
-                      className="h-full rounded-full bg-gradient-to-r from-brand-700 to-brand-600 transition-all duration-300"
-                      style={{ width: `${enrollmentPercent}%` }}
+                      className={cn(
+                        "h-full rounded-full transition-all duration-300",
+                        isCompleted ? "bg-emerald-600" : "bg-brand-600",
+                      )}
+                      style={{ width: `${sessionPercent}%` }}
                     />
                   </div>
                 </div>
 
-                {/* Schedule and next session */}
-                <div className="space-y-2 mb-5 text-xs">
+                {/* Next session meta row */}
+                <div className="mt-3.5 flex items-center gap-1.5 text-xs text-ink-muted">
                   {c.nextSessionDate ? (
-                    <div className="flex items-center gap-2 rounded-xl bg-brand-50/80 border border-brand-200/80 px-3 py-2 text-brand-900 font-semibold">
-                      <Clock className="h-3.5 w-3.5 text-brand-700 shrink-0" />
-                      <span className="truncate">
-                        {mentorText("next2")} {formatDate(c.nextSessionDate)}
-                        {c.nextSessionStartTime &&
-                          mentorText("atTime", {
-                            time: c.nextSessionStartTime,
-                          })}
+                    <>
+                      <Clock
+                        size={13}
+                        className="shrink-0 text-brand-600"
+                        aria-hidden="true"
+                      />
+                      <span className="truncate tabular-nums">
+                        {mentorText("next2")}{" "}
+                        <strong className="font-semibold text-ink">
+                          {formatDate(c.nextSessionDate)}
+                          {c.nextSessionStartTime
+                            ? ` · ${formatShortTime(c.nextSessionStartTime)}`
+                            : ""}
+                        </strong>
                       </span>
-                    </div>
+                    </>
                   ) : (
-                    <div className="flex items-center gap-2 text-ink-muted px-1 py-1">
-                      <Calendar className="h-3.5 w-3.5 text-ink-muted shrink-0" />
+                    <>
+                      <Calendar
+                        size={13}
+                        className="shrink-0 text-ink-subtle"
+                        aria-hidden="true"
+                      />
                       <span>
-                        {c.sessionsCount || 0} {mentorText("sessionsScheduled")}
+                        {totalSessions} {mentorText("sessionsScheduled")}
                       </span>
-                    </div>
+                    </>
                   )}
                 </div>
 
-                {/* Footer Action */}
-                <div className="mt-auto pt-3.5 border-t border-line/70 flex items-center justify-between gap-3">
-                  <span className="text-[11px] font-semibold text-ink-muted">
-                    {mentorText("classId")}
-                    {c.id}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => navigate(`/mentor/classes/${c.id}`)}
-                    className="group/btn inline-flex min-h-8 items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold text-white bg-brand-700 hover:bg-brand-800 active:bg-brand-900 rounded-xl shadow-xs transition-all"
+                {/* Footer buttons synced with Student card */}
+                <div className="mt-auto flex items-center justify-between gap-2 pt-4">
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    icon={ClipboardList}
+                    onClick={() =>
+                      navigate(`/mentor/classes/${c.id}/attendance-history`)
+                    }
                   >
-                    <span>{mentorText("openWorkspace")}</span>
-                    <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover/btn:translate-x-0.5" />
-                  </button>
+                    {mentorText("attendance")}
+                  </Button>
+                  <Button
+                    size="sm"
+                    icon={ArrowRight}
+                    onClick={() => navigate(`/mentor/classes/${c.id}`)}
+                  >
+                    {mentorText("openWorkspace")}
+                  </Button>
                 </div>
-              </div>
+              </article>
             );
           })}
         </div>
       ) : (
-        /* Dense Table View */
-        <div className="rounded-2xl border border-line bg-white shadow-xs overflow-hidden">
+        <div className="overflow-hidden rounded-2xl border border-line bg-surface">
           <DataTable
             columns={columns}
             rows={classes}
@@ -478,7 +462,6 @@ export default function MyClassesPage() {
         </div>
       )}
 
-      {/* 4. Pagination */}
       {pageCount(resource.data) > 1 && (
         <Pagination
           page={pageNumber}

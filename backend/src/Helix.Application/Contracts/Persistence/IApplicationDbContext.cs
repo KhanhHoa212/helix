@@ -39,6 +39,8 @@ public interface IApplicationDbContext
     DbSet<AssignmentAttachment> AssignmentAttachments { get; }
     DbSet<Submission> Submissions { get; }
     DbSet<SubmissionFile> SubmissionFiles { get; }
+    DbSet<ClassMessage> ClassMessages { get; }
+    DbSet<ClassMessageAttachment> ClassMessageAttachments { get; }
     DbSet<Grade> Grades { get; }
     DbSet<GradeComment> GradeComments { get; }
     DbSet<ExerciseQuestionFeedback> ExerciseQuestionFeedbacks { get; }

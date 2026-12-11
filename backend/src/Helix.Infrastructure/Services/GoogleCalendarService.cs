@@ -23,6 +23,9 @@ public sealed class GoogleCalendarService(ApplicationDbContext db, GoogleCalenda
     // Connections whose stored credentials this server cannot read (written by another server before the shared token key
     // existed). The worker skips them instead of marking them for reconnection: the server that wrote them can still sync.
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<long, string> unreadable = new();
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, DateTimeOffset> meetSupportedCalendars = new();
+    private static readonly TimeSpan MeetSupportCacheTtl = TimeSpan.FromHours(6);
+    private static readonly int[] MeetPendingBackoffMs = [500, 900, 1300];
     private static DateTimeOffset Now => DateTimeOffset.FromUnixTimeMilliseconds(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
     private static void Authorize(AuthenticatedActor actor)
     {
@@ -250,24 +253,31 @@ public sealed class GoogleCalendarService(ApplicationDbContext db, GoogleCalenda
             row.CalendarId = await google.CreateCalendarAsync(access, token);
             await SaveOwnedAsync(row, lease, token);
         }
-        if (!await google.SupportsMeetAsync(row.CalendarId, access, token))
+        var now = Now;
+        var meetCacheKey = $"{row.ConnectionKey}:{row.CalendarId}";
+        if (!meetSupportedCalendars.TryGetValue(meetCacheKey, out var cachedUntil) || cachedUntil <= now)
         {
-            row.LastMeetError = "UnsupportedAccount";
-            await SaveOwnedAsync(row, lease, token);
-            return new(null, false, "UnsupportedAccount");
+            if (!await google.SupportsMeetAsync(row.CalendarId, access, token))
+            {
+                row.LastMeetError = "UnsupportedAccount";
+                await SaveOwnedAsync(row, lease, token);
+                return new(null, false, "UnsupportedAccount");
+            }
+            meetSupportedCalendars[meetCacheKey] = now.Add(MeetSupportCacheTtl);
         }
         var managed = JsonSerializer.Deserialize<Dictionary<string, ManagedCalendarEvent>>(row.ManagedEventsJson) ?? new();
         var id = GoogleCalendarEvent.Id(row.ConnectionKey, lesson.Id);
         var body = GoogleCalendarEvent.Body(lesson, row.ConnectionKey, options.FrontendBaseUrl, actor.Role);
+        var bodyWithMeet = GoogleCalendarEvent.BodyWithMeet(lesson, row.ConnectionKey, options.FrontendBaseUrl, actor.Role);
         var hash = GoogleCalendarEvent.Hash(JsonSerializer.Serialize(body));
-        var updatedETag = await google.UpsertAsync(row.CalendarId, id, body, managed.ContainsKey(id), access, token);
-        managed[id] = new(hash, updatedETag);
-        var meet = await google.EnsureMeetAsync(row.CalendarId, id, access, token);
-        // Nothing finishes a pending Meet later (the background sync no longer creates Meet links), so wait briefly here.
-        for (var attempt = 0; attempt < 3 && meet.Pending && meet.Url is null; attempt++)
+        var upserted = await google.UpsertWithMeetAsync(row.CalendarId, id, bodyWithMeet, body, managed.ContainsKey(id), access, token);
+        managed[id] = new(hash, upserted.ETag);
+        var meet = upserted.Meet;
+        // Poll briefly with snappy backoff when Google is still finalizing the Meet room asynchronously.
+        for (var attempt = 0; attempt < MeetPendingBackoffMs.Length && meet.Pending && meet.Url is null; attempt++)
         {
-            await Task.Delay(TimeSpan.FromMilliseconds(1500), token);
-            meet = await google.EnsureMeetAsync(row.CalendarId, id, access, token);
+            await Task.Delay(TimeSpan.FromMilliseconds(MeetPendingBackoffMs[attempt]), token);
+            meet = await google.GetMeetAsync(row.CalendarId, id, access, token);
         }
         if (meet.Url is not null)
         {

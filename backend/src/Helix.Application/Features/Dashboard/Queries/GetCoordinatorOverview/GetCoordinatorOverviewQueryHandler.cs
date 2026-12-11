@@ -1,4 +1,3 @@
-using System.Linq.Expressions;
 using Helix.Application.Common.Exceptions;
 using Helix.Application.Common.Security;
 using Helix.Application.Contracts.Persistence;
@@ -34,13 +33,6 @@ public class GetCoordinatorOverviewQueryHandler(
                 && c.Course.Status == CourseStatus.Active
                 && (c.Course.Program.Status == ProgramStatus.Active || c.Course.Program.Status == ProgramStatus.Draft));
         var operationalClasses = MonitoringQueries.Operational(currentClasses);
-        // Match parent summaries: structured slots or legacy schedule text is configured.
-        // Collection Count is not SQL-translatable because ScheduleSlots is text-converted.
-        var needsSetup = ClassSetupIssues.Filter(currentClasses, ClassSetupIssueFilter.All);
-        var weeklySessions = context.Sessions.AsNoTracking()
-            .Where(s => s.Status != SessionStatus.Cancelled
-                && operationalClasses.Select(c => c.Id).Contains(s.ClassId)
-                && s.SessionDate >= weekStart && s.SessionDate <= weekEnd);
 
         var programCounts = await programs.GroupBy(p => 1).Select(group => new
         {
@@ -50,32 +42,100 @@ public class GetCoordinatorOverviewQueryHandler(
         }).SingleOrDefaultAsync(cancellationToken);
         var activePrograms = programCounts?.Active ?? 0;
         var draftPrograms = programCounts?.Draft ?? 0;
-        var classCount = await operationalClasses.CountAsync(cancellationToken);
-        var assignedClasses = await operationalClasses.CountAsync(c => c.Mentor != null
-            && c.Mentor.Role == UserRole.Mentor && c.Mentor.Status == UserStatus.Active, cancellationToken);
-        // Count distinct classes needing setup, not the sum of potentially overlapping issues.
-        var issueCount = await needsSetup.CountAsync(cancellationToken);
-        // Draft program templates are preparation work, not delivery attention.
-        // Keep them in the setup total so their configuration gaps are not hidden.
-        var preparationClasses = needsSetup.Where(c => c.Course.Program.Status == ProgramStatus.Draft);
-        var preparationCount = await preparationClasses.CountAsync(cancellationToken);
-        var attentionClasses = ClassSetupIssues.Operational(currentClasses);
+
+        // Fetch all active/upcoming class setup & enrollment metrics in a single SQL query instead of 10 sequential roundtrips.
+        var classRows = await currentClasses
+            .Select(c => new
+            {
+                c.Id,
+                c.Name,
+                c.Status,
+                CourseName = c.Course.Name,
+                ProgramName = c.Course.Program.Name,
+                ProgramStatus = c.Course.Program.Status,
+                ProgramStartDate = c.Course.Program.StartDate,
+                ProgramEndDate = c.Course.Program.EndDate,
+                c.StartDate,
+                c.EndDate,
+                c.MentorId,
+                HasActiveMentor = c.Mentor != null
+                    && c.Mentor.Role == UserRole.Mentor
+                    && c.Mentor.Status == UserStatus.Active,
+                HasScheduleSlots = c.ScheduleSlots != null,
+                c.SchedulePattern,
+                HasNonCancelledSession = c.Sessions.Any(s => s.Status != SessionStatus.Cancelled),
+                HasDeliveryStarted = c.Status == ClassStatus.InProgress || c.Status == ClassStatus.Completed
+                    || c.Sessions.Any(s => s.Status == SessionStatus.Done
+                        || (s.Status != SessionStatus.Cancelled
+                            && (s.SessionDate < today || (s.SessionDate == today && s.StartTime <= time))))
+                    || c.Sessions.Any(s => s.AttendanceRecords.Any()),
+                ActiveEnrollmentCount = c.Enrollments.Count(e => e.Status == EnrollmentStatus.Active)
+            })
+            .ToListAsync(cancellationToken);
+
+        var evaluated = classRows.Select(c =>
+        {
+            var missingMentor = c.MentorId == null;
+            var invalidMentor = c.MentorId != null && !c.HasActiveMentor;
+            var hasMentorIssue = missingMentor || invalidMentor;
+            var missingSchedule = !c.HasScheduleSlots
+                && string.IsNullOrWhiteSpace(c.SchedulePattern)
+                && !c.HasNonCancelledSession;
+            var invalidPeriod = c.StartDate != null && c.EndDate != null
+                && (c.EndDate < c.StartDate
+                    || c.ProgramStartDate == null || c.ProgramEndDate == null
+                    || c.StartDate < c.ProgramStartDate || c.EndDate > c.ProgramEndDate);
+            var missingPeriod = c.StartDate == null || c.EndDate == null || invalidPeriod;
+            var hasAnyIssue = hasMentorIssue || missingSchedule || missingPeriod;
+            return new
+            {
+                Row = c,
+                IsOperational = c.ProgramStatus == ProgramStatus.Active,
+                HasMentorIssue = hasMentorIssue,
+                MissingSchedule = missingSchedule,
+                MissingPeriod = missingPeriod,
+                HasAnyIssue = hasAnyIssue,
+                Dto = new ClassSetupIssueDto(
+                    c.Id, c.Name, c.CourseName,
+                    missingMentor, missingSchedule, missingPeriod,
+                    c.ProgramName, c.ProgramStatus,
+                    c.Status, c.HasDeliveryStarted,
+                    invalidMentor, invalidPeriod)
+            };
+        }).ToList();
+
+        var operational = evaluated.Where(x => x.IsOperational).ToList();
+        var classCount = operational.Count;
+        var assignedClasses = operational.Count(x => x.Row.HasActiveMentor);
+        var issueCount = evaluated.Count(x => x.HasAnyIssue);
+        var preparationRows = evaluated
+            .Where(x => x.HasAnyIssue && x.Row.ProgramStatus == ProgramStatus.Draft)
+            .ToList();
+        var preparationCount = preparationRows.Count;
+        var attentionRows = operational.Where(x => x.HasAnyIssue).ToList();
         var attentionCounts = new ClassSetupIssueCountsDto(
             issueCount - preparationCount,
-            await ClassSetupIssues.Filter(attentionClasses, ClassSetupIssueFilter.Mentor).CountAsync(cancellationToken),
-            await ClassSetupIssues.Filter(attentionClasses, ClassSetupIssueFilter.Schedule).CountAsync(cancellationToken),
-            await ClassSetupIssues.Filter(attentionClasses, ClassSetupIssueFilter.Period).CountAsync(cancellationToken));
-        var dailyCounts = await weeklySessions.GroupBy(s => s.SessionDate)
-            .Select(group => new DailySessionCountDto(group.Key, group.Count()))
-            .ToListAsync(cancellationToken);
+            attentionRows.Count(x => x.HasMentorIssue),
+            attentionRows.Count(x => x.MissingSchedule),
+            attentionRows.Count(x => x.MissingPeriod));
+
+        var operationalClassIds = operational.Select(x => x.Row.Id).ToList();
+        var dailyCounts = operationalClassIds.Count == 0
+            ? []
+            : await context.Sessions.AsNoTracking()
+                .Where(s => s.Status != SessionStatus.Cancelled
+                    && operationalClassIds.Contains(s.ClassId)
+                    && s.SessionDate >= weekStart && s.SessionDate <= weekEnd)
+                .GroupBy(s => s.SessionDate)
+                .Select(group => new DailySessionCountDto(group.Key, group.Count()))
+                .ToListAsync(cancellationToken);
         var weeklyActivity = Enumerable.Range(0, 7).Select(offset =>
         {
             var date = weekStart.AddDays(offset);
             return new DailySessionCountDto(date, dailyCounts.FirstOrDefault(day => day.Date == date)?.Sessions ?? 0);
         }).ToList();
 
-        var enrollmentSeats = await context.Enrollments.AsNoTracking()
-            .CountAsync(e => e.Status == EnrollmentStatus.Active && operationalClasses.Select(c => c.Id).Contains(e.ClassId), cancellationToken);
+        var enrollmentSeats = operational.Sum(x => x.Row.ActiveEnrollmentCount);
         List<ProgramEnrollmentDto> enrollmentMix = [];
         List<ProgramPulseDto> pulse = [];
         // Keep the legacy response contract available to existing consumers, but the actionable
@@ -101,31 +161,27 @@ public class GetCoordinatorOverviewQueryHandler(
                     p.Courses.SelectMany(course => course.Classes).Sum(c => (int)c.Capacity)))
                 .ToListAsync(cancellationToken);
         }
-        Expression<Func<Helix.Domain.Entities.Class, ClassSetupIssueDto>> issueProjection = c =>
-            new ClassSetupIssueDto(c.Id, c.Name, c.Course.Name,
-                c.MentorId == null, c.ScheduleSlots == null && string.IsNullOrWhiteSpace(c.SchedulePattern)
-                    && !c.Sessions.Any(s => s.Status != SessionStatus.Cancelled),
-                c.StartDate == null || c.EndDate == null || c.EndDate < c.StartDate
-                    || c.Course.Program.StartDate == null || c.Course.Program.EndDate == null
-                    || c.StartDate < c.Course.Program.StartDate || c.EndDate > c.Course.Program.EndDate,
-                c.Course.Program.Name, c.Course.Program.Status,
-                c.Status, c.Status == ClassStatus.InProgress || c.Status == ClassStatus.Completed
-                    || c.Sessions.Any(s => s.Status == SessionStatus.Done
-                        || (s.Status != SessionStatus.Cancelled
-                            && (s.SessionDate < today || (s.SessionDate == today && s.StartTime <= time))))
-                    || c.Sessions.Any(s => s.AttendanceRecords.Any()),
-                c.MentorId != null && (c.Mentor == null || c.Mentor.Role != UserRole.Mentor || c.Mentor.Status != UserStatus.Active),
-                c.StartDate != null && c.EndDate != null && (c.EndDate < c.StartDate
-                    || c.Course.Program.StartDate == null || c.Course.Program.EndDate == null
-                    || c.StartDate < c.Course.Program.StartDate || c.EndDate > c.Course.Program.EndDate));
-        var attention = await ClassSetupIssues.Filter(attentionClasses, request.SetupIssue)
-            .OrderBy(c => c.Status == ClassStatus.InProgress ? 0 : 1)
-            .ThenBy(c => c.Name).ThenBy(c => c.Id).Take(5)
-            .Select(issueProjection)
-            .ToListAsync(cancellationToken);
-        var preparation = await preparationClasses.OrderBy(c => c.Name).ThenBy(c => c.Id).Take(3)
-            .Select(issueProjection)
-            .ToListAsync(cancellationToken);
+
+        var filteredAttention = request.SetupIssue switch
+        {
+            ClassSetupIssueFilter.Mentor => attentionRows.Where(x => x.HasMentorIssue),
+            ClassSetupIssueFilter.Schedule => attentionRows.Where(x => x.MissingSchedule),
+            ClassSetupIssueFilter.Period => attentionRows.Where(x => x.MissingPeriod),
+            _ => attentionRows
+        };
+        var attention = filteredAttention
+            .OrderBy(x => x.Row.Status == ClassStatus.InProgress ? 0 : 1)
+            .ThenBy(x => x.Row.Name, StringComparer.Ordinal)
+            .ThenBy(x => x.Row.Id)
+            .Take(5)
+            .Select(x => x.Dto)
+            .ToList();
+        var preparation = preparationRows
+            .OrderBy(x => x.Row.Name, StringComparer.Ordinal)
+            .ThenBy(x => x.Row.Id)
+            .Take(3)
+            .Select(x => x.Dto)
+            .ToList();
 
         return new CoordinatorOverviewDto(asOf, weekStart, weekEnd, activePrograms, draftPrograms,
             classCount, assignedClasses, issueCount, weeklyActivity.Sum(day => day.Sessions),

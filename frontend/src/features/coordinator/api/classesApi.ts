@@ -1,4 +1,5 @@
 import client from "@/shared/api/client";
+import { classesApi as sharedClassesApi } from "@/features/classes/api/classesApi";
 import type {
   ApiRequestConfig,
   MutationResult,
@@ -22,21 +23,16 @@ import type {
 } from "@/features/coordinator/types";
 
 export const classesApi = {
-  list: async (
+  list: (
     params: ClassListParams = {},
     config: ApiRequestConfig = {},
   ): Promise<PagedResponse<ClassRecord>> =>
-    (
-      await client.get<PagedResponse<ClassRecord>>("/classes", {
-        ...config,
-        params,
-      })
-    ).data,
-  get: async (
+    sharedClassesApi.list(params, config),
+  get: (
     id: number,
     config: ApiRequestConfig = {},
   ): Promise<ClassDetail> =>
-    (await client.get<ClassDetail>(`/classes/${id}`, config)).data,
+    sharedClassesApi.get<ClassDetail>(id, config),
   studentProficiency: async (
     classId: number,
     studentId: number,

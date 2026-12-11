@@ -63,7 +63,7 @@ function getFileExtensionBadge(fileName: string) {
     case "RAR":
       return {
         label: "ZIP",
-        style: "bg-purple-50 text-purple-700 border-purple-200",
+        style: "bg-sky-50 text-sky-700 border-sky-200",
       };
     case "PNG":
     case "JPG":
@@ -226,7 +226,10 @@ function ReviewForm({
       );
       pollCountRef.current = 0;
       setIsAiPollingLong(false);
-      queryClient.setQueryData(["submission-ai-feedback", submission.id], updated);
+      queryClient.setQueryData(
+        ["submission-ai-feedback", submission.id],
+        updated,
+      );
       if (!submission.currentGrade?.feedback?.trim()) {
         setFeedback("");
         setBaselineFeedback("");
@@ -249,7 +252,7 @@ function ReviewForm({
     Math.abs(numericScore * 100 - Math.round(numericScore * 100)) < 0.000001;
   const dirty =
     score !==
-    (submission.currentGrade ? String(submission.currentGrade.score) : "") ||
+      (submission.currentGrade ? String(submission.currentGrade.score) : "") ||
     feedback !== baselineFeedback ||
     reason !== "" ||
     commentDirty;
@@ -562,7 +565,9 @@ function ReviewForm({
                       </Link>
                     </div>
                     {exerciseReview.isPending ? (
-                      <LoadingState label={mentorText("loadingSubmittedWork")} />
+                      <LoadingState
+                        label={mentorText("loadingSubmittedWork")}
+                      />
                     ) : exerciseReview.isError ? (
                       <ErrorState
                         error={normalizeApiError(exerciseReview.error)}
@@ -570,7 +575,7 @@ function ReviewForm({
                       />
                     ) : null}
                     {exerciseReview.data?.draft?.questions?.length ? (
-                      <details className="rounded-xl border border-line bg-white p-3 text-xs">
+                      <details className="rounded-xl border border-line bg-surface p-3 text-xs">
                         <summary className="cursor-pointer font-bold text-ink select-none">
                           {mentorText("answerKeysAndExplanations", {
                             count: exerciseReview.data.draft.questions.length,
@@ -850,8 +855,8 @@ function ReviewForm({
           discard === "reload"
             ? mentorText("reloadLatestSubmission2")
             : mentorText(
-              commentDirty ? "discardReviewChanges" : "discardUnsavedGrade",
-            )
+                commentDirty ? "discardReviewChanges" : "discardUnsavedGrade",
+              )
         }
         description={mentorText(
           commentDirty

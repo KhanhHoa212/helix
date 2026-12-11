@@ -205,7 +205,7 @@ export default function TransferStudentDialog({
             {formatAcademicMessage(error)}
           </p>
         )}
-        <div className="rounded-lg border border-line bg-surface-muted/50 p-3 text-sm">
+        <div className="rounded-xl border border-line bg-surface-muted/60 p-3.5 text-sm">
           <p className="break-words font-semibold text-ink">
             {student.studentName}
           </p>
@@ -266,10 +266,10 @@ export default function TransferStudentDialog({
                   <label
                     key={item.id}
                     className={cn(
-                      "flex cursor-pointer items-start gap-3 rounded-lg border p-3 transition-colors hover:border-brand-400 hover:bg-brand-50/40",
+                      "flex cursor-pointer items-start gap-3 rounded-xl border p-3.5 transition-colors hover:border-brand-400 hover:bg-brand-50/40",
                       selectedId === item.id
                         ? "border-brand-600 bg-brand-50"
-                        : "border-line bg-white",
+                        : "border-line bg-surface",
                     )}
                   >
                     <input

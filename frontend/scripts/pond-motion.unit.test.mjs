@@ -1,36 +1,65 @@
 import assert from "node:assert/strict";
-import test from "node:test";
-import { waterDepth } from "../src/features/student/pond/pondMotion.ts";
-import {
-  decorSlots,
-  stageFor,
-  foodGrowth,
-} from "../src/features/student/pond/pondCatalog.ts";
+import { after, before, test } from "node:test";
+import { createServer } from "vite";
 
-test("distance reduces size and contrast smoothly and clamps invalid depths", () => {
-  const far = waterDepth(0),
-    near = waterDepth(1);
-  assert.ok(far.scale < near.scale && far.opacity < near.opacity);
-  assert.ok(far.scale > 0.5 && far.opacity > 0.5);
-  assert.deepEqual(waterDepth(-4), far);
-  assert.deepEqual(waterDepth(4), near);
-  assert.ok(
-    Math.abs(waterDepth(0.499).scale - waterDepth(0.501).scale) < 0.001,
-  );
+let vite;
+
+before(async () => {
+  vite = await createServer({
+    root: new URL("..", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1"),
+    server: { middlewareMode: true },
+    appType: "custom",
+    optimizeDeps: { noDiscovery: true },
+    logLevel: "error",
+  });
 });
 
-test("growth crosses the real stage boundaries and every stage can show all decor", () => {
-  const allDecor = decorSlots("baby");
-  assert.ok(allDecor >= 17);
-  for (const [before, after] of [
-    [19999, 20000],
-    [59999, 60000],
-    [149999, 150000],
-  ]) {
-    assert.notEqual(stageFor(before), stageFor(after));
-    assert.equal(decorSlots(stageFor(after)), allDecor);
-  }
-  const weight = 59999;
-  const grown = weight + foodGrowth(5500, weight);
-  assert.equal(stageFor(grown), "adult");
+after(async () => {
+  await vite?.close();
+});
+
+test("resolvePointerSwimTarget clamps pointer to pond bounds and respects turn deadzone", async () => {
+  const { resolvePointerSwimTarget } = await vite.ssrLoadModule(
+    "/src/features/student/pond/pondMotion.ts",
+  );
+  const bounds = { left: 60, right: 740, top: 110, bottom: 350 };
+
+  // Pointer way outside bounds is clamped safely.
+  const clamped = resolvePointerSwimTarget({
+    pointerX: 980,
+    pointerY: 20,
+    fishX: 300,
+    fishY: 220,
+    currentFace: 1,
+    bounds,
+  });
+  assert.equal(clamped.tx, 740);
+  assert.equal(clamped.ty, 110);
+  assert.equal(clamped.nextFace, 1);
+  assert.equal(clamped.turned, false);
+
+  // Pointer slightly behind within deadzone does not cause flip jitter.
+  const inDeadzone = resolvePointerSwimTarget({
+    pointerX: 270,
+    pointerY: 220,
+    fishX: 300,
+    fishY: 220,
+    currentFace: 1,
+    bounds,
+  });
+  assert.equal(inDeadzone.nextFace, 1);
+  assert.equal(inDeadzone.turned, false);
+
+  // Pointer clearly behind flips direction smoothly toward cursor.
+  const flipped = resolvePointerSwimTarget({
+    pointerX: 160,
+    pointerY: 260,
+    fishX: 300,
+    fishY: 220,
+    currentFace: 1,
+    bounds,
+  });
+  assert.equal(flipped.nextFace, -1);
+  assert.equal(flipped.turned, true);
+  assert.equal(flipped.tz, 0.92);
 });

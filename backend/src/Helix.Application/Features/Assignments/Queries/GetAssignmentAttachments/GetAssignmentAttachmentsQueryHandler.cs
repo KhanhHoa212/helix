@@ -24,12 +24,28 @@ public class GetAssignmentAttachmentsQueryHandler : IRequestHandler<GetAssignmen
     public async Task<IReadOnlyCollection<AssignmentAttachmentDto>> Handle(GetAssignmentAttachmentsQuery request, CancellationToken cancellationToken)
     {
         var actor = await CurrentActorResolver.GetRequiredAsync(_context, _currentUser, cancellationToken);
+        var isPrivileged = actor.Role is UserRole.Coordinator or UserRole.Admin;
+        var isMentor = actor.Role == UserRole.Mentor;
+        var isStudent = actor.Role == UserRole.Student;
+
         var assignment = await _context.Assignments.AsNoTracking()
             .Where(item => item.Id == request.AssignmentId)
             .Select(item => new
             {
-                item.Id, item.Status, item.Class.MentorId,
-                IsEnrolled = item.Class.Enrollments.Any(enrollment => enrollment.StudentId == actor.Id && enrollment.Status == EnrollmentStatus.Active)
+                CanRead = isPrivileged
+                    || (isMentor && item.Class.MentorId == actor.Id)
+                    || (isStudent && item.Status != AssignmentStatus.Draft && item.Class.Enrollments.Any(enrollment =>
+                        enrollment.StudentId == actor.Id && enrollment.Status == EnrollmentStatus.Active)),
+                Attachments = _context.AssignmentAttachments
+                    .Where(attachment => attachment.AssignmentId == item.Id
+                        && (isPrivileged
+                            || (isMentor && item.Class.MentorId == actor.Id)
+                            || (isStudent && item.Status != AssignmentStatus.Draft && item.Class.Enrollments.Any(enrollment =>
+                                enrollment.StudentId == actor.Id && enrollment.Status == EnrollmentStatus.Active))))
+                    .OrderBy(attachment => attachment.Id)
+                    .Select(attachment => new AssignmentAttachmentDto(
+                        attachment.Id, attachment.AssignmentId, attachment.FileName, attachment.CreatedAt))
+                    .ToList()
             })
             .SingleOrDefaultAsync(cancellationToken);
         if (assignment is null)
@@ -37,18 +53,11 @@ public class GetAssignmentAttachmentsQueryHandler : IRequestHandler<GetAssignmen
             throw new NotFoundException(nameof(Assignment), request.AssignmentId);
         }
 
-        var canRead = actor.Role is UserRole.Coordinator or UserRole.Admin
-            || (actor.Role == UserRole.Mentor && assignment.MentorId == actor.Id)
-            || (actor.Role == UserRole.Student && assignment.Status != AssignmentStatus.Draft && assignment.IsEnrolled);
-        if (!canRead)
+        if (!assignment.CanRead)
         {
             throw new ForbiddenAccessException("You cannot access these assignment attachments.");
         }
 
-        return await _context.AssignmentAttachments.AsNoTracking()
-            .Where(item => item.AssignmentId == request.AssignmentId)
-            .OrderBy(item => item.Id)
-            .Select(item => new AssignmentAttachmentDto(item.Id, item.AssignmentId, item.FileName, item.CreatedAt))
-            .ToListAsync(cancellationToken);
+        return assignment.Attachments;
     }
 }

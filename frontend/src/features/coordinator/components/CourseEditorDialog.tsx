@@ -4,7 +4,7 @@ import type { ApiError } from "@/shared/api/apiError";
 import { useTranslation } from "@/shared/i18n";
 import { useId, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { BookOpen, ChevronDown, GraduationCap, Lock } from "lucide-react";
+import { BookOpen, GraduationCap, Lock } from "lucide-react";
 import { Button, Field, Modal } from "@/components/ui";
 import { coursesApi } from "@/features/coordinator/api/coursesApi";
 import { useProgramOptions } from "@/features/coordinator/hooks/useProgramOptions";
@@ -198,27 +198,18 @@ function CourseEditorDialogContent({
           : t("academic:courses.createIntro")
       }
       footer={
-        <div className="flex w-full items-center justify-end gap-2.5 pt-1">
-          <Button
-            variant="outline"
-            disabled={busy}
-            onClick={onClose}
-            className="h-[38px] rounded-lg border-slate-300 bg-white px-4 text-xs font-semibold text-slate-700 shadow-sm hover:bg-slate-50 hover:text-slate-900"
-          >
+        <>
+          <Button variant="secondary" disabled={busy} onClick={onClose}>
             {t("academic:actions.cancel")}
           </Button>
-          <Button
-            disabled={busy || !isFormValid}
-            onClick={submit}
-            className="h-[38px] rounded-lg border border-transparent bg-brand-900 px-5 text-xs font-bold text-white shadow-sm transition-all hover:bg-brand-950 disabled:cursor-not-allowed disabled:border-slate-200 disabled:bg-slate-100 disabled:text-slate-400 disabled:shadow-none"
-          >
+          <Button disabled={busy || !isFormValid} onClick={submit}>
             {busy
               ? t("academic:actions.saving")
               : course
                 ? t("academic:actions.saveChanges")
                 : t("academic:courses.create")}
           </Button>
-        </div>
+        </>
       }
     >
       {error && (
@@ -247,7 +238,7 @@ function CourseEditorDialogContent({
                 name: event.target.value,
               }))
             }
-            className="h-[42px] min-h-[42px] w-full rounded-lg border border-slate-300 bg-white px-3.5 text-sm font-semibold text-slate-900 placeholder:text-slate-400 placeholder:font-normal transition-colors hover:border-slate-400 focus:border-brand-600 focus:outline-none focus:ring-4 focus:ring-brand-100 shadow-sm"
+            className="font-semibold"
           />
         </Field>
 
@@ -274,71 +265,65 @@ function CourseEditorDialogContent({
                 title={t("academic:fields.programReadonly", {
                   name: resolvedProgramName,
                 })}
-                className="flex h-[42px] min-h-[42px] w-full min-w-0 items-center justify-between gap-2 overflow-hidden rounded-lg border border-slate-200 bg-slate-50/70 px-3.5 text-sm cursor-default hover:bg-slate-100/70 transition-colors"
+                className="flex min-h-11 w-full min-w-0 cursor-default items-center justify-between gap-2 overflow-hidden rounded-xl border border-line bg-surface-muted/50 px-3.5 text-sm"
               >
                 <div className="flex min-w-0 flex-1 items-center gap-2">
                   <GraduationCap
                     size={16}
                     className="shrink-0 text-brand-700"
                   />
-                  <span className="truncate font-semibold text-slate-800">
+                  <span className="truncate font-semibold text-ink">
                     {resolvedProgramName}
                   </span>
                 </div>
                 <span
                   title={t("academic:courses.programLocked")}
-                  className="shrink-0 text-slate-400"
+                  className="shrink-0 text-ink-subtle"
                 >
                   <Lock size={14} />
                 </span>
               </div>
             ) : (
-              <div className="relative">
-                <select
-                  value={form.programId}
-                  required
-                  disabled={optionsLoading || Boolean(optionsError)}
-                  aria-describedby={optionsError ? programErrorId : undefined}
-                  onChange={(event) =>
-                    setForm((current) => ({
-                      ...current,
-                      programId: event.target.value,
-                    }))
-                  }
-                  className="h-[42px] min-h-[42px] w-full appearance-none rounded-lg border border-slate-300 bg-white px-3.5 pr-9 text-sm font-semibold text-slate-900 transition-colors hover:border-slate-400 focus:border-brand-600 focus:outline-none focus:ring-4 focus:ring-brand-100 shadow-sm cursor-pointer disabled:bg-slate-100 disabled:text-slate-400"
-                >
-                  <option value="" disabled>
-                    {optionsLoading
-                      ? t("academic:fields.loadingPrograms")
-                      : optionsError
-                        ? t("academic:fields.programsErrorTitle")
-                        : effectiveProgramOptions.length
-                          ? t("academic:fields.selectProgram")
-                          : t("academic:fields.noOpenPrograms")}
-                  </option>
-                  {!optionsLoading &&
-                    form.programId &&
-                    !effectiveProgramOptions.some(
-                      (p) => p.id === Number(form.programId),
-                    ) && (
-                      <option value={form.programId} disabled>
-                        {t("academic:fields.programNumber", {
-                          id: form.programId,
-                        })}{" "}
-                        {t("academic:fields.unavailable")}
-                      </option>
-                    )}
-                  {effectiveProgramOptions.map((prog) => (
-                    <option key={prog.id} value={prog.id}>
-                      {prog.name}
+              <select
+                value={form.programId}
+                required
+                disabled={optionsLoading || Boolean(optionsError)}
+                aria-describedby={optionsError ? programErrorId : undefined}
+                onChange={(event) =>
+                  setForm((current) => ({
+                    ...current,
+                    programId: event.target.value,
+                  }))
+                }
+                className="cursor-pointer font-semibold"
+              >
+                <option value="" disabled>
+                  {optionsLoading
+                    ? t("academic:fields.loadingPrograms")
+                    : optionsError
+                      ? t("academic:fields.programsErrorTitle")
+                      : effectiveProgramOptions.length
+                        ? t("academic:fields.selectProgram")
+                        : t("academic:fields.noOpenPrograms")}
+                </option>
+                {!optionsLoading &&
+                  form.programId &&
+                  !effectiveProgramOptions.some(
+                    (p) => p.id === Number(form.programId),
+                  ) && (
+                    <option value={form.programId} disabled>
+                      {t("academic:fields.programNumber", {
+                        id: form.programId,
+                      })}{" "}
+                      {t("academic:fields.unavailable")}
                     </option>
-                  ))}
-                </select>
-                <ChevronDown
-                  size={16}
-                  className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-400"
-                />
-              </div>
+                  )}
+                {effectiveProgramOptions.map((prog) => (
+                  <option key={prog.id} value={prog.id}>
+                    {prog.name}
+                  </option>
+                ))}
+              </select>
             )}
           </Field>
 
@@ -346,12 +331,12 @@ function CourseEditorDialogContent({
             <div className="relative">
               <span
                 className={cn(
-                  "pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-2 w-2 rounded-full",
+                  "pointer-events-none absolute left-3.5 top-1/2 h-2 w-2 -translate-y-1/2 rounded-full",
                   form.level === "Beginner"
                     ? "bg-emerald-500"
                     : form.level === "Elementary"
                       ? "bg-sky-500"
-                      : "bg-indigo-500",
+                      : "bg-brand-600",
                 )}
               />
               <select
@@ -363,7 +348,7 @@ function CourseEditorDialogContent({
                     level: event.target.value as CourseLevel,
                   }))
                 }
-                className="h-[42px] min-h-[42px] w-full appearance-none rounded-lg border border-slate-300 bg-white !pl-9 pr-9 text-sm font-semibold text-slate-900 transition-colors hover:border-slate-400 focus:border-brand-600 focus:outline-none focus:ring-4 focus:ring-brand-100 shadow-sm cursor-pointer disabled:bg-slate-100 disabled:text-slate-400"
+                className="cursor-pointer !pl-9 font-semibold"
               >
                 {(
                   ["Beginner", "Elementary", "Intermediate"] as CourseLevel[]
@@ -373,10 +358,6 @@ function CourseEditorDialogContent({
                   </option>
                 ))}
               </select>
-              <ChevronDown
-                size={16}
-                className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-400"
-              />
             </div>
           </Field>
         </div>
@@ -402,7 +383,7 @@ function CourseEditorDialogContent({
               maxLength={500}
               placeholder={t("academic:courses.goalPlaceholder")}
               value={form.goal}
-              className="w-full min-h-[96px] rounded-lg border border-slate-300 bg-white p-3 text-sm text-slate-900 placeholder:text-slate-400 placeholder:font-normal resize-none leading-relaxed transition-colors hover:border-slate-400 focus:border-brand-600 focus:outline-none focus:ring-4 focus:ring-brand-100 shadow-sm"
+              className="min-h-[96px] resize-none leading-relaxed"
               onChange={(event) =>
                 setForm((current) => ({
                   ...current,
@@ -421,7 +402,7 @@ function CourseEditorDialogContent({
               maxLength={2000}
               placeholder={t("academic:courses.descriptionPlaceholder")}
               value={form.description}
-              className="w-full min-h-[96px] rounded-lg border border-slate-300 bg-white p-3 text-sm text-slate-900 placeholder:text-slate-400 placeholder:font-normal resize-none leading-relaxed transition-colors hover:border-slate-400 focus:border-brand-600 focus:outline-none focus:ring-4 focus:ring-brand-100 shadow-sm"
+              className="min-h-[96px] resize-none leading-relaxed"
               onChange={(event) =>
                 setForm((current) => ({
                   ...current,

@@ -187,6 +187,40 @@ public class ResetPasswordCommandHandlerTests
         _contextMock.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
 
+    [Theory]
+    [InlineData(UserStatus.Pending)]
+    [InlineData(UserStatus.Inactive)]
+    public async Task Handle_WhenAccountIsNotActive_RejectsAndClearsTokenWithoutChangingPassword(UserStatus status)
+    {
+        // Arrange — a link issued before the account stopped being Active must not be usable.
+        var user = new User
+        {
+            Id = 32,
+            Email = "not-active@helix.local",
+            PasswordHash = "OLD_HASH",
+            Status = status,
+            PasswordResetToken = OneTimeToken.Hash("not_active_token"),
+            PasswordResetTokenExpiresAt = DateTimeOffset.UtcNow.AddMinutes(10)
+        };
+        _contextMock.Setup(c => c.Users).Returns(new List<User> { user }.BuildMockDbSet().Object);
+
+        // Act
+        var result = await _handler.Handle(
+            new ResetPasswordCommand("not_active_token", "BrandNewPass123!"), CancellationToken.None);
+
+        // Assert
+        Assert.False(result.Success);
+        Assert.Contains("Invalid or expired password reset link", result.Message);
+        Assert.Null(user.PasswordResetToken);
+        Assert.Null(user.PasswordResetTokenExpiresAt);
+        Assert.Equal("OLD_HASH", user.PasswordHash);
+        _contextMock.Verify(c => c.ConsumePasswordResetTokenAsync(
+            It.IsAny<string>(), It.IsAny<string>(), It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()), Times.Never);
+        _contextMock.Verify(c => c.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+        Assert.Empty(_auditLogs);
+        _realtimeMock.Verify(r => r.NotifySessionsRevokedAsync(It.IsAny<long>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
     [Fact]
     public async Task Handle_WhenTokenNotFound_ReturnsFailureWithoutModifyingDatabase()
     {

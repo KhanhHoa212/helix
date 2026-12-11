@@ -484,8 +484,10 @@ export function LevelTile({
   onOpen?: () => void;
 }) {
   const { t } = useTranslation("studentHome");
-  const ladder = ["A1", "A2", "B1", "B2", "C1", "C2"];
-  const reached = level ? ladder.indexOf(level.toUpperCase()) : -1;
+  const ladder = ["PreA1", "A1", "A2", "B1", "B2", "C1", "C2"];
+  const reached = level
+    ? ladder.findIndex((step) => step.toUpperCase() === level.toUpperCase())
+    : -1;
   const content = (
     <>
       <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-white text-[var(--blue-700)]">
@@ -513,7 +515,7 @@ export function LevelTile({
             <li
               key={step}
               className={cn(
-                "flex-1 rounded-full py-0.5 text-center text-[10px] font-bold",
+                "flex-1 whitespace-nowrap rounded-full px-0.5 py-0.5 text-center text-[9.5px] font-bold tracking-tight sm:text-[10px]",
                 index <= reached && reached >= 0
                   ? "bg-[var(--blue-500)] text-white"
                   : "bg-white text-[var(--blue-300)]",

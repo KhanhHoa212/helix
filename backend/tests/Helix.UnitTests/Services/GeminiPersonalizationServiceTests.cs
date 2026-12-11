@@ -341,10 +341,11 @@ public class GeminiPersonalizationServiceTests
     }
 
     [Theory]
-    [InlineData("gemini-2.5-flash")]
-    [InlineData("gemini-3.1-flash-lite")]
-    [InlineData("gemini-3.5-flash-lite")]
-    public async Task EvaluateAndReplyTurnAsync_AnyFastModel_KeepsThinkingBudgetZero(string model)
+    [InlineData("gemini-2.5-flash", "thinkingBudget")]
+    [InlineData("gemini-flash-lite-latest", "thinkingBudget")]
+    [InlineData("gemini-3.1-flash-lite", "thinkingLevel")]
+    [InlineData("gemini-3.5-flash-lite", "thinkingLevel")]
+    public async Task EvaluateAndReplyTurnAsync_AnyFastModel_TurnsThinkingOffTheWayTheModelAccepts(string model, string expectedProperty)
     {
         string? body = null;
         var service = CreateService(
@@ -357,7 +358,28 @@ public class GeminiPersonalizationServiceTests
 
         await service.EvaluateAndReplyTurnAsync(SampleContext, "Hi", null, null);
 
-        AssertThinkingConfig(body!, "thinkingBudget");
+        AssertThinkingConfig(body!, expectedProperty);
+    }
+
+    [Theory]
+    [InlineData("gemini-2.5-flash", "thinkingBudget")]
+    [InlineData("gemini-3.5-flash-lite", "thinkingLevel")]
+    public async Task GenerateMistakeWorkoutAsync_AnalysisModel_TurnsThinkingOffTheWayTheModelAccepts(string model, string expectedProperty)
+    {
+        string? body = null;
+        var service = CreateService(
+            new TestHttpMessageHandler(req =>
+            {
+                body = req.Content!.ReadAsStringAsync().Result;
+                return Json(HttpStatusCode.OK, PracticeReplies.Usable);
+            }),
+            new GeminiOptions { ApiKey = "test-key", AnalysisModel = model });
+
+        await service.GenerateMistakeWorkoutAsync(
+            new StudentAiContextSummaryDto("B1", "Intermediate", ["Grammar"], ["Laptop"], null, null, ["Past Tense"], null),
+            "adaptive_mix", []);
+
+        AssertThinkingConfig(body!, expectedProperty);
     }
 
     [Theory]

@@ -32,7 +32,7 @@ public static class AssistantToolNames
     public static readonly IReadOnlyList<string> Known =
     [
         "get_school_catalog", "check_mentor_availability", "select_existing_program_or_course", "configure_new_program_draft",
-        "configure_new_course_draft", "configure_class_draft", "manage_conversation_flow"
+        "configure_new_course_draft", "configure_class_draft", "manage_conversation_flow", "get_class_details", "get_mentor_schedule"
     ];
 
     public static string Normalize(string? name) =>

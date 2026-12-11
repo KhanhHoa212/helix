@@ -3,6 +3,7 @@ using Helix.Application.Features.ClassAssistant.Commands.SendMessage;
 using Helix.Application.Features.ClassAssistant.Common;
 using Helix.Application.Features.ClassAssistant.Drafts;
 using Helix.Application.Features.ClassAssistant.Prompts;
+using Helix.Application.Features.ClassAssistant.Replies;
 using Helix.Domain.Entities;
 using Helix.Domain.Enums;
 using Microsoft.Extensions.Logging;
@@ -206,6 +207,80 @@ public class SendClassAssistantAgentTurnTests
         Assert.False(string.IsNullOrWhiteSpace(turn.AssistantMessage.Content));
         Assert.NotEqual(claim, turn.AssistantMessage.Content);
         f.VerifyWarnings(Times.Once());
+    }
+
+    [Fact]
+    public async Task Handle_WhenLookupOnlyTurnOnUntouchedDraft_SavesNoPayloadAndKeepsTheStoredDraft()
+    {
+        const string reply = "Lớp IELTS Tối 01 có 24 buổi.";
+        var f = new Fixture().Returns(Result(reply: reply));
+        f.Conversation.CurrentDraftJson = null;
+
+        var turn = await f.SendAsync();
+
+        Assert.Equal(reply, turn.AssistantMessage.Content);
+        Assert.Null(turn.AssistantMessage.Payload);
+        Assert.Null(f.Conversation.CurrentDraftJson);
+        Assert.True(Assert.Single(f.T.Metrics).Succeeded);
+    }
+
+    [Fact]
+    public async Task Handle_WhenLookupOnlyTurnOnStoredEmptyDraft_SavesNoPayload()
+    {
+        var f = new Fixture();
+        var before = f.Conversation.CurrentDraftJson;
+        f.Returns(Result(reply: "Lớp IELTS Tối 01 có 24 buổi.", draft: ClassAssistantConversations.ReadDraft(f.Conversation.CurrentDraftJson)));
+
+        var turn = await f.SendAsync();
+
+        Assert.Null(turn.AssistantMessage.Payload);
+        Assert.Equal(before, f.Conversation.CurrentDraftJson);
+    }
+
+    [Fact]
+    public async Task Handle_WhenLookupOnlyTurnDuringADraft_KeepsTheDraftPayload()
+    {
+        var draft = ClassAssistantDraft.Empty with { Target = DraftTarget.Program, NewProgramName = "Fa26" };
+        var f = new Fixture(draft).Returns(Result(reply: "Lớp A có 24 buổi.", draft: draft));
+
+        var turn = await f.SendAsync();
+
+        Assert.NotNull(turn.AssistantMessage.Payload);
+        Assert.NotNull(f.Conversation.CurrentDraftJson);
+    }
+
+    [Fact]
+    public async Task Handle_WhenLookupOnlyTurnWhileAQuestionWaits_KeepsTheWaitingPayload()
+    {
+        var draft = ClassAssistantDraft.Empty with { ProgramCreated = true, Awaiting = DraftTarget.Course, ProgramId = 1 };
+        var f = new Fixture(draft).Returns(Result(reply: "Lớp A có 24 buổi.", draft: draft));
+
+        var turn = await f.SendAsync();
+
+        Assert.NotNull(turn.AssistantMessage.Payload);
+        Assert.Equal(DraftTarget.Course, ClassAssistantConversations.ReadDraft(f.Conversation.CurrentDraftJson).Awaiting);
+    }
+
+    [Fact]
+    public async Task Handle_WhenLookupReplyOnUntouchedDraftClaimsCreation_UsesLookupUnanswered()
+    {
+        var f = new Fixture().Returns(Result(reply: "Lớp A đã được tạo từ tháng 11."));
+
+        var turn = await f.SendAsync();
+
+        Assert.Equal(ClassAssistantReplyComposer.LookupUnanswered("vi"), turn.AssistantMessage.Content);
+        Assert.Null(turn.AssistantMessage.Payload);
+        f.VerifyWarnings(Times.Once());
+    }
+
+    [Fact]
+    public async Task Handle_WhenLookupReplyOnUntouchedDraftIsBlank_UsesLookupUnanswered()
+    {
+        var f = new Fixture().Returns(Result(reply: "   "));
+
+        var turn = await f.SendAsync();
+
+        Assert.Equal(ClassAssistantReplyComposer.LookupUnanswered("vi"), turn.AssistantMessage.Content);
     }
 
     [Fact]

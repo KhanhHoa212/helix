@@ -166,7 +166,7 @@ public sealed class GeminiClassAssistantAgentTests
         // Verify Request 1 normalized history alternation and declared tools.
         var req1 = httpHandler.RequestBodies[0].RootElement;
         Assert.True(req1.TryGetProperty("tools", out var toolsEl));
-        Assert.Equal(7, toolsEl[0].GetProperty("functionDeclarations").GetArrayLength());
+        Assert.Equal(9, toolsEl[0].GetProperty("functionDeclarations").GetArrayLength());
         var req1Contents = req1.GetProperty("contents");
         Assert.Equal(1, req1Contents.GetArrayLength());
         Assert.Equal("user", req1Contents[0].GetProperty("role").GetString());
@@ -641,6 +641,49 @@ public sealed class GeminiClassAssistantAgentTests
         Assert.Contains("refused while no such question is waiting", description);
     }
 
+    [Fact]
+    public async Task RunTurnAsync_DeclaresTheLookupToolsAndOnlyKnownTools()
+    {
+        const string okJson = """
+        { "candidates": [{ "finishReason": "STOP", "content": { "role": "model", "parts": [{ "text": "Xin chào" }] } }] }
+        """;
+        var httpHandler = new SequenceHttpHandler((_, _) => JsonResponse(HttpStatusCode.OK, okJson));
+        var session = new Mock<IAssistantToolSession>();
+        session.SetupGet(s => s.State).Returns(new AssistantAgentExecutionState(ClassAssistantDraft.Empty, null, false, false));
+        var agent = new GeminiClassAssistantAgent(new HttpClient(httpHandler), GeminiCfg(), AssistantCfg());
+
+        await agent.RunTurnAsync(SampleRequest(), session.Object, default);
+
+        var declared = httpHandler.RequestBodies[0].RootElement.GetProperty("tools")[0].GetProperty("functionDeclarations")
+            .EnumerateArray().Select(d => d.GetProperty("name").GetString()!).ToHashSet();
+        Assert.True(declared.SetEquals(AssistantToolNames.Known));
+        Assert.Contains("get_class_details", declared);
+        Assert.Contains("get_mentor_schedule", declared);
+    }
+
+    [Fact]
+    public async Task RunTurnAsync_SystemInstruction_RoutesLookupsAndKeepsTheDraft()
+    {
+        const string okJson = """
+        { "candidates": [{ "finishReason": "STOP", "content": { "role": "model", "parts": [{ "text": "Xin chào" }] } }] }
+        """;
+        var httpHandler = new SequenceHttpHandler((_, _) => JsonResponse(HttpStatusCode.OK, okJson));
+        var session = new Mock<IAssistantToolSession>();
+        session.SetupGet(s => s.State).Returns(new AssistantAgentExecutionState(ClassAssistantDraft.Empty, null, false, false));
+        var agent = new GeminiClassAssistantAgent(new HttpClient(httpHandler), GeminiCfg(), AssistantCfg());
+
+        await agent.RunTurnAsync(SampleRequest(), session.Object, default);
+
+        var instruction = httpHandler.RequestBodies[0].RootElement.GetProperty("systemInstruction").GetProperty("parts")[0]
+            .GetProperty("text").GetString()!;
+        Assert.Contains("look up existing classes and mentor schedules", instruction);
+        Assert.Contains("one class -> get_class_details", instruction);
+        Assert.Contains("Looking something up never changes the draft", instruction);
+        Assert.Contains("needsChoice", instruction);
+        Assert.Contains("call no tool", instruction);
+        Assert.Contains("never write 'đã tạo'", instruction);
+    }
+
     private static string ToolCallJson(string tool, int inputTokens, int outputTokens) => $$"""
     {
       "candidates": [{ "finishReason": "STOP", "content": { "role": "model",
@@ -851,6 +894,6 @@ public sealed class GeminiClassAssistantAgentTests
     public void PromptVersion_MatchesTheApplicationConstantUsedByTheHandler()
     {
         Assert.Equal(Helix.Application.Features.ClassAssistant.Prompts.ClassAssistantPrompt.AgentVersion, GeminiClassAssistantAgent.PromptVersion);
-        Assert.Equal("class-assistant-agent-v2", GeminiClassAssistantAgent.PromptVersion);
+        Assert.Equal("class-assistant-agent-v3", GeminiClassAssistantAgent.PromptVersion);
     }
 }

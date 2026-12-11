@@ -11182,21 +11182,36 @@
       "collapse": "Thu gọn khung trợ lý"
     },
     "empty": {
-      "title": "Tạo chương trình, khóa học hoặc lớp bằng chat",
-      "description": "Mô tả chương trình, khóa học hoặc lớp bạn muốn tạo. Mình sẽ hỏi lại phần còn thiếu, rồi bạn xem bản nháp và bấm nút tạo.",
-      "chipsLabel": "Gợi ý nhanh",
+      "title": "Tạo và tra cứu chương trình, khóa học, lớp bằng chat",
+      "description": "Mô tả thứ bạn muốn tạo, hoặc hỏi về một lớp, lịch dạy và giờ rảnh của mentor. Khi tạo, mình hỏi lại phần còn thiếu rồi bạn xem bản nháp và bấm nút tạo.",
+      "groups": {
+        "create": "Tạo mới",
+        "lookup": "Tra cứu"
+      },
       "chips": {
         "createClass": {
           "label": "Tạo lớp cho khóa có sẵn",
-          "prompt": "Tạo lớp cho khóa AI cơ bản, học thứ 2-4-6 từ 19h đến 21h, bắt đầu từ thứ 2 tuần sau, học 8 tuần"
+          "prompt": "Tạo lớp cho khóa <tên khóa>, học thứ 2-4-6 từ 19h đến 21h, bắt đầu từ thứ 2 tuần sau, học 8 tuần"
         },
         "createAll": {
           "label": "Tạo chương trình, khóa và lớp một lượt",
-          "prompt": "Tạo chương trình mới tên Tiếng Anh Giao tiếp, khóa Cơ bản và một lớp học thứ 3, thứ 5 từ 18h30 đến 20h30, bắt đầu từ thứ 2 tuần sau, học 10 tuần"
+          "prompt": "Tạo chương trình mới tên <tên chương trình>, khóa <tên khóa> và một lớp học thứ 3, thứ 5 từ 18h30 đến 20h30, bắt đầu từ thứ 2 tuần sau, học 10 tuần"
+        },
+        "classInfo": {
+          "label": "Thông tin một lớp",
+          "prompt": "Cho mình thông tin lớp <tên lớp>"
+        },
+        "mentorSchedule": {
+          "label": "Lịch dạy của mentor",
+          "prompt": "Mentor <tên mentor> đang dạy những lớp nào, vào khung giờ nào?"
+        },
+        "mentorFree": {
+          "label": "Mentor rảnh giờ nào",
+          "prompt": "Mentor <tên mentor> còn rảnh những ca nào trong tuần sau?"
         },
         "freeMentors": {
           "label": "Mentor nào còn rảnh?",
-          "prompt": "Những mentor nào còn rảnh tối thứ 3 và thứ 5?"
+          "prompt": "Những mentor nào còn rảnh tối thứ 3 và thứ 5 tuần sau?"
         },
         "openCourses": {
           "label": "Xem các khóa đang mở",
@@ -11209,6 +11224,7 @@
       "placeholder": "Nhập yêu cầu…",
       "send": "Gửi",
       "stop": "Dừng",
+      "placeholderHint": "Thay <…> bằng tên thật trước khi gửi.",
       "completedHint": "Cuộc trò chuyện đã kết thúc; bấm + Mới để tạo tiếp."
     },
     "messages": {

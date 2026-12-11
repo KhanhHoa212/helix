@@ -47,6 +47,8 @@ public sealed class AssistantToolSession(
             "configure_new_course_draft" => await ConfigureNewCourseAsync(args, ct),
             "configure_class_draft" => await ConfigureClassDraftAsync(args, ct),
             "manage_conversation_flow" => await ManageFlowAsync(args, ct),
+            "get_class_details" => await AssistantClassLookup.RunAsync(context, clock.UtcNow, LongArg(args, "classId"), StringArg(args, "nameQuery"), ct),
+            "get_mentor_schedule" => await AssistantMentorSchedule.RunAsync(context, catalog, clock.UtcNow, LongArg(args, "mentorId"), StringArg(args, "nameQuery"), StringArg(args, "startDate"), StringArg(args, "endDate"), ct),
             _ => new { error = $"Unknown tool '{toolName}'." }
         };
 

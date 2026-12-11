@@ -190,6 +190,16 @@ public sealed class SendClassAssistantMessageCommandHandler(
                     reply.Content = CleanAgentReply(agentResult.ReplyText, agentResult.FinalDraft)
                         ?? ClassAssistantReplyComposer.Finished(language);
                 }
+                else if (agentResult.FinalEvaluation is null
+                    && agentResult.FinalDraft with { ProgramCreated = false, CourseCreated = false } == ClassAssistantDraft.Empty)
+                {
+                    // A lookup-only turn on a draft that was never started: the answer is plain text, so no draft payload is
+                    // saved and the stored draft stays as it was.
+                    conversation.LatencyMsTotal += agentResult.LatencyMs;
+                    reply.Kind = AssistantMessageKind.Text;
+                    reply.Content = CleanAgentReply(agentResult.ReplyText, agentResult.FinalDraft)
+                        ?? ClassAssistantReplyComposer.LookupUnanswered(language);
+                }
                 else
                 {
                     conversation.LatencyMsTotal += agentResult.LatencyMs;

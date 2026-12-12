@@ -8,7 +8,8 @@ namespace Helix.UnitTests.Features.SelfStudy;
 
 /// <summary>
 /// Walking away from a session ends it: with answers it counts as ended early, with none it is dropped and its questions are new
-/// again. Nothing is left "in progress" for the student to come back to, except right after a tap on Start.
+/// again. Nothing is left "in progress" except right after a tap on Start, or, when the Learning Hub asks, a set touched lately
+/// that waits for "Continue".
 /// </summary>
 public class SelfStudyLeaveTests
 {
@@ -102,6 +103,79 @@ public class SelfStudyLeaveTests
         queue.VerifyNoOtherCalls();
     }
 
+    /// <summary>Moves a session's start and every answer it has to this many minutes ago.</summary>
+    private static SelfStudySession LastTouched(SelfStudySession session, int minutesAgo)
+    {
+        session.CreatedAt = SelfStudyFixture.Now.AddMinutes(-minutesAgo);
+        foreach (var item in session.Items.Where(i => i.AnsweredAt is not null))
+            item.AnsweredAt = SelfStudyFixture.Now.AddMinutes(-minutesAgo);
+        return session;
+    }
+
+    [Fact]
+    public async Task LeaveOpen_KeepRecent_KeepsASessionAnsweredMinutesAgo()
+    {
+        // The Learning Hub asks with KeepRecent: a set the student walked away from a moment ago waits for "Continue".
+        var f = Bank();
+        var open = f.AddSession("Grammar", SelfStudyStatuses.InProgress, "A1", daysAgo: 1, answers: [true, null, null]);
+        open.Items.First().AnsweredAt = SelfStudyFixture.Now.AddMinutes(-10);
+
+        var closed = await f.End.Handle(new LeaveOpenSelfStudySessionsCommand(KeepRecent: true), CancellationToken.None);
+
+        Assert.Equal(0, closed);
+        Assert.Equal(SelfStudyStatuses.InProgress, open.Status);
+        Assert.Empty(f.Ledger);
+    }
+
+    [Fact]
+    public async Task LeaveOpen_KeepRecent_EndsSessionsIdleLongerThanThePolicy_CountingOnlyThoseWithAnswers()
+    {
+        var f = Bank();
+        var idle = SelfStudyPolicy.Default.OpenSetIdleTime;
+        var answered = LastTouched(f.AddSession("Grammar", SelfStudyStatuses.InProgress, "A1", answers: [true, false, null]),
+            (int)idle.TotalMinutes + 1);
+        var untouched = LastTouched(f.AddSession("Vocabulary", SelfStudyStatuses.InProgress, "A1", answers: [null, null]),
+            (int)idle.TotalMinutes + 1);
+        var recent = LastTouched(f.AddSession("Reading", SelfStudyStatuses.InProgress, "A1", answers: [true, null]),
+            (int)idle.TotalMinutes - 1);
+
+        var closed = await f.End.Handle(new LeaveOpenSelfStudySessionsCommand(KeepRecent: true), CancellationToken.None);
+
+        Assert.Equal(2, closed);
+        Assert.Equal(SelfStudyStatuses.Completed, answered.Status);
+        Assert.Equal(SelfStudyStatuses.Abandoned, untouched.Status);
+        Assert.Equal(SelfStudyStatuses.InProgress, recent.Status);
+        Assert.Single(f.Ledger);
+    }
+
+    [Fact]
+    public async Task LeaveOpen_WithoutKeepRecent_StillEndsASessionAnsweredMinutesAgo()
+    {
+        // The default is what the live site's old self-study home sends: walking away ends the set.
+        var f = Bank();
+        var open = LastTouched(f.AddSession("Grammar", SelfStudyStatuses.InProgress, "A1", answers: [true, null]), 10);
+
+        var closed = await f.End.Handle(new LeaveOpenSelfStudySessionsCommand(), CancellationToken.None);
+
+        Assert.Equal(1, closed);
+        Assert.Equal(SelfStudyStatuses.Completed, open.Status);
+    }
+
+    [Fact]
+    public async Task LeaveOpen_KeepRecent_StillAsksTheAiToPrepareEverySkill()
+    {
+        var f = Bank();
+        LastTouched(f.AddSession("Grammar", SelfStudyStatuses.InProgress, "A1", answers: [true, null]), 10);
+        var queue = new Mock<ISelfStudyAiQueue>();
+
+        await f.EndWith(queue.Object).Handle(new LeaveOpenSelfStudySessionsCommand(KeepRecent: true), CancellationToken.None);
+
+        // Nothing was ended, so nothing is checked; both AI skills get a warm-up, the kept Grammar set's included.
+        queue.Verify(q => q.RequestCheck(It.IsAny<long>(), It.IsAny<string>(), It.IsAny<int>()), Times.Never);
+        queue.Verify(q => q.RequestWarmUp(SelfStudyFixture.StudentId, "Grammar"), Times.Once);
+        queue.Verify(q => q.RequestWarmUp(SelfStudyFixture.StudentId, "Vocabulary"), Times.Once);
+    }
+
     [Fact]
     public void ReviewOnly_IsASessionWhereEveryQuestionIsReview_ButNotPractisingMistakes()
     {
@@ -120,7 +194,7 @@ public class SelfStudyLeaveTests
     [Fact]
     public async Task LeaveOpen_KeepsASessionJustStarted_AndNotAnsweredYet()
     {
-        // The home's request can arrive just after the Start it was sent before: the new session must survive it.
+        // The request can arrive just after a Start it was sent before: the new session must survive it.
         var f = Bank();
         var started = await f.Start.Handle(new StartSelfStudySessionCommand("Grammar"), CancellationToken.None);
 

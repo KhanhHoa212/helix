@@ -61,7 +61,7 @@ public class SelfStudyAiServicesTests
         var result = await Writer(provider).WriteAsync(Request);
 
         Assert.Equal("Succeeded", result.ExecutionStatus);
-        Assert.Equal("self-study-writer-v5", result.PromptVersion);
+        Assert.Equal("self-study-writer-v6", result.PromptVersion);
         Assert.Equal("goes", Assert.Single(result.Questions).CorrectAnswer);
         var (request, body) = Assert.Single(provider.Calls);
         Assert.Contains("models/gemini-test:generateContent", request.RequestUri!.ToString());
@@ -73,6 +73,19 @@ public class SelfStudyAiServicesTests
 
     // The writer picks a label from those offered (the bank's, then the general topic labels), so it never makes up one that would
     // fall into "other".
+    // Slice 3.3: about half of a job's questions practise what the student needs most; FOCUS is data, like LABELS.
+    [Fact]
+    public async Task Writer_ToldWhatToFocusOn_PutsItInThePrompt()
+    {
+        var provider = new Provider((_, _) => Text(OneQuestion));
+
+        await Writer(provider).WriteAsync(Request with { Labels = ["Present simple", "Past tenses"], Focus = ["Past tenses"] });
+
+        var body = Assert.Single(provider.Calls).Body;
+        Assert.Contains("FOCUS: [\\u0022Past tenses\\u0022]", body);
+        Assert.Contains("about half of the questions", body);
+    }
+
     [Fact]
     public async Task Writer_MayOnlyUseAnOfferedLabel()
     {

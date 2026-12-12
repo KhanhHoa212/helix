@@ -134,6 +134,10 @@ public static class LearningTopics
     public static IReadOnlyList<string> GeneralLabels(string? skill) =>
         LearningTopicLabels.General.Where(g => ByCode[g.Topic].Skill == skill).Select(g => g.Label).ToList();
 
+    /// <summary>The general label of one grammar or vocabulary topic (<see cref="GeneralLabels"/>), or null for any other code.</summary>
+    public static string? GeneralLabelOf(string? code) =>
+        LearningTopicLabels.General.Where(g => g.Topic == code).Select(g => g.Label).FirstOrDefault();
+
     /// <summary>
     /// Whether the code names a point the student can practise: false for an "other" topic (a label nobody could place) and for no topic.
     /// </summary>

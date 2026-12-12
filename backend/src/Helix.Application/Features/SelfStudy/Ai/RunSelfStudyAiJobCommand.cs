@@ -129,7 +129,8 @@ public sealed class RunSelfStudyAiJobCommandHandler(
             .Concat(cellPrompts.Where(p => p.Draft).Select(p => p.Prompt)).ToList();
 
         var watch = Stopwatch.StartNew();
-        var written = await writer.WriteAsync(new SelfStudyWriteRequest(skill, level, policy.QuestionsPerJob, labels, avoid), cancellationToken);
+        var written = await writer.WriteAsync(new SelfStudyWriteRequest(skill, level, policy.QuestionsPerJob, labels, avoid,
+            SelfStudyAiGate.FocusOf(run.Parameters.FocusLabels, labels)), cancellationToken);
         run.Milliseconds["write"] = watch.ElapsedMilliseconds;
         run.Models = written.Model;
         if (written.ExecutionStatus != "Succeeded") return written.ErrorCode ?? "CATALOG_AI_REQUEST_FAILED";

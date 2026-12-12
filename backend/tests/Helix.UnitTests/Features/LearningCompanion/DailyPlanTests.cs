@@ -135,6 +135,21 @@ public class DailyPlanTests
     [Fact]
     public void Parse_UnreadableStepsAreNoSteps() => Assert.Empty(DailyPlanner.Parse("not json"));
 
+    [Fact]
+    public void Parse_AStepThisVersionCannotRun_IsLeftOut()
+    {
+        // Every version of the app shares one database, so today's plan may have been saved by a version with other kinds of step.
+        var json = DailyPlanner.Serialize([
+            new DailyPlanStep("Practice", "Grammar", null, "WeakestSkill"),
+            new DailyPlanStep("Practice", "Writing", null, "KeepSharp"),
+            new DailyPlanStep("Practice", "Speaking", null, "KeepSharp"),
+            new DailyPlanStep("Practice", "Debate", null, "KeepSharp"),
+            new DailyPlanStep("Practice", "Listening", null, "KeepSharp"),
+        ]);
+
+        Assert.Equal(["Grammar", "Speaking", "Listening"], DailyPlanner.Parse(json).Select(s => s.Skill));
+    }
+
     // --- the handler ---
 
     private static SelfStudyFixture World(bool planSchema = true)
@@ -285,6 +300,26 @@ public class DailyPlanTests
 
         Assert.Equal((5, 1), (plan.GoalMinutes, plan.Steps.Count));
         Assert.Equal("Reading", plan.Steps[0].Skill);
+    }
+
+    [Fact]
+    public async Task Get_TodaysPlanSavedByAnotherVersion_ShowsOnlyTheStepsThisOneCanRun()
+    {
+        var world = World();
+        world.Plans.Add(new DailyStudyPlan
+        {
+            Id = 1, StudentId = SelfStudyFixture.StudentId, PlanDate = new DateOnly(2026, 11, 27), GoalMinutes = 15,
+            StepsJson = DailyPlanner.Serialize([
+                new DailyPlanStep("Practice", "Writing", null, "KeepSharp"),
+                new DailyPlanStep("Practice", "Reading", null, "WeakestSkill"),
+                new DailyPlanStep("Practice", "Speaking", null, "KeepSharp"),
+            ]),
+        });
+
+        var plan = await world.DailyPlan.Handle(new GetDailyPlanQuery(), CancellationToken.None);
+
+        Assert.Equal(["Reading", "Speaking"], plan.Steps.Select(s => s.Skill));
+        Assert.Equal((0, false, 0), (plan.DoneCount, plan.Completed, plan.NextStepIndex));
     }
 
     [Fact]

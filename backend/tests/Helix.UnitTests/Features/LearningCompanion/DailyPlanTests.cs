@@ -21,6 +21,12 @@ public class DailyPlanTests
     private static Recommendation Placement() =>
         new(RecommendationKind.Placement, RecommendationReason.PlacementNeeded, null, null, 20);
 
+    private static Recommendation Review(string skill, string topic, string opens) =>
+        new(RecommendationKind.Review, RecommendationReason.RecurringMistake, skill, topic, 5)
+        {
+            Topic = new RecommendationTopic(topic, "Topic", "Chủ điểm", 3, 0, 0, null, opens),
+        };
+
     // --- the rules ---
 
     [Fact]
@@ -114,6 +120,52 @@ public class DailyPlanTests
         Assert.Equal([true, false], DailyPlanner.Done(steps, [new FinishedSet("Grammar", 5, 5)]));
         Assert.Equal([true, true], DailyPlanner.Done(steps, [new FinishedSet("Grammar", 5, 5), new FinishedSet("Grammar", 5, 5)]));
     }
+
+    // ---- a review of a topic (slice 3.1, decision D4: the planner's top pick is the written step)
+
+    [Fact]
+    public void Build_AReview_IsTheWrittenStep_AndKeepsWhereItOpens()
+    {
+        var steps = DailyPlanner.Build([Review("Grammar", "grammar.past", ReviewTargets.MistakeReview), Practice("Vocabulary")], AllSkills, [], 15);
+
+        Assert.Equal(["Grammar", "Speaking", "Listening"], steps.Select(s => s.Skill));
+        Assert.Equal(new DailyPlanStep("Review", "Grammar", "grammar.past", "RecurringMistake", ReviewTargets.MistakeReview), steps[0]);
+    }
+
+    // The mistake review needs no self-study questions, so a review of a skill the bank cannot serve still leads the plan.
+    [Fact]
+    public void Build_AMistakeReviewOfASkillSelfStudyCannotServe_StillLeadsThePlan() =>
+        Assert.Equal("Review", DailyPlanner.Build(
+            [Review("Vocabulary", "vocab.collocations", ReviewTargets.MistakeReview)], ["Grammar"], [], 5).Single().Kind);
+
+    // A review that opens the mistake review is done only by a mistake review that asked about its topic (the review's topic row):
+    // not by one about other topics of the skill, and not by a self-study set of the skill.
+    [Fact]
+    public void Done_AMistakeReviewStep_IsPaidOnlyByAReviewOfItsTopic_WhichPaysNoOtherStep()
+    {
+        DailyPlanStep[] steps =
+        [
+            new("Review", "Grammar", "grammar.past", "RecurringMistake", ReviewTargets.MistakeReview),
+            new("Practice", "Grammar", null, "KeepSharp"),
+        ];
+
+        Assert.Equal([true, false], DailyPlanner.Done(steps, [Reviewed("Grammar", "grammar.past")]));
+        Assert.Equal([false, false], DailyPlanner.Done(steps, [Reviewed("Grammar", "grammar.present")]));
+        Assert.Equal([false, true], DailyPlanner.Done(steps, [new FinishedSet("Grammar", 5, 5)]));
+        Assert.Equal([true, true], DailyPlanner.Done(steps, [new FinishedSet("Grammar", 5, 5), Reviewed("Grammar", "grammar.past")]));
+    }
+
+    // A review that opens self-study is done by a set of its skill, as a practice step is; a mistake review does not pay it.
+    [Fact]
+    public void Done_ASelfStudyReviewStep_IsPaidByASetOfItsSkill()
+    {
+        DailyPlanStep[] steps = [new("Review", "Grammar", "grammar.past", "RecurringMistake", ReviewTargets.SelfStudy)];
+
+        Assert.Equal([false], DailyPlanner.Done(steps, [Reviewed("Grammar", "grammar.past")]));
+        Assert.Equal([true], DailyPlanner.Done(steps, [new FinishedSet("Grammar", 5, 5)]));
+    }
+
+    private static FinishedSet Reviewed(string skill, string topic) => new(skill, 1, 1, IsReview: true, Topic: topic);
 
     [Fact]
     public void Done_ASetThatIsShorterThanThreeQuestionsCountsWhenAllAreAnswered() =>
@@ -320,6 +372,50 @@ public class DailyPlanTests
 
         Assert.Equal(["Reading", "Speaking"], plan.Steps.Select(s => s.Skill));
         Assert.Equal((0, false, 0), (plan.DoneCount, plan.Completed, plan.NextStepIndex));
+    }
+
+    // The topic said wrong again and again leads today's plan. Today's mistake review pays that step only once it asked about the topic
+    // (its topic row); its skill row alone, or a review of another topic, does not.
+    [Fact]
+    public async Task Get_ATopicSaidWrongAgainAndAgain_LeadsThePlan_AndTodaysReviewOfThatTopicPaysIt()
+    {
+        var world = World();
+        var now = SelfStudyFixture.Now;
+        world.Memories.Add(new StudentAiMemory
+        {
+            StudentId = SelfStudyFixture.StudentId,
+            LearningMemoryJson = System.Text.Json.JsonSerializer.Serialize(new Helix.Application.Features.AiPractice.DTOs.LearningMemoryPayload
+            {
+                RecordedMistakes =
+                [
+                    new() { Id = "past", MistakeType = "Grammar", TopicCode = "grammar.past", GrammarRuleTag = "past-simple",
+                        MasteryStatus = "New", OccurrenceCount = 2, LastSeenAt = now.AddDays(-1), SeenAt = [now.AddDays(-1), now.AddDays(-3)] },
+                ],
+            }),
+        });
+
+        var plan = await world.DailyPlan.Handle(new GetDailyPlanQuery(), CancellationToken.None);
+        StudentLearningEvidence Row(long id, string? topic, int daysAgo = 0) => new()
+        {
+            Id = id, StudentId = SelfStudyFixture.StudentId, Source = "Workout", SourceRef = $"workout:w{id}", Skill = "Grammar",
+            DetailTag = topic, Finality = topic is null ? "Provisional" : "Engagement", OccurredAt = now.AddDays(-daysAgo),
+            IdempotencyKey = $"workout:w{id}:{topic ?? "Grammar"}",
+        };
+        world.Ledger.Add(Row(1, null));
+        world.Ledger.Add(Row(2, "grammar.present"));
+        world.Ledger.Add(Row(3, "grammar.past", daysAgo: 1));
+        var notYet = await world.DailyPlan.Handle(new GetDailyPlanQuery(), CancellationToken.None);
+        world.Ledger.Add(Row(4, "grammar.past"));
+        var paid = await world.DailyPlan.Handle(new GetDailyPlanQuery(), CancellationToken.None);
+
+        var step = plan.Steps[0];
+        Assert.Equal(("Review", "Grammar", "grammar.past", "RecurringMistake", ReviewTargets.MistakeReview),
+            (step.Kind, step.Skill, step.DetailTag, step.Reason, step.Target));
+        Assert.False(string.IsNullOrWhiteSpace(step.TopicNameEn));
+        Assert.False(plan.Steps[0].Done);
+        Assert.False(notYet.Steps[0].Done);
+        Assert.True(paid.Steps[0].Done);
+        Assert.Equal(1, paid.DoneCount);
     }
 
     [Fact]

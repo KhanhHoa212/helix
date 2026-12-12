@@ -20,11 +20,16 @@ public sealed record DailyPlanPolicy
     public int StepCount(int goalMinutes) => Math.Max(1, goalMinutes / StepMinutes);
 }
 
-/// <param name="Kind">Practice or Warmup, as the planner named it.</param>
+/// <param name="Kind">Practice, Warmup or Review, as the planner named it.</param>
+/// <param name="DetailTag">A knowledge point to put first; for a review, the topic's code.</param>
 /// <param name="Reason">The recommendation reason code the screens translate.</param>
-public sealed record DailyPlanStep(string Kind, string Skill, string? DetailTag, string Reason);
+/// <param name="Target">For a review: where it opens (<see cref="ReviewTargets"/>). An older version ignores it.</param>
+public sealed record DailyPlanStep(string Kind, string Skill, string? DetailTag, string Reason, string? Target = null);
 
-public sealed record DailyPlanStepDto(string Kind, string Skill, string? DetailTag, string Reason, int Minutes, bool Done);
+/// <param name="Target">For a review: where it opens (<see cref="ReviewTargets"/>).</param>
+/// <param name="TopicNameEn">For a review: the topic's name, in English and in Vietnamese.</param>
+public sealed record DailyPlanStepDto(string Kind, string Skill, string? DetailTag, string Reason, int Minutes, bool Done,
+    string? Target = null, string? TopicNameEn = null, string? TopicNameVi = null);
 
 /// <param name="Ready">False while the server cannot keep a plan (no tables yet, or no self-study sessions): the screen shows none.</param>
 /// <param name="PlanDate">The Vietnam calendar day.</param>
@@ -42,7 +47,9 @@ public sealed record DailyPlanDto(
 }
 
 /// <summary>A finished set of the day: the skill, and how many of its questions were answered.</summary>
-public sealed record FinishedSet(string Skill, int Answered, int QuestionCount);
+/// <param name="IsReview">A topic a mistake review asked about (its topic row in the ledger): it pays only the review step of that topic.</param>
+/// <param name="Topic">For a mistake review: the topic.</param>
+public sealed record FinishedSet(string Skill, int Answered, int QuestionCount, bool IsReview = false, string? Topic = null);
 
 /// <summary>Pure rules of the daily plan: which steps, and which of them are done. Nothing is read or written here.</summary>
 public static class DailyPlanner
@@ -56,6 +63,8 @@ public static class DailyPlanner
     /// 3) Listening video practice.
     /// Shorter goals trim from the end (5 min = Self-Study; 10 min = Self-Study + Speaking; 15 min = all 3).
     /// Placement is never a step: it is offered on its own before the plan. Nothing studiable produces no steps.
+    /// A review the planner puts first is the written step (D4); one that opens the mistake review needs no self-study questions, so it
+    /// leads even when the bank cannot serve its skill.
     /// </summary>
     public static List<DailyPlanStep> Build(
         IReadOnlyList<Recommendation> suggestions,
@@ -69,11 +78,10 @@ public static class DailyPlanner
         var steps = new List<DailyPlanStep>();
 
         // 1. Primary written self-study pillar: start with the planner's top non-Placement suggestion for a studiable skill.
-        var primary = suggestions.FirstOrDefault(item =>
-            item.Kind != RecommendationKind.Placement && item.Skill is not null && studiableSkills.Contains(item.Skill));
+        var primary = suggestions.FirstOrDefault(item => Runs(item, studiableSkills));
         if (primary is not null)
         {
-            steps.Add(new DailyPlanStep(primary.Kind.ToString(), primary.Skill!, primary.DetailTag, primary.Reason.ToString()));
+            steps.Add(Step(primary));
         }
         else
         {
@@ -95,12 +103,12 @@ public static class DailyPlanner
 
         // If a custom policy asks for more than three steps, add remaining studiable skills (ceiling skills last), then repeat.
         var extraSuggestions = suggestions
-            .Where(item => item.Kind != RecommendationKind.Placement && item.Skill is not null && studiableSkills.Contains(item.Skill))
+            .Where(item => Runs(item, studiableSkills))
             .Where(item => steps.All(s => s.Skill != item.Skill));
         foreach (var item in extraSuggestions)
         {
             if (steps.Count >= wanted) break;
-            steps.Add(new DailyPlanStep(item.Kind.ToString(), item.Skill!, item.DetailTag, item.Reason.ToString()));
+            steps.Add(Step(item));
         }
 
         var rest = CompanionSkills.All
@@ -114,12 +122,25 @@ public static class DailyPlanner
         }
 
         for (var i = 0; steps.Count < wanted; i++)
-        {
-            var again = steps[i % steps.Count];
-            steps.Add(again with { DetailTag = null, Reason = nameof(RecommendationReason.KeepSharp) });
-        }
+            steps.Add(Again(steps[i % steps.Count]));
         return steps.Take(wanted).ToList();
     }
+
+    /// <summary>A suggestion a step can run: a self-study set of a skill the bank serves, or a mistake review.</summary>
+    private static bool Runs(Recommendation item, IReadOnlyCollection<string> studiableSkills) =>
+        item.Kind != RecommendationKind.Placement && item.Skill is not null &&
+        (studiableSkills.Contains(item.Skill) ||
+         item.Topic?.Opens == ReviewTargets.MistakeReview && StepSkills.Contains(item.Skill, StringComparer.Ordinal));
+
+    private static DailyPlanStep Step(Recommendation item) =>
+        new(item.Kind.ToString(), item.Skill!, item.DetailTag, item.Reason.ToString(), item.Topic?.Opens);
+
+    /// <summary>A step repeated to fill the goal: a plain practice set of its skill.</summary>
+    private static DailyPlanStep Again(DailyPlanStep step) => step with
+    {
+        Kind = step.Kind == nameof(RecommendationKind.Review) ? nameof(RecommendationKind.Practice) : step.Kind,
+        DetailTag = null, Reason = nameof(RecommendationReason.KeepSharp), Target = null,
+    };
 
     /// <summary>
     /// The goal changed in the middle of the day: keep the steps already there, so what was done still counts, and add or drop at the
@@ -140,26 +161,30 @@ public static class DailyPlanner
             if (steps.All(s => s.Skill != step.Skill)) steps.Add(step);
         }
         for (var i = 0; steps.Count > 0 && steps.Count < wanted; i++)
-            steps.Add(steps[i % steps.Count] with { DetailTag = null, Reason = nameof(RecommendationReason.KeepSharp) });
+            steps.Add(Again(steps[i % steps.Count]));
         return steps;
     }
 
     /// <summary>
     /// A step is done when a finished set of its skill answered enough questions: all of them, or at least
     /// <see cref="SelfStudyPolicy.MinScoredAnswers"/> when the set was ended early. Each finished set pays one step, in order, so a
-    /// skill that is in the plan twice needs two sets.
+    /// skill that is in the plan twice needs two sets. A review step that opens the mistake review is paid only by a mistake review that
+    /// asked about its topic (the review's topic row), not by one about other topics; a review step that opens self-study is paid by a
+    /// set of its skill. A mistake review pays no other step.
     /// </summary>
     public static bool[] Done(IReadOnlyList<DailyPlanStep> steps, IReadOnlyList<FinishedSet> finished, SelfStudyPolicy? policy = null)
     {
         var minimum = (policy ?? SelfStudyPolicy.Default).MinScoredAnswers;
         var unused = finished
             .Where(set => set.QuestionCount > 0 && set.Answered >= Math.Min(minimum, set.QuestionCount))
-            .Select(set => set.Skill)
             .ToList();
         var done = new bool[steps.Count];
         for (var i = 0; i < steps.Count; i++)
         {
-            var at = unused.IndexOf(steps[i].Skill);
+            var step = steps[i];
+            var at = step.Kind == nameof(RecommendationKind.Review) && step.Target == ReviewTargets.MistakeReview
+                ? unused.FindIndex(set => set.IsReview && set.Topic == step.DetailTag)
+                : unused.FindIndex(set => !set.IsReview && set.Skill == step.Skill);
             if (at < 0) continue;
             unused.RemoveAt(at);
             done[i] = true;
@@ -193,7 +218,11 @@ public static class DailyPlanner
     {
         var rules = policy ?? DailyPlanPolicy.Default;
         var done = Done(steps, finished);
-        var dtoSteps = steps.Select((s, i) => new DailyPlanStepDto(s.Kind, s.Skill, s.DetailTag, s.Reason, rules.StepMinutes, done[i])).ToList();
+        var dtoSteps = steps.Select((s, i) =>
+        {
+            var topic = s.Kind == nameof(RecommendationKind.Review) ? LearningTopics.Find(s.DetailTag) : null;
+            return new DailyPlanStepDto(s.Kind, s.Skill, s.DetailTag, s.Reason, rules.StepMinutes, done[i], s.Target, topic?.NameEn, topic?.NameVi);
+        }).ToList();
         var doneCount = done.Count(d => d);
         int? next = Array.IndexOf(done, false) is var index and >= 0 ? index : null;
         return new DailyPlanDto(true, day, goalMinutes, dtoSteps, doneCount, steps.Count > 0 && doneCount == steps.Count, next);

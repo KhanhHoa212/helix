@@ -113,16 +113,30 @@ public sealed class DailyPlanHandler : IRequestHandler<GetDailyPlanQuery, DailyP
         // The start of the Vietnam day, as an instant in UTC: the database accepts no other offset.
         // Read self-study, speaking, and listening completions in one round trip (UNION ALL) to stay within the DB latency budget.
         var dayStart = new DateTimeOffset(day.ToDateTime(TimeOnly.MinValue), TimeSpan.FromHours(7)).ToUniversalTime();
-        var finishedQuery = _context.SelfStudySessions.AsNoTracking()
+        var selfStudySets = _context.SelfStudySessions.AsNoTracking()
             .Where(s => s.StudentId == studentId && s.Status == SelfStudyStatuses.Completed && s.EndedAt >= dayStart)
-            .Select(s => new { s.Skill, Answered = s.Items.Count(i => i.AnsweredAt != null), s.QuestionCount });
+            .Select(s => new
+            {
+                s.Skill, Topic = (string?)null, Answered = s.Items.Count(i => i.AnsweredAt != null), s.QuestionCount, IsReview = false,
+            });
+        // A review step that opens the mistake review is paid by today's review of its topic: the topic rows of the reviews
+        // (LearningEvidence.IsTopicDetail). This part goes first in the one statement, so its topic column gives the others' nulls
+        // their database type.
+        var finishedQuery = steps!.Any(s => s.Kind == nameof(RecommendationKind.Review) && s.Target == ReviewTargets.MistakeReview)
+                            && await _context.HasLearningLedgerSchemaAsync(cancellationToken)
+            ? _context.LearningEvidenceLedger.AsNoTracking()
+                .Where(e => e.StudentId == studentId && e.Source == EvidenceSources.Workout && e.DetailTag != null
+                            && e.Finality == nameof(EvidenceFinality.Engagement) && e.OccurredAt >= dayStart)
+                .Select(e => new { e.Skill, Topic = e.DetailTag, Answered = 1, QuestionCount = 1, IsReview = true })
+                .Concat(selfStudySets)
+            : selfStudySets;
 
         if (steps!.Any(s => s.Skill == CompanionSkills.Speaking) && _context.AiPracticeSessions is not null)
         {
             finishedQuery = finishedQuery.Concat(
                 _context.AiPracticeSessions.AsNoTracking()
                     .Where(s => s.StudentId == studentId && s.Status == "Completed" && s.CompletedAt >= dayStart)
-                    .Select(_ => new { Skill = CompanionSkills.Speaking, Answered = 1, QuestionCount = 1 }));
+                    .Select(_ => new { Skill = CompanionSkills.Speaking, Topic = (string?)null, Answered = 1, QuestionCount = 1, IsReview = false }));
         }
 
         if (steps!.Any(s => s.Skill == CompanionSkills.Listening) && _context.ListeningQuizAttempts is not null)
@@ -130,11 +144,11 @@ public sealed class DailyPlanHandler : IRequestHandler<GetDailyPlanQuery, DailyP
             finishedQuery = finishedQuery.Concat(
                 _context.ListeningQuizAttempts.AsNoTracking()
                     .Where(a => a.StudentId == studentId && a.CreatedAt >= dayStart && a.TotalQuestions > 0)
-                    .Select(_ => new { Skill = CompanionSkills.Listening, Answered = 1, QuestionCount = 1 }));
+                    .Select(_ => new { Skill = CompanionSkills.Listening, Topic = (string?)null, Answered = 1, QuestionCount = 1, IsReview = false }));
         }
 
         var finished = (await finishedQuery.ToListAsync(cancellationToken))
-            .Select(x => new FinishedSet(x.Skill, x.Answered, x.QuestionCount))
+            .Select(x => new FinishedSet(x.Skill, x.Answered, x.QuestionCount, x.IsReview, x.Topic))
             .ToList();
 
         return DailyPlanner.ToDto(day, goal, steps!, finished);

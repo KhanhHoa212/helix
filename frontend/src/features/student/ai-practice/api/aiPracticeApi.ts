@@ -284,6 +284,8 @@ export const aiPracticeApi = {
   generateMistakeWorkout: async (options?: {
     mode?: WorkoutMode;
     fromSessionId?: number;
+    /** A topic whose mistakes come first. */
+    topic?: string;
   }): Promise<AiMistakeWorkout> =>
     (
       await client.post<AiMistakeWorkout>(
@@ -291,6 +293,7 @@ export const aiPracticeApi = {
         {
           mode: options?.mode ?? "adaptive_mix",
           fromSessionId: options?.fromSessionId,
+          topic: options?.topic,
         },
       )
     ).data,

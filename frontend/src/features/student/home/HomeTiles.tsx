@@ -3,6 +3,7 @@ import {
   BookOpen,
   Clock3,
   CalendarDays,
+  Compass,
   GraduationCap,
   Target,
   UserRound,
@@ -93,6 +94,11 @@ export function HeroTile({
 }) {
   const { t } = useTranslation("studentHome");
   const links = [
+    {
+      label: t("dailyQuest.openHubLink"),
+      to: "/student/learning",
+      icon: Compass,
+    },
     { label: t("openTimetable"), to: "/student/timetable", icon: CalendarDays },
     { label: t("myCourses"), to: "/student/courses", icon: BookOpen },
     {
@@ -424,7 +430,7 @@ export function StreakTile({
             {shown}
           </span>
           <span className="text-[13px] font-semibold">
-            {t("dolphinStreak")}
+            {t("hub.studyStreakTitle")}
           </span>
         </p>
         <p
@@ -433,7 +439,9 @@ export function StreakTile({
             hot ? "text-white/95" : "text-[var(--orange-800)]/90",
           )}
         >
-          {hot ? t("dolphinStreakKeep") : t("dolphinStreakStart")}
+          {hot
+            ? t("dailyQuest.studyStreakKeep")
+            : t("dailyQuest.studyStreakStart")}
         </p>
         <div aria-hidden="true" className="mt-2 flex items-center gap-1">
           {Array.from({ length: 7 }, (_, i) => {

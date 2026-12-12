@@ -28,6 +28,7 @@ import { ProgressRing } from "@/features/student/self-study/components/ProgressR
 import { DailyGoalPicker } from "@/features/student/self-study/components/DailyGoalPicker";
 import { useDailyPlan } from "@/features/student/self-study/hooks/useDailyPlan";
 import { useStartSelfStudy } from "@/features/student/self-study/hooks/useStartSelfStudy";
+import { reviewTopicName } from "@/features/student/self-study/reviewTopic";
 import type {
   SelfStudyRecommendation,
   SelfStudySkill,
@@ -52,7 +53,7 @@ const QUIET_SURFACE =
   "rounded-2xl border border-slate-900/[0.07] bg-white shadow-[0_1px_2px_rgb(8,46,79,0.03)]";
 
 export default function ProficiencyProfilePage() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { user } = useAuth();
   const navigate = useNavigate();
   const [page, setPage] = useState(1);
@@ -540,6 +541,14 @@ export default function ProficiencyProfilePage() {
                                     skill: t(
                                       `selfStudy:skills.${recommendedPractice.skill}`,
                                     ),
+                                    topic:
+                                      reviewTopicName(
+                                        recommendedPractice,
+                                        i18n.language,
+                                      ) ??
+                                      t(
+                                        `selfStudy:skills.${recommendedPractice.skill}`,
+                                      ),
                                   },
                                 )}
                               </p>

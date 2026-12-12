@@ -51,6 +51,8 @@ export default function SelfStudyPage() {
   const starting =
     !sessionId && !reviewing ? skillParam(searchParams.get("starting")) : null;
   const fromSessionId = positiveId(searchParams.get("fromSessionId"));
+  // A "review this topic" suggestion puts that topic's mistakes first (a topic code, checked by the server).
+  const reviewTopic = searchParams.get("topic")?.trim().slice(0, 64) || null;
   const combo: ComboStep = {
     then: skillParam(searchParams.get("then")) ?? undefined,
     prev: positiveId(searchParams.get("prev")) ?? undefined,
@@ -136,7 +138,11 @@ export default function SelfStudyPage() {
         ) : starting ? (
           <StartingSet skill={starting} />
         ) : reviewing ? (
-          <MistakeReview fromSessionId={fromSessionId} onExit={back.go} />
+          <MistakeReview
+            fromSessionId={fromSessionId}
+            topic={reviewTopic}
+            onExit={back.go}
+          />
         ) : (
           <SelfStudyHome
             preselectedSkill={searchParams.get("skill")}

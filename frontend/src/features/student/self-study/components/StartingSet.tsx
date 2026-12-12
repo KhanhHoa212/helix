@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { useMutationState } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
 import { ErrorState } from "@/components/common/AsyncStates";
@@ -18,6 +18,12 @@ import { PRACTICE_CARD, SELF_STUDY_SKILL_ICONS } from "./PracticeStage";
 /** A start older than this is not the one this screen was opened for (the address was reloaded or shared). */
 const FRESH_MS = 20_000;
 
+const COMBO_SKILLS: readonly SelfStudySkill[] = [
+  "Grammar",
+  "Vocabulary",
+  "Reading",
+];
+
 /**
  * What the student sees between tapping a skill on the Learning Hub and the first question: the shape of the practice screen at
  * once, instead of a spinner on a card they have already left. The start itself runs in {@link useStartSelfStudy}; this screen
@@ -27,9 +33,14 @@ const FRESH_MS = 20_000;
 export function StartingSet({ skill }: { skill: SelfStudySkill }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const { start } = useStartSelfStudy();
   const [openedAt] = useState(() => Date.now());
   const Icon = SELF_STUDY_SKILL_ICONS[skill];
+  const rawThen = searchParams.get("then");
+  const thenSkill = COMBO_SKILLS.includes(rawThen as SelfStudySkill)
+    ? (rawThen as SelfStudySkill)
+    : undefined;
 
   const latest = useMutationState({
     filters: { mutationKey: startMutationKey },
@@ -47,19 +58,26 @@ export function StartingSet({ skill }: { skill: SelfStudySkill }) {
 
   useEffect(() => {
     if (current?.status === "success" && current.session) {
-      navigate(`/student/self-study?session=${current.session.id}`, {
+      const next = new URLSearchParams({ session: String(current.session.id) });
+      if (thenSkill) next.set("then", thenSkill);
+      navigate(`/student/self-study?${next.toString()}`, {
         replace: true,
       });
     } else if (!current) {
       navigate(`/student/self-study?skill=${skill}`, { replace: true });
     }
-  }, [current, navigate, skill]);
+  }, [current, navigate, skill, thenSkill]);
 
   if (current?.status === "error") {
     return (
       <ErrorState
         error={current.error}
-        onRetry={() => start(current.variables ?? { skill })}
+        onRetry={() =>
+          start(
+            current.variables ?? { skill },
+            thenSkill ? { then: thenSkill } : undefined,
+          )
+        }
       />
     );
   }

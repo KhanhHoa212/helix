@@ -22,7 +22,6 @@ namespace Helix.UnitTests.Features.AiPractice;
 public class SubmitWorkoutResultsCommandTests
 {
     private const long StudentId = 10;
-    private const string SoundLine = "pronunciation:/z/: the sound is not clear yet";
 
     private static readonly WorkoutAnswerKeyProtector Keys = new(new EphemeralDataProtectionProvider());
 
@@ -35,7 +34,6 @@ public class SubmitWorkoutResultsCommandTests
             LearningMemoryJson = JsonSerializer.Serialize(new LearningMemoryPayload
             {
                 RecordedMistakes = [.. mistakes],
-                ActiveWeaknesses = [SoundLine],
             }),
         };
         var db = new Mock<IApplicationDbContext>();
@@ -80,7 +78,7 @@ public class SubmitWorkoutResultsCommandTests
         var payload = AiPracticeJson.Memory(memory.LearningMemoryJson);
         var sound = Assert.Single(payload.RecordedMistakes);
         Assert.Equal(("Reviewing", 1, 1), (sound.MasteryStatus, sound.PracticeCount, sound.ConsecutiveCorrectCount));
-        Assert.Equal(SoundLine, Assert.Single(payload.ActiveWeaknesses));
+        Assert.StartsWith("pronunciation:/z/", Assert.Single(MistakeMastery.ActiveWeaknesses(payload.RecordedMistakes, DateTimeOffset.UtcNow)));
         Assert.Empty(summary.NewlyMasteredTags);
     }
 

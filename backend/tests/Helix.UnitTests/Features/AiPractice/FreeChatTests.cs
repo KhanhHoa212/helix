@@ -17,6 +17,7 @@ namespace Helix.UnitTests.Features.AiPractice;
 /// Free chat: the learner talks about anything. No goals, no turn limit, no score and no change to the speaking level;
 /// the partner is a friend who never ends the chat.
 /// </summary>
+[Collection(Helix.UnitTests.TestSupport.AiCallCompletionCollection.Name)]
 public class FreeChatTests
 {
     private static AiRoleplayPromptContext Context(bool freeChat) => new(

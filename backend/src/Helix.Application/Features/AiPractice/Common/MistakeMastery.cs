@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Helix.Application.Features.AiPractice.DTOs;
+using Helix.Application.Features.LearningCompanion;
 
 namespace Helix.Application.Features.AiPractice.Common;
 
@@ -57,36 +58,47 @@ public static class MistakeMastery
         mistake.LastPracticedAt = now;
     }
 
-    /// <summary>Most weaknesses kept in memory (and sent to Gemini as "recurring mistakes").</summary>
+    /// <summary>Most weakness lines sent to Gemini as "recurring mistakes" (and read by the proficiency summary).</summary>
     public const int MaxActiveWeaknesses = 12;
 
     /// <summary>
-    /// The weakness line stored for a mistake: "rule_tag: explanation". Starting with the tag lets
-    /// a mastered mistake remove its own line again (<see cref="ForgetWeaknesses"/>).
+    /// The weakness line of a mistake: "rule_tag: explanation". A weak sound's line starts with its tag, "pronunciation:"
+    /// (<see cref="IsSoundWeakness"/>).
     /// </summary>
     public static string WeaknessText(AiRecordedMistakeItem mistake) =>
         string.IsNullOrWhiteSpace(mistake.GrammarRuleTag)
             ? mistake.Explanation
             : $"{mistake.GrammarRuleTag}: {mistake.Explanation}";
 
-    /// <summary>Puts the newest weaknesses first, dropping older lines of the same rule.</summary>
-    public static List<string> AddWeaknesses(IEnumerable<string> current, IReadOnlyCollection<AiRecordedMistakeItem> mistakes) =>
-        mistakes.Select(WeaknessText)
-            .Concat(current.Where(w => !mistakes.Any(m => IsLineOf(w, m.GrammarRuleTag))))
+    /// <summary>When the mistake was last made. A mistake recorded before topics has only <see cref="AiRecordedMistakeItem.CreatedAt"/>.</summary>
+    public static DateTimeOffset LastSeen(AiRecordedMistakeItem mistake) => mistake.LastSeenAt ?? mistake.CreatedAt;
+
+    /// <summary>
+    /// How much an open mistake asks for practice now (plan 3.6): the times it was made, halved for every
+    /// <see cref="CompanionEvidencePolicy.HalfLifeDays"/> days since the last time, the ledger's half-life.
+    /// </summary>
+    public static double Priority(AiRecordedMistakeItem mistake, DateTimeOffset now)
+    {
+        var days = Math.Max(0, (now - LastSeen(mistake)).TotalDays);
+        return Math.Max(1, mistake.OccurrenceCount) * Math.Pow(0.5, days / CompanionEvidencePolicy.Default.HalfLifeDays);
+    }
+
+    /// <summary>
+    /// The weakness lines of the open (not mastered) mistakes, highest <see cref="Priority"/> first, at most
+    /// <see cref="MaxActiveWeaknesses"/>. Worked out from the mistakes each time (plan, slice 2.3): nothing stores them, so a mastered
+    /// mistake leaves the list by itself.
+    /// </summary>
+    public static List<string> ActiveWeaknesses(IEnumerable<AiRecordedMistakeItem?> mistakes, DateTimeOffset now) =>
+        mistakes.OfType<AiRecordedMistakeItem>()
+            .Where(m => !IsMastered(m))
+            .OrderByDescending(m => Priority(m, now))
+            .ThenByDescending(LastSeen)
+            .ThenBy(m => m.Id, StringComparer.Ordinal)
+            .Select(WeaknessText)
             .Where(w => !string.IsNullOrWhiteSpace(w))
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .Take(MaxActiveWeaknesses)
             .ToList();
-
-    /// <summary>Removes the weakness lines of rules that were just mastered.</summary>
-    public static void ForgetWeaknesses(List<string> weaknesses, IEnumerable<string> masteredTags)
-    {
-        var tags = masteredTags.Where(t => !string.IsNullOrWhiteSpace(t)).ToList();
-        weaknesses.RemoveAll(w => tags.Any(t => w.Contains(t, StringComparison.OrdinalIgnoreCase)));
-    }
-
-    private static bool IsLineOf(string weakness, string? tag) =>
-        !string.IsNullOrWhiteSpace(tag) && weakness.StartsWith(tag + ":", StringComparison.OrdinalIgnoreCase);
 
     public static bool IsMastered(AiRecordedMistakeItem mistake) =>
         string.Equals(mistake.MasteryStatus, "Mastered", StringComparison.OrdinalIgnoreCase);

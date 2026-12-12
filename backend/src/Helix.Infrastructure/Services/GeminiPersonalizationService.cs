@@ -11,6 +11,7 @@ using Helix.Application.Features.AiPractice.Common;
 using Helix.Application.Features.AiPractice.DTOs;
 using Helix.Application.Features.DictationPractice.DTOs;
 using Helix.Application.Features.Exercises.DTOs;
+using Helix.Application.Features.LearningCompanion;
 using Helix.Domain.Enums;
 using Helix.Infrastructure.Options;
 using Helix.Infrastructure.Services.AiUsage;
@@ -168,8 +169,7 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService, IA
     /// </summary>
     internal static readonly string[] TurnPropertyOrdering =
     [
-        "studentTranscript", "completedObjectives", "aiReplyText", "suggestedReplies", "feedback",
-        "detectedWeaknessToTrack", "aiReplyVi", "suggestedRepliesVi"
+        "studentTranscript", "completedObjectives", "aiReplyText", "suggestedReplies", "feedback", "aiReplyVi", "suggestedRepliesVi"
     ];
 
     public Task<GeminiRoleplayEvaluationResult> EvaluateAndReplyTurnAsync(
@@ -274,7 +274,6 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService, IA
                 },
                 aiReplyText = new { type = "STRING" },
                 suggestedReplies = new { type = "ARRAY", items = new { type = "STRING" } },
-                detectedWeaknessToTrack = new { type = "STRING", nullable = true },
                 completedObjectives = new { type = "ARRAY", items = new { type = "INTEGER" } },
                 aiReplyVi = new { type = "STRING", nullable = true },
                 suggestedRepliesVi = new { type = "ARRAY", items = new { type = "STRING" } }
@@ -342,6 +341,8 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService, IA
                  Keep the student's own words; do not rewrite the whole sentence in a different way.
                - explanation: IN VIETNAMESE, one short, simple sentence saying why (max 250 chars).
                - grammarRuleTag: a concise English slug identifying the rule (e.g. "past-simple-irregular", "subject-verb-agreement", "preposition-time", max 50 chars).
+               - topicCode: the code of the topic the mistake belongs to, from TOPICS below. Use "grammar.other" or "vocab.other"
+                 only when no other topic fits.
             3. 'memoryNotes': 0 to 4 short facts about the STUDENT from this conversation that a friendly partner would remember next time
                (name, family, pets, school or job, interests, plans, something they were happy or worried about), each one English sentence
                starting with "The student" (max 120 chars). Only what the student clearly said about themselves, never guesses, never
@@ -350,6 +351,9 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService, IA
             Never extract a mistake from a phrase marked "Unclear": it was probably mispronounced and the intended words are unknown.
             Never extract a mistake from a Vietnamese turn (the student did not try English there).
             If the student spoke very well with no clear mistakes, extractedMistakes can be empty or have 1 minor polish suggestion.
+
+            TOPICS (code: what it covers):
+            {SpokenMistakeTopicList}
             """;
 
         var userParts = new List<object>
@@ -377,9 +381,10 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService, IA
                             originalExcerpt = new { type = "STRING" },
                             correctedExcerpt = new { type = "STRING" },
                             explanation = new { type = "STRING" },
-                            grammarRuleTag = new { type = "STRING" }
+                            grammarRuleTag = new { type = "STRING" },
+                            topicCode = new { type = "STRING", @enum = SpokenMistakeTopics.Select(t => t.Code).ToArray() }
                         },
-                        required = new[] { "mistakeType", "originalExcerpt", "correctedExcerpt", "explanation", "grammarRuleTag" }
+                        required = new[] { "mistakeType", "originalExcerpt", "correctedExcerpt", "explanation", "grammarRuleTag", "topicCode" }
                     }
                 }
             },
@@ -393,6 +398,17 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService, IA
             responseSchema,
             cancellationToken);
     }
+
+    /// <summary>
+    /// The topics a call report may file a mistake under (learning-profile plan, slice 2.2): the grammar and vocabulary ones. Sounds are
+    /// measured from the audio, and reading is never something said.
+    /// </summary>
+    private static readonly IReadOnlyList<LearningTopic> SpokenMistakeTopics = LearningTopics.All
+        .Where(t => t.Skill is CompanionSkills.Grammar or CompanionSkills.Vocabulary)
+        .ToList();
+
+    private static readonly string SpokenMistakeTopicList =
+        string.Join("\n", SpokenMistakeTopics.Select(t => $"- {t.Code}: {t.NameEn}"));
 
     /// <summary>The report's measured results, worded for the summary prompt.</summary>
     internal static string DescribeMeasuredScores(SessionScores? scores)

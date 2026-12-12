@@ -118,7 +118,6 @@ public sealed class SubmitWorkoutResultsCommandHandler
                 }
             }
 
-            MistakeMastery.ForgetWeaknesses(learningPayload.ActiveWeaknesses, newlyMasteredTags);
             learningPayload.SubmittedWorkoutIds = learningPayload.SubmittedWorkoutIds
                 .Prepend(key.WorkoutId)
                 .Take(RememberedWorkouts)

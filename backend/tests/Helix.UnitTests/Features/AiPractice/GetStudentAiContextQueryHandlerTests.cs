@@ -42,7 +42,7 @@ public class GetStudentAiContextQueryHandlerTests
     }
 
     [Fact]
-    public async Task Handle_WhenMemoryHasPersonalization_ReturnsStoredValuesOnly()
+    public async Task Handle_WhenMemoryHasPersonalization_ReturnsStoredValuesAndTheOpenMistakes()
     {
         // Arrange
         var memory = new StudentAiMemory
@@ -52,7 +52,14 @@ public class GetStudentAiContextQueryHandlerTests
             EffectiveCourseLevel = CourseLevel.Elementary,
             CoreProfileJson = """{"Goals":["Travel"],"Devices":["Phone"]}""",
             SkillMasteryJson = """{"StrongestSkill":{"Id":2,"Name":"Reading","Percent":82},"WeakestSkill":{"Id":4,"Name":"Grammar","Percent":41}}""",
-            LearningMemoryJson = """{"ActiveWeaknesses":["Past tense"],"LastMentorFeedback":"{\"answers\":[1,2]}"}""",
+            // A free-text list stored before topics is left over in old rows: the lines now come from the open mistakes.
+            LearningMemoryJson = """
+                {"ActiveWeaknesses":["Past tense"],"LastMentorFeedback":"{\"answers\":[1,2]}","RecordedMistakes":[
+                  {"Id":"m1","GrammarRuleTag":"past-simple","Explanation":"Dùng quá khứ đơn","MasteryStatus":"Reviewing","OccurrenceCount":2,
+                   "LastSeenAt":"2026-11-10T09:00:00+00:00"},
+                  {"Id":"m2","GrammarRuleTag":"articles","Explanation":"a/an","MasteryStatus":"Mastered","OccurrenceCount":5,
+                   "LastSeenAt":"2026-11-10T09:00:00+00:00"}]}
+                """,
             CreatedAt = DateTimeOffset.UtcNow.AddDays(-3),
             UpdatedAt = DateTimeOffset.UtcNow.AddDays(-1)
         };
@@ -71,7 +78,7 @@ public class GetStudentAiContextQueryHandlerTests
         // The memory's core profile is no longer read: goals come from the learning profile, and nothing records devices.
         Assert.Empty(result.LearningGoals);
         Assert.Empty(result.DeviceAvailability);
-        Assert.Equal(["Past tense"], result.ActiveWeaknesses);
+        Assert.Equal(["past-simple: Dùng quá khứ đơn"], result.ActiveWeaknesses);
         // An old copy frozen in memory (it held the student's answers) is ignored.
         Assert.Null(result.LastMentorFeedback);
     }

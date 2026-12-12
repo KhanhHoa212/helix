@@ -33,7 +33,10 @@ public class GenerateMistakeWorkoutCommandTests
         CreateWith(null, mistakes);
 
     private static (GenerateMistakeWorkoutCommandHandler Handler, Mock<IPracticeQuestionGenerator> Generator, Mock<ISender> Sender) CreateWith(
-        string? skillMasteryJson, params AiRecordedMistakeItem[] mistakes)
+        string? skillMasteryJson, params AiRecordedMistakeItem[] mistakes) => CreateFull(skillMasteryJson, null, mistakes);
+
+    private static (GenerateMistakeWorkoutCommandHandler Handler, Mock<IPracticeQuestionGenerator> Generator, Mock<ISender> Sender) CreateFull(
+        string? skillMasteryJson, AiPracticeSession? session, params AiRecordedMistakeItem[] mistakes)
     {
         var memory = new StudentAiMemory
         {
@@ -43,6 +46,8 @@ public class GenerateMistakeWorkoutCommandTests
         if (skillMasteryJson is not null) memory.SkillMasteryJson = skillMasteryJson;
         var db = new Mock<IApplicationDbContext>();
         db.Setup(d => d.StudentAiMemories).Returns(new List<StudentAiMemory> { memory }.BuildMockDbSet().Object);
+        if (session is not null)
+            db.Setup(d => d.AiPracticeSessions).Returns(new List<AiPracticeSession> { session }.BuildMockDbSet().Object);
         var user = new Mock<ICurrentUserService>();
         user.SetupGet(u => u.IsAuthenticated).Returns(true);
         user.SetupGet(u => u.UserId).Returns("10");
@@ -69,6 +74,27 @@ public class GenerateMistakeWorkoutCommandTests
         Assert.DoesNotContain(targets, m => m.Id == "done");
         Assert.All(targets.Take(6), m => Assert.Equal(7, m.SessionId));
         Assert.Equal("direct_errors", sent.Arguments[1]);
+    }
+
+    // The memory files one mistake per topic, under the latest call that made it: a review of an earlier call still starts with the
+    // topics that call's report found.
+    [Fact]
+    public async Task FromACall_TheTopicsItsReportFound_ComeFirst_EvenWhenALaterCallFiledThemAgain()
+    {
+        var call = new AiPracticeSession
+        {
+            Id = 7, StudentId = 10, Status = "Completed", CreatedAt = DateTimeOffset.UnixEpoch,
+            SummaryFeedbackJson = JsonSerializer.Serialize(new GeminiSessionSummaryResult(80, 80, 80, "Nice",
+                [new GeminiExtractedMistake("Grammar", "I eat", "I ate", "why", "past-simple", "grammar.past")])),
+        };
+        var other = new AiRecordedMistakeItem { Id = "modal", SessionId = 3, TopicCode = "grammar.modals", GrammarRuleTag = "can" };
+        var past = new AiRecordedMistakeItem { Id = "past", SessionId = 99, TopicCode = "grammar.past", GrammarRuleTag = "past-simple" };
+        var (handler, generator, _) = CreateFull(null, call, other, past);
+
+        await handler.Handle(new GenerateMistakeWorkoutCommand(FromSessionId: 7), CancellationToken.None);
+
+        var sent = Assert.Single(generator.Invocations, i => i.Method.Name == nameof(IPracticeQuestionGenerator.GenerateMistakeWorkoutAsync));
+        Assert.Equal(["past", "modal"], ((IReadOnlyList<AiRecordedMistakeItem>)sent.Arguments[2]).Select(m => m.Id));
     }
 
     [Fact]

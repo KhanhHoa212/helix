@@ -9,6 +9,7 @@ import {
 import AppToaster from "@/components/ui/AppToaster";
 
 import App from "@/app/App";
+import { AppCrashScreen } from "@/app/AppCrashScreen";
 import "@fontsource/inter/400.css";
 import "@fontsource/inter/500.css";
 import "@fontsource/inter/600.css";
@@ -39,6 +40,8 @@ const router = createBrowserRouter([
         <AppToaster />
       </>
     ),
+    // A page that fails to draw shows a way back instead of the router's developer screen.
+    errorElement: <AppCrashScreen />,
   },
 ]);
 

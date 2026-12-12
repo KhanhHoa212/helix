@@ -101,6 +101,11 @@
         "sidebar": "Sidebar"
       }
     },
+    "crash": {
+      "title": "Something went wrong on this page",
+      "body": "Reload the page to continue. What you have already saved is kept.",
+      "reload": "Reload the page"
+    },
     "actions": {
       "cancel": "Cancel",
       "more": "More actions",

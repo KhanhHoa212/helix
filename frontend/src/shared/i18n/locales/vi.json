@@ -101,6 +101,11 @@
         "sidebar": "Thanh bên"
       }
     },
+    "crash": {
+      "title": "Trang này vừa gặp lỗi",
+      "body": "Tải lại trang để tiếp tục. Những gì bạn đã lưu vẫn được giữ.",
+      "reload": "Tải lại trang"
+    },
     "actions": {
       "cancel": "Hủy",
       "more": "Thao tác khác",

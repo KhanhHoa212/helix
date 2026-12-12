@@ -28,10 +28,10 @@ export const OTHER_SKILLS = ["Speaking", "Writing", "Pronunciation"] as const;
 
 /** Real student practice routes shared by skill cards and proficiency next steps. */
 export const SKILL_PRACTICE_ROUTE: Record<string, string> = {
-  // Self-study only highlights the skill; the student starts the session.
-  Grammar: "/student/self-study?skill=Grammar",
-  Vocabulary: "/student/self-study?skill=Vocabulary",
-  Reading: "/student/self-study?skill=Reading",
+  // The Learning Hub only picks out the skill's row; the student starts the set.
+  Grammar: "/student/learning?skill=Grammar",
+  Vocabulary: "/student/learning?skill=Vocabulary",
+  Reading: "/student/learning?skill=Reading",
   Listening: "/student/learning?category=listening",
   Speaking: "/student/learning?category=roleplay",
   Pronunciation: "/student/learning?category=roleplay",

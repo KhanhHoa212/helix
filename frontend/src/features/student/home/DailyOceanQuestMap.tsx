@@ -36,7 +36,7 @@ export interface DailyQuestStop {
   hint: string;
   done: boolean;
   to: string;
-  /** Optional direct action (e.g. 1-tap self-study start without going through SelfStudyHome). */
+  /** Optional direct action (e.g. 1-tap self-study start straight from the map). */
   onActivate?: () => void;
   zone: "warmup" | "practice" | "reward";
 }

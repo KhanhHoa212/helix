@@ -207,7 +207,7 @@ export default function AiPracticePage() {
   }
 
   if (requestedCategory === "skill-drill") {
-    return <Navigate to="/student/self-study" replace />;
+    return <Navigate to="/student/learning" replace />;
   }
 
   return (

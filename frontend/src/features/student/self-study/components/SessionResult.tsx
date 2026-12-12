@@ -708,7 +708,7 @@ export function SessionResult({
 
                 {!completed && (
                   <Button variant="ghost" onClick={onExit}>
-                    {t("selfStudy:backToSelfStudy")}
+                    {t("selfStudy:backToHub")}
                   </Button>
                 )}
               </div>

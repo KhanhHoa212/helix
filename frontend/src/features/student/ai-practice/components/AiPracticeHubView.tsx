@@ -1,6 +1,6 @@
-import { useMemo } from "react";
-import { Link, useNavigate } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { MotionConfig } from "motion/react";
 import {
   AlertTriangle,
@@ -24,6 +24,8 @@ import { POND_ART_CSS, PondDolphin } from "@/features/student/pond/PondArt";
 import { pondApi } from "@/features/student/pond/pondApi";
 import { DEFAULT_EQUIPMENT } from "@/features/student/pond/pondCatalog";
 import { selfStudyApi } from "@/features/student/self-study/api/selfStudyApi";
+import { SelfStudyHistoryDrawer } from "@/features/student/self-study/components/SelfStudyHistoryDrawer";
+import { HISTORY_PARAM } from "@/features/student/self-study/historyLinks";
 import { useDailyPlan } from "@/features/student/self-study/hooks/useDailyPlan";
 import { useStartSelfStudy } from "@/features/student/self-study/hooks/useStartSelfStudy";
 import { useSessionSize } from "@/features/student/self-study/sessionSize";
@@ -33,7 +35,10 @@ import {
   reviewCountsText,
   reviewTopicName,
 } from "@/features/student/self-study/reviewTopic";
-import type { SelfStudySkill } from "@/features/student/self-study/types";
+import {
+  isSelfStudySkill,
+  type SelfStudySkill,
+} from "@/features/student/self-study/types";
 import { useTranslation } from "@/shared/i18n";
 import { aiPracticeApi } from "../api/aiPracticeApi";
 import {
@@ -50,7 +55,10 @@ import type {
 } from "../types";
 import { HubHeaderStrip } from "./hub/HubHeaderStrip";
 import { LiveMediaDiscoveryDeck } from "./hub/LiveMediaDiscoveryDeck";
-import { QuickSelfStudyStrip } from "./hub/QuickSelfStudyStrip";
+import {
+  QuickSelfStudyStrip,
+  SELF_STUDY_SECTION_ID,
+} from "./hub/QuickSelfStudyStrip";
 import { VoyageJourneyCard } from "./hub/VoyageJourneyCard";
 
 export interface AiPracticeHubViewProps {
@@ -97,6 +105,8 @@ export function AiPracticeHubView({
   const { t, i18n } = useTranslation();
   const { user } = useAuth();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [sessionSize, setSessionSize] = useSessionSize();
 
   const contextState: "ready" | "loading" | "error" = hasContext
@@ -113,6 +123,22 @@ export function AiPracticeHubView({
     staleTime: 30000,
     retry: false,
   });
+
+  // Sets left open and untouched for hours are ended once when the Hub opens (counted when they have answers); a set left a
+  // moment ago stays for "Continue". Never with a refetch of the overview: starting a set refetches it. When one was ended,
+  // self-study is read again so the rows and the plan show it as done. A failure changes nothing on the Hub.
+  const leftOpen = useRef(false);
+  useEffect(() => {
+    if (leftOpen.current) return;
+    leftOpen.current = true;
+    void selfStudyApi
+      .leaveOpen()
+      .then((closed) => {
+        if (closed > 0)
+          void queryClient.invalidateQueries({ queryKey: ["self-study"] });
+      })
+      .catch(() => undefined);
+  }, [queryClient]);
 
   // 2. Multi-skill Daily Study Plan (Self-Study → Speaking → Listening)
   const { plan } = useDailyPlan();
@@ -163,6 +189,66 @@ export function AiPracticeHubView({
     ? recommendationsQuery.data
     : null;
   const selfStudyReady = selfStudyOverview !== null;
+  const selfStudyStatus = recommendationsQuery.isPending
+    ? "loading"
+    : !recommendationsQuery.data
+      ? "error"
+      : selfStudyReady
+        ? "ready"
+        : "notReady";
+
+  // `?skill=` (an old link, or the proficiency profile) picks out that skill's row while the Hub is open; it is taken out of
+  // the address at once, so coming back to the Hub later does not pick it out again. `?history=1` opens the history drawer.
+  const [highlightSkill] = useState<SelfStudySkill | null>(() => {
+    const skill = searchParams.get("skill");
+    return skill && isSelfStudySkill(skill) ? skill : null;
+  });
+  const historyOpen = searchParams.get(HISTORY_PARAM) === "1";
+  const updateParams = (change: (params: URLSearchParams) => void) =>
+    setSearchParams(
+      (current) => {
+        const next = new URLSearchParams(current);
+        change(next);
+        return next;
+      },
+      { replace: true },
+    );
+  const setHistoryOpen = (open: boolean) =>
+    updateParams((params) =>
+      open ? params.set(HISTORY_PARAM, "1") : params.delete(HISTORY_PARAM),
+    );
+  useEffect(() => {
+    if (!searchParams.has("skill")) return;
+    setSearchParams(
+      (current) => {
+        const next = new URLSearchParams(current);
+        next.delete("skill");
+        return next;
+      },
+      { replace: true },
+    );
+  }, [searchParams, setSearchParams]);
+
+  // The self-study rows, where every set is chosen: scrolled to, with the given skill's row focused when it can start.
+  const showSelfStudy = (skill: SelfStudySkill | null) => {
+    const section = document.getElementById(SELF_STUDY_SECTION_ID);
+    if (!section) return;
+    section.scrollIntoView({ behavior: "smooth", block: "start" });
+    section
+      .querySelector<HTMLButtonElement>(
+        `[data-hub-skill${skill ? `="${skill}"` : ""}]:not(:disabled)`,
+      )
+      ?.focus({ preventScroll: true });
+  };
+  const shownSkill = useRef(false);
+  useEffect(() => {
+    if (shownSkill.current || !highlightSkill || selfStudyStatus !== "ready")
+      return;
+    shownSkill.current = true;
+    document
+      .getElementById(SELF_STUDY_SECTION_ID)
+      ?.scrollIntoView({ block: "start" });
+  }, [highlightSkill, selfStudyStatus]);
   const topPlan = recommendationsQuery.data?.items[0] ?? null;
 
   // Priority skill badge on the 3 Self-Study cards stays 100% synced with the planner & plan step 1.
@@ -336,7 +422,7 @@ export function AiPracticeHubView({
                   detailLabel: topPlan.detailTag,
                   reason: topPlan.reason,
                 })
-              : navigate(`/student/self-study?skill=${skill}`),
+              : showSelfStudy(skill),
         title,
         accessibleTitle: `${title}: ${topicLabel}`,
         detailTag: topicLabel,
@@ -362,7 +448,7 @@ export function AiPracticeHubView({
                 detailLabel: topPlan.detailTag,
                 reason: topPlan.reason,
               })
-            : navigate(`/student/self-study?skill=${topPlan.skill}`),
+            : showSelfStudy(topPlan.skill ?? null),
         title: baseTitle,
         accessibleTitle: topPlan.detailTag
           ? t("selfStudy:suggestTitleDetail", {
@@ -380,7 +466,8 @@ export function AiPracticeHubView({
     return fallbackNextStep;
   })();
 
-  const openMistakeCount = selfStudyOverview?.openMistakeCount ?? 0;
+  // The review of speaking mistakes does not need the self-study sessions: it is offered even by a server without them.
+  const openMistakeCount = recommendationsQuery.data?.openMistakeCount ?? 0;
   const showAttentionPanel =
     openMistakeCount > 0 ||
     (ready && (Boolean(topMistake) || Boolean(context.lastMentorFeedback)));
@@ -531,7 +618,7 @@ export function AiPracticeHubView({
                     }
                     onStartSpeakingStep={handleStartSpeaking}
                     onStartListeningStep={handleStartListening}
-                    onPracticeMore={() => navigate("/student/self-study")}
+                    onPracticeMore={() => showSelfStudy(suggestedSkill)}
                   />
                 ) : (
                   /* Placement-First or Single-Step Fallback (Clean Flat Surface) */
@@ -626,7 +713,10 @@ export function AiPracticeHubView({
 
               <QuickSelfStudyStrip
                 overview={selfStudyOverview}
+                status={selfStudyStatus}
+                onRetry={() => void recommendationsQuery.refetch()}
                 suggestedSkill={suggestedSkill}
+                highlightSkill={highlightSkill}
                 sessionSize={sessionSize}
                 onSessionSizeChange={setSessionSize}
                 isStarting={selfStudy.isStarting}
@@ -635,6 +725,11 @@ export function AiPracticeHubView({
                 onStartCombo={() =>
                   selfStudy.start({ skill: "Grammar" }, { then: "Vocabulary" })
                 }
+                onOpenHistory={() => setHistoryOpen(true)}
+              />
+              <SelfStudyHistoryDrawer
+                open={historyOpen}
+                onClose={() => setHistoryOpen(false)}
               />
             </div>
 

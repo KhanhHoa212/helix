@@ -11223,40 +11223,21 @@
     "hasNote": "Phin has a note"
   },
   "selfStudy": {
-    "title": "Self-study",
     "companion": {
-      "home": "Pick a skill and we will practise together!",
-      "homeNotReady": "Self-study sets are not open yet. See you soon!",
       "streak": "{{count}}d",
       "streakLabel": "Study streak: {{count}} days",
-      "snapshotTitle": "Self-study progress",
-      "sessionsDone": "Completed sets",
-      "recentAccuracy": "Recent accuracy",
       "scored": "Scored questions",
-      "levelsTitle": "Practice levels",
-      "notEnough": "Not open",
       "scoredHint": "Counts from {{min}} questions",
       "reviewOnlyHint": "Every new question at {{level}} is done for now, so this short set is review and does not count. New questions will be added for your next sets."
     },
     "tips": {
       "Grammar": "Read the whole sentence first: the subject and the time words often show which form is right.",
       "Vocabulary": "Guess the meaning from the sentence around the word before you look at the choices.",
-      "Reading": "For each answer, find the sentence in the passage that supports it.",
-      "home": "A short practice set on most days helps you remember more than one long one."
-    },
-    "subtitle": "Short grammar, vocabulary and reading practice from the school's question bank. Your answers shape your skill profile and what is suggested next.",
-    "card": {
-      "tag": "Question bank",
-      "title": "Self-study",
-      "description": "Practise grammar, vocabulary and reading, and review your mistakes."
+      "Reading": "For each answer, find the sentence in the passage that supports it."
     },
     "hub": {
-      "description": "Pick a skill and the first question opens right away.",
-      "suggested": "Suggested",
-      "continue": "Continue set",
-      "more": "History and more",
+      "more": "History",
       "mistakes": "Review {{count}} mistakes",
-      "measuredShort": "Assessed {{level}}",
       "minutesShort": "~{{count}} min",
       "progressCollecting": "{{answered}}/{{window}} Qs · {{level}}",
       "progressNeedCorrect": "{{correct}}/{{needed}} right · to {{next}}",
@@ -11292,12 +11273,9 @@
     },
     "starting": {
       "title": "Getting your {{skill}} set ready",
-      "hint": "Choosing questions at your level.",
-      "failedTitle": "The set did not start",
-      "retry": "Try again"
+      "hint": "Choosing questions at your level."
     },
     "backToHub": "Back to Learning Hub",
-    "backToSelfStudy": "Back to self-study",
     "backToSpeaking": "Back to speaking",
     "skills": {
       "Grammar": "Grammar",
@@ -11311,12 +11289,8 @@
       "Vocabulary": "Word meanings and how words are used.",
       "Reading": "One passage with its questions."
     },
-    "today": "Suggested today",
     "suggestTitle": "Practise {{skill}}",
     "suggestTitleDetail": "Practise {{skill}}: {{label}}",
-    "minutes": "About {{count}} minutes",
-    "start": "Start",
-    "continue": "Continue",
     "reasons": {
       "PlacementInProgress": "You have a placement test that is not finished.",
       "PlacementNeeded": "Take the placement test so that practice starts at your level.",
@@ -11338,29 +11312,17 @@
     "placement": {
       "title": "Take the placement test",
       "inProgressTitle": "Finish your placement test",
-      "ceilingTitle": "Retake placement to unlock higher levels",
-      "action": "Go to the test",
-      "link": "Go to the placement test"
+      "ceilingTitle": "Retake placement to unlock higher levels"
     },
-    "chooseTitle": "Choose a skill",
-    "level": "Level {{level}}",
     "practisingLevel": "Practising {{level}}",
-    "assessedAndPractising": "Assessed {{measured}} · Practising {{practice}}",
     "notEnough": "Not enough questions yet.",
-    "open": "In progress",
-    "mistakesTitle_one": "{{count}} speaking mistake to review",
-    "mistakesTitle_other": "{{count}} speaking mistakes to review",
-    "mistakesBody": "AI writes a short quiz from the mistakes noted while you practised speaking.",
     "reviewMistakes": "Review mistakes",
     "historyTitle": "Past practice",
     "historyEmpty": "Practice sets you finish show up here.",
     "historyScore": "{{correct}}/{{answered}} correct",
-    "historyShowAll": "Show all ({{count}} sets)",
     "historyShowFewer": "Show fewer",
     "notReadyTitle": "Self-study is not available yet",
     "notReadyBody": "The server cannot save practice sets yet. Please come back later.",
-    "nothingTitle": "Nothing to suggest yet",
-    "nothingBody": "There are not enough questions for a practice set yet.",
     "player": {
       "progress": "Question {{current}} of {{total}}",
       "focus": "Focus: {{label}}",
@@ -11393,7 +11355,6 @@
       "report": "Report this question",
       "reported": "You reported this question.",
       "resultScore": "You got {{correct}} of {{answered}} right",
-      "resultCounted": "Saved. A practice set counts toward your skill profile when you answer at least 3 questions you had not seen before.",
       "resultSkipped_one": "{{count}} question was left unanswered.",
       "resultSkipped_other": "{{count}} questions were left unanswered.",
       "closedTitle": "This practice set was closed",
@@ -11447,20 +11408,9 @@
     },
     "size": {
       "label": "Questions per set",
-      "shortLabel": "Questions:",
-      "hint": "Applies to Grammar and Vocabulary · Reading is always 1 passage.",
-      "option": "{{count}} questions",
-      "optionLabel": "{{count}} questions",
-      "readingMeta": "1 passage"
-    },
-    "combo": {
-      "title": "Grammar + Vocabulary combo",
-      "description": "2 sets back-to-back · {{count}} questions each.",
-      "action": "Start combo"
+      "optionLabel": "{{count}} questions"
     },
     "result": {
-      "summaryTitle": "Set summary",
-      "mistakesLabel": "Missed",
       "counted": "This set counts toward your practice level and your skill profile.",
       "countedLevelOnly": "This set counts toward your practice level. AI questions not yet reviewed stay out of your skill profile.",
       "notCounted": "This set does not count yet: it needs at least {{min}} new questions at your level and had {{scored}}.",

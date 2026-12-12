@@ -1,5 +1,12 @@
-import { Link, useNavigate } from "react-router-dom";
-import { ArrowRight, BookOpen, History, Layers, Loader2 } from "lucide-react";
+import { useNavigate } from "react-router-dom";
+import {
+  ArrowRight,
+  BookOpen,
+  History,
+  Layers,
+  Loader2,
+  RotateCcw,
+} from "lucide-react";
 import { computeLevelProgressVisual } from "@/features/student/self-study/levelProgressVisual";
 import { SELF_STUDY_SKILL_ICONS } from "@/features/student/self-study/components/PracticeStage";
 import {
@@ -48,66 +55,108 @@ const SKILL_PALETTE: Record<
 };
 
 export interface QuickSelfStudyStripProps {
+  /** Null while it loads, when loading failed, or when the server has no self-study yet (`status` says which). */
   overview: SelfStudyOverview | null;
+  status: "loading" | "error" | "notReady" | "ready";
+  onRetry: () => void;
   suggestedSkill: SelfStudySkill | null;
+  /** A skill an old link or the profile asked for (`?skill=`): its row is picked out. */
+  highlightSkill?: SelfStudySkill | null;
   sessionSize: SessionSize;
   onSessionSizeChange?: (size: SessionSize) => void;
   isStarting: boolean;
   startingSkill: string | null;
   onStartSkill: (input: StartSelfStudyInput) => void;
   onStartCombo?: () => void;
+  onOpenHistory: () => void;
 }
+
+/** The id of the strip's section, so the Hub can bring it into view. */
+export const SELF_STUDY_SECTION_ID = "hub-self-study";
 
 /**
  * Deep Skill Level-Up Studio (3 core written skills — Grammar, Vocabulary, Reading):
  * Surfaces truthful server-derived level-up progress (`computeLevelProgressVisual`),
  * distinguishes measured vs practice CEFR levels, and puts 1-tap question count,
- * mistake review, combo practice, and history right at the student's fingertips.
+ * mistake review, combo practice, and history right at the student's fingertips. It is the only place a self-study set is
+ * chosen.
  */
 export function QuickSelfStudyStrip({
   overview,
+  status,
+  onRetry,
   suggestedSkill,
+  highlightSkill = null,
   sessionSize,
   onSessionSizeChange,
   isStarting,
   startingSkill,
   onStartSkill,
   onStartCombo,
+  onOpenHistory,
 }: QuickSelfStudyStripProps) {
   const { t } = useTranslation();
   const navigate = useNavigate();
 
-  // Fallback for an older server without self-study session tables: single clean row to /student/self-study.
-  if (!overview) {
-    return (
-      <section aria-labelledby="hub-self-study-fallback">
-        <button
-          type="button"
-          onClick={() => navigate("/student/self-study")}
-          className="group flex w-full cursor-pointer items-center justify-between gap-4 rounded-2xl border border-line bg-surface px-4 py-3.5 text-left transition-colors hover:bg-surface-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+  if (!overview || status !== "ready") {
+    if (status === "loading")
+      return (
+        <section
+          id={SELF_STUDY_SECTION_ID}
+          data-hub-self-study="loading"
+          aria-busy="true"
+          aria-label={t("common:states.loadingContent")}
+          className="space-y-2.5"
         >
-          <div className="flex min-w-0 items-center gap-3.5">
-            <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-[var(--hub-teal-soft)] text-[var(--hub-teal-ink)]">
-              <BookOpen size={18} aria-hidden />
-            </span>
-            <div className="min-w-0">
-              <h3
-                id="hub-self-study-fallback"
-                className="text-sm font-bold text-ink"
-              >
-                {t("selfStudy:card.title")}
-              </h3>
-              <p className="mt-0.5 text-xs text-ink-muted">
-                {t("selfStudy:card.description")}
-              </p>
-            </div>
-          </div>
-          <ArrowRight
-            size={16}
-            className="shrink-0 text-ink-muted transition-transform group-hover:translate-x-0.5 group-hover:text-[var(--hub-brand-ink)]"
+          <div
             aria-hidden
+            className="h-4 w-40 animate-pulse rounded-md bg-surface-muted"
           />
-        </button>
+          <div
+            aria-hidden
+            className="h-40 w-full animate-pulse rounded-2xl bg-surface-muted"
+          />
+        </section>
+      );
+    // The server has no self-study yet, or the overview did not load: one quiet row, never a way to another page.
+    return (
+      <section
+        id={SELF_STUDY_SECTION_ID}
+        data-hub-self-study={status === "error" ? "error" : "not-ready"}
+        aria-labelledby="hub-self-study-unavailable"
+        role={status === "error" ? "alert" : undefined}
+        className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-surface px-4 py-3.5"
+      >
+        <div className="flex min-w-0 items-center gap-3.5">
+          <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-[var(--hub-teal-soft)] text-[var(--hub-teal-ink)]">
+            <BookOpen size={18} aria-hidden />
+          </span>
+          <div className="min-w-0">
+            <h3
+              id="hub-self-study-unavailable"
+              className="text-sm font-bold text-ink"
+            >
+              {status === "error"
+                ? t("common:states.loadFailed")
+                : t("selfStudy:notReadyTitle")}
+            </h3>
+            {status !== "error" && (
+              <p className="mt-0.5 text-xs text-ink-muted">
+                {t("selfStudy:notReadyBody")}
+              </p>
+            )}
+          </div>
+        </div>
+        {status === "error" && (
+          <button
+            type="button"
+            onClick={onRetry}
+            className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-semibold text-[var(--hub-brand-ink)] transition-opacity hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <RotateCcw size={13} aria-hidden />
+            <span>{t("common:actions.retry")}</span>
+          </button>
+        )}
       </section>
     );
   }
@@ -119,6 +168,7 @@ export function QuickSelfStudyStrip({
 
   return (
     <section
+      id={SELF_STUDY_SECTION_ID}
       data-hub-self-study="ready"
       aria-labelledby="hub-self-study-title"
       className="space-y-2.5"
@@ -163,14 +213,16 @@ export function QuickSelfStudyStrip({
             </div>
           )}
 
-          <Link
-            to="/student/self-study"
+          <button
+            type="button"
             data-hub-self-study-more
-            className="inline-flex items-center gap-1 text-xs font-semibold text-ink-muted transition-colors hover:text-[var(--hub-brand-ink)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            aria-haspopup="dialog"
+            onClick={onOpenHistory}
+            className="inline-flex cursor-pointer items-center gap-1 text-xs font-semibold text-ink-muted transition-colors hover:text-[var(--hub-brand-ink)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <History size={12} aria-hidden />
             <span>{t("selfStudy:hub.more")}</span>
-          </Link>
+          </button>
         </div>
       </div>
 
@@ -180,6 +232,7 @@ export function QuickSelfStudyStrip({
           const Icon = SELF_STUDY_SKILL_ICONS[state.skill];
           const palette = SKILL_PALETTE[state.skill];
           const suggested = suggestedSkill === state.skill;
+          const highlighted = highlightSkill === state.skill;
           const waiting = startingSkill === state.skill;
           const progressVisual =
             state.available && state.levelProgress
@@ -220,6 +273,7 @@ export function QuickSelfStudyStrip({
               type="button"
               data-hub-skill={state.skill}
               data-suggested={suggested || undefined}
+              data-preselected={highlighted || undefined}
               disabled={!state.available || isStarting}
               onClick={() =>
                 state.openSessionId
@@ -228,7 +282,11 @@ export function QuickSelfStudyStrip({
                     )
                   : onStartSkill({ skill: state.skill })
               }
-              className="group flex w-full cursor-pointer flex-col gap-2.5 px-4 py-3.5 text-left transition-colors hover:bg-surface-muted/55 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:cursor-default disabled:opacity-55 disabled:hover:bg-transparent sm:flex-row sm:items-center sm:gap-4"
+              className={cn(
+                "group flex w-full cursor-pointer flex-col gap-2.5 px-4 py-3.5 text-left transition-colors hover:bg-surface-muted/55 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:cursor-default disabled:opacity-55 disabled:hover:bg-transparent sm:flex-row sm:items-center sm:gap-4",
+                highlighted &&
+                  "bg-[var(--hub-brand-soft)] ring-2 ring-inset ring-[var(--hub-brand)]",
+              )}
             >
               {/* Left: Icon + Skill Name & Inline Level */}
               <div className="flex min-w-0 items-center gap-3 sm:w-44 sm:shrink-0">

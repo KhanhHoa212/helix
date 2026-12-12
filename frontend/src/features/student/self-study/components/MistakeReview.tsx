@@ -44,6 +44,10 @@ export function MistakeReview({
 }: MistakeReviewProps) {
   const { t } = useTranslation();
   const workout = useMistakeWorkout(fromSessionId, topic);
+  // A review opened from a speaking session goes back to it; any other goes back to the Learning Hub.
+  const exitLabel = t(
+    fromSessionId ? "selfStudy:backToSpeaking" : "selfStudy:backToHub",
+  );
 
   return (
     <div className="space-y-5">
@@ -88,7 +92,7 @@ export function MistakeReview({
           description={t("selfStudy:review.emptyBody")}
           action={
             <Button variant="outline" onClick={onExit}>
-              {t("selfStudy:backToSelfStudy")}
+              {exitLabel}
             </Button>
           }
         />
@@ -100,6 +104,7 @@ export function MistakeReview({
           workoutToken={workout.workoutToken}
           onNewSet={workout.askForNewSet}
           onExit={onExit}
+          exitLabel={exitLabel}
         />
       )}
     </div>
@@ -111,11 +116,13 @@ function ReviewSet({
   workoutToken,
   onNewSet,
   onExit,
+  exitLabel,
 }: {
   questions: AiWorkoutQuestion[];
   workoutToken: string | null;
   onNewSet: () => void;
   onExit: () => void;
+  exitLabel: string;
 }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
@@ -226,7 +233,7 @@ function ReviewSet({
             {t("selfStudy:review.lookAgain")}
           </Button>
           <Button variant="ghost" onClick={onExit}>
-            {t("selfStudy:backToSelfStudy")}
+            {exitLabel}
           </Button>
         </div>
       </div>

@@ -83,42 +83,105 @@ public static class WeakTopicReader
             .Where(m => m.StudentId == studentId)
             .Select(m => m.LearningMemoryJson)
             .FirstOrDefaultAsync(ct);
-        var since = now.AddDays(-AnswerDays);
-        var results = new List<TopicResult>();
-
-        if (await db.HasSelfStudySchemaAsync(ct))
-        {
-            // The weak-point rule of self-study: approved questions only, an unreviewed AI question may be wrong.
-            var answers = await db.SelfStudyItems.AsNoTracking()
-                .Where(i => i.Session.StudentId == studentId && i.AnsweredAt >= since &&
-                            i.Source == SelfStudySources.Approved && i.DetailLabel != null)
-                .Select(i => new { i.Session.Skill, i.DetailLabel, i.IsCorrect, i.AnsweredAt })
-                .ToListAsync(ct);
-            results.AddRange(answers
-                .Select(a => Result(EvidenceSources.SelfStudy, a.Skill, a.DetailLabel, a.IsCorrect == true, a.AnsweredAt!.Value))
-                .OfType<TopicResult>());
-        }
-
-        if (await db.HasCatalogAuthoringSchemaAsync(ct))
-            results.AddRange(await LatestPlacementAsync(db, studentId, ct));
-
-        if (await db.HasLearningLedgerSchemaAsync(ct))
-        {
-            var rows = await db.LearningEvidenceLedger.AsNoTracking()
-                // The topic rows of the mistake reviews (LearningEvidence.IsTopicDetail).
-                .Where(e => e.StudentId == studentId && e.Source == EvidenceSources.Workout && e.DetailTag != null
-                            && e.Finality == nameof(EvidenceFinality.Engagement) && e.OccurredAt >= since)
-                .Select(e => new { e.DetailTag, e.DetailJson, e.OccurredAt })
-                .ToListAsync(ct);
-            results.AddRange(rows
-                .Select(r => Counts(r.DetailJson) is { } counts
-                    ? new TopicResult(EvidenceSources.Workout, r.DetailTag!, counts.Answered, counts.Correct, r.OccurredAt)
-                    : null)
-                .OfType<TopicResult>());
-        }
-
-        return Build(AiPracticeJson.Memory(memoryJson).RecordedMistakes, results, now);
+        var latest = await db.HasCatalogAuthoringSchemaAsync(ct) ? await LatestPlacementAsync(db, studentId, ct) : null;
+        var skillOfArea = latest is null
+            ? new Dictionary<int, string?>()
+            : SkillOfAreas((await db.SkillAreas.AsNoTracking().Select(a => new { a.Id, a.Name }).ToListAsync(ct)).Select(a => (a.Id, a.Name)));
+        var answers = await AnswersAsync(db, studentId, now, latest, skillOfArea, ct);
+        return Build(AiPracticeJson.Memory(memoryJson).RecordedMistakes, answers.Results, now);
     }
+
+    /// <summary>The answers behind the topics: the self-study weak points' own answers, and every topic result with them.</summary>
+    public sealed record TopicAnswerRead(List<SelfStudyHistory.DetailAnswer> SelfStudy, List<TopicResult> Results);
+
+    /// <summary>
+    /// Everything the topics need beyond the student's own row, in one statement (UNION ALL), because round trips are the slow part of
+    /// the screens that read it: the mistake reviews' topic rows of the last <see cref="AnswerDays"/> days
+    /// (<see cref="LearningEvidence.IsTopicDetail"/>), the self-study answers on knowledge points (the weak-point rule of self-study:
+    /// approved questions only, an unreviewed AI question may be wrong; the same rows as
+    /// <see cref="SelfStudyHistory.DetailAnswersAsync"/>, which the caller gets back for the weak points) and the labelled answers of the
+    /// newest graded placement test, read like the proficiency evidence reads them. A part whose tables are not there yet is left out.
+    /// </summary>
+    /// <remarks>
+    /// Each column of a set operation takes its database type from the parts that have it, so the ledger part comes first: its JSON column
+    /// has no counterpart, and the null in the others takes its type from it.
+    /// </remarks>
+    public static async Task<TopicAnswerRead> AnswersAsync(IApplicationDbContext db, long studentId, DateTimeOffset now,
+        GradedPlacement? graded, IReadOnlyDictionary<int, string?> skillOfArea, CancellationToken ct)
+    {
+        var since = now.AddDays(-AnswerDays);
+        var attemptId = graded?.AttemptId ?? 0;
+        // Each part is built only when it is used: a table that is not there yet is not touched.
+        var reviews = () => db.LearningEvidenceLedger.AsNoTracking()
+            .Where(e => e.StudentId == studentId && e.Source == EvidenceSources.Workout && e.DetailTag != null
+                        && e.Finality == nameof(EvidenceFinality.Engagement) && e.OccurredAt >= since)
+            .Select(e => new
+            {
+                Source = EvidenceSources.Workout, Skill = (string?)e.Skill, Topic = e.DetailTag, Json = (string?)e.DetailJson, LabelKey = (string?)null,
+                Label = (string?)null, AreaId = (int?)null, IsCorrect = (bool?)null, At = (DateTimeOffset?)e.OccurredAt,
+            });
+        var selfStudy = () => db.SelfStudyItems.AsNoTracking()
+            .Where(i => i.Session.StudentId == studentId && i.AnsweredAt >= since &&
+                        i.Source == SelfStudySources.Approved && i.DetailLabelKey != null)
+            .Select(i => new
+            {
+                Source = EvidenceSources.SelfStudy, Skill = (string?)i.Session.Skill, Topic = (string?)null, Json = (string?)null,
+                LabelKey = i.DetailLabelKey, Label = i.DetailLabel, AreaId = (int?)null, IsCorrect = i.IsCorrect, At = i.AnsweredAt,
+            });
+        var placement = () =>
+            from block in db.DeliveryBlocks.AsNoTracking()
+            join item in db.DeliveryItems.AsNoTracking() on block.Id equals item.BlockId
+            join response in db.DeliveryResponses.AsNoTracking() on item.Id equals response.DeliveryItemId
+            join evaluation in db.ResponseEvaluations.AsNoTracking() on response.Id equals evaluation.ResponseId
+            join question in db.QuestionContentVersions.AsNoTracking() on item.QuestionVersionId equals question.Id
+            join label in db.QuestionDetailLabels.AsNoTracking() on question.QuestionId equals label.QuestionId
+            where block.AssessmentAttemptId == attemptId && evaluation.IsCurrent && evaluation.State == "Published"
+            select new
+            {
+                Source = EvidenceSources.Placement, Skill = (string?)null, Topic = (string?)null, Json = (string?)null,
+                LabelKey = (string?)null, Label = (string?)label.Label, AreaId = (int?)question.SkillAreaId,
+                IsCorrect = (bool?)(item.MaxPointsSnapshot > 0 && evaluation.EarnedPoints >= item.MaxPointsSnapshot),
+                At = (DateTimeOffset?)null,
+            };
+
+        var parts = new[]
+            {
+                (Use: await db.HasLearningLedgerSchemaAsync(ct), Query: reviews),
+                (Use: await db.HasSelfStudySchemaAsync(ct), Query: selfStudy),
+                (Use: graded is not null && await db.HasCatalogAuthoringSchemaAsync(ct), Query: placement),
+            }
+            .Where(part => part.Use)
+            .Select(part => part.Query())
+            .ToList();
+        if (parts.Count == 0) return new TopicAnswerRead([], []);
+        var rows = await parts.Skip(1).Aggregate(parts[0], (all, next) => all.Concat(next)).ToListAsync(ct);
+
+        var answers = rows.Where(r => r.Source == EvidenceSources.SelfStudy)
+            .Select(r => new SelfStudyHistory.DetailAnswer(r.Skill!, r.LabelKey, r.Label, r.IsCorrect, r.At))
+            .ToList();
+        var results = new List<TopicResult>();
+        foreach (var row in rows)
+        {
+            var result = row.Source switch
+            {
+                EvidenceSources.Workout => Counts(row.Json) is { } counts && row.At is { } reviewedAt
+                    ? new TopicResult(EvidenceSources.Workout, row.Topic!, counts.Answered, counts.Correct, reviewedAt)
+                    : null,
+                EvidenceSources.SelfStudy => row.At is { } answeredAt
+                    ? Result(EvidenceSources.SelfStudy, row.Skill, row.Label, row.IsCorrect == true, answeredAt)
+                    : null,
+                // A skill area that splits into two skills ("Grammar & Vocabulary") names no single skill to read its label under.
+                _ => Result(EvidenceSources.Placement, row.AreaId is { } area ? skillOfArea.GetValueOrDefault(area) : null, row.Label,
+                    row.IsCorrect == true, graded!.At),
+            };
+            if (result is not null) results.Add(result);
+        }
+        return new TopicAnswerRead(answers, results);
+    }
+
+    /// <summary>The single skill each skill area stands for; null for an area that splits into two ("Grammar &amp; Vocabulary").</summary>
+    public static Dictionary<int, string?> SkillOfAreas(IEnumerable<(int Id, string Name)> areas) =>
+        areas.ToDictionary(a => a.Id, a => CompanionSkills.FromSkillArea(a.Name) is [var only] ? only.Skill : null);
 
     /// <summary>The topics the evidence names, those that need review first, then by priority.</summary>
     internal static List<WeakTopic> Build(IEnumerable<AiRecordedMistakeItem?> mistakes, IEnumerable<TopicResult> results, DateTimeOffset now)
@@ -167,38 +230,17 @@ public static class WeakTopicReader
             .ToList();
     }
 
-    /// <summary>The answers of the newest graded placement test that carry a label, read like the proficiency evidence reads them.</summary>
-    private static async Task<List<TopicResult>> LatestPlacementAsync(IApplicationDbContext db, long studentId, CancellationToken ct)
-    {
-        var latest = await (from estimate in db.ResultEstimates.AsNoTracking()
-                join attempt in db.AssessmentAttempts.AsNoTracking() on estimate.AttemptId equals attempt.Id
-                where attempt.StudentId == studentId && estimate.IsCurrent && attempt.Status == AttemptStatus.Graded &&
-                      AdaptivePlacementPolicy.SupportedAlgorithms.Contains(estimate.MethodVersion)
-                orderby estimate.CreatedAt descending, estimate.Id descending
-                select new { estimate.AttemptId, estimate.CreatedAt })
-            .FirstOrDefaultAsync(ct);
-        if (latest is null) return [];
+    /// <summary>The newest graded placement test, whose labelled answers <see cref="AnswersAsync"/> reads.</summary>
+    public sealed record GradedPlacement(long AttemptId, DateTimeOffset At);
 
-        var answers = await (from block in db.DeliveryBlocks.AsNoTracking()
-                join item in db.DeliveryItems.AsNoTracking() on block.Id equals item.BlockId
-                join response in db.DeliveryResponses.AsNoTracking() on item.Id equals response.DeliveryItemId
-                join evaluation in db.ResponseEvaluations.AsNoTracking() on response.Id equals evaluation.ResponseId
-                join question in db.QuestionContentVersions.AsNoTracking() on item.QuestionVersionId equals question.Id
-                join label in db.QuestionDetailLabels.AsNoTracking() on question.QuestionId equals label.QuestionId
-                where block.AssessmentAttemptId == latest.AttemptId && evaluation.IsCurrent && evaluation.State == "Published"
-                select new { question.SkillAreaId, label.Label, evaluation.EarnedPoints, item.MaxPointsSnapshot })
-            .ToListAsync(ct);
-        if (answers.Count == 0) return [];
-
-        // A skill area that splits into two skills ("Grammar & Vocabulary") names no single skill to read its label under.
-        var skillOf = (await db.SkillAreas.AsNoTracking().Select(a => new { a.Id, a.Name }).ToListAsync(ct))
-            .ToDictionary(a => a.Id, a => CompanionSkills.FromSkillArea(a.Name) is [var only] ? only.Skill : null);
-        return answers
-            .Select(a => Result(EvidenceSources.Placement, skillOf.GetValueOrDefault(a.SkillAreaId), a.Label,
-                a.MaxPointsSnapshot > 0 && a.EarnedPoints >= a.MaxPointsSnapshot, latest.CreatedAt))
-            .OfType<TopicResult>()
-            .ToList();
-    }
+    private static Task<GradedPlacement?> LatestPlacementAsync(IApplicationDbContext db, long studentId, CancellationToken ct) =>
+        (from estimate in db.ResultEstimates.AsNoTracking()
+         join attempt in db.AssessmentAttempts.AsNoTracking() on estimate.AttemptId equals attempt.Id
+         where attempt.StudentId == studentId && estimate.IsCurrent && attempt.Status == AttemptStatus.Graded &&
+               AdaptivePlacementPolicy.SupportedAlgorithms.Contains(estimate.MethodVersion)
+         orderby estimate.CreatedAt descending, estimate.Id descending
+         select new GradedPlacement(estimate.AttemptId, estimate.CreatedAt))
+        .FirstOrDefaultAsync(ct);
 
     private static TopicResult? Result(string source, string? skill, string? label, bool correct, DateTimeOffset at) =>
         LearningTopics.Of(skill, label) is { } topic ? new TopicResult(source, topic, 1, correct ? 1 : 0, at) : null;

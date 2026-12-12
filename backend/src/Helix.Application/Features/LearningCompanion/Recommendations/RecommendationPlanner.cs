@@ -42,6 +42,10 @@ public static class RecommendationPlanner
             Add(new Recommendation(RecommendationKind.Placement, RecommendationReason.PracticeCeilingReached, null, ceilingSkill,
                 rules.PlacementMinutes));
 
+        // 2c. A topic that keeps going wrong (plan 3.7): the one that asks for practice most, among those that need review.
+        if (Review(input, rules) is { } review)
+            Add(review);
+
         // 3. The weakest skill, among those known well enough to rank, unless it is already solid.
         //    When skills have measured CEFR levels, never call a higher-level skill "weakest" ahead of a strictly lower-level skill.
         var lowestMeasuredRank = practicePool
@@ -106,6 +110,36 @@ public static class RecommendationPlanner
         }
 
         return items.Take(rules.MaxItems).ToList();
+    }
+
+    /// <summary>
+    /// The review of the topic with the highest priority among those that need review. An "other" topic names no point to practise and
+    /// a sound belongs to the spoken Fix it drill, so neither is offered. A topic with open speaking mistakes opens the mistake review;
+    /// one weak only in questions opens a self-study set of its skill, so only when self-study can serve that skill.
+    /// </summary>
+    private static Recommendation? Review(RecommendationInput input, RecommendationPolicy rules)
+    {
+        foreach (var weak in input.WeakTopics
+                     .Where(t => t.NeedsReview)
+                     .OrderByDescending(t => t.Priority)
+                     .ThenBy(t => t.Topic.Code, StringComparer.Ordinal))
+        {
+            var topic = weak.Topic;
+            if (!LearningTopics.IsSpecific(topic.Code) || topic.Skill == CompanionSkills.Pronunciation) continue;
+            var opens = weak.Speaking.Times > 0 ? ReviewTargets.MistakeReview
+                : input.StudiableSkills.Contains(topic.Skill) ? ReviewTargets.SelfStudy
+                : null;
+            if (opens is null) continue;
+
+            DateTimeOffset?[] dates = [weak.Speaking.LastAt, weak.SelfStudy.LastAt, weak.Placement.LastAt, weak.Workout.LastAt];
+            return new Recommendation(RecommendationKind.Review, RecommendationReason.RecurringMistake, topic.Skill, topic.Code,
+                rules.ReviewMinutes)
+            {
+                Topic = new RecommendationTopic(topic.Code, topic.NameEn, topic.NameVi, weak.Speaking.RecentTimes, weak.Answered,
+                    weak.Answered - weak.Correct, dates.Max(), opens),
+            };
+        }
+        return null;
     }
 
     private static Recommendation Placement(RecommendationReason reason, RecommendationPolicy rules) =>

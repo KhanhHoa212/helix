@@ -4,6 +4,7 @@ namespace Helix.Application.Contracts.Services;
 /// What the writer is told. Never a name, a goal, a student's answers or a placement question: only the skill, the level,
 /// knowledge-point names from the self-study bank and self-study questions it must not repeat.
 /// </summary>
+/// <param name="Labels">The only labels the writer may use: the bank's, then the general label of each topic.</param>
 public sealed record SelfStudyWriteRequest(
     string Skill,
     string Level,

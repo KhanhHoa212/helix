@@ -194,16 +194,53 @@ public class SubmitWorkoutResultsCommandTests
                 ("q-m1", "A"), ("q-m2", "B"), ("q-m3", "A"), ("q-v1", "A"), ("q-s1", "A"), ("general-5", "B")),
             CancellationToken.None);
 
-        Assert.Equal(2, ledger.Count);
-        var grammar = Assert.Single(ledger, row => row.Skill == CompanionSkills.Grammar);
+        var skillRows = ledger.Where(row => row.DetailTag is null).ToList();
+        Assert.Equal(2, skillRows.Count);
+        var grammar = Assert.Single(skillRows, row => row.Skill == CompanionSkills.Grammar);
         Assert.Equal((EvidenceSources.Workout, "workout:set-1", "workout:set-1:Grammar"), (grammar.Source, grammar.SourceRef, grammar.IdempotencyKey));
         Assert.Equal(("Provisional", 0.6667m, 0.4m), (grammar.Finality, grammar.ScoreRatio!.Value, grammar.Weight));
         Assert.Equal(StudentId, grammar.StudentId);
         // One answer is too few to score a skill: the row only shows the student practised it.
-        var vocabulary = Assert.Single(ledger, row => row.Skill == CompanionSkills.Vocabulary);
+        var vocabulary = Assert.Single(skillRows, row => row.Skill == CompanionSkills.Vocabulary);
         Assert.Equal(("Engagement", (decimal?)null, 0m), (vocabulary.Finality, vocabulary.ScoreRatio, vocabulary.Weight));
         Assert.Contains("\"answered\":1", vocabulary.DetailJson);
-        Assert.Contains("\"ledgerRows\":2", memory.SkillMasteryJson);
+        // Plus one unscored row per topic (past-simple, the two tags with no topic of their own, the word mistake).
+        Assert.Contains("\"ledgerRows\":5", memory.SkillMasteryJson);
+        Assert.Equal(0.6667m, LearningStateReader.Read(memory.SkillMasteryJson)!.Skills.Single(s => s.Skill == CompanionSkills.Grammar).Score);
+    }
+
+    // The topics of the set go to the ledger too (plan 3.3), as rows that score nothing: the skill rows above keep the set's weight, and a
+    // topic with only one or two questions still counts for the topic.
+    [Fact]
+    public async Task Handle_GradedSet_AlsoWritesAnUnscoredRowPerTopic()
+    {
+        static AiRecordedMistakeItem OfTopic(AiRecordedMistakeItem mistake, string topic)
+        {
+            mistake.TopicCode = topic;
+            return mistake;
+        }
+        var (handler, _, ledger) = Create(
+            OfTopic(OneCorrectAway("m1", tag: "any"), "grammar.past"), OfTopic(OneCorrectAway("m2", tag: "any"), "grammar.past"),
+            OneCorrectAway("m3", tag: "plural-noun"), // recorded before topics: its rule tag decides
+            OfTopic(OneCorrectAway("v1", "Vocabulary", "any"), "vocab.collocations"), OneCorrectAway("s1", "Pronunciation", "pronunciation:/z/"));
+
+        await handler.Handle(
+            Answer(Token(mistakeIds: ["m1", "m2", "m3", "v1", "s1"]), ("q-m1", "A"), ("q-m2", "B"), ("q-m3", "A"), ("q-v1", "A"), ("q-s1", "A")),
+            CancellationToken.None);
+
+        var topics = ledger.Where(row => row.DetailTag is not null).OrderBy(row => row.DetailTag, StringComparer.Ordinal).ToList();
+        Assert.Equal(
+            [
+                ("grammar.nouns-articles", CompanionSkills.Grammar, "workout:set-1:grammar.nouns-articles", "workout:set-1:topic:grammar.nouns-articles"),
+                ("grammar.past", CompanionSkills.Grammar, "workout:set-1:grammar.past", "workout:set-1:topic:grammar.past"),
+                ("vocab.collocations", CompanionSkills.Vocabulary, "workout:set-1:vocab.collocations", "workout:set-1:topic:vocab.collocations"),
+            ],
+            topics.Select(row => (row.DetailTag!, row.Skill, row.SourceRef, row.IdempotencyKey)));
+        Assert.All(topics, row => Assert.Equal((EvidenceSources.Workout, "Engagement", (decimal?)null, 0m),
+            (row.Source, row.Finality, row.ScoreRatio, row.Weight)));
+        var past = topics.Single(row => row.DetailTag == "grammar.past");
+        Assert.Contains("\"answered\":2", past.DetailJson);
+        Assert.Contains("\"correct\":1", past.DetailJson);
     }
 
     [Fact]
@@ -215,8 +252,9 @@ public class SubmitWorkoutResultsCommandTests
         await handler.Handle(Answer(token, ("q-m1", "A"), ("q-m2", "A"), ("q-m3", "A")), CancellationToken.None);
         await handler.Handle(Answer(token, ("q-m1", "B"), ("q-m2", "B"), ("q-m3", "B")), CancellationToken.None);
 
-        var row = Assert.Single(ledger);
+        var row = Assert.Single(ledger, row => row.DetailTag is null);
         Assert.Equal(1m, row.ScoreRatio);
+        Assert.Equal(3, ledger.Count); // and its two topic rows, once
     }
 
     [Fact]

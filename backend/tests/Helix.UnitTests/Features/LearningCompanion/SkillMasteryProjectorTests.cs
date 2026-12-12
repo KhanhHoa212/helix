@@ -330,4 +330,30 @@ public class SkillMasteryProjectorTests
         Assert.Equal(0.5m, skill.Score);
         Assert.Equal(1, skill.EvidenceCount);
     }
+
+    // A mistake review writes its scored skill row and, beside it, one unscored row per topic it touched (slice 2.4). The topic rows only
+    // detail the review: one review is one piece of evidence, however many topics it touched.
+    [Fact]
+    public void Project_TheTopicRowsOfAReview_AreNotCountedAsEvidenceOfTheirOwn()
+    {
+        var skill = Skill(CompanionSkills.Grammar,
+            Row(CompanionSkills.Grammar, 0.6m, source: EvidenceSources.Workout, sourceRef: "workout:w1"),
+            new LearningEvidence(EvidenceSources.Workout, "workout:w1:grammar.past", CompanionSkills.Grammar, "grammar.past", null,
+                EvidenceFinality.Engagement, 0m, null, Now),
+            new LearningEvidence(EvidenceSources.Workout, "workout:w1:grammar.present", CompanionSkills.Grammar, "grammar.present", null,
+                EvidenceFinality.Engagement, 0m, null, Now));
+
+        Assert.Equal((1, 0.6m), (skill.EvidenceCount, skill.Score));
+    }
+
+    // A Fix it drill of a sound names the sound too, but it is an activity of its own.
+    [Fact]
+    public void Project_AFixItRowThatNamesASound_StillCounts()
+    {
+        var skill = Skill(CompanionSkills.Pronunciation,
+            new LearningEvidence(EvidenceSources.FixIt, "fixit:th:1", CompanionSkills.Pronunciation, "sound./θ/", 1m,
+                EvidenceFinality.Provisional, 0.4m, null, Now));
+
+        Assert.Equal(1, skill.EvidenceCount);
+    }
 }

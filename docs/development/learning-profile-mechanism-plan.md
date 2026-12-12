@@ -1,7 +1,7 @@
 # Cơ chế Hồ sơ năng lực: hiện trạng, chỗ hở và đề xuất hoàn chỉnh
 
-> Trạng thái (2026-12-11): **đã chốt theo đề xuất; GĐ1 (lát 1.1 đến 1.6) đã làm xong và commit ngày 2026-12-12 (`f2db8d8c`, `1b23b160`), chưa push; GĐ2 trở đi chưa triển khai.** Bạn đã đồng ý cả 9 quyết định ở mục 6 cùng ngày; D6 chốt danh sách chủ điểm sau khi đếm nhãn thật trên DB chung (mục 6.1). Làm phần này trước khi hoàn thiện giao diện Learning Hub.
-> Đọc từ code của nhánh `feature/de180869/personalised-learning` tại `54c11949` (cộng bản sửa Gemini 3 `thinkingLevel` chưa commit).
+> Trạng thái (2026-12-11): **đã chốt theo đề xuất; GĐ1 (lát 1.1 đến 1.6) đã làm xong và commit ngày 2026-12-12 (`f2db8d8c`, `1b23b160`), chưa push; GĐ2 (lát 2.1 đến 2.4) và các chỗ sửa sau rà soát đã làm xong ngày 2026-12-12, chưa commit; GĐ3 trở đi chưa triển khai.** Bạn đã đồng ý cả 9 quyết định ở mục 6 cùng ngày; D6 chốt danh sách chủ điểm sau khi đếm nhãn thật trên DB chung (mục 6.1). Làm phần này trước khi hoàn thiện giao diện Learning Hub.
+> Đọc từ code của nhánh `feature/de180869/personalised-learning` tại `54c11949`, cộng bản sửa Gemini 3 `thinkingLevel` (nay đã commit trong `f2db8d8c`).
 > Chưa đọc dữ liệu thật trên DB chung. Mọi trọng số và ngưỡng mới trong tài liệu là đề xuất, chưa hiệu chỉnh bằng dữ liệu.
 >
 > Liên quan: [learning-companion-plan.md](learning-companion-plan.md) (thiết kế sổ bằng chứng gốc),
@@ -217,7 +217,8 @@ Hàm làm ba việc theo thứ tự:
 
 - Thêm vào `AiRecordedMistakeItem`: `TopicCode`, `OccurrenceCount`, `FirstSeenAt`, `LastSeenAt`, và tối đa 3 câu ví dụ.
 - Gặp lại một chủ điểm chưa thuộc: tăng `OccurrenceCount`, cập nhật `LastSeenAt`, thêm câu ví dụ.
-- Gặp lại một chủ điểm đã thuộc: **mở lại** lỗi đó (về `Reviewing`, tăng số lần) thay vì tạo mục mới.
+- Gặp lại một chủ điểm đã thuộc: **mở lại** lỗi đó (về `Reviewing`) thay vì tạo mục mới, và đếm lại số lần từ 1: đã thuộc nghĩa là
+  các lần cũ đã khép lại (chốt 2026-12-12).
 - `ActiveWeaknesses` **không lưu riêng nữa**, mà tính từ các lỗi chưa thuộc (12 lỗi có ưu tiên cao nhất). Dòng chữ tự do của từng lượt nói
   chuyển thành lỗi có chủ điểm, hoặc bỏ (phần của Đại).
 - Lỗi đã thuộc quá 90 ngày thì dọn khỏi JSON cho gọn. Lịch sử vẫn nằm trong sổ.
@@ -347,14 +348,55 @@ Mỗi giai đoạn tách commit theo lát và có test riêng. Chỉ commit khi 
 toàn bộ ngữ cảnh AI khi học sinh đã có trạng thái kỹ năng (prompt chỉ cần mức từng kỹ năng, bớt khoảng 5 lần đi về DB), và rút gọn đầu ra
 (bỏ thẻ quy tắc, câu hỏi, lựa chọn và lời giải thích ngắn): đo trực tiếp 3 lần mỗi bản, đầu ra giảm 27%, Gemini nhanh hơn khoảng 0,8 s.
 
+**Kiểm chứng GĐ1 (2026-12-12):** `Helix.LearningAcceptance --verify` có thêm hai học sinh cho GĐ1 (`review`, `listen`, xem mục 7)
+và qua toàn bộ trên một PostgreSQL 16 tạm, không đụng DB chung. Trên bản đã commit: `test:learning-hub` qua; `test:proficiency` và
+`test:learning:live` hỏng vì kịch bản viết trước đợt đổi giao diện ngày 2026-12-08 (nút `outline` nay dùng `bg-surface` chứ không còn
+`bg-white`; Hub mới không còn câu `takeTestPrompt` và nút "Start" của kế hoạch), không do GĐ1.
+
 **GĐ2. Chủ điểm chung** (không migration)
 
 | Lát | Việc | Người làm |
 |---|---|---|
-| 2.1 | `LearningTopics`, ánh xạ 461 nhãn ngân hàng (bạn duyệt) và nhãn Gemini cũ | Bạn |
-| 2.2 | Prompt rút lỗi chọn mã chủ điểm | Đại |
-| 2.3 | Trường mới cho lỗi đã ghi, mở lại lỗi đã thuộc, `ActiveWeaknesses` tính từ lỗi | Đại và bạn |
-| 2.4 | `WeakTopicReader`; dòng `Workout` có `DetailTag` | Bạn |
+| 2.1 | `LearningTopics`, ánh xạ 461 nhãn ngân hàng (bạn duyệt) và nhãn Gemini cũ. **Đã làm 2026-12-12:** `LearningTopics` giữ 38 chủ điểm cố định (thêm `vocab.other`, `reading.other` cho nhãn mới), mỗi âm là một chủ điểm (`sound./θ/`; âm đọc không ra thì `sound.other`). `Of(kỹ năng, nhãn)` nhận nhãn ngân hàng hoặc key của nó, tag Gemini cũ, tag âm, hoặc chính mã chủ điểm; `Find(mã)` trả tên tiếng Việt và tiếng Anh. Bảng `LearningTopicLabels` xếp đủ 461 nhãn và 63 tag Gemini cũ, bạn đã duyệt theo `learning-topics-mapping.md`. Test phủ mọi nhãn có trên DB chung ngày 2026-12-12 (đọc trong một phiên `READ ONLY`): chỉ nhãn chung "Grammar" và tag `verb-tense-usage` vào "khác". Nhãn mới không có trong bảng thì xếp theo từ khóa (xem ghi chú GĐ2) | Bạn |
+| 2.2 | Prompt rút lỗi chọn mã chủ điểm. **Đã làm 2026-12-12 (bạn làm thay Đại):** prompt tóm tắt buổi nói kèm danh sách chủ điểm Ngữ pháp và Từ vựng (`TOPICS`, sinh từ `LearningTopics`), schema buộc `topicCode` là một mã trong danh sách. Server vẫn kiểm lại (`MistakeTopic.Of`): mã không thuộc Ngữ pháp hay Từ vựng thì xếp theo tag quy tắc qua bảng 2.1, không ra thì vào `grammar.other` hoặc `vocab.other`. Lỗi Phát âm luôn theo âm (`sound./θ/`) | Đại |
+| 2.3 | Trường mới cho lỗi đã ghi, mở lại lỗi đã thuộc, `ActiveWeaknesses` tính từ lỗi. **Đã làm 2026-12-12:** `AiRecordedMistakeItem` thêm `TopicCode`, `OccurrenceCount`, `FirstSeenAt`, `LastSeenAt` và `Examples` (tối đa 3 câu, câu mới nhất trước). Mỗi chủ điểm giữ một lỗi: gặp lại thì tăng số lần và thêm câu ví dụ; gặp lại lỗi đã thuộc thì mở lại (`Reviewing`, chuỗi đúng về 0, số lần đếm lại từ 1); lỗi ghi trước khi có chủ điểm được xếp theo tag cũ rồi gộp vào. `ActiveWeaknesses` không lưu nữa: `MistakeMastery.ActiveWeaknesses` tính lúc đọc từ lỗi chưa thuộc (ưu tiên = số lần × 0,5^(ngày từ lần gần nhất / 21), lấy 12), vẫn dạng "tag: giải thích" cho Hub; danh sách cũ trong JSON bị bỏ qua. Lượt nói thôi ghi dòng chữ tự do (bỏ `detectedWeaknessToTrack` khỏi schema). Lỗi đã thuộc quá 90 ngày được dọn khỏi JSON | Đại và bạn |
+| 2.4 | `WeakTopicReader`; dòng `Workout` có `DetailTag`. **Đã làm 2026-12-12:** `WeakTopicReader.ReadAsync` gom câu tự học đã duyệt 90 ngày, lần placement gần nhất, lỗi nói chưa thuộc và dòng chủ điểm của ôn lỗi sai 90 ngày; trả số liệu thô từng nguồn, cờ "cần ôn" và ưu tiên theo 3.6. Chưa màn nào đọc (planner v2 ở GĐ3 sẽ dùng). Ôn lỗi sai ghi thêm một dòng mỗi chủ điểm (`DetailTag` = mã chủ điểm, chi tiết `{answered, correct}`), xem ghi chú dưới bảng. Số đếm nhãn của ngân hàng câu hỏi trả kèm `TopicCode`, để màn ngân hàng thấy nhãn mới rơi vào "khác" | Bạn |
+
+**Ghi chú GĐ2 (2026-12-12):**
+- Dòng chủ điểm của ôn lỗi sai ghi `Engagement` (không điểm, trọng số 0), không phải `Provisional` 0,4 như bảng 3.3. Chấm theo chủ
+  điểm thì một bộ được tính nhiều lần (mỗi chủ điểm một lần), chủ điểm dưới 3 câu không được tính, và dòng chung `SourceRef` sẽ thay
+  dòng kỹ năng (lát 1.4). Điểm kỹ năng vẫn lấy từ dòng kỹ năng như GĐ1; số câu đúng, sai của chủ điểm nằm trong chi tiết dòng.
+- D7: mỗi câu tự học làm đúng trừ 0,4 × 0,5^(ngày / 21) khỏi ưu tiên, nhưng ưu tiên không xuống dưới một nửa phần của lỗi nói. Câu
+  placement và ôn lỗi làm đúng không trừ.
+- "≥ 2 lần mắc trong 30 ngày": mỗi lỗi lưu thêm `SeenAt`, tối đa 5 mốc mắc gần nhất (mắc hai lần trong một buổi thì ghi hai mốc), nên
+  chỉ các lần trong 30 ngày được tính. Lỗi chưa có mốc nào (chưa mắc lại từ khi lưu mốc, hoặc do bản main ghi đè) thì tính như cũ: mắc
+  lại trong 30 ngày là tính cả các lần trước. Lỗi cũ được mắc lại thì lưu thêm cả ngày mắc gần nhất trước đó.
+- Nhãn mới (2026-12-12, thay cho việc báo coordinator): `LearningTopics.Of` tra bảng trước; nhãn không có trong bảng thì
+  `LearningTopicKeywords` đoán chủ điểm theo từ trong nhãn (phần trước dấu ":" trước, rồi cả nhãn). Bộ từ khóa khớp bảng đã duyệt ở
+  khoảng 97% nhãn ngân hàng (test đòi ít nhất 95%). Chỉ nhãn không có từ nào khớp mới vào "khác".
+- AI tự học (prompt `self-study-writer-v5`) chỉ được chọn nhãn trong danh sách gửi kèm: nhãn ngân hàng ở kỹ năng và cấp đó, rồi một
+  nhãn chung cho mỗi chủ điểm (`LearningTopicLabels.General`, ví dụ "Future forms"). Schema Gemini khóa `label` bằng `enum`, và
+  `SelfStudyAiGate.Structure` vẫn loại câu có nhãn không ra chủ điểm cụ thể. Nên AI không còn đặt nhãn mới.
+- Cảnh báo trên màn soạn câu hỏi khi nhãn người soạn gõ vẫn rơi vào "khác": chưa làm, vì cần chuỗi mới trong `en.json` và `vi.json`.
+  API ngân hàng đã trả `TopicCode` cho việc này.
+- Báo cáo và Fix it của một buổi nói (`GetStudentAiPracticeSessionDetailQuery`, `GetFixItItemsQuery`) lấy lỗi theo `SessionId`. Lỗi gộp
+  theo chủ điểm thì buổi sau nhận lỗi về mình, nên buổi cũ có thể hiện ít lỗi hơn. Gộp theo tag trước đây cũng vậy, nay xảy ra nhiều
+  hơn (phần của Đại, chưa sửa).
+- Chủ điểm "khác" vẫn được đọc và có thể "cần ôn" (trong tool nghiệm thu, câu placement Ngữ pháp và Từ vựng mang nhãn giả nên rơi vào đó). Khi chọn bài ôn,
+  planner v2 (lát 3.1) nên bỏ qua các chủ điểm `.other`.
+- **Rà soát GĐ2 (2026-12-12):**
+  - Đã sửa: bộ nhớ vẫn ghi `ActiveWeaknesses` (dòng của các lỗi chưa thuộc, cùng thứ tự với `MistakeMastery.ActiveWeaknesses`) để
+    bản main dùng chung DB còn đọc được. Bản này không đọc lại danh sách đó. Bỏ thuộc tính khi main chạy code này.
+  - Đã sửa: AI tự học không còn được gửi nhãn ngân hàng rơi vào "khác" (ví dụ nhãn "Grammar"), vì cổng kiểm tra sẽ loại câu dùng nhãn đó.
+  - Đã sửa (người dùng chốt): lỗi đã thuộc bị mắc lại đếm lại số lần từ 1, không mang theo các lần cũ. Trước đó, một lỗi mắc 6 lần rồi
+    đã thuộc, mắc lại 1 lần sẽ thành 7 lần tính như mới mắc, lên đầu danh sách và "cần ôn" ngay. Ngày mắc lần đầu vẫn giữ.
+  - Đã sửa (người dùng duyệt, 2026-12-12): báo cáo, Fix it và bài ôn của một buổi nói đọc lỗi từ bản tóm tắt đã lưu của chính buổi đó
+    (`SessionMistakes`), mỗi câu sai một mục. Trước đó hai câu sai cùng `grammar.present` chỉ hiện một câu, và buổi sau cùng chủ điểm
+    lấy mất lỗi của buổi trước. Mỗi mục có id `{id lỗi trong bộ nhớ}~{id buổi}~{dòng}`; luyện Fix it vẫn ghi vào lỗi của chủ điểm
+    trong bộ nhớ. Màn hình mở từ trước vẫn gửi id cũ và vẫn chạy. Frontend không phải sửa.
+  - Đã sửa: dòng chủ điểm của ôn lỗi sai (`LearningEvidence.IsTopicDetail`) không còn được đếm vào `EvidenceCount`: một bộ ôn là một
+    bằng chứng.
+  - Đã sửa: "≥ 2 lần mắc trong 30 ngày" tính đúng nhờ `SeenAt` (xem ghi chú ở trên).
 
 **GĐ3. Planner v2 và phiên ôn**
 
@@ -466,6 +508,9 @@ Dữ liệu lỗi nói còn ít, nên danh sách sẽ được xem lại khi có
 - Một chủ điểm có thể nhận câu từ nhiều kỹ năng: ví dụ `vocab.word-forms` nhận cả các nhãn "Word forms" đang nằm trong Ngữ pháp.
   Dòng sổ vẫn ghi kỹ năng thật của câu.
 - Học sinh PreA1–A2 chỉ thấy những chủ điểm mình có lỗi, nên danh sách dài không làm rối giao diện.
+- **Bảng đã chốt (2026-12-12):** `learning-topics-mapping.md`. Số nhãn mỗi chủ điểm trong các bảng trên là của bản nháp từ khóa.
+  Bảng chốt xếp nhãn "Nhóm: chi tiết" theo nhóm, nên vài chủ điểm lệch: ví dụ `grammar.perfect` còn 10 nhãn / 17 câu vì các nhãn
+  quá khứ hoàn thành về `grammar.past`.
 
 ## 7. Nghiệm thu
 
@@ -480,5 +525,15 @@ Dữ liệu lỗi nói còn ít, nên danh sách sẽ được xem lại khi có
      khác nhau. Kết quả: lỗi thành "đã thuộc", sổ có dòng Ngữ pháp, gợi ý đổi.
   2. Trình duyệt gửi kết quả đúng giả: trạng thái lỗi và sổ không đổi.
   3. Làm quiz nghe: kỹ năng Nghe có điểm, và mức câu nghe lấy theo sổ.
+
+  Trạng thái (2026-12-12): kịch bản 2 và 3 đã có trong tool (học sinh `review` và `listen`) và qua. Kịch bản 2 kiểm thêm: gửi không kèm
+  khóa, khóa bị sửa, khóa của học sinh khác đều bị từ chối và không đổi gì; gửi lại cùng bộ với đáp án đúng cũng không đổi gì; âm yếu
+  không bị bài trắc nghiệm động tới; ôn lỗi sai tính là ngày học. Kịch bản 1 chờ GĐ2–3; riêng luật "đúng ở 2 ngày khác nhau" đã có
+  unit test.
+
+  Trạng thái GĐ2 (2026-12-12): kịch bản 2 kiểm thêm mỗi bộ ôn để lại một dòng không điểm cho mỗi chủ điểm, và điểm Ngữ pháp vẫn 0,5.
+  Tool đọc `WeakTopicReader` trên PostgreSQL tạm cho học sinh `review` (chủ điểm của 5 lỗi; 4 lỗi viết, mỗi lỗi 2 câu ôn) và `placedAi`
+  (câu placement và câu tự học có nhãn), và qua. Phần nói của kịch bản 1 (2 buổi nói, gộp 3 lần) cần thêm bản giả cho bước tóm tắt
+  buổi nói; làm cùng GĐ3. Chạy lại sau khi thêm từ khóa và nhãn chung cho AI tự học (2026-12-12): qua.
 - **Đo:** số lần đi về DB của ảnh chụp nằm trong ngân sách (bộ native).
 - **Giao diện:** `test:learning-hub`, `test:learning:live`, `test:proficiency`.

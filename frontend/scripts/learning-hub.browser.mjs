@@ -173,6 +173,8 @@ let planReview = false; // today's written step reviews a topic said wrong again
 let planGoal = 15;
 const goalChanges = []; // minutes the student chose
 const selfStudyStarts = []; // bodies of the sets the hub started
+const leaveOpenCalls = []; // the keepRecent the hub sent each time it ended the sets left open
+const historyReads = []; // pages of past sets the history drawer read
 let startMode = "ok"; // ok | hold | error: how the server answers the start of a self-study set
 let levelHoldMode = false; // the newest result is lower than the confirmed level and waits for a second one
 const held = [];
@@ -536,6 +538,34 @@ try {
           return reply(route, { message: "No set" }, 500);
         return reply(route, selfStudySession);
       }
+      if (url.pathname === "/api/student/self-study/sessions/leave-open") {
+        leaveOpenCalls.push(url.searchParams.get("keepRecent"));
+        return reply(route, { closed: 0 });
+      }
+      if (
+        selfStudyReady &&
+        url.pathname === "/api/student/self-study/sessions" &&
+        route.request().method() === "GET"
+      ) {
+        historyReads.push(Number(url.searchParams.get("pageNumber")));
+        return reply(route, {
+          items: [
+            {
+              id: 77,
+              skill: "Grammar",
+              practiceLevel: "A1",
+              questionCount: 5,
+              answeredCount: 5,
+              correctCount: 4,
+              endedAt: "2026-12-03T03:00:00Z",
+            },
+          ],
+          pageNumber: 1,
+          pageSize: 10,
+          totalCount: 1,
+          totalPages: 1,
+        });
+      }
       if (url.pathname.startsWith("/api/student/self-study/sessions/"))
         return reply(route, selfStudySession);
       // The self-study home, as a server without the session tables answers it.
@@ -862,34 +892,33 @@ try {
   );
   note("a test with time left can be resumed and says how many minutes remain");
 
-  // Written practice has one card, and it leads to the self-study page.
+  // A server that cannot keep sessions says so on the hub itself, with no way to another page; the review of mistakes stays
+  // available, and the old drill address stays on the hub.
   historyMode = "empty";
   levelHoldMode = false;
   await load("mistake");
   await waitState("ready");
-  const cardTitle = await tr("selfStudy:card.title");
-  await page
-    .getByRole("button", { name: new RegExp(cardTitle) })
-    .first()
-    .click();
-  await atAddress("/student/self-study");
-  // A server that cannot keep sessions says so, and the review of mistakes stays available.
+  await page.locator('[data-hub-self-study="not-ready"]').waitFor();
   await page.getByText(await tr("selfStudy:notReadyTitle")).waitFor();
-  await page
-    .getByRole("button", {
-      name: await tr("selfStudy:reviewMistakes"),
-      exact: true,
-    })
-    .waitFor();
+  assert.equal(
+    await page
+      .locator('[data-hub-self-study="not-ready"]')
+      .locator("button, a")
+      .count(),
+    0,
+    "the not-ready row leads somewhere",
+  );
+  await page.locator("[data-hub-mistakes]").waitFor();
   await page.screenshot({
     path: path.join(output, "self-study-not-ready-en.png"),
   });
   await page.evaluate(() =>
     window.hubTest.router.navigate("/student/learning?category=skill-drill"),
   );
-  await atAddress("/student/self-study");
+  await atAddress("/student/learning");
+  await waitState("ready");
   note(
-    "the hub has one self-study card, and the old drill address leads to the same page",
+    "a server without self-study says so on the hub, and the old drill address stays on the hub",
   );
 
   // The hub starts written practice in one tap: a card per skill, the one the server suggests stands out, and the first
@@ -913,15 +942,9 @@ try {
     await page.locator('[data-hub-skill="Reading"]').isDisabled(),
     true,
   );
-  assert.equal(
-    await page
-      .getByRole("button", {
-        name: new RegExp(await tr("selfStudy:card.title")),
-      })
-      .count(),
-    0,
-    "the hub kept the plain self-study card next to the skill cards",
-  );
+  // Opening the hub ends only the sets left untouched for hours, once.
+  assert.deepEqual(leaveOpenCalls.slice(-1), ["true"]);
+  const leaveOpenSoFar = leaveOpenCalls.length;
   await page.locator('[data-hub-session-size="15"]').click();
   await page.locator('[data-hub-skill="Grammar"]').click();
   await atAddress("/student/self-study?session=501");
@@ -1001,8 +1024,29 @@ try {
     window.hubTest.router.navigate("/student/learning"),
   );
   await waitState("ready");
-  await page.locator('[data-hub-self-study-more]').click();
-  await atAddress("/student/self-study");
+  // The history drawer loads nothing until it opens; a past set opens on its result, and going back opens the drawer again.
+  const readsBefore = historyReads.length;
+  await page.waitForTimeout(300);
+  assert.equal(historyReads.length, readsBefore, "the hub read the history");
+  await page.locator("[data-hub-self-study-more]").click();
+  await atAddress("/student/learning?history=1");
+  const drawer = page.getByRole("dialog", {
+    name: await tr("selfStudy:historyTitle"),
+  });
+  await drawer.locator('[data-history-session="77"]').click();
+  await atAddress("/student/self-study?session=77&from=history");
+  await page
+    .getByRole("button", {
+      name: await tr("selfStudy:backToHub"),
+      exact: true,
+    })
+    .first()
+    .click();
+  await atAddress("/student/learning?history=1");
+  await drawer.locator('[data-history-session="77"]').waitFor();
+  await page.keyboard.press("Escape");
+  await atAddress("/student/learning");
+  await drawer.waitFor({ state: "detached" });
   // Deep Focus Hub: 1-tap Grammar + Vocabulary combo preserves `?then=Vocabulary` through StartingSet.
   await page.evaluate(() =>
     window.hubTest.router.navigate("/student/learning"),
@@ -1046,6 +1090,12 @@ try {
   );
   await page.locator("[data-hub-free-chat]").click();
   await atAddress("/student/learning?category=roleplay&tab=free");
+  // Each time the hub opened it asked once, never again while starting a set refetched what it shows.
+  assert.ok(
+    leaveOpenCalls.length > leaveOpenSoFar &&
+      leaveOpenCalls.every((keepRecent) => keepRecent === "true"),
+    "the hub did not ask to keep recent sets",
+  );
   selfStudyReady = false;
   note(
     "the hub starts written practice in one tap (including Grammar+Vocab combo with ?then=), swaps media in-place, opens free chat, and keeps links to mistakes and history",
@@ -1160,7 +1210,13 @@ try {
   await page
     .getByRole("button", { name: await tr("selfStudy:plan.practiseMore") })
     .click();
-  await atAddress("/student/self-study");
+  // Practising more stays on the hub: the self-study rows come into view, the suggested one ready to tap.
+  await page.waitForFunction(
+    () =>
+      document.activeElement?.closest("[data-hub-skill]") !== null &&
+      document.activeElement?.closest("#hub-self-study") !== null,
+  );
+  await atAddress("/student/learning");
 
   // A topic said wrong again and again is today's written step: the card names the topic, not its code, and opens the
   // mistake review with that topic's mistakes first.

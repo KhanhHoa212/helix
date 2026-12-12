@@ -11223,40 +11223,21 @@
     "hasNote": "Phin có lời nhắn"
   },
   "selfStudy": {
-    "title": "Tự học",
     "companion": {
-      "home": "Chọn một kỹ năng, mình luyện cùng bạn nhé!",
-      "homeNotReady": "Bài tự học chưa mở. Hẹn gặp bạn sau nhé!",
       "streak": "{{count}} ngày",
       "streakLabel": "Chuỗi ngày học: {{count}} ngày",
-      "snapshotTitle": "Tổng quan tự học",
-      "sessionsDone": "Bài đã làm",
-      "recentAccuracy": "Độ chính xác",
       "scored": "Câu tính điểm",
-      "levelsTitle": "Mức luyện theo kỹ năng",
-      "notEnough": "Chưa mở",
       "scoredHint": "Bài được tính khi có từ {{min}} câu",
       "reviewOnlyHint": "Bạn đã làm hết câu mới ở mức {{level}}, nên bài ngắn này là câu ôn và không tính điểm. Câu mới sẽ được bổ sung cho các bài sau."
     },
     "tips": {
       "Grammar": "Đọc hết câu trước khi chọn: chủ ngữ và từ chỉ thời gian thường cho biết dạng đúng.",
       "Vocabulary": "Đoán nghĩa từ các từ xung quanh trước, rồi mới xem đáp án.",
-      "Reading": "Với mỗi đáp án, hãy tìm câu trong bài đọc làm bằng chứng.",
-      "home": "Mỗi ngày làm một bài ngắn giúp bạn nhớ lâu hơn là dồn vào một lần."
-    },
-    "subtitle": "Luyện ngắn ngữ pháp, từ vựng và đọc hiểu bằng câu hỏi trong kho của trường. Kết quả giúp hồ sơ năng lực và các gợi ý sát với bạn hơn.",
-    "card": {
-      "tag": "Kho câu hỏi",
-      "title": "Tự học",
-      "description": "Luyện ngữ pháp, từ vựng, đọc hiểu và ôn lại lỗi sai."
+      "Reading": "Với mỗi đáp án, hãy tìm câu trong bài đọc làm bằng chứng."
     },
     "hub": {
-      "description": "Chọn một kỹ năng, câu hỏi đầu tiên sẽ mở ngay.",
-      "suggested": "Gợi ý",
-      "continue": "Làm tiếp bài đang dở",
-      "more": "Lịch sử và lựa chọn khác",
+      "more": "Lịch sử",
       "mistakes": "Ôn {{count}} lỗi sai",
-      "measuredShort": "Trình độ đo: {{level}}",
       "minutesShort": "~{{count}} phút",
       "progressCollecting": "{{answered}}/{{window}} câu · mức {{level}}",
       "progressNeedCorrect": "Đúng {{correct}}/{{needed}} · lên {{next}}",
@@ -11292,12 +11273,9 @@
     },
     "starting": {
       "title": "Đang chuẩn bị bộ {{skill}} cho bạn",
-      "hint": "Đang chọn câu hỏi đúng mức của bạn.",
-      "failedTitle": "Chưa bắt đầu được bộ câu hỏi",
-      "retry": "Thử lại"
+      "hint": "Đang chọn câu hỏi đúng mức của bạn."
     },
     "backToHub": "Về Trung tâm học tập",
-    "backToSelfStudy": "Về trang tự học",
     "backToSpeaking": "Về phần luyện nói",
     "skills": {
       "Grammar": "Ngữ pháp",
@@ -11311,12 +11289,8 @@
       "Vocabulary": "Nghĩa của từ và cách dùng từ.",
       "Reading": "Một đoạn đọc kèm các câu hỏi."
     },
-    "today": "Gợi ý hôm nay",
     "suggestTitle": "Luyện {{skill}}",
     "suggestTitleDetail": "Luyện {{skill}}: {{label}}",
-    "minutes": "Khoảng {{count}} phút",
-    "start": "Bắt đầu",
-    "continue": "Làm tiếp",
     "reasons": {
       "PlacementInProgress": "Bạn có bài kiểm tra xếp trình độ đang làm dở.",
       "PlacementNeeded": "Làm bài kiểm tra xếp trình độ để luyện đúng mức của bạn.",
@@ -11338,29 +11312,17 @@
     "placement": {
       "title": "Làm bài kiểm tra xếp trình độ",
       "inProgressTitle": "Làm nốt bài kiểm tra xếp trình độ",
-      "ceilingTitle": "Làm lại bài kiểm tra để mở mức cao hơn",
-      "action": "Đến bài kiểm tra",
-      "link": "Đến bài kiểm tra xếp trình độ"
+      "ceilingTitle": "Làm lại bài kiểm tra để mở mức cao hơn"
     },
-    "chooseTitle": "Chọn kỹ năng",
-    "level": "Mức {{level}}",
     "practisingLevel": "Đang luyện {{level}}",
-    "assessedAndPractising": "Trình độ {{measured}} · Đang luyện {{practice}}",
     "notEnough": "Chưa đủ câu hỏi.",
-    "open": "Đang làm dở",
-    "mistakesTitle_one": "{{count}} lỗi khi luyện nói cần ôn",
-    "mistakesTitle_other": "{{count}} lỗi khi luyện nói cần ôn",
-    "mistakesBody": "AI soạn một bài ngắn từ những lỗi ghi lại khi bạn luyện nói.",
     "reviewMistakes": "Ôn lỗi sai",
     "historyTitle": "Các bài đã làm",
     "historyEmpty": "Các bài bạn hoàn thành sẽ hiện ở đây.",
     "historyScore": "Đúng {{correct}}/{{answered}}",
-    "historyShowAll": "Xem tất cả ({{count}} bài)",
     "historyShowFewer": "Thu gọn",
     "notReadyTitle": "Chưa mở bài tự học",
     "notReadyBody": "Máy chủ chưa lưu được bài tự học. Bạn hãy quay lại sau.",
-    "nothingTitle": "Chưa có gợi ý",
-    "nothingBody": "Chưa đủ câu hỏi để tạo bài luyện.",
     "player": {
       "progress": "Câu {{current}} / {{total}}",
       "focus": "Trọng tâm: {{label}}",
@@ -11393,7 +11355,6 @@
       "report": "Báo lỗi câu hỏi",
       "reported": "Bạn đã báo lỗi câu này.",
       "resultScore": "Bạn đúng {{correct}}/{{answered}} câu",
-      "resultCounted": "Đã lưu. Bài luyện được tính vào hồ sơ năng lực khi bạn làm ít nhất 3 câu chưa gặp trước đó.",
       "resultSkipped_one": "Còn {{count}} câu chưa làm.",
       "resultSkipped_other": "Còn {{count}} câu chưa làm.",
       "closedTitle": "Bài luyện này đã đóng",
@@ -11447,20 +11408,9 @@
     },
     "size": {
       "label": "Số câu mỗi bài",
-      "shortLabel": "Số câu:",
-      "hint": "Áp dụng cho Ngữ pháp và Từ vựng · Đọc hiểu luôn là 1 bài đọc.",
-      "option": "{{count}} câu",
-      "optionLabel": "{{count}} câu",
-      "readingMeta": "1 bài đọc"
-    },
-    "combo": {
-      "title": "Combo Ngữ pháp + Từ vựng",
-      "description": "2 bài nối tiếp · mỗi kỹ năng {{count}} câu.",
-      "action": "Bắt đầu combo"
+      "optionLabel": "{{count}} câu"
     },
     "result": {
-      "summaryTitle": "Tóm tắt bài luyện",
-      "mistakesLabel": "Chưa đúng",
       "counted": "Bài này đã được tính vào tiến độ lên mức và hồ sơ năng lực của bạn.",
       "countedLevelOnly": "Bài này được tính vào tiến độ lên mức. Câu AI chưa được duyệt không ghi vào hồ sơ năng lực.",
       "notCounted": "Bài này chưa được tính: cần ít nhất {{min}} câu mới đúng mức của bạn, bài này có {{scored}} câu.",

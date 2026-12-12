@@ -1,12 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import {
-  ArrowRight,
-  Compass,
-  Flame,
-  Lightbulb,
-  TrendingUp,
-} from "lucide-react";
-import { Badge } from "@/components/ui";
+import { Compass, Flame, Lightbulb } from "lucide-react";
 import {
   DolphinMascot,
   type PhinMood,
@@ -14,23 +7,7 @@ import {
 import { cn } from "@/shared/utils/cn";
 import { useTranslation } from "@/shared/i18n";
 import { aiPracticeApi } from "@/features/student/ai-practice/api/aiPracticeApi";
-import { levelProgressText } from "../types";
-import type { SelfStudyOutcome, SelfStudySkillState } from "../types";
-import { PRACTICE_CARD, SELF_STUDY_SKILL_ICONS } from "./PracticeStage";
-
-export interface CompanionHomeSummary {
-  skills: SelfStudySkillState[];
-  completedSessions: number | null;
-  recentAccuracy: number | null;
-  historyLoading?: boolean;
-}
-
-export interface CompanionResultSummary {
-  accuracyPercent: number;
-  scoredCount: number | null;
-  mistakesCount: number;
-  levelProgress?: SelfStudyOutcome["level"];
-}
+import { PRACTICE_CARD } from "./PracticeStage";
 
 interface CompanionRailProps {
   mood: PhinMood;
@@ -46,10 +23,6 @@ interface CompanionRailProps {
     reviewOnly?: boolean;
     level?: string;
   };
-  /** Shown on the home screen alongside Phin: totals and practice levels. The week's rhythm lives on the Learning Hub. */
-  homeSummary?: CompanionHomeSummary;
-  /** Shown on the result screen alongside Phin: set metrics and practice level progress. */
-  resultSummary?: CompanionResultSummary;
   /** `rail` stacks Phin in a sidebar column; `compact` renders a sleek horizontal strip for wide split workspaces. */
   variant?: "rail" | "compact";
   className?: string;
@@ -61,8 +34,6 @@ export function CompanionRail({
   message,
   tip,
   progress,
-  homeSummary,
-  resultSummary,
   variant = "rail",
   className,
 }: CompanionRailProps) {
@@ -241,140 +212,6 @@ export function CompanionRail({
         </div>
       )}
 
-      {!progress && homeSummary && (
-        <div className={cn(PRACTICE_CARD, "space-y-4 p-5")}>
-          <div className="space-y-2.5">
-            <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500">
-              {t("selfStudy:companion.snapshotTitle")}
-            </h2>
-            <dl className="grid grid-cols-2 gap-2.5">
-              <div className="rounded-xl border border-slate-100 bg-slate-50 p-3">
-                <dt className="text-[11px] text-slate-500">
-                  {t("selfStudy:companion.sessionsDone")}
-                </dt>
-                <dd className="text-base font-extrabold tabular-nums text-slate-900">
-                  {homeSummary.historyLoading
-                    ? "…"
-                    : (homeSummary.completedSessions ?? "—")}
-                </dd>
-              </div>
-              <div className="rounded-xl border border-slate-100 bg-slate-50 p-3">
-                <dt className="text-[11px] text-slate-500">
-                  {t("selfStudy:companion.recentAccuracy")}
-                </dt>
-                <dd
-                  className={cn(
-                    "text-base font-extrabold tabular-nums",
-                    !homeSummary.historyLoading &&
-                      homeSummary.recentAccuracy !== null
-                      ? "text-emerald-600"
-                      : "text-ink-muted",
-                  )}
-                >
-                  {homeSummary.historyLoading
-                    ? "…"
-                    : homeSummary.recentAccuracy !== null
-                      ? `${homeSummary.recentAccuracy}%`
-                      : "—"}
-                </dd>
-              </div>
-            </dl>
-          </div>
-
-          <div className="space-y-2.5 border-t border-slate-100 pt-3.5">
-            <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500">
-              {t("selfStudy:companion.levelsTitle")}
-            </h2>
-            <ul className="space-y-2">
-              {homeSummary.skills.map((state) => {
-                const Icon = SELF_STUDY_SKILL_ICONS[state.skill];
-                return (
-                  <li
-                    key={state.skill}
-                    className="flex items-center justify-between gap-2 text-xs"
-                  >
-                    <span className="flex min-w-0 items-center gap-2 font-semibold text-ink">
-                      <span className="grid size-6 shrink-0 place-items-center rounded-lg bg-brand-50 text-brand-700">
-                        <Icon size={13} aria-hidden />
-                      </span>
-                      <span className="truncate">
-                        {t(`selfStudy:skills.${state.skill}`)}
-                      </span>
-                    </span>
-                    <Badge tone={state.available ? "info" : "neutral"}>
-                      {state.available
-                        ? t("selfStudy:practisingLevel", {
-                            level: state.practiceLevel,
-                          })
-                        : t("selfStudy:companion.notEnough")}
-                    </Badge>
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
-        </div>
-      )}
-
-      {!progress && !homeSummary && resultSummary && (
-        <div className={cn(PRACTICE_CARD, "space-y-4 p-5")}>
-          <div className="space-y-2.5">
-            <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500">
-              {t("selfStudy:result.summaryTitle")}
-            </h2>
-            <dl className="grid grid-cols-2 gap-2.5">
-              <div className="rounded-xl border border-slate-100 bg-slate-50 p-3">
-                <dt className="text-[11px] text-slate-500">
-                  {t("studentHome:practice.sessionAccuracy")}
-                </dt>
-                <dd
-                  className={cn(
-                    "text-base font-extrabold tabular-nums",
-                    resultSummary.accuracyPercent >= 80
-                      ? "text-emerald-600"
-                      : resultSummary.accuracyPercent >= 50
-                        ? "text-brand-700"
-                        : "text-amber-600",
-                  )}
-                >
-                  {resultSummary.accuracyPercent}%
-                </dd>
-              </div>
-              <div className="rounded-xl border border-slate-100 bg-slate-50 p-3">
-                <dt className="text-[11px] text-slate-500">
-                  {resultSummary.scoredCount !== null
-                    ? t("selfStudy:companion.scored")
-                    : t("selfStudy:result.mistakesLabel")}
-                </dt>
-                <dd className="text-base font-extrabold tabular-nums text-slate-900">
-                  {resultSummary.scoredCount !== null
-                    ? resultSummary.scoredCount
-                    : resultSummary.mistakesCount}
-                </dd>
-              </div>
-            </dl>
-          </div>
-
-          {resultSummary.levelProgress && (
-            <div className="space-y-2.5 border-t border-slate-100 pt-3.5">
-              <h2
-                id="self-study-level"
-                className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-500"
-              >
-                <TrendingUp size={13} className="text-brand-600" aria-hidden />
-                <span>{t("selfStudy:result.levelTitle")}</span>
-              </h2>
-              {resultSummary.levelProgress.nextLevel && (
-                <LevelProgressTrack progress={resultSummary.levelProgress} />
-              )}
-              <p className="text-xs font-semibold leading-relaxed text-slate-700">
-                {levelProgressText(resultSummary.levelProgress, t)}
-              </p>
-            </div>
-          )}
-        </div>
-      )}
-
       <div className="space-y-2 rounded-[24px] border border-sky-100 bg-gradient-to-br from-white via-sky-50/30 to-indigo-50/20 p-5">
         <p className="flex items-center gap-2 text-xs font-bold text-sky-900">
           <Lightbulb size={14} className="text-amber-500" aria-hidden />
@@ -383,38 +220,5 @@ export function CompanionRail({
         <p className="text-xs leading-relaxed text-slate-600">{tip}</p>
       </div>
     </aside>
-  );
-}
-
-function LevelProgressTrack({
-  progress,
-}: {
-  progress: NonNullable<SelfStudyOutcome["level"]>;
-}) {
-  const ratio =
-    progress.answered < progress.window
-      ? progress.answered / Math.max(1, progress.window)
-      : progress.correct / Math.max(1, progress.neededCorrect);
-  const percent = Math.max(0, Math.min(100, Math.round(ratio * 100)));
-  return (
-    <div className="rounded-xl border border-slate-100 bg-slate-50/80 p-3">
-      <div className="flex items-center justify-between gap-2 text-xs font-extrabold">
-        <span className="rounded-md bg-white px-2 py-0.5 text-slate-700 ring-1 ring-slate-200/80">
-          {progress.level}
-        </span>
-        <div className="flex flex-1 items-center gap-1.5 px-1" aria-hidden>
-          <div className="h-2 flex-1 overflow-hidden rounded-full bg-slate-200">
-            <div
-              className="h-full rounded-full bg-emerald-500 transition-all duration-500"
-              style={{ width: `${percent}%` }}
-            />
-          </div>
-          <ArrowRight size={13} className="shrink-0 text-slate-400" />
-        </div>
-        <span className="rounded-md bg-brand-50 px-2 py-0.5 text-brand-800 ring-1 ring-brand-200/80">
-          {progress.nextLevel}
-        </span>
-      </div>
-    </div>
   );
 }

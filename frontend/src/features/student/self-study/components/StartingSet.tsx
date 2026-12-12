@@ -27,8 +27,8 @@ const COMBO_SKILLS: readonly SelfStudySkill[] = [
 /**
  * What the student sees between tapping a skill on the Learning Hub and the first question: the shape of the practice screen at
  * once, instead of a spinner on a card they have already left. The start itself runs in {@link useStartSelfStudy}; this screen
- * only follows it and moves on to the session when it is there. An address that no start belongs to goes to the self-study home
- * with the skill chosen.
+ * only follows it and moves on to the session when it is there. An address that no start belongs to goes back to the Hub with
+ * the skill picked out.
  */
 export function StartingSet({ skill }: { skill: SelfStudySkill }) {
   const { t } = useTranslation();
@@ -64,7 +64,7 @@ export function StartingSet({ skill }: { skill: SelfStudySkill }) {
         replace: true,
       });
     } else if (!current) {
-      navigate(`/student/self-study?skill=${skill}`, { replace: true });
+      navigate(`/student/learning?skill=${skill}`, { replace: true });
     }
   }, [current, navigate, skill, thenSkill]);
 

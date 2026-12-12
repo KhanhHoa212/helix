@@ -449,6 +449,11 @@ và qua toàn bộ trên một PostgreSQL 16 tạm, không đụng DB chung. Tr�
 | 4.3 | `MentorGrade` ghi sổ (nếu D1 chốt có) | Chốt ở D1 |
 | 4.4 | Dọn cột không ai ghi (migration, theo quy trình `RetainedMigrationHistory`) | Bạn |
 
+**Ghi chú cho GĐ4 (2026-12-12, sau khi bỏ trang `SelfStudyHome`):**
+- Hub là nơi duy nhất chọn bài tự học.
+- Lịch sử bài đã làm là ngăn kéo trên Hub, tải riêng khi mở (`GET sessions`): không đưa vào ảnh chụp.
+- `POST sessions/leave-open?keepRecent=true` là lệnh ghi Hub gửi một lần khi mở. Giữ riêng, không gộp vào lệnh GET của ảnh chụp.
+
 ---
 
 ## 6. Quyết định (đã chốt 2026-12-11, theo đề xuất)

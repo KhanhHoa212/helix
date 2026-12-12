@@ -284,7 +284,8 @@ public sealed class StudentAiPracticeController : ControllerBase
     {
         var command = new GenerateMistakeWorkoutCommand(
             Mode: request?.Mode ?? "adaptive_mix",
-            FromSessionId: request?.FromSessionId);
+            FromSessionId: request?.FromSessionId,
+            Topic: request?.Topic);
 
         var result = await _sender.Send(command, cancellationToken);
         return Ok(result);
@@ -316,7 +317,7 @@ public sealed class FixItAttemptFormRequest
     public IFormFile? Audio { get; set; }
 }
 
-public sealed record GenerateMistakeWorkoutRequest(string? Mode, long? FromSessionId);
+public sealed record GenerateMistakeWorkoutRequest(string? Mode, long? FromSessionId, string? Topic = null);
 
 /// <summary>The set's protected answer key, as the set came, and the option chosen for each question.</summary>
 public sealed record SubmitWorkoutResultsRequest(string? WorkoutToken, IReadOnlyList<WorkoutAnswerInput>? Answers);

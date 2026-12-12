@@ -97,6 +97,21 @@ public class GenerateMistakeWorkoutCommandTests
         Assert.Equal(["past", "modal"], ((IReadOnlyList<AiRecordedMistakeItem>)sent.Arguments[2]).Select(m => m.Id));
     }
 
+    // Opened from a "review this topic" recommendation (slice 3.1): the topic's mistakes come first, whichever call filed them.
+    [Fact]
+    public async Task ForATopic_ItsMistakesComeFirst()
+    {
+        var other = new AiRecordedMistakeItem { Id = "modal", SessionId = 3, TopicCode = "grammar.modals", GrammarRuleTag = "can" };
+        var past = new AiRecordedMistakeItem { Id = "past", SessionId = 4, TopicCode = "grammar.past", GrammarRuleTag = "past-simple" };
+        var legacyPast = new AiRecordedMistakeItem { Id = "old-past", SessionId = 2, GrammarRuleTag = "past-simple" };
+        var (handler, generator, _) = Create(other, past, legacyPast);
+
+        await handler.Handle(new GenerateMistakeWorkoutCommand(Topic: "grammar.past"), CancellationToken.None);
+
+        var sent = Assert.Single(generator.Invocations, i => i.Method.Name == nameof(IPracticeQuestionGenerator.GenerateMistakeWorkoutAsync));
+        Assert.Equal(["past", "old-past", "modal"], ((IReadOnlyList<AiRecordedMistakeItem>)sent.Arguments[2]).Select(m => m.Id));
+    }
+
     [Fact]
     public async Task WithNoMistakesToWorkOn_TheSetIsEmpty_AndNothingElseIsAskedFor()
     {

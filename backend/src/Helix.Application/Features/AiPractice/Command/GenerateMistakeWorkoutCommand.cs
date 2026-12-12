@@ -1,4 +1,5 @@
 using System.Text.Json;
+using FluentValidation;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
 using Helix.Application.Features.AiPractice.Common;
@@ -13,10 +14,18 @@ namespace Helix.Application.Features.AiPractice.Commands.GenerateMistakeWorkout;
 /// Questions that review the student's own recorded mistakes. With none left to review, the set is empty. The set comes with its
 /// answer key as a protected token (<see cref="IWorkoutAnswerKeyProtector"/>): the answers are graded by the server when they come back.
 /// </summary>
+/// <param name="Topic">A topic (<see cref="LearningCompanion.LearningTopics"/>) whose mistakes come first, when a "review this topic"
+/// recommendation opened the review.</param>
 public sealed record GenerateMistakeWorkoutCommand(
     string Mode = "adaptive_mix",
-    long? FromSessionId = null
+    long? FromSessionId = null,
+    string? Topic = null
 ) : IRequest<AiMistakeWorkoutDto>;
+
+public sealed class GenerateMistakeWorkoutCommandValidator : AbstractValidator<GenerateMistakeWorkoutCommand>
+{
+    public GenerateMistakeWorkoutCommandValidator() => RuleFor(x => x.Topic).MaximumLength(64);
+}
 
 public sealed class GenerateMistakeWorkoutCommandHandler
     : IRequestHandler<GenerateMistakeWorkoutCommand, AiMistakeWorkoutDto>
@@ -73,6 +82,10 @@ public sealed class GenerateMistakeWorkoutCommandHandler
                 .OrderByDescending(m => m.SessionId == fromSession || ofCall.Contains(m.Id))
                 .ToList();
         }
+
+        // A review opened for one topic starts with that topic's mistakes (a stable sort keeps the order above inside each group).
+        if (!string.IsNullOrWhiteSpace(request.Topic))
+            unmastered = unmastered.OrderByDescending(m => MistakeTopic.Of(m) == request.Topic).ToList();
 
         var targetMistakes = unmastered.Take(10).ToList();
 

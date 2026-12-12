@@ -3,8 +3,9 @@
 This executable is excluded from the unit-test suite. It checks the student learning
 flow on the real stack: controllers, JWT authorization, MediatR, EF migrations and
 PostgreSQL. It covers adaptive placement v3, the recommendations behind the Learning
-Hub and the proficiency profile, today's plan, self-study, and the self-study AI
-background worker.
+Hub and the proficiency profile, today's plan, self-study, the self-study AI
+background worker, and a mistake said in speaking calls that the mistake review
+masters.
 
 It creates a fresh `helix_learning_verify_<12 hex digits>` database on the configured
 PostgreSQL server and drops it at the end. It never migrates or seeds the configured
@@ -24,6 +25,10 @@ CREATE DATABASE. The host overrides the rest in memory:
   option judge and the catalog reviewer, so no Gemini key is used and no cost is incurred;
 - scripted stand-ins for the mistake-review writer (`IPracticeQuestionGenerator`) and the
   listening-quiz writer (`IListeningQuizWriter`), so those two run without the AI too;
+- a scripted speaking partner (`IAiPersonalizationService`): it answers every turn with
+  the same line and writes each call's report with the mistakes the run queued for it;
+- a server clock (`IDateTimeService`) that the run moves one day ahead and back, because
+  mastering a mistake takes right answers on two different days;
 - every background worker removed except `SelfStudyAiWorker`;
 - dummy R2 values on a closed loopback port (no file is uploaded).
 
@@ -31,7 +36,7 @@ CREATE DATABASE. The host overrides the rest in memory:
 
 The fixture seeds a published v3 placement bank (Grammar, Vocabulary, Reading at
 seven levels) and a small approved self-study bank (Grammar and Vocabulary, PreA1
-and A1). Then, through the HTTP API, it checks six students:
+and A1). Then, through the HTTP API, it checks seven students:
 
 | Student | Expected |
 | --- | --- |
@@ -41,11 +46,12 @@ and A1). Then, through the HTTP API, it checks six students:
 | `placedAi`, full test done | After one approved Grammar set, the worker writes drafts; the next set serves questions marked `AiDraft`. |
 | `review`, five recorded mistakes (3 Grammar, 1 Vocabulary, 1 weak sound) | The mistake review asks about the four written mistakes only. Results the browser claims are refused and change nothing: no key, a changed key, another student's key. A wrong set sent as right is graded wrong (Grammar row scored 0, the one Vocabulary answer unscored) and counts as a study day; the same set sent again with the right answers changes nothing; a new right set gives each mistake one right day without mastering it; Grammar's score is 0.5. Each set also leaves one unscored row per topic with the topic's answers (stage 2), and the topic rows do not move the score. |
 | `listen`, a mentor-graded Listening row at B1 | The listening quiz is written at B1, the level the ledger holds; a changed key is refused; a quiz right at the first try leaves one Listening row scored 1, also when sent twice; Listening's score rises and its level stays B1. |
+| `speak`, two free-chat calls | The partner's reports have the past tense wrong twice, then once: one past-tense mistake said three times. The Hub suggests reviewing "Past tenses" in the mistake review, says three times, and puts it first after the placement test. The review opened on that topic names it and asks about that mistake; answered right today it gives one right day, and answered right again the next day (clock moved ahead) it masters the mistake. Each review leaves a Grammar row and an unscored past-tense row, and the suggestion is gone. |
 
-The last two students are the API part of the stage 1 acceptance in
-`docs/development/learning-profile-mechanism-plan.md` (section 7). Mastering a mistake
-needs right answers on two different days, which a single run cannot show; unit tests
-cover that rule (`RecordMistakesTests`, `SubmitWorkoutResultsCommandTests`).
+The last three students are the API part of the acceptance in
+`docs/development/learning-profile-mechanism-plan.md` (section 7): `speak` is scenario 1,
+`review` scenario 2 and `listen` scenario 3. Unit tests also cover the two-day rule
+(`RecordMistakesTests`, `SubmitWorkoutResultsCommandTests`).
 
 Then it reads the shared topics (stage 2, `WeakTopicReader`) on the same database. The
 `review` student gets the topics of the five mistakes, each said once and, but for the

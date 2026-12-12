@@ -9690,6 +9690,7 @@
         "backToActiveStep": "Back to active step",
         "stepPill": "Step {{index}} · {{kind}}",
         "kindSelfStudy": "Self-study",
+        "kindReview": "Review",
         "kindSpeaking": "AI Speaking",
         "kindListening": "Listening Video",
         "swappedSelfStudyReason": "Swapped in for variety — a quick {{skill}} set at your current level.",
@@ -11393,7 +11394,8 @@
       "score": "{{correct}}/{{total}} correct",
       "mastered": "Mistakes you have now mastered",
       "lookAgain": "Look at the questions again",
-      "mistakeTag": "Your mistake: {{rule}}"
+      "mistakeTag": "Your mistake: {{rule}}",
+      "topicFirst": "Mistakes about {{topic}} come first."
     },
     "errors": {
       "unavailable": "Self-study is not available yet.",

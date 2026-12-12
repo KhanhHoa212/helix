@@ -311,10 +311,41 @@ export interface WorkoutAnswerInput {
   optionId: string | null;
 }
 
-/** A mistake-review set and its protected answer key, which goes back with the answers. Null when the set is empty. */
+/** A mistake-review set and its protected answer key, which goes back with each check and with the answers. */
 export interface AiMistakeWorkout {
-  questions: AiWorkoutQuestion[];
+  /** The questions without their answers: the server checks each one. */
+  questions: AiReviewQuestion[];
+  /** Null when the set is empty. */
   workoutToken: string | null;
+  /** The topic whose mistakes come first, when one was asked for and the set has some of them. */
+  topic?: ReviewTopic | null;
+}
+
+export interface ReviewTopic {
+  code: string;
+  nameEn: string;
+  nameVi: string;
+}
+
+/** A question of a mistake-review set as the browser gets it: no accepted answer and no explanation. */
+export interface AiReviewQuestion {
+  id: string;
+  skillAreaName: string;
+  type: QuestionType;
+  prompt: string;
+  options: { id: string; content: string }[];
+  mistakeId?: string | null;
+  grammarRuleTag?: string | null;
+  sourceSessionCreatedAt?: string | null;
+}
+
+/** The server's check of one review question. The first option checked is the one that counts. */
+export interface WorkoutAnswerCheck {
+  questionId: string;
+  chosenOptionId: string;
+  isCorrect: boolean;
+  acceptedAnswers: string[];
+  explanation?: string | null;
 }
 
 export interface WorkoutMasteryUpdateSummary {
@@ -325,16 +356,3 @@ export interface WorkoutMasteryUpdateSummary {
 }
 
 export type WorkoutMode = "adaptive_mix" | "direct_errors" | "similar_patterns";
-
-export interface AiWorkoutQuestion {
-  id: string;
-  skillAreaName: string;
-  type: QuestionType;
-  prompt: string;
-  options: { id: string; content: string }[];
-  acceptedAnswers: string[];
-  explanation: string;
-  mistakeId?: string | null;
-  grammarRuleTag?: string | null;
-  sourceSessionCreatedAt?: string | null;
-}

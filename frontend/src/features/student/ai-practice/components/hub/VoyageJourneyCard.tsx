@@ -207,7 +207,12 @@ export function VoyageJourneyCard({
         canSwap: pool.length > 1 && !activeStep.done,
         eyebrow: t("studentHome:hub.voyage.stepPill", {
           index: selectedIndex + 1,
-          kind: t("studentHome:hub.voyage.kindSelfStudy"),
+          // A step that reviews speaking mistakes is not a self-study set.
+          kind: t(
+            mistakeReview
+              ? "studentHome:hub.voyage.kindReview"
+              : "studentHome:hub.voyage.kindSelfStudy",
+          ),
         }),
         cta:
           plan.doneCount > 0 && selectedIndex === plan.nextStepIndex

@@ -74,6 +74,10 @@ contexts.soundFirst = {
 const workoutCalls = [];
 let workoutMode = "ok"; // ok | hold | error
 const submissions = [];
+// The server's checks of single questions, and the first option checked for each question of each set: that one counts.
+const answerChecks = [];
+const firstChoices = new Map();
+// The set carries no answers and no explanations: the server checks each question.
 const workoutSet = (set) =>
   [1, 2, 3, 4, 5].map((n) => ({
     id: `q_${n}`,
@@ -86,8 +90,6 @@ const workoutSet = (set) =>
       id,
       content: `Option ${id} of set ${set}`,
     })),
-    acceptedAnswers: ["A"],
-    explanation: "Because.",
   }));
 // A measured level (attempt 11, level A1), and the test history that goes with it. Newest first. Attempts 14, 13 and
 // 12 ended without a level for three different reasons; only attempt 11 set one.
@@ -398,8 +400,23 @@ try {
           totalPages: items.length ? 1 : 0,
         });
       }
+      if (url.pathname === "/api/student/ai-practice/workout/mistakes/check") {
+        const asked = route.request().postDataJSON();
+        answerChecks.push(asked);
+        const key = `${asked.workoutToken}:${asked.questionId}`;
+        if (!firstChoices.has(key)) firstChoices.set(key, asked.optionId);
+        const chosen = firstChoices.get(key);
+        return reply(route, {
+          questionId: asked.questionId,
+          chosenOptionId: chosen,
+          isCorrect: chosen === "A",
+          acceptedAnswers: ["A"],
+          explanation: "Because the server says so.",
+        });
+      }
       if (url.pathname === "/api/student/ai-practice/workout/mistakes") {
-        workoutCalls.push(route.request().postDataJSON());
+        const asked = route.request().postDataJSON();
+        workoutCalls.push(asked);
         const set = workoutCalls.length;
         if (workoutMode === "hold")
           await new Promise((resolve) => held.push(resolve));
@@ -409,10 +426,18 @@ try {
         await new Promise((resolve) =>
           setTimeout(resolve, set % 2 === 1 ? 900 : 150),
         );
-        // The set comes with its protected answer key, which goes back with the answers.
+        // The set comes with its protected answer key, which goes back with each check and with the answers.
         return reply(route, {
           questions: workoutSet(set),
           workoutToken: `token-of-set-${set}`,
+          topic:
+            asked.topic === "grammar.past"
+              ? {
+                  code: "grammar.past",
+                  nameEn: "Past tenses",
+                  nameVi: "Thì quá khứ",
+                }
+              : null,
         });
       }
       if (url.pathname === "/api/student/ai-practice/workout/submit-results") {
@@ -1235,6 +1260,16 @@ try {
       { exact: true },
     )
     .waitFor();
+  // The step is called a review, not self-study.
+  await plan
+    .getByText(
+      await tr("studentHome:hub.voyage.stepPill", {
+        index: 1,
+        kind: await tr("studentHome:hub.voyage.kindReview"),
+      }),
+      { exact: true },
+    )
+    .waitFor();
   assert.equal(await plan.getByText("grammar.past").count(), 0);
   const callsBeforeTopic = workoutCalls.length;
   await plan.getByRole("button", { name: reviewTitle, exact: true }).click();
@@ -1242,6 +1277,13 @@ try {
   for (let i = 0; i < 50 && workoutCalls.length === callsBeforeTopic; i++)
     await page.waitForTimeout(100);
   assert.equal(workoutCalls.at(-1)?.topic, "grammar.past");
+  // The review says which topic comes first.
+  await page
+    .getByText(
+      await tr("selfStudy:review.topicFirst", { topic: "Past tenses" }),
+      { exact: true },
+    )
+    .waitFor();
   planReview = false;
   await page.evaluate(() =>
     window.hubTest.router.navigate("/student/learning"),
@@ -1328,17 +1370,35 @@ try {
   );
   note("a new set asks once, hides the old set and carries no answer over");
 
-  // Every question checked: the answers about recorded mistakes are sent, once.
+  // Every question is checked by the server, which also says why; then the answers about recorded mistakes are sent, once.
   const next = await button("selfStudy:player.next");
+  const serverExplanation = page.getByText("Because the server says so.", {
+    exact: true,
+  });
   for (let question = 1; question <= 5; question++) {
     await page
       .getByRole("heading", { name: `Practice set 2, question ${question}` })
       .waitFor();
     await chooseFirstOption();
     await checkAnswer.click();
-    assert.equal(submissions.length, question < 5 ? 0 : 1);
-    if (question < 5) await next.click();
+    await serverExplanation.waitFor();
+    if (question < 5) {
+      assert.equal(submissions.length, 0);
+      await next.click();
+    }
   }
+  for (let i = 0; i < 50 && submissions.length === 0; i++)
+    await page.waitForTimeout(100);
+  assert.equal(submissions.length, 1);
+  assert.deepEqual(
+    answerChecks.map((asked) => [
+      asked.workoutToken,
+      asked.questionId,
+      asked.optionId,
+    ]),
+    [1, 2, 3, 4, 5].map((n) => ["token-of-set-2", `q_${n}`, "A"]),
+    "each question is checked once, with the set's key",
+  );
   await (await button("selfStudy:player.seeResult")).click();
   await page
     .getByRole("heading", {

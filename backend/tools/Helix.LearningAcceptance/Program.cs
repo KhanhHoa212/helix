@@ -1,10 +1,12 @@
-// Opt-in live acceptance of the student learning flow: Learning Hub, proficiency profile, self-study and the daily plan, on the real
-// API and a disposable PostgreSQL database. Never seeds or migrates the project database. See README.md.
+// Opt-in live acceptance of the student learning flow: Learning Hub, proficiency profile, self-study, the daily plan, and the server-graded
+// mistake review and listening quiz, on the real API and a disposable PostgreSQL database. Never seeds or migrates the project database.
+// See README.md.
 using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using dotenv.net;
@@ -16,9 +18,13 @@ using Helix.Application;
 using Helix.Application.Contracts.Identity;
 using Helix.Application.Contracts.Services;
 using Helix.Application.Features.AdaptivePlacement;
+using Helix.Application.Features.AiPractice.Common;
+using Helix.Application.Features.AiPractice.DTOs;
+using Helix.Application.Features.LearningCompanion;
 using Helix.Application.Features.QuestionCatalog.Commands;
 using Helix.Application.Features.QuestionCatalog.DTOs;
 using Helix.Application.Features.QuestionCatalog.Queries;
+using Helix.Application.Features.SelfStudy;
 using Helix.Domain.Entities;
 using Helix.Domain.Enums;
 using Helix.Infrastructure;
@@ -48,6 +54,8 @@ WebApplication? app = null;
 using var finish = new CancellationTokenSource(TimeSpan.FromMinutes(45));
 var finishKey = Convert.ToHexString(RandomNumberGenerator.GetBytes(24));
 var writer = new ScriptedWriter();
+var workoutWriter = new ScriptedWorkoutWriter();
+var listeningWriter = new ScriptedListeningWriter();
 try
 {
     await Ddl(true);
@@ -94,11 +102,17 @@ try
     builder.Services.AddSingleton<ISelfStudyOptionJudge>(new ScriptedJudge());
     builder.Services.RemoveAll<ICatalogAiReviewer>();
     builder.Services.AddSingleton<ICatalogAiReviewer>(new ScriptedReviewer());
+    // The mistake review and the listening quiz ask the AI for their questions. Scripted writers stand in, so the answer keys, the server's
+    // grading, the mistake list and the ledger behind them run for real without a network call.
+    builder.Services.RemoveAll<IPracticeQuestionGenerator>();
+    builder.Services.AddSingleton<IPracticeQuestionGenerator>(workoutWriter);
+    builder.Services.RemoveAll<IListeningQuizWriter>();
+    builder.Services.AddSingleton<IListeningQuizWriter>(listeningWriter);
     app = builder.Build();
 
     // ---- 1. Accounts, the shared catalogs, a placement bank and a self-study bank, made with the application's own handlers.
     var password = Convert.ToHexString(RandomNumberGenerator.GetBytes(16)) + "a!";
-    User coordinator, fresh, resume, placed, placedAi;
+    User coordinator, fresh, resume, placed, placedAi, reviewer, listener;
     using (var scope = app.Services.CreateScope())
     {
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
@@ -116,7 +130,9 @@ try
         resume = Actor("Resume", UserRole.Student);
         placed = Actor("Placed", UserRole.Student);
         placedAi = Actor("Ai", UserRole.Student);
-        db.Users.AddRange(coordinator, fresh, resume, placed, placedAi);
+        reviewer = Actor("Review", UserRole.Student);
+        listener = Actor("Listen", UserRole.Student);
+        db.Users.AddRange(coordinator, fresh, resume, placed, placedAi, reviewer, listener);
         await db.SaveChangesAsync();
     }
     var actor = new FixtureActor(coordinator.Id);
@@ -216,6 +232,15 @@ try
             throw new InvalidOperationException($"ASSERT: {method} {path} answered {(int)response.StatusCode}: {text[..Math.Min(400, text.Length)]}");
         return text.Length == 0 ? null : JsonNode.Parse(text);
     }
+    // For a request the API must refuse: only the status code matters.
+    async Task<HttpStatusCode> StatusOf(HttpMethod method, string path, string token, object body)
+    {
+        using var request = new HttpRequestMessage(method, path);
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        request.Content = JsonContent.Create(body);
+        using var response = await http.SendAsync(request);
+        return response.StatusCode;
+    }
     var tokens = new[] { fresh, resume, placed, placedAi }.ToDictionary(s => s.Id, Token);
 
     // Every student owns a dolphin, so the pond adoption guide does not stand in front of the pages under test.
@@ -311,6 +336,240 @@ try
     Console.WriteLine($"PASS API: self-study AI on: worker jobs [{jobs}], {savedDrafts} draft(s) saved, next session serves {aiItems} AI question(s) of {aiSession["items"]!.AsArray().Count}; " +
                       $"writer called {writer.Calls} time(s).");
 
+    // ---- 5. The activities that stage 1 of the learning-profile plan moved to server grading (learning-profile-mechanism-plan.md, section 7):
+    //         the mistake review and the listening quiz. Their questions come from the scripted writers; the answer keys, the grading, the
+    //         mistake list, the ledger and the skill state are the application's own.
+    watch.Restart();
+    const string WorkoutSet = "/api/student/ai-practice/workout/mistakes";
+    const string WorkoutSubmit = "/api/student/ai-practice/workout/submit-results";
+    var reviewToken = Token(reviewer);
+    var listenToken = Token(listener);
+    var seededAt = DateTimeOffset.UtcNow.AddDays(-2);
+    async Task<JsonNode> StudentContext(string token) => (await Call(HttpMethod.Get, "/api/student/ai-practice/context", token))!;
+    async Task<JsonNode?> SkillOf(string token, string skill) =>
+        (await StudentContext(token))["skillLevels"]?.AsArray().FirstOrDefault(s => s!["skill"]!.GetValue<string>() == skill);
+    async Task<List<StudentLearningEvidence>> LedgerOf(User student, string source) => await With(db => db.LearningEvidenceLedger.AsNoTracking()
+        .Where(e => e.StudentId == student.Id && e.Source == source).OrderBy(e => e.Id).ToListAsync());
+    async Task<LearningMemoryPayload> MemoryOf(User student) => await With(async db =>
+        AiPracticeJson.Memory((await db.StudentAiMemories.AsNoTracking().SingleAsync(m => m.StudentId == student.Id)).LearningMemoryJson));
+
+    // The reviewer's recorded mistakes, as a speaking call leaves them: three grammar ones (enough answers to score Grammar), one word mistake
+    // (too few answers to score Vocabulary) and a weak sound, which a written review must leave to the spoken drill.
+    AiRecordedMistakeItem Mistake(string type, string original, string corrected, string tag) => new()
+    {
+        MistakeType = type, OriginalExcerpt = original, CorrectedExcerpt = corrected, Explanation = "Engineering fixture mistake.",
+        GrammarRuleTag = tag, CreatedAt = seededAt,
+    };
+    var recorded = new List<AiRecordedMistakeItem>
+    {
+        Mistake("Grammar", "She go to school yesterday.", "She went to school yesterday.", "past-simple"),
+        Mistake("Grammar", "He don't like milk.", "He doesn't like milk.", "present-simple-negative"),
+        Mistake("Grammar", "There is two books on the desk.", "There are two books on the desk.", "there-are-plural"),
+        Mistake("Vocabulary", "I did a mistake.", "I made a mistake.", "make-a-mistake"),
+        Mistake("Pronunciation", "think, three", "think, three", "pronunciation:/θ/"),
+    };
+    var sound = recorded[^1];
+    var reviewable = recorded.Where(m => m != sound).Select(m => m.Id).ToHashSet();
+    await With(async db =>
+    {
+        db.StudentAiMemories.Add(new StudentAiMemory
+        {
+            StudentId = reviewer.Id,
+            LearningMemoryJson = JsonSerializer.Serialize(new LearningMemoryPayload { RecordedMistakes = recorded }),
+            CreatedAt = seededAt,
+            UpdatedAt = seededAt,
+        });
+        return await db.SaveChangesAsync();
+    });
+
+    // What a refused or repeated result must leave as it was: each mistake's practice state, the sets already applied and the ledger.
+    async Task<string> ReviewState()
+    {
+        var memory = await MemoryOf(reviewer);
+        var rows = await With(db => db.LearningEvidenceLedger.AsNoTracking().Where(e => e.StudentId == reviewer.Id).OrderBy(e => e.Id)
+            .Select(e => new { e.IdempotencyKey, e.Finality, e.ScoreRatio }).ToListAsync());
+        return string.Join(" ", memory.RecordedMistakes.Select(m => $"{m.MistakeType}:{m.MasteryStatus}:{m.PracticeCount}:{m.ConsecutiveCorrectCount}")) +
+               " | applied " + memory.SubmittedWorkoutIds.Count + " | ledger " +
+               string.Join(" ", rows.Select(r => $"{r.IdempotencyKey}={r.Finality}:{r.ScoreRatio?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "-"}"));
+    }
+    // The option a browser would send: one the set's accepted answers hold, or one they do not. The accepted answers still reach the browser
+    // (closed in slice 3.2), which is exactly why the server must grade against its own key and apply a set once.
+    string OptionOf(JsonNode question, bool right)
+    {
+        var accepted = question["acceptedAnswers"]!.AsArray().Select(a => a!.GetValue<string>()).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return question["options"]!.AsArray().Select(o => o!["id"]!.GetValue<string>()).First(id => accepted.Contains(id) == right);
+    }
+    object[] Answers(JsonArray questions, bool right) =>
+        questions.Select(q => (object)new { questionId = q!["id"]!.GetValue<string>(), optionId = OptionOf(q, right) }).ToArray();
+    static string Tampered(string token)
+    {
+        var middle = token.Length / 2;
+        return token[..middle] + (token[middle] == 'A' ? 'B' : 'A') + token[(middle + 1)..];
+    }
+
+    var untouched = await ReviewState();
+    Require((await StudentContext(reviewToken))["streakDays"]!.GetValue<int>() == 0, "A student who has not studied yet already has a study streak.");
+    var set1 = (await Call(HttpMethod.Post, WorkoutSet, reviewToken, new { mode = "adaptive_mix" }))!;
+    var set1Token = set1["workoutToken"]?.GetValue<string>() ?? "";
+    var set1Questions = set1["questions"]!.AsArray();
+    Require(set1Token.Length > 0, "The mistake review came without its protected answer key.");
+    Require(set1Questions.Count == reviewable.Count && set1Questions.All(q => reviewable.Contains(q!["mistakeId"]!.GetValue<string>())),
+        "The mistake review did not ask about exactly the written mistakes (the weak sound belongs to the spoken drill): " + set1Questions.ToJsonString());
+
+    // (a) The browser claims the answers were right. Refused, and nothing changes: the shape browsers sent before the server graded (a list of
+    //     right / wrong flags and no key), a key that was changed, and a key written for another student.
+    var claimed = set1Questions.Select(q => new { mistakeId = q!["mistakeId"]!.GetValue<string>(), isCorrect = true }).ToArray();
+    var noKey = await StatusOf(HttpMethod.Post, WorkoutSubmit, reviewToken, new { results = claimed });
+    var changedKey = await StatusOf(HttpMethod.Post, WorkoutSubmit, reviewToken, new { workoutToken = Tampered(set1Token), answers = Answers(set1Questions, right: true) });
+    var otherKey = await StatusOf(HttpMethod.Post, WorkoutSubmit, listenToken, new { workoutToken = set1Token, answers = Answers(set1Questions, right: true) });
+    Require(noKey is HttpStatusCode.BadRequest or HttpStatusCode.NotFound && changedKey == HttpStatusCode.NotFound && otherKey == HttpStatusCode.NotFound,
+        $"A forged review result was not refused (no key: {(int)noKey}, changed key: {(int)changedKey}, another student's key: {(int)otherKey}).");
+    Require(await ReviewState() == untouched, "A refused review result changed the mistakes or the ledger.");
+
+    // The set answered wrong, while the request still says every answer was right: the server's grading is what counts.
+    var wrongClaimedRight = set1Questions
+        .Select(q => new { questionId = q!["id"]!.GetValue<string>(), optionId = OptionOf(q, right: false), isCorrect = true }).ToArray();
+    var wrongResult = (await Call(HttpMethod.Post, WorkoutSubmit, reviewToken, new { workoutToken = set1Token, answers = wrongClaimedRight }))!;
+    Require(wrongResult["totalSubmitted"]!.GetValue<int>() == reviewable.Count && wrongResult["masteredCount"]!.GetValue<int>() == 0,
+        "A wrong set was not graded as wrong: " + wrongResult.ToJsonString());
+    var afterWrong = await MemoryOf(reviewer);
+    Require(afterWrong.RecordedMistakes.Where(m => reviewable.Contains(m.Id))
+            .All(m => m is { MasteryStatus: "Reviewing", PracticeCount: 1, ConsecutiveCorrectCount: 0 }),
+        "A wrong answer did not send its mistake back to Reviewing with no right answers in a row.");
+    Require(afterWrong.RecordedMistakes.Single(m => m.Id == sound.Id) is { MasteryStatus: "New", PracticeCount: 0 },
+        "A written review changed a weak sound, which only the spoken drill may change.");
+    // A set leaves a scored row per skill (slice 1.2) and an unscored row per topic (slice 2.4) that keeps the topic's answers for the topic
+    // reader (c). The written mistakes' topics, from the reviewed table: two of them can share one.
+    var reviewTopics = recorded.Where(m => m != sound).GroupBy(m => MistakeTopic.Of(m), StringComparer.Ordinal)
+        .ToDictionary(g => g.Key, g => g.Count(), StringComparer.Ordinal);
+    string TopicRowsOf(IEnumerable<StudentLearningEvidence> rows) => string.Join(", ", rows
+        .Where(r => r.DetailTag is not null)
+        .GroupBy(r => r.DetailTag!, StringComparer.Ordinal)
+        .OrderBy(g => g.Key, StringComparer.Ordinal)
+        .Select(g => $"{g.Key} {g.Count()} row(s) " +
+                     (g.All(r => r is { Finality: "Engagement", ScoreRatio: null }) ? "unscored " : "SCORED ") +
+                     $"{g.Sum(r => JsonNode.Parse(r.DetailJson ?? "{}")?["correct"]?.GetValue<int>() ?? -1)}/" +
+                     $"{g.Sum(r => JsonNode.Parse(r.DetailJson ?? "{}")?["answered"]?.GetValue<int>() ?? -1)}"));
+    string ExpectedTopicRows(int sets, int rightSets) => string.Join(", ", reviewTopics
+        .OrderBy(t => t.Key, StringComparer.Ordinal)
+        .Select(t => $"{t.Key} {sets} row(s) unscored {t.Value * rightSets}/{t.Value * sets}"));
+    var workoutRows = await LedgerOf(reviewer, EvidenceSources.Workout);
+    var skillRows = workoutRows.Where(r => r.DetailTag is null).ToList();
+    Require(skillRows.Count == 2 &&
+            skillRows.Any(r => r is { Skill: CompanionSkills.Grammar, Finality: "Provisional", ScoreRatio: 0m }) &&
+            skillRows.Any(r => r is { Skill: CompanionSkills.Vocabulary, Finality: "Engagement", ScoreRatio: null }),
+        "The wrong set did not leave one Grammar row scored 0 and one unscored Vocabulary row (one answer is too few to score): " +
+        string.Join(", ", skillRows.Select(r => $"{r.Skill} {r.Finality} {r.ScoreRatio}")));
+    Require(TopicRowsOf(workoutRows) == ExpectedTopicRows(sets: 1, rightSets: 0),
+        $"The wrong set did not leave one unscored row per topic with its answers: [{TopicRowsOf(workoutRows)}], expected [{ExpectedTopicRows(1, 0)}].");
+    var streak = (await StudentContext(reviewToken))["streakDays"]!.GetValue<int>();
+    Require(streak == 1, $"A finished mistake review did not count as a study day (streak {streak}).");
+
+    // The same set sent again, now with the right answers the browser can see: it was applied once, so nothing changes.
+    var afterWrongState = await ReviewState();
+    await Call(HttpMethod.Post, WorkoutSubmit, reviewToken, new { workoutToken = set1Token, answers = Answers(set1Questions, right: true) });
+    Require(await ReviewState() == afterWrongState, "The same review set sent again with the right answers changed the mistakes or the ledger.");
+
+    // A new set answered right: one right day for each mistake, none mastered yet (that takes a second day), and Grammar's score follows.
+    var set2 = (await Call(HttpMethod.Post, WorkoutSet, reviewToken, new { mode = "adaptive_mix" }))!;
+    var set2Token = set2["workoutToken"]?.GetValue<string>() ?? "";
+    var set2Questions = set2["questions"]!.AsArray();
+    Require(set2Token.Length > 0 && set2Token != set1Token && set2Questions.Count == reviewable.Count, "The second review set is not a new set of the same mistakes.");
+    var rightResult = (await Call(HttpMethod.Post, WorkoutSubmit, reviewToken, new { workoutToken = set2Token, answers = Answers(set2Questions, right: true) }))!;
+    Require(rightResult["masteredCount"]!.GetValue<int>() == 0, "A mistake was mastered after right answers on a single day.");
+    Require((await MemoryOf(reviewer)).RecordedMistakes.Where(m => reviewable.Contains(m.Id))
+            .All(m => m is { MasteryStatus: "Reviewing", PracticeCount: 2, ConsecutiveCorrectCount: 1 }),
+        "A right set did not give each reviewed mistake one right day.");
+    workoutRows = await LedgerOf(reviewer, EvidenceSources.Workout);
+    skillRows = workoutRows.Where(r => r.DetailTag is null).ToList();
+    Require(skillRows.Count == 4 && skillRows.Count(r => r is { Skill: CompanionSkills.Grammar, ScoreRatio: 1m }) == 1,
+        "The right set did not add its own Grammar row scored 1.");
+    Require(TopicRowsOf(workoutRows) == ExpectedTopicRows(sets: 2, rightSets: 1),
+        $"The right set did not add its own unscored row per topic: [{TopicRowsOf(workoutRows)}], expected [{ExpectedTopicRows(2, 1)}].");
+    var grammar = await SkillOf(reviewToken, CompanionSkills.Grammar);
+    var vocabulary = await SkillOf(reviewToken, CompanionSkills.Vocabulary);
+    var grammarScore = grammar?["score"]?.GetValue<decimal>();
+    Require(grammarScore is >= 0.49m and <= 0.51m, $"Grammar's score after a wrong set and a right set is {grammarScore?.ToString() ?? "none"}, not 0.5.");
+    Require(vocabulary is not null && vocabulary["score"] is null, "Vocabulary was scored from one answer per set.");
+    Console.WriteLine($"PASS API: mistake review graded on the server: forged results refused (no key {(int)noKey}, changed key {(int)changedKey}, " +
+                      $"another student's key {(int)otherKey}); a wrong set sent as right scored Grammar 0; the same set sent again with the right answers " +
+                      $"changed nothing; a new right set gave {reviewable.Count} mistakes one right day (none mastered on day one, the weak sound untouched); " +
+                      $"Grammar {grammarScore}, Vocabulary unscored, study streak {streak}; topic rows [{TopicRowsOf(workoutRows)}].");
+
+    // (b) The listening quiz: written at the Listening level the ledger holds, graded on the server, and its first-try score goes to the ledger
+    //     as Listening. The listener took no placement test; a mentor-graded Listening row at B1 stands in for the evidence that sets a level.
+    var gradedAt = DateTimeOffset.UtcNow;
+    var refreshed = await With(async db =>
+    {
+        await LearningEvidenceRecorder.AddAsync(db, new LearningEvidenceDraft(listener.Id, EvidenceSources.MentorGrade, "fixture:listening-grade",
+            CompanionSkills.Listening, EvidenceFinality.Final, 0.5m, seededAt, $"fixture:listening-grade:{listener.Id}", CefrBand: "B1"), gradedAt, default);
+        await db.SaveChangesAsync();
+        return await LearningStateWriter.RefreshAsync(db, listener.Id, gradedAt, default);
+    });
+    var listeningBefore = await SkillOf(listenToken, CompanionSkills.Listening);
+    Require(listeningBefore?["level"]?.GetValue<string>() == "B1", $"The fixture's Listening level was not set (refresh: {refreshed}).");
+    var listeningScoreBefore = listeningBefore!["score"]!.GetValue<decimal>();
+    var library = app.Services.GetRequiredService<IListeningVideoLibrary>();
+    var videoId = library.Videos.First(v => library.GetCaptions(v.VideoId)?.Lines.Count >= 30).VideoId;
+    var quiz = (await Call(HttpMethod.Post, "/api/student/ai-practice/listening-quiz", listenToken, new { videoId }))!;
+    var quizLevel = quiz["cefrLevel"]!.GetValue<string>();
+    Require(quizLevel == "B1" && listeningWriter.LastLevel == "B1",
+        $"The listening quiz was written at {quizLevel} (the writer was asked for {listeningWriter.LastLevel}), not at the B1 the ledger holds for Listening.");
+    var quizToken = quiz["quizToken"]!.GetValue<string>();
+    var quizQuestions = quiz["questions"]!.AsArray();
+    Require(quizQuestions.Count >= 3, "The listening quiz kept fewer than three of the scripted questions: " + quizQuestions.ToJsonString());
+    var firstTryRight = quizQuestions.Select(q => new { questionId = q!["id"]!.GetValue<string>(), firstChoice = q["correctIndex"]!.GetValue<int>() }).ToArray();
+    var forgedQuiz = await StatusOf(HttpMethod.Post, "/api/student/ai-practice/listening-quiz/attempts", listenToken,
+        new { videoId, quizToken = Tampered(quizToken), answers = firstTryRight });
+    Require(forgedQuiz == HttpStatusCode.NotFound && (await LedgerOf(listener, EvidenceSources.ListeningQuiz)).Count == 0,
+        $"A listening quiz with a changed key was not refused, or reached the ledger ({(int)forgedQuiz}).");
+    var attempt = (await Call(HttpMethod.Post, "/api/student/ai-practice/listening-quiz/attempts", listenToken, new { videoId, quizToken, answers = firstTryRight }))!;
+    Require(attempt["firstTryCorrect"]!.GetValue<int>() == quizQuestions.Count, "A quiz answered right at the first try was not graded so: " + attempt.ToJsonString());
+    var again = (await Call(HttpMethod.Post, "/api/student/ai-practice/listening-quiz/attempts", listenToken, new { videoId, quizToken, answers = firstTryRight }))!;
+    Require(again["attempts"]!.GetValue<int>() == 2, "The second attempt of the same quiz was not saved as an attempt.");
+    var listeningRows = await LedgerOf(listener, EvidenceSources.ListeningQuiz);
+    Require(listeningRows.Count == 1 && listeningRows[0] is { Skill: CompanionSkills.Listening, Finality: "Provisional", ScoreRatio: 1m },
+        "The quiz, sent twice, did not leave exactly one Listening row scored 1: " +
+        string.Join(", ", listeningRows.Select(r => $"{r.Skill} {r.Finality} {r.ScoreRatio}")));
+    var listeningAfter = await SkillOf(listenToken, CompanionSkills.Listening);
+    var listeningScoreAfter = listeningAfter!["score"]!.GetValue<decimal>();
+    Require(listeningScoreAfter > listeningScoreBefore && listeningAfter["level"]?.GetValue<string>() == "B1",
+        $"Listening did not move with the quiz while keeping its measured level (score {listeningScoreBefore} -> {listeningScoreAfter}, level {listeningAfter["level"]}).");
+    Console.WriteLine($"PASS API: listening quiz written at the ledger's Listening level (B1), changed key refused, first try {quizQuestions.Count}/{quizQuestions.Count} " +
+                      $"-> one Listening row scored 1, the same quiz sent again -> 2 attempts and still one row; Listening score {listeningScoreBefore} -> " +
+                      $"{listeningScoreAfter}, level stays B1 ({watch.Elapsed.TotalSeconds:F1} s, review writer called {workoutWriter.Calls} time(s)).");
+
+    // (c) Stage 2: the shared topics on PostgreSQL, read the way the planner will read them (WeakTopicReader, slice 2.4). The reviewer has the
+    //     topics of the five mistakes: each said once (too few to need review) and, but for the weak sound, answered in both sets (two answers
+    //     each, half right: too few too). The student placed with AI has topics from the latest placement test and from the approved self-study
+    //     answers. Every fixture placement question carries one label ("Fixture detail") that the topic table does not know: in each skill it
+    //     lands where its words lead (Reading's "detail" topic) or else in the skill's "other" topic.
+    watch.Restart();
+    var readAt = DateTimeOffset.UtcNow;
+    static string Topics(IEnumerable<WeakTopic> topics) => string.Join("; ", topics.Select(t =>
+        $"{t.Topic.Code}: said {t.Speaking.Times}, self-study {t.SelfStudy.Correct}/{t.SelfStudy.Answered}, placement {t.Placement.Correct}/{t.Placement.Answered}, " +
+        $"review {t.Workout.Correct}/{t.Workout.Answered}{(t.NeedsReview ? ", needs review" : "")}, priority {t.Priority:F2}"));
+    var saidTopics = recorded.GroupBy(m => MistakeTopic.Of(m), StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.Count(), StringComparer.Ordinal);
+    var reviewerTopics = await With(db => WeakTopicReader.ReadAsync(db, reviewer.Id, readAt, default));
+    Require(reviewerTopics.Select(t => t.Topic.Code).Order(StringComparer.Ordinal).SequenceEqual(saidTopics.Keys.Order(StringComparer.Ordinal)) &&
+            reviewerTopics.All(t => t.Speaking.Times == saidTopics[t.Topic.Code] && !t.NeedsReview &&
+                                    t.SelfStudy == TopicAnswers.None && t.Placement == TopicAnswers.None &&
+                                    t.Workout.Answered == 2 * reviewTopics.GetValueOrDefault(t.Topic.Code) &&
+                                    t.Workout.Correct == reviewTopics.GetValueOrDefault(t.Topic.Code)),
+        "The topic reader did not read the reviewer's open mistakes and review rows: " + Topics(reviewerTopics));
+
+    var aiTopics = await With(db => WeakTopicReader.ReadAsync(db, placedAi.Id, readAt, default));
+    var aiLabelled = await With(db => db.SelfStudyItems.AsNoTracking().CountAsync(i =>
+        i.Session.StudentId == placedAi.Id && i.AnsweredAt != null && i.Source == SelfStudySources.Approved && i.DetailLabel != null));
+    var aiPlacementTopics = aiTopics.Where(t => t.Placement.Answered > 0).Select(t => t.Topic.Code).Order(StringComparer.Ordinal).ToArray();
+    var fixtureTopics = AdaptivePlacementPolicy.Skills.Select(skill => LearningTopics.Of(skill, "Fixture detail")!).Order(StringComparer.Ordinal);
+    Require(aiPlacementTopics.SequenceEqual(fixtureTopics) &&
+            aiLabelled > 0 && aiTopics.Sum(t => t.SelfStudy.Answered) == aiLabelled &&
+            aiTopics.All(t => t.Speaking == TopicSpeaking.None && t.Workout == TopicAnswers.None),
+        $"The topic reader did not read the latest placement test and the {aiLabelled} labelled self-study answers: " + Topics(aiTopics));
+    Console.WriteLine($"PASS DB: shared topics read on PostgreSQL ({watch.Elapsed.TotalSeconds:F1} s): reviewer [{Topics(reviewerTopics)}]; " +
+                      $"placed with AI [{Topics(aiTopics)}].");
+
     fixture["password"] = password;
     fixture["finishKey"] = finishKey;
     JsonObject Person(User who) => new() { ["email"] = who.Email, ["id"] = who.Id };
@@ -322,7 +581,8 @@ try
     fixture["placedSkill"] = placedSkill;
     fixture["aiSessionId"] = aiSession["id"]!.GetValue<long>();
     fixture["aiItems"] = aiItems;
-    Console.WriteLine("LEARNING_API_ACCEPTANCE_PASSED (real PostgreSQL, JWT/controllers, adaptive placement v3, recommendations, daily plan, self-study AI worker)");
+    Console.WriteLine("LEARNING_API_ACCEPTANCE_PASSED (real PostgreSQL, JWT/controllers, adaptive placement v3, recommendations, daily plan, self-study AI worker, " +
+                      "server-graded mistake review and listening quiz, shared topics)");
     if (args.Contains("--serve"))
     {
         Console.WriteLine($"LEARNING_ACCEPTANCE_READY {ApiOrigin} (loopback disposable fixtures; expires after 45 minutes)");
@@ -424,6 +684,54 @@ sealed class ScriptedJudge : ISelfStudyOptionJudge
 
     public Task<SelfStudyJudgeResult> JudgeAsync(IReadOnlyList<SelfStudyJudgedSentence> sentences, CancellationToken cancellationToken = default) =>
         Task.FromResult(new SelfStudyJudgeResult("Succeeded", "scripted-judge", "test-v1", sentences.ToDictionary(s => s.Id, s => Right.Contains(s.Sentence))));
+}
+
+/// <summary>Writes one question per mistake to review: option "a" is the corrected wording, the others are the student's own wording.</summary>
+sealed class ScriptedWorkoutWriter : IPracticeQuestionGenerator
+{
+    public int Calls;
+
+    public Task<IReadOnlyList<AiWorkoutQuestionDto>> GenerateMistakeWorkoutAsync(StudentAiContextSummaryDto context, string mode,
+        IReadOnlyList<AiRecordedMistakeItem> targetMistakes, CancellationToken cancellationToken = default)
+    {
+        Interlocked.Increment(ref Calls);
+        IReadOnlyList<AiWorkoutQuestionDto> questions = targetMistakes.Select((m, i) => new AiWorkoutQuestionDto(
+            $"q{i + 1}", m.MistakeType, "multiple_choice", $"Which sentence is right? ({m.GrammarRuleTag})",
+            [
+                new AiQuestionOptionDto("a", m.CorrectedExcerpt),
+                new AiQuestionOptionDto("b", m.OriginalExcerpt),
+                new AiQuestionOptionDto("c", m.OriginalExcerpt.TrimEnd('.') + " now."),
+                new AiQuestionOptionDto("d", m.OriginalExcerpt.TrimEnd('.') + " again."),
+            ],
+            ["a"], "The corrected sentence is the right one.", m.Id)).ToList();
+        return Task.FromResult(questions);
+    }
+}
+
+/// <summary>
+/// Writes one true / false question per short sentence of the transcript, spread over the video, and approves all of them on the second reading,
+/// so the quiz's checks (real sentences, one question per sentence) keep them.
+/// </summary>
+sealed class ScriptedListeningWriter : IListeningQuizWriter
+{
+    public string? LastLevel;
+
+    public Task<IReadOnlyList<GeneratedListeningQuestion>> GenerateAsync(string videoTitle, IReadOnlyList<TranscriptSentenceDto> sentences,
+        int questionCount, string cefrLevel, ListeningDifficultyMix mix, IReadOnlyList<string> avoidQuestions, CancellationToken cancellationToken = default)
+    {
+        LastLevel = cefrLevel;
+        var usable = sentences.Where(s => s.Text.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length is >= 4 and <= 40).ToList();
+        var step = Math.Max(1, usable.Count / Math.Max(1, questionCount));
+        IReadOnlyList<GeneratedListeningQuestion> questions = usable.Where((_, i) => i % step == 0).Take(questionCount)
+            .Select((s, i) => new GeneratedListeningQuestion("true_false", $"Fixture question {i + 1}: does the speaker say sentence {s.Id}?",
+                ["True", "False"], 0, [s.Id], "The speaker says this sentence."))
+            .ToList();
+        return Task.FromResult(questions);
+    }
+
+    public Task<IReadOnlyList<ListeningQuestionReview>> ReviewAsync(string videoTitle, IReadOnlyList<TranscriptSentenceDto> sentences,
+        IReadOnlyList<ListeningQuizQuestionDto> questions, string cefrLevel, CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<ListeningQuestionReview>>(questions.Select(q => new ListeningQuestionReview(q.Id, true, null)).ToList());
 }
 
 sealed record BankItem(string Prompt, string Right, string[] Wrong, string Label, string Why);

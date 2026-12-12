@@ -169,10 +169,22 @@ public static class DailyPlanner
 
     public static string Serialize(IReadOnlyList<DailyPlanStep> steps) => JsonSerializer.Serialize(steps, Json);
 
-    /// <summary>The stored steps; a value that cannot be read is treated as no steps rather than failing the screen.</summary>
+    /// <summary>The skills a step of this version can run: a self-study set, AI speaking or a listening video.</summary>
+    public static readonly IReadOnlyList<string> StepSkills =
+        [.. SelfStudyPolicy.Skills, CompanionSkills.Speaking, CompanionSkills.Listening];
+
+    /// <summary>
+    /// The stored steps; a value that cannot be read is treated as no steps rather than failing the screen. Every version of the app
+    /// shares one database, so today's plan may have been saved by a version with other kinds of step: a step this version cannot run
+    /// is left out rather than sent to a screen that does not know it.
+    /// </summary>
     public static List<DailyPlanStep> Parse(string json)
     {
-        try { return JsonSerializer.Deserialize<List<DailyPlanStep>>(json, Json) ?? []; }
+        try
+        {
+            var steps = JsonSerializer.Deserialize<List<DailyPlanStep>>(json, Json) ?? [];
+            return steps.Where(step => StepSkills.Contains(step.Skill, StringComparer.Ordinal)).ToList();
+        }
         catch (JsonException) { return []; }
     }
 

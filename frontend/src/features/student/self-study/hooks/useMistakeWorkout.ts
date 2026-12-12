@@ -1,9 +1,9 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { aiPracticeApi } from "@/features/student/ai-practice/api/aiPracticeApi";
-import type { AiWorkoutQuestion } from "@/features/student/ai-practice/types";
+import type { AiReviewQuestion } from "@/features/student/ai-practice/types";
 
-const NO_QUESTIONS: AiWorkoutQuestion[] = [];
+const NO_QUESTIONS: AiReviewQuestion[] = [];
 
 /**
  * The review set built from the student's recorded mistakes. Every set costs one AI call, so this is the only place that asks
@@ -37,8 +37,10 @@ export function useMistakeWorkout(
 
   return {
     questions: query.data?.questions ?? NO_QUESTIONS,
-    /** The set's protected answer key: the answers are sent back with it. */
+    /** The set's protected answer key: each check and the answers are sent back with it. */
     workoutToken: query.data?.workoutToken ?? null,
+    /** The topic whose mistakes come first, when the set has some of them. */
+    firstTopic: query.data?.topic ?? null,
     isGenerating: query.isFetching,
     error: query.isError && !query.isFetching ? query.error : null,
     setKey: `${fromSessionId ?? ""}:${topic ?? ""}:${setNumber}`,

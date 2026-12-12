@@ -11,7 +11,8 @@ import { getErrorMessage } from "@/shared/i18n/errorMessages";
 import { aiPracticeApi } from "@/features/student/ai-practice/api/aiPracticeApi";
 import { formatMistakeTag } from "@/features/student/ai-practice/utils/formatMistake";
 import type {
-  AiWorkoutQuestion,
+  AiReviewQuestion,
+  WorkoutAnswerCheck,
   WorkoutMasteryUpdateSummary,
 } from "@/features/student/ai-practice/types";
 import { useMistakeWorkout } from "../hooks/useMistakeWorkout";
@@ -35,15 +36,21 @@ interface MistakeReviewProps {
 
 /**
  * A short quiz the AI writes from the student's recorded speaking mistakes. It only moves those mistakes toward
- * "mastered": the questions are not saved to the bank and do not count toward the profile.
+ * "mastered": the questions are not saved to the bank and do not count toward the profile. The browser never gets the
+ * answers: the server checks each question, and the first option checked is the one that counts.
  */
 export function MistakeReview({
   fromSessionId,
   topic = null,
   onExit,
 }: MistakeReviewProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const workout = useMistakeWorkout(fromSessionId, topic);
+  const firstTopic = workout.firstTopic
+    ? i18n.language.startsWith("vi")
+      ? workout.firstTopic.nameVi
+      : workout.firstTopic.nameEn
+    : null;
   // A review opened from a speaking session goes back to it; any other goes back to the Learning Hub.
   const exitLabel = t(
     fromSessionId ? "selfStudy:backToSpeaking" : "selfStudy:backToHub",
@@ -65,6 +72,11 @@ export function MistakeReview({
               </span>
             )}
           </div>
+          {firstTopic && !workout.isGenerating && (
+            <p className="text-sm font-semibold text-slate-800">
+              {t("selfStudy:review.topicFirst", { topic: firstTopic })}
+            </p>
+          )}
           <p className="text-xs text-ink-muted sm:text-sm">
             {t("selfStudy:review.notScored")}
           </p>
@@ -118,7 +130,7 @@ function ReviewSet({
   onExit,
   exitLabel,
 }: {
-  questions: AiWorkoutQuestion[];
+  questions: AiReviewQuestion[];
   workoutToken: string | null;
   onNewSet: () => void;
   onExit: () => void;
@@ -128,30 +140,53 @@ function ReviewSet({
   const queryClient = useQueryClient();
   const [index, setIndex] = useState(0);
   const [picked, setPicked] = useState<Record<string, string>>({});
-  const [checked, setChecked] = useState<Record<string, boolean>>({});
+  // The server's check of each question answered so far.
+  const [checks, setChecks] = useState<Record<string, WorkoutAnswerCheck>>({});
+  const [checkingId, setCheckingId] = useState<string | null>(null);
   const [showResult, setShowResult] = useState(false);
   const [summary, setSummary] = useState<WorkoutMasteryUpdateSummary | null>(
     null,
   );
 
   const question = questions[Math.min(index, questions.length - 1)];
-  const isRight = (entry: AiWorkoutQuestion) =>
-    Boolean(picked[entry.id]) &&
-    entry.acceptedAnswers.includes(picked[entry.id]);
-  const answeredCount = questions.filter((q) => checked[q.id]).length;
-  const correct = questions.filter((q) => checked[q.id] && isRight(q)).length;
-  const allChecked = questions.every((q) => checked[q.id]);
+  const isRight = (entry: AiReviewQuestion) =>
+    Boolean(checks[entry.id]?.isCorrect);
+  const answeredCount = questions.filter((q) => checks[q.id]).length;
+  const correct = questions.filter(isRight).length;
+  const allChecked = questions.every((q) => checks[q.id]);
 
   const check = async () => {
-    const next = { ...checked, [question.id]: true };
-    setChecked(next);
+    const entry = question;
+    const optionId = picked[entry.id];
+    if (!optionId || !workoutToken || checkingId) return;
+    setCheckingId(entry.id);
+    let result: WorkoutAnswerCheck;
+    try {
+      result = await aiPracticeApi.checkWorkoutAnswer(
+        workoutToken,
+        entry.id,
+        optionId,
+      );
+    } catch (error) {
+      toast.error(
+        getErrorMessage(error as { message?: string; code?: string }),
+      );
+      return;
+    } finally {
+      setCheckingId(null);
+    }
+    // The server keeps the first option checked: show that one.
+    setPicked((current) => ({ ...current, [entry.id]: result.chosenOptionId }));
+    // Only one check runs at a time, so nothing else changed the checks while this one was on its way.
+    const next = { ...checks, [entry.id]: result };
+    setChecks(next);
     // The answers are sent once, when the last question of the set is checked. Only the chosen options go, with the set's
     // answer key: the server grades them itself.
     if (!questions.every((q) => next[q.id])) return;
     const answers = questions
       .filter((q) => q.mistakeId)
-      .map((q) => ({ questionId: q.id, optionId: picked[q.id] ?? null }));
-    if (answers.length === 0 || !workoutToken) return;
+      .map((q) => ({ questionId: q.id, optionId: next[q.id].chosenOptionId }));
+    if (answers.length === 0) return;
     try {
       setSummary(
         await aiPracticeApi.submitWorkoutResults(workoutToken, answers),
@@ -169,7 +204,9 @@ function ReviewSet({
     }
   };
 
-  const answered = Boolean(checked[question.id]);
+  const result = checks[question.id];
+  const answered = Boolean(result);
+  const isChecking = checkingId !== null;
   const selected = picked[question.id] ? [picked[question.id]] : [];
   const options = question.options.map((o) => ({
     key: o.id,
@@ -184,7 +221,7 @@ function ReviewSet({
     enabled: !(showResult && allChecked),
     optionKeys: options.map((option) => option.key),
     answered,
-    disabled: false,
+    disabled: isChecking,
     canCheck: selected.length > 0,
     onSelectOption: (key) =>
       setPicked((current) => ({ ...current, [question.id]: key })),
@@ -272,7 +309,7 @@ function ReviewSet({
             <ProgressSegments
               segments={questions.map((entry) => ({
                 id: entry.id,
-                state: checked[entry.id]
+                state: checks[entry.id]
                   ? isRight(entry)
                     ? "right"
                     : "wrong"
@@ -304,17 +341,18 @@ function ReviewSet({
             options={options}
             multiple={false}
             selected={selected}
-            correctKeys={answered ? question.acceptedAnswers : null}
+            correctKeys={result ? result.acceptedAnswers : null}
+            disabled={isChecking}
             onToggle={(key) =>
               setPicked((current) => ({ ...current, [question.id]: key }))
             }
           />
 
-          {answered && (
+          {result && (
             <AnswerFeedback
-              isCorrect={isRight(question)}
-              rightAnswer={describeOptions(options, question.acceptedAnswers)}
-              rationale={question.explanation}
+              isCorrect={result.isCorrect}
+              rightAnswer={describeOptions(options, result.acceptedAnswers)}
+              rationale={result.explanation}
             />
           )}
         </div>
@@ -323,7 +361,8 @@ function ReviewSet({
           canPrevious={index > 0}
           onPrevious={() => setIndex(index - 1)}
           showActionButton={!answered ? "check" : "next"}
-          canCheck={selected.length > 0}
+          canCheck={selected.length > 0 && Boolean(workoutToken)}
+          isChecking={isChecking}
           onCheck={() => void check()}
           nextLabel={
             index < questions.length - 1

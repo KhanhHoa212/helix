@@ -9690,6 +9690,7 @@
         "backToActiveStep": "Quay lại chặng đang học",
         "stepPill": "Chặng {{index}} · {{kind}}",
         "kindSelfStudy": "Tự học",
+        "kindReview": "Ôn",
         "kindSpeaking": "Luyện nói AI",
         "kindListening": "Luyện nghe Video",
         "swappedSelfStudyReason": "Bài thay thế để đổi nhịp — một bài {{skill}} ngắn đúng mức của bạn.",
@@ -11393,7 +11394,8 @@
       "score": "Đúng {{correct}}/{{total}} câu",
       "mastered": "Những lỗi bạn đã khắc phục",
       "lookAgain": "Xem lại các câu",
-      "mistakeTag": "Lỗi của bạn: {{rule}}"
+      "mistakeTag": "Lỗi của bạn: {{rule}}",
+      "topicFirst": "Lỗi về {{topic}} được đưa lên trước."
     },
     "errors": {
       "unavailable": "Phần tự học chưa sẵn sàng.",

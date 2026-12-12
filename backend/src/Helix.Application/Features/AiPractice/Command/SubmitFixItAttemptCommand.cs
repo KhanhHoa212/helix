@@ -97,9 +97,10 @@ public sealed class SubmitFixItAttemptCommandHandler
 
         var payload = AiPracticeJson.Memory(memory.LearningMemoryJson);
 
-        var mistake = payload.RecordedMistakes
-            .FirstOrDefault(m => string.Equals(m.Id, request.MistakeId, StringComparison.OrdinalIgnoreCase))
-            ?? throw new NotFoundException("Practice item not found.");
+        // What the drill showed: a line of a call's report, whose practice goes to its topic's mistake in memory (SessionMistakes), or, from
+        // a screen opened before the lines had ids of their own, the memory mistake itself.
+        var mistakeId = SessionMistakes.Parse(request.MistakeId)?.MistakeId ?? request.MistakeId;
+        var mistake = await PractisedAsync(request.MistakeId, studentId, payload, cancellationToken);
 
         var target = MistakeMastery.FixItTarget(mistake);
         if (string.IsNullOrWhiteSpace(target))
@@ -154,12 +155,12 @@ public sealed class SubmitFixItAttemptCommandHandler
             {
                 payload = AiPracticeJson.Memory(row.LearningMemoryJson);
                 mistake = payload.RecordedMistakes
-                    .FirstOrDefault(m => string.Equals(m.Id, request.MistakeId, StringComparison.OrdinalIgnoreCase))
+                    .FirstOrDefault(m => string.Equals(m.Id, mistakeId, StringComparison.OrdinalIgnoreCase))
                     ?? throw new NotFoundException("Practice item not found.");
                 if (!isSound)
                     MistakeMastery.RecordPractice(mistake, now);
-                else if (MistakeMastery.Apply(mistake, passed, now))
-                    MistakeMastery.ForgetWeaknesses(payload.ActiveWeaknesses, [mistake.GrammarRuleTag]);
+                else
+                    MistakeMastery.Apply(mistake, passed, now);
 
                 row.LearningMemoryJson = JsonSerializer.Serialize(payload);
                 row.UpdatedAt = now;
@@ -171,7 +172,7 @@ public sealed class SubmitFixItAttemptCommandHandler
         }
 
         return new FixItAttemptResultDto(
-            mistake.Id,
+            request.MistakeId,
             target,
             request.AttemptNumber,
             passed,
@@ -218,6 +219,30 @@ public sealed class SubmitFixItAttemptCommandHandler
                     completeness = scores.CompletenessScore,
                 })),
         ];
+    }
+
+    /// <summary>
+    /// The item the drill showed. A line of a call's report is read from that call's stored report, so the sentence scored is the one the
+    /// student saw, even when a later call has filed its topic again with another sentence. Any other id is a memory mistake's own.
+    /// </summary>
+    private async Task<AiRecordedMistakeItem> PractisedAsync(string itemId, long studentId, LearningMemoryPayload payload, CancellationToken ct)
+    {
+        if (SessionMistakes.Parse(itemId) is not { } line)
+            return payload.RecordedMistakes
+                .FirstOrDefault(m => string.Equals(m.Id, itemId, StringComparison.OrdinalIgnoreCase))
+                ?? throw new NotFoundException("Practice item not found.");
+
+        var session = await _context.AiPracticeSessions
+            .AsNoTracking()
+            .Where(s => s.Id == line.SessionId && s.StudentId == studentId)
+            .Select(s => new { s.SummaryFeedbackJson, s.CompletedAt, s.CreatedAt })
+            .FirstOrDefaultAsync(ct);
+        var summary = AiPracticeJson.Read<GeminiSessionSummaryResult>(session?.SummaryFeedbackJson);
+        return summary is null
+            ? throw new NotFoundException("Practice item not found.")
+            : SessionMistakes.Of(line.SessionId, summary.ExtractedMistakes, payload.RecordedMistakes, session!.CompletedAt ?? session.CreatedAt)
+                  .FirstOrDefault(item => string.Equals(item.Id, itemId, StringComparison.OrdinalIgnoreCase))
+              ?? throw new NotFoundException("Practice item not found.");
     }
 
     private static bool SameWords(string a, string b) =>

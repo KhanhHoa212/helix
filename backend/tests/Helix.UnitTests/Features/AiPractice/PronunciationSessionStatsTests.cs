@@ -98,6 +98,7 @@ public class PronunciationSessionStatsTests
     }
 }
 
+[Collection(Helix.UnitTests.TestSupport.AiCallCompletionCollection.Name)]
 public class CompleteAiPracticeSessionPronunciationTests
 {
     [Fact]

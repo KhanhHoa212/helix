@@ -5,6 +5,7 @@ using Helix.Application.Common.Exceptions;
 using Helix.Application.Features.AiFeedback.DTOs;
 using Helix.Application.Features.AiPractice.DTOs;
 using Helix.Application.Features.Exercises.DTOs;
+using Helix.Application.Features.LearningCompanion;
 using Helix.Infrastructure.Options;
 using Helix.Infrastructure.Services;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -646,6 +647,24 @@ public class GeminiPersonalizationServiceTests
         Assert.False(schema.GetProperty("properties").GetProperty("feedback").GetProperty("properties").TryGetProperty("score", out _));
     }
 
+    // Mistakes are recorded once, by topic, from the call report: a turn no longer writes a free-text weakness (plan, slice 2.3).
+    [Fact]
+    public async Task EvaluateAndReplyTurnAsync_DoesNotAskForAFreeTextWeakness()
+    {
+        string? body = null;
+        var service = CreateService(new TestHttpMessageHandler(req =>
+        {
+            body = req.Content!.ReadAsStringAsync().GetAwaiter().GetResult();
+            return Json(HttpStatusCode.OK, OkTurnResponse);
+        }));
+
+        await service.EvaluateAndReplyTurnAsync(SampleContext, "Hi", null, null);
+
+        var schema = JsonDocument.Parse(body!).RootElement.GetProperty("generationConfig").GetProperty("responseSchema");
+        Assert.False(schema.GetProperty("properties").TryGetProperty("detectedWeaknessToTrack", out _));
+        Assert.DoesNotContain("detectedWeaknessToTrack", schema.GetProperty("propertyOrdering").EnumerateArray().Select(e => e.GetString()));
+    }
+
     private sealed class DelegatingTestHandler(Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> respond)
         : HttpMessageHandler
     {
@@ -968,6 +987,60 @@ public class GeminiPersonalizationServiceTests
             "I haven't seen him _____ last week.", "for", "since", "Since is used with a specific point in time.");
 
         Assert.Equal("The student may have assumed that 'since' refers to a duration rather than a starting point in time.", note);
+    }
+
+    // ---- a call report names the shared topic of each mistake (learning-profile plan, slice 2.2)
+
+    private const string SummaryResponse = """
+    {
+        "candidates": [
+            {
+                "content": {
+                    "parts": [
+                        {
+                            "text": "{\"encouragingFeedback\":\"Tot lam\",\"extractedMistakes\":[{\"mistakeType\":\"Grammar\",\"originalExcerpt\":\"I go yesterday\",\"correctedExcerpt\":\"I went yesterday\",\"explanation\":\"Dung qua khu don\",\"grammarRuleTag\":\"past-simple\",\"topicCode\":\"grammar.past\"}]}"
+                        }
+                    ]
+                }
+            }
+        ]
+    }
+    """;
+
+    [Fact]
+    public async Task AnalyzeSessionSummaryAsync_AsksEachMistakeForAGrammarOrVocabularyTopicFromTheSharedList()
+    {
+        string? body = null;
+        var service = CreateService(new TestHttpMessageHandler(req =>
+        {
+            body = req.Content!.ReadAsStringAsync().GetAwaiter().GetResult();
+            return Json(HttpStatusCode.OK, SummaryResponse);
+        }));
+
+        await service.AnalyzeSessionSummaryAsync(SampleContext, [("user", "I go to school yesterday", null)]);
+
+        var root = JsonDocument.Parse(body!).RootElement;
+        var mistake = root.GetProperty("generationConfig").GetProperty("responseSchema").GetProperty("properties")
+            .GetProperty("extractedMistakes").GetProperty("items");
+        var expected = LearningTopics.All
+            .Where(t => t.Skill is CompanionSkills.Grammar or CompanionSkills.Vocabulary)
+            .Select(t => t.Code)
+            .ToList();
+        Assert.Equal(expected, mistake.GetProperty("properties").GetProperty("topicCode").GetProperty("enum").EnumerateArray()
+            .Select(e => e.GetString()!));
+        Assert.Contains("topicCode", mistake.GetProperty("required").EnumerateArray().Select(e => e.GetString()!));
+        var prompt = root.GetProperty("system_instruction").GetProperty("parts")[0].GetProperty("text").GetString()!;
+        Assert.All(expected, code => Assert.Contains(code, prompt));
+    }
+
+    [Fact]
+    public async Task AnalyzeSessionSummaryAsync_ReadsTheTopicOfEachMistake()
+    {
+        var service = CreateService(new TestHttpMessageHandler(_ => Json(HttpStatusCode.OK, SummaryResponse)));
+
+        var result = await service.AnalyzeSessionSummaryAsync(SampleContext, [("user", "I go to school yesterday", null)]);
+
+        Assert.Equal("grammar.past", Assert.Single(result.ExtractedMistakes).TopicCode);
     }
 
     // ---- the level a practice prompt states for each skill (learning companion, step 3)

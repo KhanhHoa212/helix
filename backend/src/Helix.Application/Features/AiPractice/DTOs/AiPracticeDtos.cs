@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace Helix.Application.Features.AiPractice.DTOs;
 
 public sealed record SkillHighlightDto(long Id, string Name, int Percent);
@@ -246,7 +248,6 @@ public sealed record GeminiRoleplayEvaluationResult(
     AiTurnFeedbackDto Feedback,
     string AiReplyText,
     IReadOnlyList<string> SuggestedReplies,
-    string? DetectedWeaknessToTrack,
     IReadOnlyList<int>? CompletedObjectives = null,
     string? AiReplyVi = null,
     IReadOnlyList<string>? SuggestedRepliesVi = null);
@@ -269,13 +270,62 @@ public sealed class AiRecordedMistakeItem
 
     /// <summary>When the last correct result was recorded: two correct results only count in a row on different days.</summary>
     public DateTimeOffset? LastCorrectAt { get; set; }
+
+    /// <summary>
+    /// The shared topic (<see cref="LearningCompanion.LearningTopics"/>) the mistake is recorded under: one mistake per topic, and the
+    /// excerpts above are its latest example. Null for a mistake recorded before topics, until it is made again.
+    /// </summary>
+    public string? TopicCode { get; set; }
+
+    /// <summary>
+    /// How many times the student made it in calls since it was last opened: a mastered mistake made again counts from one. A mistake
+    /// recorded before this was counted reads as once.
+    /// </summary>
+    public int OccurrenceCount { get; set; } = 1;
+
+    /// <summary>The first and the latest time it was made. Null before topics: read <see cref="CreatedAt"/> instead.</summary>
+    public DateTimeOffset? FirstSeenAt { get; set; }
+    public DateTimeOffset? LastSeenAt { get; set; }
+
+    /// <summary>
+    /// The latest times it was made, newest first, at most five (a report that has it twice adds the time twice), so "made twice in the
+    /// last 30 days" (plan 3.6) is read exactly. Emptied when a mastered mistake is reopened, as its count is. Empty for a mistake not made
+    /// since this was kept, or written by a version that does not keep it: read <see cref="LastSeenAt"/> and <see cref="OccurrenceCount"/>.
+    /// </summary>
+    public List<DateTimeOffset> SeenAt { get; set; } = [];
+
+    /// <summary>Different sentences with this mistake, at most three: the one in the excerpts above first, then the latest others.</summary>
+    public List<AiMistakeExample> Examples { get; set; } = [];
 }
 
+/// <summary>A sentence the student said with the mistake, and the better wording.</summary>
+public sealed record AiMistakeExample(string Original, string Corrected);
+
+/// <summary>
+/// The student's speaking memory (<c>LearningMemoryJson</c>). The "recurring mistakes" lines are worked out from the open mistakes
+/// (<see cref="Common.MistakeMastery.ActiveWeaknesses"/>); a stored list is never read.
+/// </summary>
 public sealed class LearningMemoryPayload
 {
-    public List<string> ActiveWeaknesses { get; set; } = [];
     public string? LastMentorFeedback { get; set; }
     public List<AiRecordedMistakeItem> RecordedMistakes { get; set; } = [];
+
+    /// <summary>
+    /// For the older version of the app only. The app on main shares the database and, until it runs this code, still reads a stored
+    /// "ActiveWeaknesses" list: every save writes the open mistakes' lines there, so that version keeps naming them. This version never
+    /// reads the list back (the property has no setter, so a stored list is dropped on read). Remove it once main runs this code.
+    /// </summary>
+    [JsonPropertyName("ActiveWeaknesses")]
+    public List<string> ActiveWeaknessesForOlderVersion
+    {
+        get
+        {
+            // The order of the lines does not depend on the moment it is worked out from (every priority halves at the same pace), so
+            // the latest mistake's date serves and the payload needs no clock.
+            var mistakes = RecordedMistakes.OfType<AiRecordedMistakeItem>().ToList();
+            return mistakes.Count == 0 ? [] : Common.MistakeMastery.ActiveWeaknesses(mistakes, mistakes.Max(Common.MistakeMastery.LastSeen));
+        }
+    }
 
     /// <summary>The latest mistake-review sets whose answers were applied, newest first, so a set changes the mistakes once only.</summary>
     public List<string> SubmittedWorkoutIds { get; set; } = [];
@@ -303,12 +353,15 @@ public sealed record GeminiSessionSummaryResult(
     // Facts about the student worth remembering next time (name, family, interests, plans); not shown in the report.
     IReadOnlyList<string>? MemoryNotes = null);
 
+/// <param name="TopicCode">The shared topic the report picked from <see cref="LearningCompanion.LearningTopics"/>. Null in a report
+/// written before topics, and never trusted as is (<see cref="Common.MistakeTopic"/>).</param>
 public sealed record GeminiExtractedMistake(
     string MistakeType,
     string OriginalExcerpt,
     string CorrectedExcerpt,
     string Explanation,
-    string GrammarRuleTag);
+    string GrammarRuleTag,
+    string? TopicCode = null);
 
 /// <summary>
 /// A call report. <paramref name="FluencyScore"/> (measured speech fluency), <paramref name="AccuracyScore"/>

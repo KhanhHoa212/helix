@@ -64,18 +64,14 @@ public sealed class GenerateMistakeWorkoutCommandHandler
         //    practise one, the spoken "Fix it" drill does.
         var unmastered = recordedMistakes.Where(MistakeMastery.NeedsWrittenReview).ToList();
 
-        // If fromSessionId is specified, prioritize those mistakes first
-        if (request.FromSessionId.HasValue && request.FromSessionId.Value > 0)
+        // A review of one call starts with that call's mistakes: those filed under it, and those of the topics its report found, which
+        // a later call may have filed again under itself (the memory keeps one mistake per topic, see SessionMistakes).
+        if (request.FromSessionId is > 0 and var fromSession)
         {
-            var sessionMistakes = unmastered
-                .Where(m => m.SessionId == request.FromSessionId.Value)
+            var ofCall = await MistakesOfCallAsync(fromSession, studentId, recordedMistakes, cancellationToken);
+            unmastered = unmastered
+                .OrderByDescending(m => m.SessionId == fromSession || ofCall.Contains(m.Id))
                 .ToList();
-
-            var otherMistakes = unmastered
-                .Where(m => m.SessionId != request.FromSessionId.Value)
-                .ToList();
-
-            unmastered = sessionMistakes.Concat(otherMistakes).ToList();
         }
 
         var targetMistakes = unmastered.Take(10).ToList();
@@ -120,5 +116,24 @@ public sealed class GenerateMistakeWorkoutCommandHandler
             studentId,
             questionsWithMeta.Select(q => new WorkoutAnswerKeyItem(q.Id, q.MistakeId, q.AcceptedAnswers)).ToList());
         return new AiMistakeWorkoutDto(questionsWithMeta, _keys.Protect(key));
+    }
+
+    /// <summary>
+    /// The ids of the memory mistakes the call's report found (by topic), read from the call's stored report. Empty for a call that is not
+    /// the student's, or has no report.
+    /// </summary>
+    private async Task<HashSet<string>> MistakesOfCallAsync(
+        long sessionId, long studentId, IReadOnlyList<AiRecordedMistakeItem> memory, CancellationToken ct)
+    {
+        if (_context.AiPracticeSessions is not { } sessions) return [];
+        var summaryJson = await sessions.AsNoTracking()
+            .Where(s => s.Id == sessionId && s.StudentId == studentId)
+            .Select(s => s.SummaryFeedbackJson)
+            .FirstOrDefaultAsync(ct);
+        var found = AiPracticeJson.Read<GeminiSessionSummaryResult>(summaryJson)?.ExtractedMistakes;
+        return SessionMistakes.Of(sessionId, found, memory, DateTimeOffset.UnixEpoch)
+            .Select(item => SessionMistakes.Parse(item.Id)?.MistakeId)
+            .OfType<string>()
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
     }
 }

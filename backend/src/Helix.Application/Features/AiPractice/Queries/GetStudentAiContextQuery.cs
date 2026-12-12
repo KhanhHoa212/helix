@@ -86,7 +86,7 @@ public sealed class GetStudentAiContextQueryHandler
 
         var memory = student.Memory;
 
-        var memoryData = DeserializeSafe<MemoryPayload>(memory?.LearningMemoryJson ?? string.Empty) ?? new MemoryPayload();
+        var memoryData = DeserializeSafe<LearningMemoryPayload>(memory?.LearningMemoryJson ?? string.Empty) ?? new LearningMemoryPayload();
         var masteryData = DeserializeSafe<SkillMasteryPayload>(memory?.SkillMasteryJson ?? string.Empty) ?? new SkillMasteryPayload();
         // The same row, read once: the per-skill levels come from the state the ledger built, not from a second query.
         var skillLevels = SkillLevelsOf(memory?.SkillMasteryJson);
@@ -138,9 +138,10 @@ public sealed class GetStudentAiContextQueryHandler
             DeviceAvailability: [],
             StrongestSkill: masteryData.StrongestSkill,
             WeakestSkill: masteryData.WeakestSkill,
-            ActiveWeaknesses: memoryData.ActiveWeaknesses,
+            // Worked out from the open mistakes (plan, slice 2.3): a free-text list left in an old row is not read.
+            ActiveWeaknesses: MistakeMastery.ActiveWeaknesses(memoryData.RecordedMistakes ?? [], new DateTimeOffset(_clock.UtcNow, TimeSpan.Zero)),
             LastMentorFeedback: latestFeedback,
-            MemoryNotes: memoryData.MemoryNotes,
+            MemoryNotes: memoryData.MemoryNotes ?? [],
             StreakDays: streak,
             WeeklyActiveDays: weeklyActiveDays,
             PlacementEvidence: placementEvidence,
@@ -236,12 +237,5 @@ public sealed class GetStudentAiContextQueryHandler
     {
         public SkillHighlightDto? StrongestSkill { get; set; }
         public SkillHighlightDto? WeakestSkill { get; set; }
-    }
-
-    private sealed class MemoryPayload
-    {
-        public List<string> ActiveWeaknesses { get; set; } = [];
-        public string? LastMentorFeedback { get; set; }
-        public List<string> MemoryNotes { get; set; } = [];
     }
 }

@@ -13,10 +13,18 @@ namespace Helix.Application.Features.LearningCompanion.Recommendations;
 
 public sealed record GetStudentRecommendationsQuery : IRequest<StudentRecommendationsDto>;
 
-/// <param name="Kind">Placement, Practice or Warmup.</param>
+/// <param name="Kind">Placement, Practice, Warmup or Review.</param>
 /// <param name="Reason">A code the screen translates (see <see cref="RecommendationReason"/>).</param>
-/// <param name="Target">Where it opens: "placement" or "self-study".</param>
-public sealed record RecommendationDto(string Kind, string Reason, string? Skill, string? DetailTag, int Minutes, string Target);
+/// <param name="Target">Where it opens: "placement", "self-study", or for a review "mistake-review" or "self-study"
+/// (<see cref="ReviewTargets"/>).</param>
+/// <param name="Topic">For a review: the topic and the numbers behind it.</param>
+public sealed record RecommendationDto(string Kind, string Reason, string? Skill, string? DetailTag, int Minutes, string Target,
+    RecommendationTopic? Topic = null)
+{
+    public static RecommendationDto From(Recommendation r) =>
+        new(r.Kind.ToString(), r.Reason.ToString(), r.Skill, r.DetailTag, r.Minutes,
+            r.Topic?.Opens ?? (r.Kind == RecommendationKind.Placement ? "placement" : "self-study"), r.Topic);
+}
 
 /// <param name="Available">The bank has enough approved questions for this skill, or a session of it is still open.</param>
 /// <param name="PracticeLevel">The level the next session of this skill would use.</param>
@@ -88,10 +96,7 @@ public sealed class GetStudentRecommendationsQueryHandler : IRequestHandler<GetS
         var sessions = snapshot.Sessions;
         var standings = snapshot.Standings;
 
-        var items = snapshot.Items
-            .Select(r => new RecommendationDto(r.Kind.ToString(), r.Reason.ToString(), r.Skill, r.DetailTag, r.Minutes,
-                r.Kind == RecommendationKind.Placement ? "placement" : "self-study"))
-            .ToList();
+        var items = snapshot.Items.Select(RecommendationDto.From).ToList();
 
         var skills = SelfStudyPolicy.Skills.Select(skill =>
         {

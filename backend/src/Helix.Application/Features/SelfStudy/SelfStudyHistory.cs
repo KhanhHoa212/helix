@@ -126,17 +126,29 @@ public static class SelfStudyHistory
     /// recommendation policy's call (<see cref="WeakKeys"/>).
     /// </summary>
     public static async Task<List<WeakDetail>> DetailsAsync(IApplicationDbContext db, long studentId, DateTimeOffset now,
+        SelfStudyPolicy policy, CancellationToken cancellationToken) =>
+        WeakDetailsOf(await DetailAnswersAsync(db, studentId, now, policy, cancellationToken));
+
+    /// <summary>
+    /// The answers behind <see cref="DetailsAsync"/>: approved questions that carry a knowledge point, answered in the weak-point window.
+    /// The recommendations read them once for both the weak points and the topics (<see cref="LearningCompanion.WeakTopicReader"/>).
+    /// </summary>
+    public static async Task<List<DetailAnswer>> DetailAnswersAsync(IApplicationDbContext db, long studentId, DateTimeOffset now,
         SelfStudyPolicy policy, CancellationToken cancellationToken)
     {
         var since = now.AddDays(-policy.WeakPointDays);
-        var rows = await db.SelfStudyItems.AsNoTracking()
+        return await db.SelfStudyItems.AsNoTracking()
             .Where(i => i.Session.StudentId == studentId && i.AnsweredAt >= since &&
                         i.Source == SelfStudySources.Approved && i.DetailLabelKey != null)
-            .Select(i => new { i.Session.Skill, i.DetailLabelKey, i.DetailLabel, i.IsCorrect, i.AnsweredAt })
+            .Select(i => new DetailAnswer(i.Session.Skill, i.DetailLabelKey, i.DetailLabel, i.IsCorrect, i.AnsweredAt))
             .ToListAsync(cancellationToken);
-
-        return WeakDetails(rows.Select(r => (r.Skill, r.DetailLabelKey, r.DetailLabel, r.IsCorrect, r.AnsweredAt)));
     }
+
+    public static List<WeakDetail> WeakDetailsOf(IEnumerable<DetailAnswer> answers) =>
+        WeakDetails(answers.Select(a => (a.Skill, a.DetailLabelKey, a.DetailLabel, a.IsCorrect, a.AnsweredAt)));
+
+    /// <summary>One answer on a knowledge point (see <see cref="DetailAnswersAsync"/>).</summary>
+    public sealed record DetailAnswer(string Skill, string? DetailLabelKey, string? DetailLabel, bool? IsCorrect, DateTimeOffset? AnsweredAt);
 
     /// <summary>Practice starts at the level that was measured, and follows how the recent sessions went.</summary>
     public static async Task<string> PracticeLevelAsync(IApplicationDbContext db, long studentId, string skill, DateTimeOffset now,

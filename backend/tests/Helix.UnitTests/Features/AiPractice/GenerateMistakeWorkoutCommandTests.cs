@@ -218,6 +218,55 @@ public class GenerateMistakeWorkoutCommandTests
         Assert.Single(sender.Invocations);
     }
 
+    // Slice 3.2: the browser gets no answer and no explanation with the set. Both come from checking an answer, once it is given.
+    [Fact]
+    public async Task TheSetSentToTheBrowser_HoldsNoAnswerAndNoExplanation()
+    {
+        var (handler, _, _) = Create(Mistake("m1", 1));
+
+        var set = await handler.Handle(new GenerateMistakeWorkoutCommand(), CancellationToken.None);
+
+        var json = JsonSerializer.Serialize(set, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        Assert.DoesNotContain("acceptedAnswers", json, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("explanation", json, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("\"options\"", json);
+    }
+
+    [Fact]
+    public async Task TheAnswerKey_KeepsEachQuestionsExplanation()
+    {
+        var (handler, _, _) = Create(Mistake("m1", 1));
+
+        var set = await handler.Handle(new GenerateMistakeWorkoutCommand(), CancellationToken.None);
+
+        Assert.Equal("e", Assert.Single(Keys.Unprotect(set.WorkoutToken!)!.Questions).Explanation);
+    }
+
+    // The review screen says which topic comes first, in the student's language.
+    [Fact]
+    public async Task ForATopic_WithItsMistakesInTheSet_TheSetNamesTheTopic()
+    {
+        var past = new AiRecordedMistakeItem { Id = "past", SessionId = 4, TopicCode = "grammar.past", GrammarRuleTag = "past-simple" };
+        var (handler, _, _) = Create(past);
+
+        var set = await handler.Handle(new GenerateMistakeWorkoutCommand(Topic: "grammar.past"), CancellationToken.None);
+
+        var topic = LearningTopics.Find("grammar.past")!;
+        Assert.Equal(new ReviewTopicDto(topic.Code, topic.NameEn, topic.NameVi), set.Topic);
+    }
+
+    [Fact]
+    public async Task ForATopic_WithNoneOfItsMistakesToReview_TheSetNamesNoTopic()
+    {
+        var modal = new AiRecordedMistakeItem { Id = "modal", SessionId = 3, TopicCode = "grammar.modals", GrammarRuleTag = "can" };
+        var (handler, _, _) = Create(modal);
+
+        var set = await handler.Handle(new GenerateMistakeWorkoutCommand(Topic: "grammar.past"), CancellationToken.None);
+
+        Assert.NotEmpty(set.Questions);
+        Assert.Null(set.Topic);
+    }
+
     [Fact]
     public async Task TwoSetsHaveDifferentIds()
     {

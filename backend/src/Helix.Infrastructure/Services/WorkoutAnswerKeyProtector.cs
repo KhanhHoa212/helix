@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using System.Text.Encodings.Web;
 using System.Text.Json;
 using Helix.Application.Contracts.Services;
 using Microsoft.AspNetCore.DataProtection;
@@ -14,7 +15,9 @@ public sealed class WorkoutAnswerKeyProtector : IWorkoutAnswerKeyProtector
     /// <summary>A set takes a few minutes; this leaves room for a break before the last answer.</summary>
     internal static readonly TimeSpan Lifetime = TimeSpan.FromHours(6);
 
-    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+    // Explanations are mostly Vietnamese: written as they are rather than as \u escapes, the token stays about half as long. The token
+    // is opaque, so nothing reads this JSON but Unprotect.
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
     private readonly ITimeLimitedDataProtector _protector;
 

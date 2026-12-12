@@ -281,7 +281,8 @@ Kế hoạch hôm nay dựng từ planner, nhưng luôn bảo đảm có một b
 - **Nháp AI tự học:** danh sách nhãn ưu tiên gồm cả chủ điểm từ lỗi nói.
 - **Mức câu:** luôn là mức luyện của kỹ năng (`SelfStudyLevels`), không dùng `EffectiveCefrLevel`.
 - **Câu AI chưa duyệt** (H9, D3): đề xuất **không tính** cho mức luyện nữa, để mức luyện và hồ sơ cùng đếm một thứ; bù lại, ưu tiên
-  duyệt nháp ở màn coordinator.
+  duyệt nháp ở màn coordinator. Đổi 2026-12-12 (người dùng chốt): vẫn tính cho mức luyện, không tính cho hồ sơ, vì câu AI được soạn khi
+  kho thiếu câu cho đúng học sinh đó (xem D3).
 - **Trò chơi từ vựng, chính tả:** gợi ý cấp mặc định theo mức Từ vựng đã đo (không bắt buộc).
 
 ### 3.9 Một cửa đọc: ảnh chụp học tập
@@ -402,10 +403,10 @@ và qua toàn bộ trên một PostgreSQL 16 tạm, không đụng DB chung. Tr�
 
 | Lát | Việc | Người làm |
 |---|---|---|
-| 3.1 | Gợi ý `Review` / `RecurringMistake`, kèm số liệu lý do. **Đã làm 2026-12-12 (chưa commit):** planner thêm luật 2c, sau "làm lại placement khi chạm trần" và trước "kỹ năng yếu nhất": chủ điểm "cần ôn" có ưu tiên cao nhất thành gợi ý `Review`, 5 phút, kèm tên chủ điểm và số liệu (số lần nói sai trong 30 ngày, số câu đã làm, số câu sai, lần gần nhất). Bỏ qua chủ điểm "khác" và âm. Mở đâu tùy nguồn lỗi (người dùng chốt): chủ điểm có lỗi nói chưa thuộc thì mở bài ôn lỗi sai, lỗi của chủ điểm đó lên trước; chỉ yếu ở tự học hoặc placement thì mở phiên tự học của kỹ năng, ưu tiên mọi nhãn ngân hàng của chủ điểm (một phần của 3.3). Gợi ý `Review` đứng đầu thì là bước viết của kế hoạch hôm nay (D4) | Bạn |
-| 3.2 | Phiên ôn chạy trên hạ tầng tự học (hoặc giữ endpoint cũ, theo D5) | Bạn |
-| 3.3 | Tự học và nháp AI nhắm theo chủ điểm chung | Bạn |
-| 3.4 | Áp quyết định D3 cho câu AI chưa duyệt | Bạn |
+| 3.1 | Gợi ý `Review` / `RecurringMistake`, kèm số liệu lý do. **Đã làm 2026-12-12 (đã commit, chưa push):** planner thêm luật 2c, sau "làm lại placement khi chạm trần" và trước "kỹ năng yếu nhất": chủ điểm "cần ôn" có ưu tiên cao nhất thành gợi ý `Review`, 5 phút, kèm tên chủ điểm và số liệu (số lần nói sai trong 30 ngày, số câu đã làm, số câu sai, lần gần nhất). Bỏ qua chủ điểm "khác" và âm. Mở đâu tùy nguồn lỗi (người dùng chốt): chủ điểm có lỗi nói chưa thuộc thì mở bài ôn lỗi sai, lỗi của chủ điểm đó lên trước; chỉ yếu ở tự học hoặc placement thì mở phiên tự học của kỹ năng, ưu tiên mọi nhãn ngân hàng của chủ điểm (một phần của 3.3). Gợi ý `Review` đứng đầu thì là bước viết của kế hoạch hôm nay (D4) | Bạn |
+| 3.2 | Phiên ôn chạy trên hạ tầng tự học (hoặc giữ endpoint cũ, theo D5). **Đã làm 2026-12-12 (chưa commit), theo nhánh dự phòng của D5 (người dùng chốt):** giữ endpoint riêng, nhưng bộ câu gửi trình duyệt không còn đáp án và lời giải; server chấm từng câu từ khóa mã hóa (`POST workout/mistakes/check`) và nhớ lựa chọn đầu; bộ câu trả tên chủ điểm được đưa lên trước | Bạn |
+| 3.3 | Tự học và nháp AI nhắm theo chủ điểm chung. **Đã làm 2026-12-12 (chưa commit), bản thu nhỏ (người dùng chốt):** phần phiên tự học đã có từ 3.1; thêm phần AI soạn nháp nhắm vào chủ điểm học sinh hay nói sai | Bạn |
+| 3.4 | Áp quyết định D3 cho câu AI chưa duyệt. **Bỏ (người dùng chốt 2026-12-12):** D3 đổi lại, câu AI đã qua cổng vẫn tính cho mức luyện (xem mục 6) | Bạn |
 
 **Ghi chú lát 3.1 (2026-12-12):**
 - Điểm ôn lỗi sai giữ như GĐ2 (người dùng chốt): dòng kỹ năng mang điểm, dòng chủ điểm chỉ ghi số câu đúng, sai.
@@ -429,7 +430,7 @@ và qua toàn bộ trên một PostgreSQL 16 tạm, không đụng DB chung. Tr�
   bỏ qua `Target` và mở bước đó như một bộ tự học thường. Không sập: kỹ năng của bước vẫn là Ngữ pháp, Từ vựng hoặc Đọc.
 - Một chủ điểm yếu ở tự học có thể ra hai gợi ý gần giống nhau: `Review` của chủ điểm, rồi "kỹ năng yếu nhất" với nhãn yếu nhất. Hub
   và kế hoạch chỉ lấy một bước mỗi kỹ năng, nên học sinh chỉ thấy bước `Review`.
-- Màn ôn lỗi sai chưa nói chủ điểm nào được đưa lên trước (địa chỉ chỉ có mã).
+- Màn ôn lỗi sai chưa nói chủ điểm nào được đưa lên trước (địa chỉ chỉ có mã). Đã sửa ở lát 3.2.
 - Kiểm chứng (2026-12-12, chưa commit): 6216/6216 unit test; sáu luật mới đều có test bắt khi cố tình làm sai; tool nghiệm thu native
   trên PostgreSQL 17 tạm qua cả ngân sách lần đi về; `Helix.LearningAcceptance --verify` qua trên cùng cụm tạm (câu `UNION ALL` đọc
   đủ dòng ôn lỗi, câu tự học và câu placement); frontend `typecheck`, `eslint`, `test:i18n` 46/46, `test:learning-hub` 18 PASS (thêm
@@ -438,7 +439,52 @@ và qua toàn bộ trên một PostgreSQL 16 tạm, không đụng DB chung. Tr�
   1); bài ôn mở với chủ điểm đưa 2 lỗi của chủ điểm lên đầu bộ 5 câu. Người dùng duyệt xóa kế hoạch 12/12 của student1 trên DB chung
   (một dòng, một giao dịch có kiểm tra); kế hoạch lập lại có bước `Review` đứng đầu, thẻ đúng cả tiếng Anh và tiếng Việt, nút mở
   `/student/self-study?review=1&topic=grammar.questions`. Không nộp bài ôn nào. Nhãn thẻ vẫn ghi "Self-study" ("Tự học") cho bước mở
-  bài ôn lỗi sai: muốn ghi "Ôn" cần thêm một chuỗi i18n.
+  bài ôn lỗi sai: muốn ghi "Ôn" cần thêm một chuỗi i18n. Đã sửa sau lát 3.2 (người dùng duyệt chuỗi `kindReview`).
+
+**Ghi chú lát 3.2 (2026-12-12, chưa commit):**
+- Vì sao không gộp vào phiên tự học (D5): bảng `self_study_items` bắt buộc khóa ngoại tới câu trong ngân hàng, mà câu ôn do AI viết
+  không lưu vào ngân hàng. Gộp cần migration và đổi cách chấm của tự học. Người dùng chốt nhánh dự phòng của D5: giữ endpoint riêng,
+  khóa đáp án mã hóa.
+- Bộ câu (`POST workout/mistakes`) gửi trình duyệt không còn `acceptedAnswers` và `explanation`. Đáp án và lời giải nằm trong khóa mã
+  hóa (`WorkoutAnswerKey`, sống 6 giờ, gắn với học sinh).
+- Chấm từng câu: `POST workout/mistakes/check` nhận khóa, mã câu và lựa chọn, trả đúng/sai, đáp án và lời giải. Khóa hết hạn, của học
+  sinh khác hay câu không có trong bộ đều trả 404. Lựa chọn đầu của mỗi câu được nhớ trong bộ nhớ của API (`IMemoryCache`, sống bằng
+  khóa; API chạy một bản). Thử lại câu đã chấm vẫn trả lựa chọn đầu.
+- Nộp bộ (`POST workout/submit-results`): server chấm theo lựa chọn đầu đã nhớ, rồi mới tới lựa chọn trình duyệt gửi cho câu chưa
+  chấm. Nên xem đáp án rồi nộp lại đáp án đúng không đổi kết quả.
+- Bộ câu trả `topic` (mã, tên tiếng Anh, tên tiếng Việt) khi được hỏi theo chủ điểm và bộ có lỗi của chủ điểm đó. Màn ôn hiện "Lỗi về
+  {chủ điểm} được đưa lên trước." (chuỗi mới `selfStudy:review.topicFirst`, người dùng duyệt).
+- Frontend: màn ôn gọi server cho từng câu (nút Kiểm tra chờ server, không chọn lại được khi đang chấm), đáp án và lời giải lấy từ kết quả
+  chấm. Bỏ kiểu `AiWorkoutQuestion` cũ, thêm `AiReviewQuestion`, `WorkoutAnswerCheck`, `ReviewTopic`.
+
+**Ghi chú lát 3.3 (2026-12-12, chưa commit):**
+- Phiên tự học theo chủ điểm đã có từ 3.1 (`detailLabel` = mã chủ điểm, mọi nhãn ngân hàng của chủ điểm được ưu tiên).
+- Thêm: việc nền soạn nháp AI (`SelfStudyAiTrigger`) đưa danh sách FOCUS cho người viết: nhãn yếu ở tự học, rồi nhãn chung của các chủ
+  điểm học sinh hay nói sai trong kỹ năng đó (lỗi viết chưa thuộc, xếp theo số lần nói sai). Mỗi nhãn FOCUS đổi về đúng cách viết trong
+  danh sách nhãn được phép (`SelfStudyAiGate.FocusOf`). Prompt `self-study-writer-v6`: khi FOCUS có nội dung, khoảng một nửa số câu viết
+  về các điểm FOCUS, phần còn lại rải theo LABELS; nhãn của từng câu vẫn lấy từ LABELS.
+- Không thêm lần đọc DB nào ngoài một lần đọc bộ nhớ lỗi trong việc nền.
+
+**Ghi chú lát 3.4 (2026-12-12):**
+- Bỏ. Người dùng chốt: câu AI được soạn vì kho thiếu câu cho đúng học sinh đó; không tính thì mất lý do soạn. Hiện trạng giữ nguyên:
+  `SelfStudyScoring.Scores` (mức luyện) tính câu AI đã qua cổng 4 bước và không bị báo sai; `ScoresProfile` (hồ sơ) chỉ tính câu đã duyệt.
+
+**Việc nhỏ đi kèm (2026-12-12, chưa commit):**
+- Bước kế hoạch mở bài ôn lỗi sai ghi "Bước 1 · Ôn" thay cho "Tự học" (chuỗi mới `studentHome:hub.voyage.kindReview`).
+- Router có `errorElement`: trang lỗi khi vẽ (như lỗi React #130 đã gặp trên web) hiện "Trang này vừa gặp lỗi" và nút "Tải lại trang"
+  thay cho màn lỗi dành cho lập trình viên (chuỗi mới `common:crash.*`).
+- Sửa lỗi màn "Đang chuẩn bị bộ" có thể chờ mãi: `useMutationState` chỉ thấy thay đổi sau khi đã đăng ký, nên khi server trả lời (lỗi hay
+  thành công) trước lúc màn đăng ký thì màn không bao giờ biết. `StartingSet` đọc thẳng trạng thái lần bắt đầu mới nhất từ bộ nhớ
+  mutation (`useSyncExternalStore`). `test:learning-hub` bắt được lỗi này ở cả bản HEAD trước khi sửa.
+
+**Kiểm chứng GĐ3 lát 3.2, 3.3 và việc nhỏ (2026-12-12, chưa commit):**
+- Backend: 6241/6241 unit test (thêm 20 test: 15 cho 3.2, 5 cho 3.3; test viết trước và thấy đỏ rồi mới viết code).
+- `Helix.LearningAcceptance --verify` qua trên PostgreSQL 16 tạm, kể cả kịch bản 1 mới (mục 7). Cố tình không lùi đồng hồ một ngày thì
+  kịch bản 1 báo lỗi đúng chỗ.
+- Frontend: `typecheck`, `eslint`, `test:i18n` 46/46, `test:learning-hub` 18 PASS (thêm: chấm từng câu qua server, tên chủ điểm, nhãn
+  "Ôn"), `test:self-study` 15 PASS, `test:student`, `test:routes`, `build` qua. Trang lỗi của router thử trên trình duyệt ở cả tiếng Anh
+  và tiếng Việt, nút tải lại chạy. Hai test đỏ có từ trước, không liên quan: `test:proficiency` (nút làm lại placement) và
+  `test:quality` (5 icon `Sparkles` ở phần bài tập).
 
 **GĐ4. Ảnh chụp và giao diện**
 
@@ -462,7 +508,7 @@ và qua toàn bộ trên một PostgreSQL 16 tạm, không đụng DB chung. Tr�
 |---|---|---|
 | D1 | Điểm mentor có vào sổ không, và ở loại nào | Có: `Final` 1,0, không đặt mức CEFR, kỹ năng theo `SkillArea` của bài |
 | D2 | Điểm con của buổi nói vào Ngữ pháp và Phát âm, trọng số bao nhiêu | Ngữ pháp 0,3 (kiểm ngữ pháp khi nói chỉ là một phần); Phát âm 0,6 (đo bằng dịch vụ phát âm). Đại chốt |
-| D3 | Câu AI chưa duyệt có tính cho mức luyện không | Không, để mức luyện và hồ sơ khớp nhau |
+| D3 | Câu AI chưa duyệt có tính cho mức luyện không | Tính cho mức luyện, không tính cho hồ sơ (đổi 2026-12-12, người dùng chốt; trước đó: không tính). Câu AI phải qua cổng 4 bước và chưa bị báo sai |
 | D4 | Kế hoạch ngày: 3 trụ cố định hay theo planner | Theo planner, luôn có một bài viết và một bài giao tiếp |
 | D5 | Ôn lỗi sai gộp vào phiên tự học hay giữ riêng | Gộp. Nếu chưa kịp thì giữ riêng, nhưng phải có khóa đáp án mã hóa |
 | D6 | Danh sách chủ điểm | Đã đếm nhãn thật ngày 2026-12-11: danh sách ở mục 6.1 |
@@ -573,5 +619,12 @@ Dữ liệu lỗi nói còn ít, nên danh sách sẽ được xem lại khi có
   Tool đọc `WeakTopicReader` trên PostgreSQL tạm cho học sinh `review` (chủ điểm của 5 lỗi; 4 lỗi viết, mỗi lỗi 2 câu ôn) và `placedAi`
   (câu placement và câu tự học có nhãn), và qua. Phần nói của kịch bản 1 (2 buổi nói, gộp 3 lần) cần thêm bản giả cho bước tóm tắt
   buổi nói; làm cùng GĐ3. Chạy lại sau khi thêm từ khóa và nhãn chung cho AI tự học (2026-12-12): qua.
+
+  Trạng thái GĐ3 (2026-12-12, chưa commit): kịch bản 1 đã có trong tool (học sinh `speak`) và qua trên PostgreSQL 16 tạm. Tool thay
+  bước AI của buổi nói bằng một bạn nói giả (`IAiPersonalizationService`, chỉ nằm trong tool, không sửa code buổi nói) và thay đồng hồ
+  của server bằng đồng hồ tiến được một ngày (`IDateTimeService`). Hai buổi nói tự do gộp lại thành một lỗi "Thì quá khứ" nói sai 3 lần;
+  Hub gợi ý ôn chủ điểm đó trong bài ôn lỗi sai, ghi 3 lần, đứng đầu sau bài placement; bài ôn mở theo chủ điểm, làm đúng hôm nay (1 ngày
+  đúng) và ngày mai (đồng hồ tiến một ngày) thì lỗi thành "đã thuộc"; mỗi bài ôn để lại một dòng Ngữ pháp và một dòng chủ điểm không
+  điểm; gợi ý ôn biến mất. Dòng Ngữ pháp không điểm vì mỗi bài chỉ có 1 câu (dưới số câu tối thiểu để chấm).
 - **Đo:** số lần đi về DB của ảnh chụp nằm trong ngân sách (bộ native).
 - **Giao diện:** `test:learning-hub`, `test:learning:live`, `test:proficiency`.

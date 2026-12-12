@@ -398,7 +398,34 @@ public sealed record AiSessionPronunciationDto(
     IReadOnlyList<AiWeakSoundDto> WeakSounds);
 
 /// <summary>A mistake-review set and its protected answer key. The key is null when the set is empty.</summary>
-public sealed record AiMistakeWorkoutDto(IReadOnlyList<AiWorkoutQuestionDto> Questions, string? WorkoutToken);
+/// <param name="Topic">The topic whose mistakes the set puts first, when it was asked for one and has some of them.</param>
+public sealed record AiMistakeWorkoutDto(IReadOnlyList<AiReviewQuestionDto> Questions, string? WorkoutToken, ReviewTopicDto? Topic = null);
+
+/// <summary>
+/// A question of a mistake-review set as the browser gets it: without its right answer or explanation, which a check of the answer
+/// returns once it is given (slice 3.2).
+/// </summary>
+public sealed record AiReviewQuestionDto(
+    string Id,
+    string SkillAreaName,
+    string Type,
+    string Prompt,
+    IReadOnlyList<AiQuestionOptionDto> Options,
+    string? MistakeId = null,
+    string? GrammarRuleTag = null,
+    DateTimeOffset? SourceSessionCreatedAt = null);
+
+/// <summary>The topic a mistake-review set puts first, named in both languages.</summary>
+public sealed record ReviewTopicDto(string Code, string NameEn, string NameVi);
+
+/// <summary>One answer of a mistake-review set, checked by the server as soon as it was given.</summary>
+/// <param name="ChosenOptionId">The option that counts: the first one chosen for the question.</param>
+public sealed record WorkoutAnswerCheckDto(
+    string QuestionId,
+    string ChosenOptionId,
+    bool IsCorrect,
+    IReadOnlyList<string> AcceptedAnswers,
+    string? Explanation);
 
 /// <summary>The option the student chose for one question of a mistake-review set, or null when none was chosen.</summary>
 public sealed record WorkoutAnswerInput(string QuestionId, string? OptionId);

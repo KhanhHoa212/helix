@@ -3,7 +3,8 @@ namespace Helix.Application.Contracts.Services;
 /// <param name="QuestionId">The question's id within its set.</param>
 /// <param name="MistakeId">The recorded mistake the question reviews, or null for a general question.</param>
 /// <param name="AcceptedAnswers">The option ids that are right.</param>
-public sealed record WorkoutAnswerKeyItem(string QuestionId, string? MistakeId, IReadOnlyList<string> AcceptedAnswers);
+/// <param name="Explanation">Why, shown once the question is answered. The browser gets it only from a check.</param>
+public sealed record WorkoutAnswerKeyItem(string QuestionId, string? MistakeId, IReadOnlyList<string> AcceptedAnswers, string? Explanation = null);
 
 /// <summary>The right answers of one mistake-review set, for the student it was written for.</summary>
 /// <param name="WorkoutId">Names the set, so its answers change the student's mistakes once only.</param>

@@ -12,7 +12,8 @@ namespace Helix.Application.Features.AiPractice.Commands.GenerateMistakeWorkout;
 
 /// <summary>
 /// Questions that review the student's own recorded mistakes. With none left to review, the set is empty. The set comes with its
-/// answer key as a protected token (<see cref="IWorkoutAnswerKeyProtector"/>): the answers are graded by the server when they come back.
+/// answer key as a protected token (<see cref="IWorkoutAnswerKeyProtector"/>), and the questions come without their answers and
+/// explanations: the server checks each answer when it is given and grades the set when it comes back (slice 3.2).
 /// </summary>
 /// <param name="Topic">A topic (<see cref="LearningCompanion.LearningTopics"/>) whose mistakes come first, when a "review this topic"
 /// recommendation opened the review.</param>
@@ -127,8 +128,28 @@ public sealed class GenerateMistakeWorkoutCommandHandler
         var key = new WorkoutAnswerKey(
             Guid.NewGuid().ToString("N"),
             studentId,
-            questionsWithMeta.Select(q => new WorkoutAnswerKeyItem(q.Id, q.MistakeId, q.AcceptedAnswers)).ToList());
-        return new AiMistakeWorkoutDto(questionsWithMeta, _keys.Protect(key));
+            questionsWithMeta.Select(q => new WorkoutAnswerKeyItem(q.Id, q.MistakeId, q.AcceptedAnswers, Explanation(q.Explanation))).ToList());
+        var questionsForBrowser = questionsWithMeta
+            .Select(q => new AiReviewQuestionDto(q.Id, q.SkillAreaName, q.Type, q.Prompt, q.Options, q.MistakeId, q.GrammarRuleTag,
+                q.SourceSessionCreatedAt))
+            .ToList();
+        return new AiMistakeWorkoutDto(questionsForBrowser, _keys.Protect(key), TopicFirst(request.Topic, targetMistakes));
+    }
+
+    private static string? Explanation(string? text)
+    {
+        var trimmed = text?.Trim();
+        if (string.IsNullOrEmpty(trimmed)) return null;
+        return trimmed.Length > WorkoutAnswers.MaxExplanationLength ? trimmed[..WorkoutAnswers.MaxExplanationLength] : trimmed;
+    }
+
+    /// <summary>The asked-for topic, named, when the set reviews some of its mistakes: the review screen says it comes first.</summary>
+    private static ReviewTopicDto? TopicFirst(string? code, IReadOnlyList<AiRecordedMistakeItem> reviewed)
+    {
+        var topic = LearningCompanion.LearningTopics.Find(code?.Trim());
+        return topic is not null && reviewed.Any(m => MistakeTopic.Of(m) == topic.Code)
+            ? new ReviewTopicDto(topic.Code, topic.NameEn, topic.NameVi)
+            : null;
     }
 
     /// <summary>

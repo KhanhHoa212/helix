@@ -27,7 +27,7 @@ public sealed class SubmitWorkoutResultsCommandValidator : AbstractValidator<Sub
 {
     public SubmitWorkoutResultsCommandValidator()
     {
-        RuleFor(x => x.WorkoutToken).NotEmpty().MaximumLength(8000);
+        RuleFor(x => x.WorkoutToken).NotEmpty().MaximumLength(WorkoutAnswers.MaxTokenLength);
         RuleFor(x => x.Answers).NotNull().Must(a => a.Count <= 20).WithMessage("Too many answers.");
         RuleForEach(x => x.Answers).ChildRules(answer =>
         {
@@ -49,6 +49,7 @@ public sealed class SubmitWorkoutResultsCommandHandler
     private readonly ICurrentUserService _currentUser;
     private readonly IDateTimeService _clock;
     private readonly IWorkoutAnswerKeyProtector _keys;
+    private readonly IWorkoutFirstAnswers _firstAnswers;
     private readonly ILogger<SubmitWorkoutResultsCommandHandler>? _logger;
 
     public SubmitWorkoutResultsCommandHandler(
@@ -56,8 +57,10 @@ public sealed class SubmitWorkoutResultsCommandHandler
         ICurrentUserService currentUser,
         IDateTimeService clock,
         IWorkoutAnswerKeyProtector keys,
+        IWorkoutFirstAnswers firstAnswers,
         ILogger<SubmitWorkoutResultsCommandHandler>? logger = null)
     {
+        _firstAnswers = firstAnswers;
         _context = context;
         _currentUser = currentUser;
         _clock = clock;
@@ -77,7 +80,8 @@ public sealed class SubmitWorkoutResultsCommandHandler
         if (key is null || key.StudentId != studentId)
             throw new NotFoundException(Expired);
 
-        var results = Grade(key, request.Answers);
+        // A question checked while the set was answered counts by its first choice, whatever the browser sends for it now.
+        var results = Grade(key, FirstChoicesFirst(key, request.Answers));
         if (results.Count == 0)
         {
             return new WorkoutMasteryUpdateSummaryDto(0, 0, 0, []);
@@ -209,6 +213,16 @@ public sealed class SubmitWorkoutResultsCommandHandler
             ? CompanionSkills.Vocabulary
             : CompanionSkills.Grammar;
 
+    /// <summary>The answers with each checked question's first choice ahead of what was sent for it, so <see cref="Grade"/> takes it.</summary>
+    private List<WorkoutAnswerInput> FirstChoicesFirst(WorkoutAnswerKey key, IReadOnlyList<WorkoutAnswerInput>? answers) =>
+    [
+        .. key.Questions
+            .Select(q => (q.QuestionId, First: _firstAnswers.FirstChoice(key.WorkoutId, q.QuestionId)))
+            .Where(q => q.First is not null)
+            .Select(q => new WorkoutAnswerInput(q.QuestionId, q.First)),
+        .. answers ?? [],
+    ];
+
     /// <summary>
     /// Right or wrong for each question of the set that reviews a recorded mistake, from the key. A question left without an answer is
     /// wrong: leaving out a hard question must not keep a mistake's run of right answers going. Answers to questions the set does not hold
@@ -223,13 +237,7 @@ public sealed class SubmitWorkoutResultsCommandHandler
 
         return key.Questions
             .Where(q => !string.IsNullOrWhiteSpace(q.MistakeId))
-            .Select(q =>
-            {
-                var option = chosen.GetValueOrDefault(q.QuestionId);
-                var right = !string.IsNullOrEmpty(option) &&
-                            q.AcceptedAnswers.Any(a => string.Equals(a.Trim(), option, StringComparison.OrdinalIgnoreCase));
-                return (q.MistakeId!, right);
-            })
+            .Select(q => (q.MistakeId!, WorkoutAnswers.IsRight(q, chosen.GetValueOrDefault(q.QuestionId))))
             .ToList();
     }
 }

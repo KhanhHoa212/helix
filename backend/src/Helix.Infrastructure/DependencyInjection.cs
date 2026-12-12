@@ -204,6 +204,7 @@ public static class DependencyInjection
         services.AddSingleton<IListeningAnswerKeyProtector, ListeningAnswerKeyProtector>();
         // Mistake-review sets are not saved either: their answer keys travel with them the same way.
         services.AddSingleton<IWorkoutAnswerKeyProtector, WorkoutAnswerKeyProtector>();
+        services.AddSingleton<IWorkoutFirstAnswers, WorkoutFirstAnswers>();
         AiTextProviderRegistration.AddListening(services);
         // Self-study AI questions: off unless SelfStudyAi:Enabled is true.
         SelfStudyAiRegistration.Add(services, configuration);

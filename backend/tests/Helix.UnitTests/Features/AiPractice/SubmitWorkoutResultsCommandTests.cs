@@ -26,7 +26,10 @@ public class SubmitWorkoutResultsCommandTests
     private static readonly WorkoutAnswerKeyProtector Keys = new(new EphemeralDataProtectionProvider());
 
     private static (SubmitWorkoutResultsCommandHandler Handler, StudentAiMemory Memory, List<StudentLearningEvidence> Ledger) Create(
-        params AiRecordedMistakeItem[] mistakes)
+        params AiRecordedMistakeItem[] mistakes) => Create(new FakeWorkoutFirstAnswers(), mistakes);
+
+    private static (SubmitWorkoutResultsCommandHandler Handler, StudentAiMemory Memory, List<StudentLearningEvidence> Ledger) Create(
+        FakeWorkoutFirstAnswers firstAnswers, params AiRecordedMistakeItem[] mistakes)
     {
         var memory = new StudentAiMemory
         {
@@ -47,7 +50,7 @@ public class SubmitWorkoutResultsCommandTests
         user.SetupGet(u => u.UserId).Returns(StudentId.ToString());
         var clock = new Mock<IDateTimeService>();
         clock.SetupGet(c => c.UtcNow).Returns(new DateTime(2026, 11, 27, 3, 0, 0, DateTimeKind.Utc));
-        return (new SubmitWorkoutResultsCommandHandler(db.Object, user.Object, clock.Object, Keys), memory, ledger);
+        return (new SubmitWorkoutResultsCommandHandler(db.Object, user.Object, clock.Object, Keys, firstAnswers), memory, ledger);
     }
 
     /// <summary>A set whose question "q-{mistakeId}" reviews that mistake and has "A" as its right answer.</summary>
@@ -104,6 +107,21 @@ public class SubmitWorkoutResultsCommandTests
         var mistake = Stored(memory, "m1");
         Assert.Equal(("Reviewing", 0, 2), (mistake.MasteryStatus, mistake.ConsecutiveCorrectCount, mistake.PracticeCount));
         Assert.Empty(summary.NewlyMasteredTags);
+    }
+
+    // A checked question has shown its right answer and explanation (slice 3.2): its first choice counts, not a second try sent now.
+    [Fact]
+    public async Task Handle_QuestionCheckedBefore_IsGradedByItsFirstChoice_NotByWhatTheBrowserSendsNow()
+    {
+        var first = new FakeWorkoutFirstAnswers();
+        first.Remember("set-1", "q-m1", "B");
+        var (handler, memory, _) = Create(first, OneCorrectAway("m1"), OneCorrectAway("m2", tag: "articles"));
+
+        var summary = await handler.Handle(Answer(Token(mistakeIds: ["m1", "m2"]), ("q-m1", "A"), ("q-m2", "A")), CancellationToken.None);
+
+        Assert.Equal(("Reviewing", 0), (Stored(memory, "m1").MasteryStatus, Stored(memory, "m1").ConsecutiveCorrectCount));
+        Assert.Equal("Mastered", Stored(memory, "m2").MasteryStatus);
+        Assert.Equal("articles", Assert.Single(summary.NewlyMasteredTags));
     }
 
     // Leaving out a hard question must not keep a run of right answers going.

@@ -28,6 +28,8 @@ import { QuestionChoices, describeOptions } from "./QuestionChoices";
 
 interface MistakeReviewProps {
   fromSessionId: number | null;
+  /** A topic whose mistakes come first, when a "review this topic" suggestion opened the review. */
+  topic?: string | null;
   onExit: () => void;
 }
 
@@ -35,9 +37,13 @@ interface MistakeReviewProps {
  * A short quiz the AI writes from the student's recorded speaking mistakes. It only moves those mistakes toward
  * "mastered": the questions are not saved to the bank and do not count toward the profile.
  */
-export function MistakeReview({ fromSessionId, onExit }: MistakeReviewProps) {
+export function MistakeReview({
+  fromSessionId,
+  topic = null,
+  onExit,
+}: MistakeReviewProps) {
   const { t } = useTranslation();
-  const workout = useMistakeWorkout(fromSessionId);
+  const workout = useMistakeWorkout(fromSessionId, topic);
 
   return (
     <div className="space-y-5">

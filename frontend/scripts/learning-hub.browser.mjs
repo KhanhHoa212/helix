@@ -169,6 +169,7 @@ let historyMode = "empty"; // empty | mixed | skipped | belowRange
 let selfStudyReady = false; // the server can keep self-study sessions: the hub shows a card per skill
 let dailyPlanMode = "none"; // none (an older server) | open | half | done
 let placementFirst = false; // the planner's first step is a placement test
+let planReview = false; // today's written step reviews a topic said wrong again and again
 let planGoal = 15;
 const goalChanges = []; // minutes the student chose
 const selfStudyStarts = []; // bodies of the sets the hub started
@@ -188,13 +189,24 @@ function note(text) {
 }
 const dailyPlanBody = () => {
   const allSteps = [
-    {
-      kind: "Practice",
-      skill: "Vocabulary",
-      detailTag: "articles",
-      reason: "WeakestSkill",
-      minutes: 5,
-    },
+    planReview
+      ? {
+          kind: "Review",
+          skill: "Grammar",
+          detailTag: "grammar.past",
+          reason: "RecurringMistake",
+          minutes: 5,
+          target: "mistake-review",
+          topicNameEn: "Past tenses",
+          topicNameVi: "Thì quá khứ",
+        }
+      : {
+          kind: "Practice",
+          skill: "Vocabulary",
+          detailTag: "articles",
+          reason: "WeakestSkill",
+          minutes: 5,
+        },
     {
       kind: "Practice",
       skill: "Speaking",
@@ -474,12 +486,39 @@ try {
           selfStudyAvailable: true,
           sessionsReady: true,
           skills: [
-            { skill: "Grammar", available: true, practiceLevel: "A1" },
+            {
+              skill: "Grammar",
+              available: true,
+              practiceLevel: "A1",
+              measuredLevel: "A1",
+              levelProgress: {
+                level: "A1",
+                nextLevel: "A2",
+                answered: 14,
+                correct: 11,
+                window: 20,
+                neededCorrect: 16,
+                sessions: 2,
+                minSessions: 3,
+                moved: 0,
+              },
+            },
             {
               skill: "Vocabulary",
               available: true,
               practiceLevel: "A1",
               measuredLevel: "A2",
+              levelProgress: {
+                level: "A1",
+                nextLevel: "A2",
+                answered: 9,
+                correct: 7,
+                window: 20,
+                neededCorrect: 16,
+                sessions: 1,
+                minSessions: 3,
+                moved: 0,
+              },
             },
             { skill: "Reading", available: false, practiceLevel: "A1" },
           ],
@@ -962,11 +1001,54 @@ try {
     window.hubTest.router.navigate("/student/learning"),
   );
   await waitState("ready");
-  await page.locator("[data-hub-self-study-more]").click();
+  await page.locator('[data-hub-self-study-more]').click();
   await atAddress("/student/self-study");
+  // Deep Focus Hub: 1-tap Grammar + Vocabulary combo preserves `?then=Vocabulary` through StartingSet.
+  await page.evaluate(() =>
+    window.hubTest.router.navigate("/student/learning"),
+  );
+  await waitState("ready");
+  startMode = "hold";
+  await page.locator("[data-hub-combo]").click();
+  await page.locator('[data-self-study-starting="Grammar"]').waitFor();
+  await atAddress("/student/self-study?starting=Grammar&then=Vocabulary");
+  startMode = "ok";
+  release();
+  await atAddress("/student/self-study?session=501&then=Vocabulary");
+  await page.evaluate(() =>
+    window.hubTest.router.navigate("/student/learning"),
+  );
+  await waitState("ready");
+  // Deep Focus Hub: swap speaking/listening cards in-place and jump straight to Free Chat.
+  const initialVideoTitle = await page
+    .locator("[data-hub-listening-card] h3")
+    .textContent();
+  await page.locator("[data-hub-swap-listening]").click();
+  const swappedVideoTitle = await page
+    .locator("[data-hub-listening-card] h3")
+    .textContent();
+  assert.notEqual(
+    swappedVideoTitle,
+    initialVideoTitle,
+    "listening card swap did not rotate to the next video",
+  );
+  const initialSpeakingTitle = await page
+    .locator("[data-hub-speaking-card] h3")
+    .textContent();
+  await page.locator("[data-hub-swap-speaking]").click();
+  const swappedSpeakingTitle = await page
+    .locator("[data-hub-speaking-card] h3")
+    .textContent();
+  assert.notEqual(
+    swappedSpeakingTitle,
+    initialSpeakingTitle,
+    "speaking card swap did not rotate to the next scenario",
+  );
+  await page.locator("[data-hub-free-chat]").click();
+  await atAddress("/student/learning?category=roleplay&tab=free");
   selfStudyReady = false;
   note(
-    "the hub starts written practice in one tap, from a skill card or the main button, and keeps links to mistakes and history",
+    "the hub starts written practice in one tap (including Grammar+Vocab combo with ?then=), swaps media in-place, opens free chat, and keeps links to mistakes and history",
   );
 
   // Today's plan sits in the Tone 1 Ocean Voyage Map: 3-pillar steps (Self-Study -> Speaking -> Listening), gear popover for pace & size, swap lesson, and 4-theme visuals.
@@ -1080,6 +1162,36 @@ try {
     .click();
   await atAddress("/student/self-study");
 
+  // A topic said wrong again and again is today's written step: the card names the topic, not its code, and opens the
+  // mistake review with that topic's mistakes first.
+  dailyPlanMode = "open";
+  planReview = true;
+  await load("measured");
+  await waitState("ready");
+  await plan.waitFor();
+  const reviewTitle = await tr("selfStudy:reviewMistakes");
+  await plan
+    .getByRole("heading", { name: `${reviewTitle}: Past tenses`, exact: true })
+    .waitFor();
+  await plan
+    .getByText(
+      await tr("selfStudy:reasons.RecurringMistake", { topic: "Past tenses" }),
+      { exact: true },
+    )
+    .waitFor();
+  assert.equal(await plan.getByText("grammar.past").count(), 0);
+  const callsBeforeTopic = workoutCalls.length;
+  await plan.getByRole("button", { name: reviewTitle, exact: true }).click();
+  await atAddress("/student/self-study?review=1&topic=grammar.past");
+  for (let i = 0; i < 50 && workoutCalls.length === callsBeforeTopic; i++)
+    await page.waitForTimeout(100);
+  assert.equal(workoutCalls.at(-1)?.topic, "grammar.past");
+  planReview = false;
+  await page.evaluate(() =>
+    window.hubTest.router.navigate("/student/learning"),
+  );
+  await waitState("ready");
+
   // A placement test comes before the plan, and a server without the plan shows the usual next step.
   dailyPlanMode = "open";
   placementFirst = true;
@@ -1182,6 +1294,8 @@ try {
   await setTitle.waitFor();
   await page.waitForTimeout(500);
   assert.equal(submissions.length, 1, "looking again sent the results twice");
+  // Only the chosen options go, with the set's key: the server grades them, the browser never says what was right.
+  assert.equal(submissions[0].workoutToken, "token-of-set-2");
   assert.deepEqual(
     submissions[0].answers.map((answer) => answer.questionId),
     ["q_1", "q_2", "q_3", "q_4"],
@@ -1258,8 +1372,6 @@ try {
     .click();
   assert.match(await search(), /category=roleplay/);
   assert.equal(workoutCalls.length, beforeSound);
-  // Only the chosen options go, with the set's key: the server grades them, the browser never says what was right.
-  assert.equal(submissions[0].workoutToken, "token-of-set-2");
   note(
     "a weak sound is never suggested for the multiple-choice review: it leads to speaking",
   );

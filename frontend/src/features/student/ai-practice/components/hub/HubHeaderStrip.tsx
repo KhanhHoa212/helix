@@ -2,30 +2,13 @@ import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import NumberFlow from "@number-flow/react";
 import { ArrowRight, Check, Compass } from "lucide-react";
-import { useAuth } from "@/features/auth/AuthContext";
 import { StreakFlame } from "@/features/student/components/StreakFlame";
 import { vnDateKey } from "@/features/student/home/homeTime";
 import { placementRoutes } from "@/features/student/placement/paths";
-import { CEFR_LEVELS } from "@/features/student/proficiency/proficiencyModel";
 import { useTranslation } from "@/shared/i18n";
 import { cn } from "@/shared/utils/cn";
 
 const WEEKDAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const;
-
-function firstNameOf(fullName?: string | null): string | null {
-  const trimmed = fullName?.trim();
-  if (!trimmed) return null;
-  const parts = trimmed.split(/\s+/);
-  // Vietnamese names put the given name last; Western names put it first — pick last token when 2+ words in VI-style names or first if 1 word.
-  return parts.length === 1 ? parts[0] : parts[parts.length - 1];
-}
-
-function nextBandAfter(level: string | null): string | null {
-  if (!level) return null;
-  const idx = CEFR_LEVELS.indexOf(level as (typeof CEFR_LEVELS)[number]);
-  if (idx < 0 || idx >= CEFR_LEVELS.length - 1) return null;
-  return CEFR_LEVELS[idx + 1];
-}
 
 export interface HubHeaderStripProps {
   contextState: "ready" | "loading" | "error";
@@ -36,7 +19,7 @@ export interface HubHeaderStripProps {
 }
 
 /**
- * Clean single-line Learning Hub header: warm personal greeting + strictly two
+ * Clean single-line Learning Hub header: concise workspace title + strictly two
  * tactile HUD pills (animated StreakFlame with 7-day calendar popover, and the
  * measured level link to the full Proficiency Profile).
  */
@@ -48,14 +31,10 @@ export function HubHeaderStrip({
   levelConfirmed,
 }: HubHeaderStripProps) {
   const { t } = useTranslation();
-  const { user } = useAuth();
   const navigate = useNavigate();
   const [calendarOpen, setCalendarOpen] = useState(false);
   const popoverRef = useRef<HTMLDivElement>(null);
 
-  const ready = contextState === "ready";
-  const name = firstNameOf(user?.fullName);
-  const nextLevel = ready ? nextBandAfter(measuredLevel) : null;
   const [todayKey] = useState(() => vnDateKey(Date.now()));
   const activeSet = new Set(weeklyActiveDays);
   // Backend streak and weekly active days use Vietnam calendar days (UTC+7).
@@ -84,25 +63,10 @@ export function HubHeaderStrip({
   }, [calendarOpen]);
 
   return (
-    <header className="relative z-40 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-      <div className="min-w-0">
-        <h1 className="text-[clamp(1.375rem,2.1vw,1.875rem)] font-extrabold leading-tight tracking-tight text-ink">
-          {name ? (
-            <>
-              {t("studentHome:hub.greetingLead")}{" "}
-              <span className="text-[var(--hub-brand-ink)]">{name}</span>
-              {t("studentHome:hub.greetingTail")}
-            </>
-          ) : (
-            t("studentHome:hub.welcomeHub")
-          )}
-        </h1>
-        <p className="mt-0.5 text-xs font-medium text-ink-muted sm:text-sm">
-          {nextLevel
-            ? t("studentHome:hub.greetingSubGoal", { level: nextLevel })
-            : t("studentHome:hub.greetingSubDefault")}
-        </p>
-      </div>
+    <header className="relative z-40 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <h1 className="min-w-0 text-[clamp(1.25rem,1.9vw,1.625rem)] font-extrabold leading-tight tracking-tight text-ink">
+        {t("studentHome:practice.learningHub")}
+      </h1>
 
       <div className="flex flex-wrap items-center gap-2.5 self-start md:self-auto">
         {contextState === "loading" ? (
@@ -117,12 +81,12 @@ export function HubHeaderStrip({
             />
           </>
         ) : contextState === "error" ? (
-          <span className="hub-tactile-pill inline-flex h-10 items-center gap-2 rounded-full px-3.5 text-xs font-semibold text-ink-muted">
+          <span className="inline-flex h-9 items-center gap-2 rounded-full border border-line bg-surface px-3.5 text-xs font-semibold text-ink-muted">
             {t("studentHome:hub.levelUnavailable")}
           </span>
         ) : (
           <>
-            {/* 1. Animated Streak Flame Pill + 7-Day Popover */}
+            {/* 1. Streak Pill + 7-Day Popover */}
             <div ref={popoverRef} className="relative">
               <button
                 type="button"
@@ -132,7 +96,7 @@ export function HubHeaderStrip({
                 aria-expanded={calendarOpen}
                 aria-haspopup="dialog"
                 onClick={() => setCalendarOpen((open) => !open)}
-                className="hub-tactile-pill inline-flex h-10 cursor-pointer items-center gap-2 rounded-full px-3.5 text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="inline-flex h-9 cursor-pointer items-center gap-2 rounded-full border border-line bg-surface px-3 text-ink transition-colors hover:bg-surface-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <StreakFlame size={22} active={streakDays > 0} />
                 <span className="inline-flex items-baseline gap-1 text-sm font-extrabold tabular-nums">
@@ -214,7 +178,7 @@ export function HubHeaderStrip({
               type="button"
               data-hub-level-pill
               onClick={() => navigate(placementRoutes.proficiency)}
-              className="hub-tactile-pill group inline-flex h-10 cursor-pointer items-center gap-2 rounded-full pl-1.5 pr-3.5 text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="group inline-flex h-9 cursor-pointer items-center gap-2 rounded-full border border-line bg-surface pl-1.5 pr-3 text-ink transition-colors hover:bg-surface-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               {measuredLevel ? (
                 <>

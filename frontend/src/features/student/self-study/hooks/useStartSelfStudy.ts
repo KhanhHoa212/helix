@@ -6,17 +6,22 @@ import { getErrorMessage } from "@/shared/i18n/errorMessages";
 import { selfStudyApi } from "../api/selfStudyApi";
 import { sessionKey } from "../components/SelfStudyPlayer";
 import { readSessionSize } from "../sessionSize";
-import type { StartSelfStudyInput } from "../types";
+import type { SelfStudySkill, StartSelfStudyInput } from "../types";
 
 /** The key every start of a set from outside the self-study page runs under, so the screen waiting for it can follow it. */
 export const startMutationKey = ["self-study", "start"] as const;
 
+export interface StartSelfStudyOptions {
+  /** Follow-up skill for a 2-part combo (carried as `?then=` through `StartingSet` to `SelfStudyPage`). */
+  then?: SelfStudySkill;
+}
+
 /**
- * Starts a self-study session from outside the self-study page (the Learning Hub) and opens it at its first question:
- * one tap, no stop on the self-study home. The tap moves to the practice screen at once (`StartingSet`, which waits for the
- * session and then replaces itself with it), so the 1-2 seconds the server needs are spent on the screen the student is going
- * to. The server returns the skill's open session when there is one, so this also continues a set that was left open. The size
- * is the one the student chose last; the server ignores it for Reading.
+ * Starts a self-study session from outside the self-study page (the Learning Hub or Overview) and opens it at its first
+ * question: one tap, no stop on the self-study home. The tap moves to the practice screen at once (`StartingSet`, which
+ * waits for the session and then replaces itself with it), so the 1-2 seconds the server needs are spent on the screen
+ * the student is going to. The server returns the skill's open session when there is one, so this also continues a set
+ * that was left open. The size is the one the student chose last; the server ignores it for Reading.
  */
 export function useStartSelfStudy() {
   const { t } = useTranslation();
@@ -46,9 +51,12 @@ export function useStartSelfStudy() {
     onError: (error) => toast.error(getErrorMessage(error)),
   });
   return {
-    start: (input: StartSelfStudyInput) => {
+    start: (input: StartSelfStudyInput, options?: StartSelfStudyOptions) => {
       // The practice screen first, the answer of the server when it comes: nothing is waited for on the page being left.
-      navigate(`/student/self-study?starting=${input.skill}`);
+      const params = new URLSearchParams();
+      if (input.skill) params.set("starting", input.skill);
+      if (options?.then) params.set("then", options.then);
+      navigate(`/student/self-study?${params.toString()}`);
       start.mutate(input);
     },
     isStarting: start.isPending,

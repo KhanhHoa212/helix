@@ -3,11 +3,11 @@ import {
   ArrowRight,
   BookOpen,
   Check,
+  Compass,
   Fish,
   Gamepad2,
   GraduationCap,
   Headphones,
-  Lock,
   Mic,
   Star,
   Target,
@@ -36,7 +36,16 @@ export interface DailyQuestStop {
   hint: string;
   done: boolean;
   to: string;
+  /** Optional direct action (e.g. 1-tap self-study start without going through SelfStudyHome). */
+  onActivate?: () => void;
   zone: "warmup" | "practice" | "reward";
+}
+
+export interface QuestPlacementBanner {
+  title: string;
+  body: string;
+  cta: string;
+  onClick: () => void;
 }
 
 const ICONS: Record<DailyQuestIcon, LucideIcon> = {
@@ -172,20 +181,25 @@ export const DAILY_QUEST_CSS = `
   transform: translateY(3px);
   box-shadow: 0 3px 0 #b45309, 0 0 0 5px rgba(245, 158, 11, 0.2);
 }
-.quest-node-locked {
-  background: color-mix(in srgb, var(--surface) 80%, var(--line));
-  border: 2px solid var(--line-dark);
-  color: var(--ink-subtle);
-  box-shadow: 0 5px 0 var(--line-dark);
+.quest-node-open {
+  background: var(--surface);
+  border: 2px solid color-mix(in srgb, var(--blue-500) 42%, var(--line));
+  color: var(--blue-700);
+  box-shadow: 0 5px 0 color-mix(in srgb, var(--blue-600) 24%, var(--line-dark));
 }
-.quest-node-locked:hover {
-  border-color: var(--ink-subtle);
+.quest-node-open:hover {
+  border-color: var(--blue-500);
+  color: var(--blue-600);
 }
-[data-theme="dusk"] .quest-node-locked,
-[data-theme="lagoon"] .quest-node-locked {
-  background: rgba(15, 36, 58, 0.85);
-  border-color: rgba(148, 163, 184, 0.28);
-  color: rgba(148, 163, 184, 0.72);
+.quest-node-open:active {
+  transform: translateY(3px);
+  box-shadow: 0 2px 0 color-mix(in srgb, var(--blue-600) 24%, var(--line-dark));
+}
+[data-theme="dusk"] .quest-node-open,
+[data-theme="lagoon"] .quest-node-open {
+  background: rgba(17, 38, 64, 0.92);
+  border-color: rgba(56, 189, 248, 0.36);
+  color: #7dd3fc;
   box-shadow: 0 5px 0 rgba(4, 12, 24, 0.72);
 }
 .quest-pointer-pill {
@@ -213,9 +227,6 @@ export const DAILY_QUEST_CSS = `
   }
   .quest-dolphin-jump {
     animation: quest-jump 0.65s cubic-bezier(0.22, 1, 0.36, 1);
-  }
-  .quest-lock-shake {
-    animation: quest-shake 0.42s ease-in-out;
   }
   .quest-pill-bob {
     animation: quest-bob 2s ease-in-out infinite;
@@ -314,27 +325,18 @@ export const DailyOceanQuestMap = memo(function DailyOceanQuestMap({
   stops,
   cefrLevel,
   dolphin,
+  placementBanner,
   onNavigate,
 }: {
   stops: DailyQuestStop[];
   cefrLevel: string | null;
   dolphin: DolphinData | null;
+  placementBanner?: QuestPlacementBanner | null;
   onNavigate: (to: string) => void;
 }) {
   const { t } = useTranslation("studentHome");
   const [jumpTick, setJumpTick] = useState(0);
   const [cheerIdx, setCheerIdx] = useState<number | null>(null);
-  const [lockedFeedback, setLockedFeedback] = useState<{
-    id: string;
-    tick: number;
-  } | null>(null);
-
-  // Auto-dismiss lock reminder and dolphin cheer bubbles cleanly on timeout or unmount.
-  useEffect(() => {
-    if (!lockedFeedback) return;
-    const timer = window.setTimeout(() => setLockedFeedback(null), 2600);
-    return () => window.clearTimeout(timer);
-  }, [lockedFeedback]);
 
   useEffect(() => {
     if (cheerIdx === null) return;
@@ -364,7 +366,6 @@ export const DailyOceanQuestMap = memo(function DailyOceanQuestMap({
   const svgHalfW = 150;
   const points = stops.map((stop, idx) => {
     const isCurrent = idx === nextIndex;
-    const isLocked = !stop.done && nextIndex >= 0 && idx > nextIndex;
     const extraBefore =
       nextIndex >= 0 && idx >= nextIndex ? ACTIVE_EXTRA_TOP : 0;
     const cy = idx * ROW_H + extraBefore + ROW_H / 2;
@@ -373,7 +374,6 @@ export const DailyOceanQuestMap = memo(function DailyOceanQuestMap({
       stop,
       idx,
       isCurrent,
-      isLocked,
       isLast: idx === stops.length - 1,
       offset,
       cx: svgHalfW + offset,
@@ -400,11 +400,9 @@ export const DailyOceanQuestMap = memo(function DailyOceanQuestMap({
     setCheerIdx((prev) => (prev === null ? 0 : (prev + 1) % cheers.length));
   };
 
-  const handleLockedClick = (stopId: string) => {
-    setLockedFeedback((prev) => ({
-      id: stopId,
-      tick: (prev?.tick ?? 0) + 1,
-    }));
+  const activateStop = (stop: DailyQuestStop) => {
+    if (stop.onActivate) stop.onActivate();
+    else onNavigate(stop.to);
   };
 
   return (
@@ -500,22 +498,59 @@ export const DailyOceanQuestMap = memo(function DailyOceanQuestMap({
           </div>
         </div>
 
-        {activeStop ? (
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            onClick={() => onNavigate(activeStop.to)}
-            className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl bg-brand-600 px-4 text-[13px] font-bold text-white shadow-[0_3px_0_var(--blue-800)] transition-transform hover:bg-brand-700 active:translate-y-px"
+            onClick={() => onNavigate("/student/learning")}
+            className="inline-flex h-9 cursor-pointer items-center gap-1 rounded-xl border border-line bg-surface px-3 text-xs font-bold text-brand-700 transition-colors hover:border-brand-300 hover:bg-surface-hover"
           >
-            {t("dailyQuest.startNext", { step: activeStop.title })}
-            <ArrowRight size={15} aria-hidden="true" />
+            <span>{t("dailyQuest.openHubDeep")}</span>
+            <ArrowRight size={13} aria-hidden="true" />
           </button>
-        ) : (
-          <span className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-emerald-500/15 px-3.5 text-xs font-extrabold text-emerald-700">
-            <Check size={15} strokeWidth={3} aria-hidden="true" />
-            {t("dailyQuest.allDone")}
-          </span>
-        )}
+          {activeStop ? (
+            <button
+              type="button"
+              onClick={() => activateStop(activeStop)}
+              className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl bg-brand-600 px-4 text-[13px] font-bold text-white shadow-[0_3px_0_var(--blue-800)] transition-transform hover:bg-brand-700 active:translate-y-px"
+            >
+              {t("dailyQuest.startNext", { step: activeStop.title })}
+              <ArrowRight size={15} aria-hidden="true" />
+            </button>
+          ) : (
+            <span className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-emerald-500/15 px-3.5 text-xs font-extrabold text-emerald-700">
+              <Check size={15} strokeWidth={3} aria-hidden="true" />
+              {t("dailyQuest.allDone")}
+            </span>
+          )}
+        </div>
       </header>
+
+      {/* Synced Placement Check Banner (only when unplaced or resuming an open placement test) */}
+      {placementBanner && (
+        <div className="relative z-20 mx-4 mt-3.5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-brand-300/70 bg-surface/95 px-4 py-3 shadow-xs sm:mx-6">
+          <div className="flex min-w-0 flex-1 items-start gap-2.5">
+            <span className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-700">
+              <Compass size={16} aria-hidden="true" />
+            </span>
+            <div className="min-w-0">
+              <p className="m-0 text-xs font-extrabold text-ink sm:text-[13px]">
+                {placementBanner.title}
+              </p>
+              <p className="m-0 mt-0.5 text-[11px] leading-snug text-ink-muted sm:text-xs">
+                {placementBanner.body}
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={placementBanner.onClick}
+            className="inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-xl bg-brand-600 px-3.5 text-xs font-bold text-white shadow-[0_2px_0_var(--blue-800)] transition-transform hover:bg-brand-700 active:translate-y-px"
+          >
+            <span>{placementBanner.cta}</span>
+            <ArrowRight size={14} aria-hidden="true" />
+          </button>
+        </div>
+      )}
 
       {/* LIVING OCEAN JOURNEY STAGE */}
       <div className="relative z-10 flex flex-1 flex-col items-center justify-center overflow-x-clip px-4 py-6 sm:px-6 sm:py-7">
@@ -577,7 +612,7 @@ export const DailyOceanQuestMap = memo(function DailyOceanQuestMap({
                 const nextPt = points[idx + 1];
                 const midY = (pt.cy + nextPt.cy) / 2;
                 const d = `M ${pt.cx} ${pt.cy} C ${pt.cx} ${midY}, ${nextPt.cx} ${midY}, ${nextPt.cx} ${nextPt.cy}`;
-                const lit = pt.stop.done && !nextPt.isLocked;
+                const lit = pt.stop.done;
                 return (
                   <g key={pt.stop.id}>
                     {lit && (
@@ -651,29 +686,22 @@ export const DailyOceanQuestMap = memo(function DailyOceanQuestMap({
             </div>
           )}
 
-          {/* 6 Tactile 3D Pearl Stepping Stones with Sequential Padlock Progression */}
+          {/* 6 Tactile 3D Pearl Stepping Stones — open & free to tap in any order, with the next recommended stop highlighted */}
           <ol className="relative z-10 m-0 flex list-none flex-col items-center p-0">
             {points.map((pt) => {
-              const { stop, idx, isCurrent, isLocked, isLast, offset } = pt;
+              const { stop, idx, isCurrent, isLast, offset } = pt;
               const Icon = ICONS[stop.icon];
               const isDone = stop.done;
               const labelOnLeft = offset > 0;
-              const isShaking = lockedFeedback?.id === stop.id;
 
-              const onActivate = () => {
-                if (isLocked) {
-                  handleLockedClick(stop.id);
-                } else {
-                  onNavigate(stop.to);
-                }
-              };
+              const onActivate = () => activateStop(stop);
 
               return (
                 <li
                   key={stop.id}
                   data-quest-stop={stop.id}
                   data-quest-state={
-                    isDone ? "done" : isCurrent ? "current" : "locked"
+                    isDone ? "done" : isCurrent ? "current" : "open"
                   }
                   className="relative flex w-full items-center justify-center"
                   style={{
@@ -692,35 +720,19 @@ export const DailyOceanQuestMap = memo(function DailyOceanQuestMap({
                       </span>
                     )}
 
-                    {/* Playful inline unlock reminder when tapping a locked padlock stop */}
-                    {isLocked && isShaking && activeStop && (
-                      <span
-                        key={lockedFeedback.tick}
-                        role="status"
-                        className="pointer-events-none absolute bottom-full z-30 mb-2.5 whitespace-nowrap rounded-xl border border-line bg-surface px-3 py-1 text-[11px] font-bold text-ink shadow-md"
-                      >
-                        {t("dailyQuest.unlockPrompt", {
-                          step: activeStop.title,
-                        })}
-                      </span>
-                    )}
-
                     {/* Tactile 3D Pearl Stepping Stone */}
                     <button
-                      key={isShaking ? `shake-${lockedFeedback.tick}` : stop.id}
                       type="button"
                       onClick={onActivate}
                       aria-current={isCurrent ? "step" : undefined}
-                      aria-disabled={isLocked || undefined}
-                      aria-label={`${idx + 1}. ${stop.title} · ${isDone ? t("dailyQuest.stepDone") : isLocked ? t("dailyQuest.lockedHint") : stop.hint}`}
+                      aria-label={`${idx + 1}. ${stop.title} · ${isDone ? t("dailyQuest.stepDone") : stop.hint}`}
                       className={cn(
-                        "group relative grid place-items-center rounded-full transition-transform duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2",
+                        "group relative grid cursor-pointer place-items-center rounded-full transition-transform duration-150 hover:-translate-y-1 hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2",
                         isCurrent
-                          ? "quest-node-current size-[76px] cursor-pointer hover:-translate-y-1 hover:scale-105"
+                          ? "quest-node-current size-[76px]"
                           : isDone
-                            ? "quest-node-done size-16 cursor-pointer hover:-translate-y-1 hover:scale-105"
-                            : "quest-node-locked size-16 cursor-not-allowed",
-                        isShaking && "quest-lock-shake",
+                            ? "quest-node-done size-16"
+                            : "quest-node-open size-16",
                       )}
                     >
                       {isCurrent && (
@@ -739,28 +751,22 @@ export const DailyOceanQuestMap = memo(function DailyOceanQuestMap({
                             <Star size={12} className="fill-current" />
                           </span>
                         </>
-                      ) : isLocked ? (
+                      ) : (
                         <>
-                          <Lock
-                            size={22}
-                            strokeWidth={2.4}
+                          <Icon
+                            size={isCurrent ? 31 : 25}
+                            strokeWidth={2.3}
                             aria-hidden="true"
                           />
-                          {isLast && (
+                          {isLast && !isCurrent && (
                             <span
                               aria-hidden="true"
-                              className="absolute -right-1 -top-1 grid size-6 place-items-center rounded-full border border-line bg-surface text-ink-subtle shadow-2xs"
+                              className="absolute -right-1 -top-1 grid size-6 place-items-center rounded-full border border-line bg-surface text-amber-600 shadow-2xs"
                             >
                               <Trophy size={11} />
                             </span>
                           )}
                         </>
-                      ) : (
-                        <Icon
-                          size={isCurrent ? 31 : 25}
-                          strokeWidth={2.3}
-                          aria-hidden="true"
-                        />
                       )}
                     </button>
 
@@ -769,31 +775,19 @@ export const DailyOceanQuestMap = memo(function DailyOceanQuestMap({
                       type="button"
                       onClick={onActivate}
                       className={cn(
-                        "absolute top-1/2 -translate-y-1/2 whitespace-nowrap rounded-2xl border px-3.5 py-2 text-left transition-all duration-150",
+                        "absolute top-1/2 -translate-y-1/2 cursor-pointer whitespace-nowrap rounded-2xl border px-3.5 py-2 text-left transition-all duration-150 hover:-translate-y-[54%]",
                         isCurrent
-                          ? "cursor-pointer border-amber-400 bg-surface shadow-sm hover:-translate-y-[54%]"
+                          ? "border-amber-400 bg-surface shadow-sm"
                           : isDone
-                            ? "cursor-pointer border-emerald-500/35 bg-surface shadow-xs hover:-translate-y-[54%] hover:border-emerald-500"
-                            : "cursor-not-allowed border-line bg-surface/80 opacity-80",
+                            ? "border-emerald-500/35 bg-surface shadow-xs hover:border-emerald-500"
+                            : "border-line bg-surface/95 shadow-2xs hover:border-brand-300",
                         labelOnLeft
                           ? "right-[calc(100%+14px)]"
                           : "left-[calc(100%+14px)]",
                       )}
                     >
-                      <span
-                        className={cn(
-                          "flex items-center gap-1.5 text-[13px] font-extrabold leading-tight",
-                          isLocked ? "text-ink-muted" : "text-ink",
-                        )}
-                      >
+                      <span className="flex items-center gap-1.5 text-[13px] font-extrabold leading-tight text-ink">
                         {stop.title}
-                        {isLocked && (
-                          <Lock
-                            size={11}
-                            className="shrink-0 text-ink-subtle"
-                            aria-hidden="true"
-                          />
-                        )}
                       </span>
                       <span
                         className={cn(
@@ -802,14 +796,10 @@ export const DailyOceanQuestMap = memo(function DailyOceanQuestMap({
                             ? "text-amber-600"
                             : isDone
                               ? "text-emerald-600"
-                              : "text-ink-subtle",
+                              : "text-ink-muted",
                         )}
                       >
-                        {isDone
-                          ? `✓ ${t("dailyQuest.stepDone")}`
-                          : isLocked
-                            ? t("dailyQuest.lockedHint")
-                            : stop.hint}
+                        {isDone ? `✓ ${t("dailyQuest.stepDone")}` : stop.hint}
                       </span>
                     </button>
                   </div>

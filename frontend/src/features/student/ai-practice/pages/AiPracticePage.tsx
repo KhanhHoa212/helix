@@ -218,6 +218,9 @@ export default function AiPracticePage() {
       isContextError={contextQuery.isError && !contextQuery.isFetching}
       onRetryContext={() => void contextQuery.refetch()}
       onSelectCategory={handleSelectCategory}
+      onOpenFreeChat={() =>
+        setSearchParams(new URLSearchParams({ category: "roleplay", tab: "free" }))
+      }
       onQuickStartScenario={handleQuickStartScenario}
       onQuickOpenVideo={handleQuickOpenVideo}
     />

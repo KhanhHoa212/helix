@@ -10,17 +10,21 @@ const NO_QUESTIONS: AiWorkoutQuestion[] = [];
  * for one: a set is named by its speaking session and a number that grows when another set is wanted. The query shares the
  * request in flight and only returns the data of the set it names, so a late reply cannot replace the set on screen.
  */
-export function useMistakeWorkout(fromSessionId: number | null) {
+export function useMistakeWorkout(
+  fromSessionId: number | null,
+  topic: string | null = null,
+) {
   const [setNumber, setSetNumber] = useState(0);
 
   const query = useQuery({
     // Not under "self-study" or "ai-practice": refreshing the student's data must never write a new set while one is
     // being answered.
-    queryKey: ["mistake-workout", fromSessionId, setNumber],
+    queryKey: ["mistake-workout", fromSessionId, topic, setNumber],
     queryFn: () =>
       aiPracticeApi.generateMistakeWorkout({
         mode: "adaptive_mix",
         fromSessionId: fromSessionId ?? undefined,
+        topic: topic ?? undefined,
       }),
     staleTime: Infinity,
     // A set lives as long as this page shows it: leaving it drops it.
@@ -37,7 +41,7 @@ export function useMistakeWorkout(fromSessionId: number | null) {
     workoutToken: query.data?.workoutToken ?? null,
     isGenerating: query.isFetching,
     error: query.isError && !query.isFetching ? query.error : null,
-    setKey: `${fromSessionId ?? ""}:${setNumber}`,
+    setKey: `${fromSessionId ?? ""}:${topic ?? ""}:${setNumber}`,
     askForNewSet: () => setSetNumber((current) => current + 1),
   };
 }

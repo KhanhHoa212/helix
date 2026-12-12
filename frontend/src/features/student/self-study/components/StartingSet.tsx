@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { useMutationState } from "@tanstack/react-query";
+import { useQueryClient, type MutationState } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
 import { ErrorState } from "@/components/common/AsyncStates";
 import { useTranslation } from "@/shared/i18n";
@@ -17,6 +17,27 @@ import { PRACTICE_CARD, SELF_STUDY_SKILL_ICONS } from "./PracticeStage";
 
 /** A start older than this is not the one this screen was opened for (the address was reloaded or shared). */
 const FRESH_MS = 20_000;
+
+/**
+ * The state of the latest start, read straight from the mutation cache each time it changes. `useMutationState` only
+ * learns of changes after it has subscribed, so a start that the server answered between this screen's first render and
+ * its subscription was never seen and the screen waited for ever.
+ */
+function useLatestStart():
+  | MutationState<SelfStudySession, Error, StartSelfStudyInput>
+  | undefined {
+  const mutations = useQueryClient().getMutationCache();
+  const subscribe = useCallback(
+    (onChange: () => void) => mutations.subscribe(onChange),
+    [mutations],
+  );
+  // A mutation's state is a new object on every change, so the same state is the same snapshot.
+  const read = () =>
+    mutations.findAll({ mutationKey: startMutationKey }).at(-1)?.state as
+      | MutationState<SelfStudySession, Error, StartSelfStudyInput>
+      | undefined;
+  return useSyncExternalStore(subscribe, read, read);
+}
 
 const COMBO_SKILLS: readonly SelfStudySkill[] = [
   "Grammar",
@@ -42,23 +63,13 @@ export function StartingSet({ skill }: { skill: SelfStudySkill }) {
     ? (rawThen as SelfStudySkill)
     : undefined;
 
-  const latest = useMutationState({
-    filters: { mutationKey: startMutationKey },
-    select: (mutation) => ({
-      status: mutation.state.status,
-      session: mutation.state.data as SelfStudySession | undefined,
-      error: mutation.state.error,
-      variables: mutation.state.variables as StartSelfStudyInput | undefined,
-      submittedAt: mutation.state.submittedAt,
-    }),
-  }).at(-1);
-
+  const latest = useLatestStart();
   const current =
     latest && latest.submittedAt >= openedAt - FRESH_MS ? latest : null;
 
   useEffect(() => {
-    if (current?.status === "success" && current.session) {
-      const next = new URLSearchParams({ session: String(current.session.id) });
+    if (current?.status === "success" && current.data) {
+      const next = new URLSearchParams({ session: String(current.data.id) });
       if (thenSkill) next.set("then", thenSkill);
       navigate(`/student/self-study?${next.toString()}`, {
         replace: true,

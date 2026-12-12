@@ -402,10 +402,43 @@ và qua toàn bộ trên một PostgreSQL 16 tạm, không đụng DB chung. Tr�
 
 | Lát | Việc | Người làm |
 |---|---|---|
-| 3.1 | Gợi ý `Review` / `RecurringMistake`, kèm số liệu lý do | Bạn |
+| 3.1 | Gợi ý `Review` / `RecurringMistake`, kèm số liệu lý do. **Đã làm 2026-12-12 (chưa commit):** planner thêm luật 2c, sau "làm lại placement khi chạm trần" và trước "kỹ năng yếu nhất": chủ điểm "cần ôn" có ưu tiên cao nhất thành gợi ý `Review`, 5 phút, kèm tên chủ điểm và số liệu (số lần nói sai trong 30 ngày, số câu đã làm, số câu sai, lần gần nhất). Bỏ qua chủ điểm "khác" và âm. Mở đâu tùy nguồn lỗi (người dùng chốt): chủ điểm có lỗi nói chưa thuộc thì mở bài ôn lỗi sai, lỗi của chủ điểm đó lên trước; chỉ yếu ở tự học hoặc placement thì mở phiên tự học của kỹ năng, ưu tiên mọi nhãn ngân hàng của chủ điểm (một phần của 3.3). Gợi ý `Review` đứng đầu thì là bước viết của kế hoạch hôm nay (D4) | Bạn |
 | 3.2 | Phiên ôn chạy trên hạ tầng tự học (hoặc giữ endpoint cũ, theo D5) | Bạn |
 | 3.3 | Tự học và nháp AI nhắm theo chủ điểm chung | Bạn |
 | 3.4 | Áp quyết định D3 cho câu AI chưa duyệt | Bạn |
+
+**Ghi chú lát 3.1 (2026-12-12):**
+- Điểm ôn lỗi sai giữ như GĐ2 (người dùng chốt): dòng kỹ năng mang điểm, dòng chủ điểm chỉ ghi số câu đúng, sai.
+- Đọc dữ liệu: `RecommendationInputReader` đọc chủ điểm mà không thêm lần đi về DB. Câu đầu (dòng của học sinh) lấy thêm kỳ placement
+  có điểm gần nhất. Câu tự học, dòng chủ điểm của ôn lỗi sai và câu placement có nhãn gộp vào một câu SQL (`UNION ALL`,
+  `WeakTopicReader.AnswersAsync`), thay cho câu đọc nhãn tự học trước đây. `WeakTopicReader.ReadAsync` dùng cùng câu đó. Đo trên
+  PostgreSQL 17 tạm: "hôm nay học gì" 6 lần đi về (ngân sách 6), đọc kế hoạch lần đầu trong ngày 9 (ngân sách 9), đổi mục tiêu 9 (9).
+- Kế hoạch hôm nay: bước `Review` lưu `Kind` = "Review", `DetailTag` = mã chủ điểm, thêm `Target` (nơi mở). Bước mở bài ôn lỗi sai
+  được nhận cả khi kỹ năng đó không đủ câu tự học. Bước `Review` mở bài ôn lỗi sai chỉ xong khi hôm nay có một bài ôn hỏi về đúng
+  chủ điểm đó (dòng chủ điểm của bài ôn, `DetailTag` = mã chủ điểm); bài ôn chỉ về chủ điểm khác, hay một bộ tự học của kỹ năng, không
+  tính (người dùng chốt sau khi thử trên app, 2026-12-12: trước đó mọi bài ôn có kỹ năng đó đều tính, kể cả bài làm trước khi có bước).
+  Bước `Review` mở tự học thì xong khi có một bộ tự học của kỹ năng đó. Bài ôn lỗi sai không trả cho bước khác. Đọc dòng chủ điểm nằm
+  chung câu SQL đọc bài đã xong (`UNION ALL`, phần sổ đứng đầu), nên không thêm lần đi về DB. Bước lặp lại để đủ mục tiêu là bài luyện
+  thường.
+- Bài ôn lỗi sai nhận `topic` (`POST workout/mistakes`): lỗi của chủ điểm đó lên trước, rồi đến lỗi khác như cũ. Phiên tự học nhận
+  `detailLabel` là mã chủ điểm của đúng kỹ năng: mọi nhãn ngân hàng thuộc chủ điểm (`LearningTopics.Of`) được ưu tiên, phiên nhớ nhãn
+  đầu tiên có trong bộ câu làm trọng tâm.
+- Giao diện (người dùng duyệt chuỗi mới): Hub, thẻ kế hoạch hôm nay, Tổng quan, Hồ sơ hiện tên chủ điểm (không hiện mã), lý do
+  `reasons.RecurringMistake` và số liệu `reviewCounts` (en, vi). Bước mở bài ôn lỗi sai đi tới `/student/self-study?review=1&topic=…`.
+- Rủi ro đã chấp nhận (người dùng chốt): web main dùng chung DB, gặp kế hoạch do bản này lưu, sẽ hiện chữ thô `reasons.RecurringMistake`,
+  bỏ qua `Target` và mở bước đó như một bộ tự học thường. Không sập: kỹ năng của bước vẫn là Ngữ pháp, Từ vựng hoặc Đọc.
+- Một chủ điểm yếu ở tự học có thể ra hai gợi ý gần giống nhau: `Review` của chủ điểm, rồi "kỹ năng yếu nhất" với nhãn yếu nhất. Hub
+  và kế hoạch chỉ lấy một bước mỗi kỹ năng, nên học sinh chỉ thấy bước `Review`.
+- Màn ôn lỗi sai chưa nói chủ điểm nào được đưa lên trước (địa chỉ chỉ có mã).
+- Kiểm chứng (2026-12-12, chưa commit): 6216/6216 unit test; sáu luật mới đều có test bắt khi cố tình làm sai; tool nghiệm thu native
+  trên PostgreSQL 17 tạm qua cả ngân sách lần đi về; `Helix.LearningAcceptance --verify` qua trên cùng cụm tạm (câu `UNION ALL` đọc
+  đủ dòng ôn lỗi, câu tự học và câu placement); frontend `typecheck`, `eslint`, `test:i18n` 46/46, `test:learning-hub` 18 PASS (thêm
+  cảnh bước `Review` mở bài ôn lỗi sai theo chủ điểm).
+- Thử trên app (2026-12-12, student1, id 27): gợi ý `Review` cho "Câu hỏi và câu trả lời ngắn" (nói sai 4 lần trong 30 ngày, 5 câu sai
+  1); bài ôn mở với chủ điểm đưa 2 lỗi của chủ điểm lên đầu bộ 5 câu. Người dùng duyệt xóa kế hoạch 12/12 của student1 trên DB chung
+  (một dòng, một giao dịch có kiểm tra); kế hoạch lập lại có bước `Review` đứng đầu, thẻ đúng cả tiếng Anh và tiếng Việt, nút mở
+  `/student/self-study?review=1&topic=grammar.questions`. Không nộp bài ôn nào. Nhãn thẻ vẫn ghi "Self-study" ("Tự học") cho bước mở
+  bài ôn lỗi sai: muốn ghi "Ôn" cần thêm một chuỗi i18n.
 
 **GĐ4. Ảnh chụp và giao diện**
 

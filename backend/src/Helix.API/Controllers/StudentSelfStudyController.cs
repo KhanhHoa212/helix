@@ -74,12 +74,14 @@ public sealed class StudentSelfStudyController : ControllerBase
         Ok(await _sender.Send(new CompleteSelfStudySessionCommand(sessionId), cancellationToken));
 
     /// <summary>
-    /// Sent when the self-study home opens. Ends every session the student left open (counted when it has answers, dropped when it
-    /// has none), and asks in the background for new AI questions where the student is running out.
+    /// Ends the sessions the student left open (counted when they have answers, dropped when they have none), and asks in the
+    /// background for new AI questions where the student is running out. The Learning Hub sends <paramref name="keepRecent"/>, so
+    /// only sessions idle for <c>SelfStudyPolicy.OpenSetIdleTime</c> are ended; without it every open session is, as the old
+    /// self-study home of the live site still asks.
     /// </summary>
     [HttpPost("sessions/leave-open")]
-    public async Task<ActionResult<object>> LeaveOpen(CancellationToken cancellationToken) =>
-        Ok(new { closed = await _sender.Send(new LeaveOpenSelfStudySessionsCommand(), cancellationToken) });
+    public async Task<ActionResult<object>> LeaveOpen([FromQuery] bool keepRecent, CancellationToken cancellationToken) =>
+        Ok(new { closed = await _sender.Send(new LeaveOpenSelfStudySessionsCommand(keepRecent), cancellationToken) });
 
     [HttpPost("sessions/{sessionId:long}/abandon")]
     public async Task<ActionResult<SelfStudySessionDto>> Abandon(long sessionId, CancellationToken cancellationToken) =>

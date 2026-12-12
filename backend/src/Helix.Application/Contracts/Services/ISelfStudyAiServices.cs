@@ -5,12 +5,14 @@ namespace Helix.Application.Contracts.Services;
 /// knowledge-point names from the self-study bank and self-study questions it must not repeat.
 /// </summary>
 /// <param name="Labels">The only labels the writer may use: the bank's, then the general label of each topic.</param>
+/// <param name="Focus">Labels of <paramref name="Labels"/> the student needs most (weak points, topics said wrong when speaking).</param>
 public sealed record SelfStudyWriteRequest(
     string Skill,
     string Level,
     int Count,
     IReadOnlyList<string> Labels,
-    IReadOnlyList<string> Avoid);
+    IReadOnlyList<string> Avoid,
+    IReadOnlyList<string>? Focus = null);
 
 /// <summary>One question as the writer returned it, before any check. Every field may be missing.</summary>
 public sealed record SelfStudyWrittenQuestion(

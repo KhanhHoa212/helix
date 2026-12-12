@@ -101,6 +101,19 @@ public static partial class SelfStudyAiGate
             .DistinctBy(CatalogDetailLabel.ToKey, StringComparer.Ordinal)
             .ToList();
 
+    /// <summary>
+    /// The labels the writer is asked to focus on: the job's focus labels (<see cref="SelfStudyAiTrigger.FocusLabels(System.Collections.Generic.IEnumerable{BankQuestion}, System.Collections.Generic.IReadOnlySet{string}, System.Collections.Generic.IReadOnlyList{string})"/>)
+    /// that are also offered, spelled as offered and in the job's order. A focus label not offered cannot be used, so it is not asked for.
+    /// </summary>
+    public static IReadOnlyList<string> FocusOf(IReadOnlyList<string> focusLabels, IReadOnlyList<string> offered)
+    {
+        var byKey = offered.Where(label => CatalogDetailLabel.ToKey(label) is not null)
+            .DistinctBy(CatalogDetailLabel.ToKey, StringComparer.Ordinal)
+            .ToDictionary(label => CatalogDetailLabel.ToKey(label)!, StringComparer.Ordinal);
+        return focusLabels.Select(label => CatalogDetailLabel.ToKey(label) is { } key ? byKey.GetValueOrDefault(key) : null)
+            .OfType<string>().Distinct(StringComparer.Ordinal).ToList();
+    }
+
     /// <summary>Step 1: what can be checked without anything else.</summary>
     public static IEnumerable<string> Structure(AiCandidate candidate)
     {

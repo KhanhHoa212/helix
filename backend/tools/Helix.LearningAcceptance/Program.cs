@@ -1,6 +1,7 @@
-// Opt-in live acceptance of the student learning flow: Learning Hub, proficiency profile, self-study, the daily plan, and the server-graded
-// mistake review and listening quiz, on the real API and a disposable PostgreSQL database. Never seeds or migrates the project database.
-// See README.md.
+// Opt-in live acceptance of the student learning flow: Learning Hub, proficiency profile, self-study, the daily plan, the server-graded
+// mistake review and listening quiz, and a mistake said in calls that the review masters, on the real API and a disposable PostgreSQL
+// database. Never seeds or migrates the project database. See README.md.
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Headers;
@@ -18,8 +19,11 @@ using Helix.Application;
 using Helix.Application.Contracts.Identity;
 using Helix.Application.Contracts.Services;
 using Helix.Application.Features.AdaptivePlacement;
+using Helix.Application.Features.AiFeedback.DTOs;
 using Helix.Application.Features.AiPractice.Common;
 using Helix.Application.Features.AiPractice.DTOs;
+using Helix.Application.Features.DictationPractice.DTOs;
+using Helix.Application.Features.Exercises.DTOs;
 using Helix.Application.Features.LearningCompanion;
 using Helix.Application.Features.QuestionCatalog.Commands;
 using Helix.Application.Features.QuestionCatalog.DTOs;
@@ -56,6 +60,8 @@ var finishKey = Convert.ToHexString(RandomNumberGenerator.GetBytes(24));
 var writer = new ScriptedWriter();
 var workoutWriter = new ScriptedWorkoutWriter();
 var listeningWriter = new ScriptedListeningWriter();
+var speakingPartner = new ScriptedSpeakingPartner();
+var clock = new AcceptanceClock();
 try
 {
     await Ddl(true);
@@ -108,11 +114,18 @@ try
     builder.Services.AddSingleton<IPracticeQuestionGenerator>(workoutWriter);
     builder.Services.RemoveAll<IListeningQuizWriter>();
     builder.Services.AddSingleton<IListeningQuizWriter>(listeningWriter);
+    // A speaking call asks the AI to answer each turn and to write the call's report with its mistakes. A scripted partner stands in, so the
+    // mistake list, the suggestion and the review behind it run for real. The server's clock can move a day ahead: mastering a mistake takes
+    // right answers on two different days.
+    builder.Services.RemoveAll<IAiPersonalizationService>();
+    builder.Services.AddSingleton<IAiPersonalizationService>(speakingPartner);
+    builder.Services.RemoveAll<IDateTimeService>();
+    builder.Services.AddSingleton<IDateTimeService>(clock);
     app = builder.Build();
 
     // ---- 1. Accounts, the shared catalogs, a placement bank and a self-study bank, made with the application's own handlers.
     var password = Convert.ToHexString(RandomNumberGenerator.GetBytes(16)) + "a!";
-    User coordinator, fresh, resume, placed, placedAi, reviewer, listener;
+    User coordinator, fresh, resume, placed, placedAi, reviewer, listener, speaker;
     using (var scope = app.Services.CreateScope())
     {
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
@@ -132,7 +145,8 @@ try
         placedAi = Actor("Ai", UserRole.Student);
         reviewer = Actor("Review", UserRole.Student);
         listener = Actor("Listen", UserRole.Student);
-        db.Users.AddRange(coordinator, fresh, resume, placed, placedAi, reviewer, listener);
+        speaker = Actor("Speak", UserRole.Student);
+        db.Users.AddRange(coordinator, fresh, resume, placed, placedAi, reviewer, listener, speaker);
         await db.SaveChangesAsync();
     }
     var actor = new FixtureActor(coordinator.Id);
@@ -342,6 +356,7 @@ try
     watch.Restart();
     const string WorkoutSet = "/api/student/ai-practice/workout/mistakes";
     const string WorkoutSubmit = "/api/student/ai-practice/workout/submit-results";
+    const string WorkoutCheck = "/api/student/ai-practice/workout/mistakes/check";
     var reviewToken = Token(reviewer);
     var listenToken = Token(listener);
     var seededAt = DateTimeOffset.UtcNow.AddDays(-2);
@@ -392,12 +407,12 @@ try
                " | applied " + memory.SubmittedWorkoutIds.Count + " | ledger " +
                string.Join(" ", rows.Select(r => $"{r.IdempotencyKey}={r.Finality}:{r.ScoreRatio?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "-"}"));
     }
-    // The option a browser would send: one the set's accepted answers hold, or one they do not. The accepted answers still reach the browser
-    // (closed in slice 3.2), which is exactly why the server must grade against its own key and apply a set once.
+    // The option a browser would send. The set no longer tells the browser which is right (slice 3.2); the scripted writer always makes
+    // option "a" the right one, so this tool knows.
     string OptionOf(JsonNode question, bool right)
     {
-        var accepted = question["acceptedAnswers"]!.AsArray().Select(a => a!.GetValue<string>()).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        return question["options"]!.AsArray().Select(o => o!["id"]!.GetValue<string>()).First(id => accepted.Contains(id) == right);
+        var options = question["options"]!.AsArray().Select(o => o!["id"]!.GetValue<string>()).ToList();
+        return right ? options.Single(id => id == "a") : options.First(id => id != "a");
     }
     object[] Answers(JsonArray questions, bool right) =>
         questions.Select(q => (object)new { questionId = q!["id"]!.GetValue<string>(), optionId = OptionOf(q, right) }).ToArray();
@@ -415,6 +430,10 @@ try
     Require(set1Token.Length > 0, "The mistake review came without its protected answer key.");
     Require(set1Questions.Count == reviewable.Count && set1Questions.All(q => reviewable.Contains(q!["mistakeId"]!.GetValue<string>())),
         "The mistake review did not ask about exactly the written mistakes (the weak sound belongs to the spoken drill): " + set1Questions.ToJsonString());
+    // Slice 3.2: the set reaches the browser without its answers or explanations; a check returns them once an answer is given.
+    var set1Json = set1.ToJsonString();
+    Require(!set1Json.Contains("acceptedAnswers", StringComparison.OrdinalIgnoreCase) && !set1Json.Contains("explanation", StringComparison.OrdinalIgnoreCase),
+        "The mistake review still sends its answers or explanations to the browser: " + set1Json);
 
     // (a) The browser claims the answers were right. Refused, and nothing changes: the shape browsers sent before the server graded (a list of
     //     right / wrong flags and no key), a key that was changed, and a key written for another student.
@@ -426,10 +445,24 @@ try
         $"A forged review result was not refused (no key: {(int)noKey}, changed key: {(int)changedKey}, another student's key: {(int)otherKey}).");
     Require(await ReviewState() == untouched, "A refused review result changed the mistakes or the ledger.");
 
-    // The set answered wrong, while the request still says every answer was right: the server's grading is what counts.
-    var wrongClaimedRight = set1Questions
-        .Select(q => new { questionId = q!["id"]!.GetValue<string>(), optionId = OptionOf(q, right: false), isCorrect = true }).ToArray();
-    var wrongResult = (await Call(HttpMethod.Post, WorkoutSubmit, reviewToken, new { workoutToken = set1Token, answers = wrongClaimedRight }))!;
+    // Each question answered wrong, then tried again with the right option once the check showed it (slice 3.2): the check keeps the first
+    // choice, another student cannot use the key, and the set sent with the right options is graded by those first choices.
+    var checkOther = await StatusOf(HttpMethod.Post, WorkoutCheck, listenToken,
+        new { workoutToken = set1Token, questionId = set1Questions[0]!["id"]!.GetValue<string>(), optionId = "a" });
+    Require(checkOther == HttpStatusCode.NotFound, $"Another student checked an answer with this student's key ({(int)checkOther}).");
+    foreach (var question in set1Questions)
+    {
+        var id = question!["id"]!.GetValue<string>();
+        var first = (await Call(HttpMethod.Post, WorkoutCheck, reviewToken, new { workoutToken = set1Token, questionId = id, optionId = OptionOf(question, right: false) }))!;
+        Require(!first["isCorrect"]!.GetValue<bool>() && first["acceptedAnswers"]!.AsArray().Single()!.GetValue<string>() == "a" &&
+                !string.IsNullOrWhiteSpace(first["explanation"]?.GetValue<string>()),
+            "A wrong answer's check did not say wrong with the right answer and its explanation: " + first.ToJsonString());
+        var retry = (await Call(HttpMethod.Post, WorkoutCheck, reviewToken, new { workoutToken = set1Token, questionId = id, optionId = OptionOf(question, right: true) }))!;
+        Require(!retry["isCorrect"]!.GetValue<bool>() && retry["chosenOptionId"]!.GetValue<string>() == OptionOf(question, right: false),
+            "A second try at a checked question counted: " + retry.ToJsonString());
+    }
+    Require(await ReviewState() == untouched, "Checking answers changed the mistakes or the ledger before the set was sent.");
+    var wrongResult = (await Call(HttpMethod.Post, WorkoutSubmit, reviewToken, new { workoutToken = set1Token, answers = Answers(set1Questions, right: true) }))!;
     Require(wrongResult["totalSubmitted"]!.GetValue<int>() == reviewable.Count && wrongResult["masteredCount"]!.GetValue<int>() == 0,
         "A wrong set was not graded as wrong: " + wrongResult.ToJsonString());
     var afterWrong = await MemoryOf(reviewer);
@@ -491,8 +524,10 @@ try
     var grammarScore = grammar?["score"]?.GetValue<decimal>();
     Require(grammarScore is >= 0.49m and <= 0.51m, $"Grammar's score after a wrong set and a right set is {grammarScore?.ToString() ?? "none"}, not 0.5.");
     Require(vocabulary is not null && vocabulary["score"] is null, "Vocabulary was scored from one answer per set.");
-    Console.WriteLine($"PASS API: mistake review graded on the server: forged results refused (no key {(int)noKey}, changed key {(int)changedKey}, " +
-                      $"another student's key {(int)otherKey}); a wrong set sent as right scored Grammar 0; the same set sent again with the right answers " +
+    Console.WriteLine($"PASS API: mistake review graded on the server: the set came without answers or explanations; forged results refused (no key " +
+                      $"{(int)noKey}, changed key {(int)changedKey}, another student's key {(int)otherKey}; another student's check {(int)checkOther}); " +
+                      $"each answer checked wrong first kept its first choice when tried again, so the set sent with the right options scored Grammar 0; " +
+                      $"the same set sent again with the right answers " +
                       $"changed nothing; a new right set gave {reviewable.Count} mistakes one right day (none mastered on day one, the weak sound untouched); " +
                       $"Grammar {grammarScore}, Vocabulary unscored, study streak {streak}; topic rows [{TopicRowsOf(workoutRows)}].");
 
@@ -570,6 +605,108 @@ try
     Console.WriteLine($"PASS DB: shared topics read on PostgreSQL ({watch.Elapsed.TotalSeconds:F1} s): reviewer [{Topics(reviewerTopics)}]; " +
                       $"placed with AI [{Topics(aiTopics)}].");
 
+    // (d) Stage 3, scenario 1 of the plan: a mistake said in calls becomes a review, and right answers on two days master it. The student
+    //     says the past tense wrong three times over two free-chat calls (the scripted partner writes each call's report). The Hub suggests
+    //     reviewing "Past tenses" and says three times. The review, opened on that topic, is answered right today and again tomorrow (the
+    //     server's clock moves a day ahead): the mistake is mastered, the ledger has the review's Grammar rows, and the suggestion is gone.
+    watch.Restart();
+    const string AiSessions = "/api/student/ai-practice/sessions";
+    const string PastTenses = "grammar.past";
+    var speakToken = Token(speaker);
+    static GeminiExtractedMistake PastTense(string said, string right) =>
+        new("Grammar", said, right, "Use the past simple for a time that is over.", "past-simple", PastTenses);
+    async Task SpeakingTurn(long sessionId, string said)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, $"{AiSessions}/{sessionId}/turns");
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", speakToken);
+        request.Content = new MultipartFormDataContent { { new StringContent(said), "Text" } };
+        using var response = await http.SendAsync(request);
+        Require(response.StatusCode == HttpStatusCode.OK,
+            $"A speaking turn was refused ({(int)response.StatusCode}): {await response.Content.ReadAsStringAsync()}");
+    }
+    async Task<JsonNode> SpeakingCall(params GeminiExtractedMistake[] mistakes)
+    {
+        speakingPartner.NextReport(mistakes);
+        var call = (await Call(HttpMethod.Post, AiSessions, speakToken, new { scenarioId = "free-chat", scenarioTitle = "Free chat", aiRole = "English partner", openingPrompt = "Hi! What did you do last week?", forceNew = true }))!;
+        var id = call["id"]!.GetValue<long>();
+        foreach (var mistake in mistakes) await SpeakingTurn(id, mistake.OriginalExcerpt);
+        return (await Call(HttpMethod.Post, $"{AiSessions}/{id}/complete", speakToken))!;
+    }
+    async Task<JsonNode> SpeakerRecommendations() => (await Call(HttpMethod.Get, "/api/student/self-study/recommendations", speakToken))!;
+    static JsonNode? ReviewOf(JsonNode recommendations, string topic) => recommendations["items"]!.AsArray()
+        .FirstOrDefault(i => i!["kind"]!.GetValue<string>() == "Review" && i["detailTag"]?.GetValue<string>() == topic);
+
+    var firstCall = await SpeakingCall(PastTense("Yesterday I go to the park.", "Yesterday I went to the park."),
+        PastTense("Then I eat an ice cream.", "Then I ate an ice cream."));
+    var secondCall = await SpeakingCall(PastTense("Last week I see my grandma.", "Last week I saw my grandma."));
+    Require(firstCall["newMistakes"]!.AsArray().Count == 2 && secondCall["newMistakes"]!.AsArray().Count == 1,
+        "The calls' reports did not list their past-tense sentences: " + firstCall["newMistakes"]?.ToJsonString() + " " + secondCall["newMistakes"]?.ToJsonString());
+    var spoken = (await MemoryOf(speaker)).RecordedMistakes;
+    Require(spoken is [{ TopicCode: PastTenses, MistakeType: CompanionSkills.Grammar, OccurrenceCount: 3, MasteryStatus: "New" }] && spoken[0].SeenAt.Count == 3,
+        "Three past-tense sentences over two calls did not make one past-tense mistake said three times: " +
+        string.Join(", ", spoken.Select(m => $"{m.TopicCode} x{m.OccurrenceCount} ({m.SeenAt.Count} times kept) {m.MasteryStatus}")));
+    var pastTense = spoken[0];
+
+    var suggested = await SpeakerRecommendations();
+    var review = ReviewOf(suggested, PastTenses);
+    var pastTopic = LearningTopics.Find(PastTenses)!;
+    Require(review is not null && review["reason"]!.GetValue<string>() == "RecurringMistake" && review["skill"]!.GetValue<string>() == CompanionSkills.Grammar &&
+            review["target"]!.GetValue<string>() == "mistake-review" && review["topic"]?["speakingTimes"]?.GetValue<int>() == 3 &&
+            review["topic"]?["nameEn"]?.GetValue<string>() == pastTopic.NameEn && review["topic"]?["nameVi"]?.GetValue<string>() == pastTopic.NameVi,
+        "The Hub did not suggest reviewing the past tenses, said three times, in the mistake review: " + suggested.ToJsonString());
+    // No placement test yet, so the test comes first; the review is the first thing to practise.
+    var firstPractice = suggested["items"]!.AsArray().First(i => i!["kind"]!.GetValue<string>() != "Placement");
+    Require(ReferenceEquals(firstPractice, review), "The past-tense review is not the first thing the Hub suggests after the placement test: " + suggested.ToJsonString());
+
+    async Task<JsonNode> ReviewRight(string day)
+    {
+        var set = (await Call(HttpMethod.Post, WorkoutSet, speakToken, new { mode = "adaptive_mix", topic = PastTenses }))!;
+        var setToken = set["workoutToken"]?.GetValue<string>() ?? "";
+        var questions = set["questions"]!.AsArray();
+        Require(setToken.Length > 0 && set["topic"]?["code"]?.GetValue<string>() == PastTenses && questions.Count == 1 &&
+                questions[0]!["mistakeId"]!.GetValue<string>() == pastTense.Id,
+            $"The review opened on the past tenses {day} did not ask about the past-tense mistake and name its topic: " + set.ToJsonString());
+        foreach (var question in questions)
+        {
+            var check = (await Call(HttpMethod.Post, WorkoutCheck, speakToken,
+                new { workoutToken = setToken, questionId = question!["id"]!.GetValue<string>(), optionId = OptionOf(question, right: true) }))!;
+            Require(check["isCorrect"]!.GetValue<bool>(), $"A right answer {day} was checked as wrong: " + check.ToJsonString());
+        }
+        return (await Call(HttpMethod.Post, WorkoutSubmit, speakToken, new { workoutToken = setToken, answers = Answers(questions, right: true) }))!;
+    }
+    var dayOne = await ReviewRight("today");
+    Require(dayOne["masteredCount"]!.GetValue<int>() == 0 &&
+            (await MemoryOf(speaker)).RecordedMistakes.Single() is { MasteryStatus: "Reviewing", ConsecutiveCorrectCount: 1 },
+        "Right answers on one day mastered the mistake, or did not count as its first right day: " + dayOne.ToJsonString());
+    JsonNode dayTwo, after;
+    List<StudentLearningEvidence> speakerRows;
+    clock.MoveAhead(TimeSpan.FromDays(1));
+    try
+    {
+        dayTwo = await ReviewRight("tomorrow");
+        speakerRows = await LedgerOf(speaker, EvidenceSources.Workout);
+        after = await SpeakerRecommendations();
+    }
+    finally
+    {
+        // The rest of the run (and a browser check after --serve) works on today.
+        clock.Reset();
+    }
+    var mastered = (await MemoryOf(speaker)).RecordedMistakes.Single();
+    Require(dayTwo["masteredCount"]!.GetValue<int>() == 1 && mastered is { MasteryStatus: "Mastered", ConsecutiveCorrectCount: 2 },
+        $"Right answers on a second day did not master the mistake ({mastered.MasteryStatus}, {mastered.ConsecutiveCorrectCount} right days in a row): " +
+        dayTwo.ToJsonString());
+    var grammarRows = speakerRows.Where(r => r is { Skill: CompanionSkills.Grammar, DetailTag: null }).ToList();
+    Require(grammarRows.Count == 2 && TopicRowsOf(speakerRows) == $"{PastTenses} 2 row(s) unscored 2/2",
+        "The two reviews did not leave a Grammar row each and one unscored past-tense row each with its right answer: " +
+        string.Join(", ", speakerRows.Select(r => $"{r.Skill} {r.DetailTag ?? "-"} {r.Finality} {r.ScoreRatio}")));
+    Require(ReviewOf(after, PastTenses) is null, "The Hub still suggests reviewing the past tenses after the mistake was mastered: " + after.ToJsonString());
+    Console.WriteLine($"PASS API: past tense said wrong 3 times over 2 calls -> the Hub suggests reviewing \"{pastTopic.NameEn}\" (said 3 times) first after the " +
+                      $"placement test; the review on that topic answered right today (1 right day) and tomorrow -> mastered; ledger: Grammar rows " +
+                      $"[{string.Join(", ", grammarRows.Select(r => $"{r.Finality} {r.ScoreRatio?.ToString() ?? "unscored"}"))}], topic rows " +
+                      $"[{TopicRowsOf(speakerRows)}]; the suggestion is gone; first suggestion now {after["items"]![0]!["kind"]} " +
+                      $"({watch.Elapsed.TotalSeconds:F1} s).");
+
     fixture["password"] = password;
     fixture["finishKey"] = finishKey;
     JsonObject Person(User who) => new() { ["email"] = who.Email, ["id"] = who.Id };
@@ -582,7 +719,7 @@ try
     fixture["aiSessionId"] = aiSession["id"]!.GetValue<long>();
     fixture["aiItems"] = aiItems;
     Console.WriteLine("LEARNING_API_ACCEPTANCE_PASSED (real PostgreSQL, JWT/controllers, adaptive placement v3, recommendations, daily plan, self-study AI worker, " +
-                      "server-graded mistake review and listening quiz, shared topics)");
+                      "server-graded mistake review and listening quiz, shared topics, a spoken mistake reviewed to mastery)");
     if (args.Contains("--serve"))
     {
         Console.WriteLine($"LEARNING_ACCEPTANCE_READY {ApiOrigin} (loopback disposable fixtures; expires after 45 minutes)");
@@ -732,6 +869,56 @@ sealed class ScriptedListeningWriter : IListeningQuizWriter
     public Task<IReadOnlyList<ListeningQuestionReview>> ReviewAsync(string videoTitle, IReadOnlyList<TranscriptSentenceDto> sentences,
         IReadOnlyList<ListeningQuizQuestionDto> questions, string cefrLevel, CancellationToken cancellationToken = default) =>
         Task.FromResult<IReadOnlyList<ListeningQuestionReview>>(questions.Select(q => new ListeningQuestionReview(q.Id, true, null)).ToList());
+}
+
+/// <summary>
+/// The speaking partner: answers every turn with the same line, and writes each call's report with the mistakes the run queued for that call,
+/// so the mistake list behind the review is filled the way a real call fills it. The learning flow uses nothing else of this AI service.
+/// </summary>
+sealed class ScriptedSpeakingPartner : IAiPersonalizationService
+{
+    private readonly ConcurrentQueue<IReadOnlyList<GeminiExtractedMistake>> _reports = new();
+
+    public void NextReport(IReadOnlyList<GeminiExtractedMistake> mistakes) => _reports.Enqueue(mistakes);
+
+    public Task<GeminiRoleplayEvaluationResult> EvaluateAndReplyTurnAsync(AiRoleplayPromptContext context, string? studentText, byte[]? audioBytes,
+        string? audioMimeType, Func<AiTurnPreviewDto, CancellationToken, Task>? onReplyReady = null, CancellationToken cancellationToken = default) =>
+        Task.FromResult(new GeminiRoleplayEvaluationResult(studentText ?? "", new AiTurnFeedbackDto(70, null, null), "That sounds fun. Tell me more.", []));
+
+    public Task<GeminiSessionSummaryResult> AnalyzeSessionSummaryAsync(AiRoleplayPromptContext context,
+        IReadOnlyList<(string Role, string Content, AiTurnFeedbackDto? Feedback)> allTurns, CancellationToken cancellationToken = default) =>
+        Task.FromResult(new GeminiSessionSummaryResult(0, null, null, "Nice chat.", _reports.TryDequeue(out var mistakes) ? mistakes : []));
+
+    public Task<IReadOnlyList<AiWorkoutQuestionDto>> GenerateMistakeWorkoutAsync(StudentAiContextSummaryDto context, string mode,
+        IReadOnlyList<AiRecordedMistakeItem> targetMistakes, CancellationToken cancellationToken = default) => throw NotInThisRun();
+
+    public Task<GeneratedDictationDeckResult> GenerateDictationDeckAsync(StudentAiContextSummaryDto context, string topic, string cefrLevel,
+        int sentenceCount, CancellationToken cancellationToken = default) => throw NotInThisRun();
+
+    public Task<QuestionExplanationDto> GenerateQuestionExplanationAsync(string questionKind, string prompt, string context,
+        IReadOnlyList<ExerciseOptionDto> options, IReadOnlyList<string> acceptedAnswers, string skillAreaName, string? assignmentInstructions,
+        string language, CancellationToken cancellationToken = default) => throw NotInThisRun();
+
+    public Task<EssaySubmissionFeedbackDto> AnalyzeEssaySubmissionAsync(string questionPrompt, string questionContext, string studentAnswer,
+        decimal maxPoints, string skillAreaName, string? scoringGuide, IReadOnlyList<string>? keyExpectedPoints, string language,
+        CancellationToken cancellationToken = default) => throw NotInThisRun();
+
+    public Task<string> GenerateMisconceptionNoteAsync(string questionPrompt, string studentOptionText, string correctOptionText,
+        string? approvedExplanation, CancellationToken cancellationToken = default) => throw NotInThisRun();
+
+    private static NotSupportedException NotInThisRun() => new("Not part of the learning acceptance run.");
+}
+
+/// <summary>The server's clock, which the run can move ahead: mastering a mistake takes right answers on two different days.</summary>
+sealed class AcceptanceClock : IDateTimeService
+{
+    private long _aheadTicks;
+
+    public DateTime UtcNow => DateTime.UtcNow.AddTicks(Interlocked.Read(ref _aheadTicks));
+
+    public void MoveAhead(TimeSpan by) => Interlocked.Add(ref _aheadTicks, by.Ticks);
+
+    public void Reset() => Interlocked.Exchange(ref _aheadTicks, 0);
 }
 
 sealed record BankItem(string Prompt, string Right, string[] Wrong, string Label, string Why);

@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Helix.Application.Contracts.Services;
+using Helix.Application.Features.LearningCompanion;
 using Helix.Application.Features.QuestionCatalog;
 using Helix.Application.Features.QuestionCatalog.DTOs;
 using Helix.Domain.Entities;
@@ -87,6 +88,19 @@ public static partial class SelfStudyAiGate
         return candidates;
     }
 
+    /// <summary>
+    /// The labels the writer may use: the bank's labels at this skill and level that name a topic (the student's weak points first), at
+    /// most <paramref name="max"/> of them, then the general label of every topic of the skill for a point the bank has no label for yet.
+    /// Each once, by key. So a written question always names a topic, and never brings a label that would only fall into "other": a bank
+    /// label such as "Grammar" is left out, since the gate would drop a question that used it (<see cref="Structure"/>).
+    /// </summary>
+    public static IReadOnlyList<string> OfferedLabels(string skill, IEnumerable<string> known, int max) =>
+        known.Where(label => LearningTopics.IsSpecific(LearningTopics.Of(skill, label)))
+            .DistinctBy(CatalogDetailLabel.ToKey, StringComparer.Ordinal).Take(max)
+            .Concat(LearningTopics.GeneralLabels(skill))
+            .DistinctBy(CatalogDetailLabel.ToKey, StringComparer.Ordinal)
+            .ToList();
+
     /// <summary>Step 1: what can be checked without anything else.</summary>
     public static IEnumerable<string> Structure(AiCandidate candidate)
     {
@@ -99,6 +113,8 @@ public static partial class SelfStudyAiGate
         if (candidate.CorrectKey is null) yield return "shape: the answer is not exactly one of the options";
         if (candidate.Label.Length is 0 or > MaxLabelLength) yield return "shape: no label, or a label that is too long";
         else if (!LabelIsValid(candidate.Label)) yield return "shape: the label is not one the catalog accepts";
+        else if (!LearningTopics.IsSpecific(LearningTopics.Of(candidate.Skill, candidate.Label)))
+            yield return "shape: the label names no learning topic";
         if (VietnameseLetters().Count(candidate.RationaleVi) < 3) yield return "shape: no Vietnamese explanation";
         if (OptionLetter().IsMatch(candidate.RationaleVi) || OptionLetter().IsMatch(candidate.CommonMistakeVi))
             yield return "shape: the explanation names an option by its letter";

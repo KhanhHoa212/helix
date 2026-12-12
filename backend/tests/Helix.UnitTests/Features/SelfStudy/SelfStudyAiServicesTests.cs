@@ -61,7 +61,7 @@ public class SelfStudyAiServicesTests
         var result = await Writer(provider).WriteAsync(Request);
 
         Assert.Equal("Succeeded", result.ExecutionStatus);
-        Assert.Equal("self-study-writer-v4", result.PromptVersion);
+        Assert.Equal("self-study-writer-v5", result.PromptVersion);
         Assert.Equal("goes", Assert.Single(result.Questions).CorrectAnswer);
         var (request, body) = Assert.Single(provider.Calls);
         Assert.Contains("models/gemini-test:generateContent", request.RequestUri!.ToString());
@@ -69,6 +69,24 @@ public class SelfStudyAiServicesTests
         Assert.Contains("They ___ happy.", body);
         Assert.Contains("responseSchema", body);
         Assert.Contains("\"thinkingBudget\":0", body);
+    }
+
+    // The writer picks a label from those offered (the bank's, then the general topic labels), so it never makes up one that would
+    // fall into "other".
+    [Fact]
+    public async Task Writer_MayOnlyUseAnOfferedLabel()
+    {
+        var provider = new Provider((_, _) => Text(OneQuestion));
+
+        await Writer(provider).WriteAsync(Request with { Labels = ["Present simple", "Past tenses"] });
+
+        using var body = JsonDocument.Parse(Assert.Single(provider.Calls).Body);
+        var label = body.RootElement.GetProperty("generationConfig").GetProperty("responseSchema")
+            .GetProperty("items").GetProperty("properties").GetProperty("label");
+        Assert.Equal(["Present simple", "Past tenses"], label.GetProperty("enum").EnumerateArray().Select(e => e.GetString()));
+        var prompt = body.RootElement.GetRawText();
+        Assert.Contains("LABELS:", prompt);
+        Assert.DoesNotContain("write a short new one", prompt);
     }
 
     [Fact]

@@ -56,4 +56,15 @@ public sealed record LearningEvidence(
     EvidenceFinality Finality,
     decimal Weight,
     string? CefrBand,
-    DateTimeOffset OccurredAt);
+    DateTimeOffset OccurredAt)
+{
+    /// <summary>
+    /// A row that only details another one: the unscored row a mistake review writes beside its skill row for each topic it touched
+    /// (slice 2.4). It names the topic for <see cref="WeakTopicReader"/> and is not a piece of evidence of its own.
+    /// </summary>
+    public bool IsTopicDetail => IsTopicDetailRow(Source, DetailTag, Finality);
+
+    /// <summary>The rule behind <see cref="IsTopicDetail"/>, for code that reads ledger rows without building this record.</summary>
+    public static bool IsTopicDetailRow(string source, string? detailTag, EvidenceFinality finality) =>
+        source == EvidenceSources.Workout && detailTag is not null && finality == EvidenceFinality.Engagement;
+}

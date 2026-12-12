@@ -16,7 +16,7 @@ namespace Helix.Application.Features.AiPractice.Commands.SubmitWorkoutResults;
 /// <summary>
 /// The answers of a finished mistake-review set. The server grades them against the set's protected answer key: the browser only says
 /// which option was chosen, never whether it was right. The result moves the reviewed mistakes toward "mastered" and goes to the learning
-/// ledger (one row per skill), in the same save.
+/// ledger (a scored row per skill and an unscored row per topic), in the same save.
 /// </summary>
 public sealed record SubmitWorkoutResultsCommand(
     string WorkoutToken,
@@ -148,15 +148,24 @@ public sealed class SubmitWorkoutResultsCommandHandler
 
     /// <summary>
     /// The set's ledger rows: one per skill its questions practised (Grammar, or Vocabulary for a word mistake), scored right answers over
-    /// answers. Questions about a sound, or about a mistake no longer on the list, say nothing about a skill and are left out.
+    /// answers; and one per topic (plan 3.3, slice 2.4), with the topic as its detail tag. A topic row scores nothing: the skill rows keep
+    /// the set's weight (scored per topic, a set would count once for every topic it touched, and a topic with fewer than three questions
+    /// would not count at all), and its own record (<c>SourceRef</c>) keeps it from replacing a skill row. The topic's answers stay in its
+    /// detail for <see cref="WeakTopicReader"/>. Questions about a sound, or about a mistake no longer on the list, say nothing about a skill
+    /// and are left out.
     /// </summary>
     internal static List<LearningEvidenceDraft> Evidence(long studentId, string workoutId,
-        IReadOnlyList<(string MistakeId, bool IsCorrect)> results, IReadOnlyList<AiRecordedMistakeItem> mistakes, DateTimeOffset now) =>
-        results
+        IReadOnlyList<(string MistakeId, bool IsCorrect)> results, IReadOnlyList<AiRecordedMistakeItem> mistakes, DateTimeOffset now)
+    {
+        var reviewed = results
             .Select(result => (Mistake: mistakes.FirstOrDefault(m =>
                 string.Equals(m.Id, result.MistakeId, StringComparison.OrdinalIgnoreCase)), result.IsCorrect))
             .Where(result => result.Mistake is not null && !MistakeMastery.IsSound(result.Mistake))
-            .GroupBy(result => SkillOf(result.Mistake!))
+            .Select(result => (Mistake: result.Mistake!, result.IsCorrect))
+            .ToList();
+
+        var skills = reviewed
+            .GroupBy(result => SkillOf(result.Mistake))
             .OrderBy(group => group.Key, StringComparer.Ordinal)
             .Select(group => LearningActivity.Practice(
                 studentId,
@@ -171,9 +180,29 @@ public sealed class SubmitWorkoutResultsCommandHandler
                 {
                     answered = group.Count(),
                     correct = group.Count(result => result.IsCorrect),
-                    mistakes = group.Select(result => result.Mistake!.Id).Distinct(StringComparer.OrdinalIgnoreCase).Count(),
-                }))
-            .ToList();
+                    mistakes = group.Select(result => result.Mistake.Id).Distinct(StringComparer.OrdinalIgnoreCase).Count(),
+                }));
+
+        var topics = reviewed
+            .GroupBy(result => MistakeTopic.Of(result.Mistake), StringComparer.Ordinal)
+            .Select(group => (Topic: LearningTopics.Find(group.Key), Results: group.ToList()))
+            .Where(group => group.Topic is not null)
+            .OrderBy(group => group.Topic!.Code, StringComparer.Ordinal)
+            .Select(group => new LearningEvidenceDraft(
+                studentId,
+                EvidenceSources.Workout,
+                $"workout:{workoutId}:{group.Topic!.Code}",
+                group.Topic.Skill,
+                EvidenceFinality.Engagement,
+                null,
+                now,
+                $"workout:{workoutId}:topic:{group.Topic.Code}",
+                DetailTag: group.Topic.Code,
+                DetailJson: JsonSerializer.Serialize(
+                    new { answered = group.Results.Count, correct = group.Results.Count(result => result.IsCorrect) }, LearningStateWriter.Json)));
+
+        return [.. skills, .. topics];
+    }
 
     private static string SkillOf(AiRecordedMistakeItem mistake) =>
         string.Equals(mistake.MistakeType, "Vocabulary", StringComparison.OrdinalIgnoreCase)

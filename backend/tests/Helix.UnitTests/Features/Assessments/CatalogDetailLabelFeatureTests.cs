@@ -319,6 +319,30 @@ public sealed class CatalogDetailLabelFeatureTests
         Assert.DoesNotContain(grammar.DetailLabels, x => x.Label == "Deleted Only Label");
     }
 
+    // A label the topic table does not know lands in its skill's "other" topic: the summary says so, so the bank screen can show the
+    // coordinator which labels still need a topic (learning-profile plan 6.1, slice 2.4).
+    [Fact]
+    public async Task GetCatalogSummary_GivesEachLabelItsLearningTopic()
+    {
+        var fx = new CatalogLabelFixture();
+        var t0 = new DateTimeOffset(2026, 2, 1, 9, 0, 0, TimeSpan.Zero);
+        fx.SeedVersion(id: 1, questionId: 1, skillId: 6, reviewStatus: "Approved", isCurrent: true, sealedAt: t0, updatedAt: t0,
+            targetCefr: "A2", label: "Past simple: regular verbs", createdAt: t0);
+        fx.SeedVersion(id: 2, questionId: 2, skillId: 6, reviewStatus: "Approved", isCurrent: true, sealedAt: t0, updatedAt: t0,
+            targetCefr: "A2", label: "A label nobody mapped", createdAt: t0);
+        fx.SeedVersion(id: 3, questionId: 3, skillId: 1, reviewStatus: "Approved", isCurrent: true, sealedAt: t0, updatedAt: t0,
+            targetCefr: "A2", label: "Numbers", createdAt: t0);
+
+        var summary = await new GetCatalogSummaryHandler(fx.Db.Object, fx.User.Object)
+            .Handle(new GetCatalogSummaryQuery(BankType.Placement), default);
+
+        var grammar = Assert.Single(summary.Skills, s => s.SkillCode == "Grammar").DetailLabels!;
+        Assert.Equal("grammar.past", grammar.Single(l => l.Label == "Past simple: regular verbs").TopicCode);
+        Assert.Equal("grammar.other", grammar.Single(l => l.Label == "A label nobody mapped").TopicCode);
+        // Listening has no topics.
+        Assert.Null(Assert.Single(summary.Skills, s => s.SkillCode == "Listening").DetailLabels!.Single().TopicCode);
+    }
+
     private sealed class CatalogLabelFixture
     {
         public Mock<IApplicationDbContext> Db { get; } = new();

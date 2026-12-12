@@ -58,21 +58,21 @@ public sealed class SendClassMessageCommandHandler
     private readonly IApplicationDbContext _context;
     private readonly ICurrentUserService _currentUser;
     private readonly IFileStorageService _storage;
-    private readonly IAppNotificationPublisher _notifications;
+    private readonly IClassMessageRealtimeService? _realtime;
     private readonly ILogger<SendClassMessageCommandHandler> _logger;
 
     public SendClassMessageCommandHandler(
         IApplicationDbContext context,
         ICurrentUserService currentUser,
         IFileStorageService storage,
-        IAppNotificationPublisher notifications,
-        ILogger<SendClassMessageCommandHandler> logger)
+        ILogger<SendClassMessageCommandHandler> logger,
+        IClassMessageRealtimeService? realtime = null)
     {
         _context = context;
         _currentUser = currentUser;
         _storage = storage;
-        _notifications = notifications;
         _logger = logger;
+        _realtime = realtime;
     }
 
     public async Task<ClassMessageDto> Handle(
@@ -133,19 +133,7 @@ public sealed class SendClassMessageCommandHandler
             };
 
             _context.ClassMessages.Add(message);
-            // Enqueue recipient notification BEFORE SaveChanges so both message and notification persist in 1 DB roundtrip.
-            EnqueueRecipientNotification(access, message);
             await _context.SaveChangesAsync(cancellationToken);
-
-            // Push realtime SignalR notification after persistence without failing message delivery.
-            try
-            {
-                await _notifications.DispatchQueuedRealtimeAsync(cancellationToken);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogWarning(ex, "Failed to push realtime notification for class message {MessageId}", message.Id);
-            }
 
             var attachmentDtos = new List<ClassMessageAttachmentDto>(message.Attachments.Count);
             foreach (var attachment in message.Attachments)
@@ -177,7 +165,7 @@ public sealed class SendClassMessageCommandHandler
                     previewUrl));
             }
 
-            return new ClassMessageDto(
+            var dto = new ClassMessageDto(
                 message.Id,
                 message.ClassId,
                 message.StudentId,
@@ -191,6 +179,10 @@ public sealed class SendClassMessageCommandHandler
                 message.CreatedAt,
                 message.ReadAt,
                 attachmentDtos);
+
+            // The message is saved; a failed push must not fail the send (the chat refetches on reconnect).
+            await PushRealtimeAsync(access, dto);
+            return dto;
         }
         catch
         {
@@ -210,44 +202,39 @@ public sealed class SendClassMessageCommandHandler
         }
     }
 
-    private void EnqueueRecipientNotification(
-        ClassMessagePolicy.ResolvedClassAccess access,
-        ClassMessage message)
+    /// <summary>
+    /// Sends the new message straight to the other participant's open chat (and to the sender's
+    /// other tabs). Chat messages do not go to the bell: the client shows its own chat alert.
+    /// </summary>
+    private async Task PushRealtimeAsync(ClassMessagePolicy.ResolvedClassAccess access, ClassMessageDto dto)
     {
+        if (_realtime is null) return;
+
+        long? recipientId = access.Actor.Role == UserRole.Student ? access.ClassMentorId : access.TargetStudentId;
+        var recipientLink = access.Actor.Role == UserRole.Student
+            ? $"/mentor/classes/{access.ClassId}?view=messages&studentId={access.TargetStudentId}"
+            : dto.SessionId.HasValue
+                ? $"/student/classes/{access.ClassId}/sessions/{dto.SessionId.Value}?view=messages"
+                : $"/student/classes/{access.ClassId}?view=messages";
+
         try
         {
-            var preview = string.IsNullOrWhiteSpace(message.Content)
-                ? $"Sent {message.Attachments.Count} attachment(s)."
-                : message.Content.Length > 120
-                    ? message.Content[..120] + "…"
-                    : message.Content;
-
-            if (access.Actor.Role == UserRole.Student && access.ClassMentorId.HasValue)
+            if (recipientId is > 0 && recipientId.Value != access.Actor.Id)
             {
-                _notifications.Enqueue(
-                    access.ClassMentorId.Value,
-                    NotificationType.System,
-                    $"Question from {access.Actor.FullName} ({access.ClassName})",
-                    preview,
-                    $"/mentor/classes/{access.ClassId}?view=messages&studentId={access.TargetStudentId}");
+                await _realtime.PushClassMessageAsync(
+                    recipientId.Value,
+                    new ClassMessageRealtimeDto(dto with { IsMine = false }, access.ClassName, recipientLink),
+                    CancellationToken.None);
             }
-            else if (access.Actor.Role == UserRole.Mentor)
-            {
-                var studentLink = message.SessionId.HasValue
-                    ? $"/student/classes/{access.ClassId}/sessions/{message.SessionId.Value}?view=messages"
-                    : $"/student/classes/{access.ClassId}?view=messages";
 
-                _notifications.Enqueue(
-                    access.TargetStudentId,
-                    NotificationType.System,
-                    $"Reply from {access.Actor.FullName} ({access.ClassName})",
-                    preview,
-                    studentLink);
-            }
+            await _realtime.PushClassMessageAsync(
+                access.Actor.Id,
+                new ClassMessageRealtimeDto(dto, access.ClassName, recipientLink),
+                CancellationToken.None);
         }
         catch (Exception ex)
         {
-            _logger.LogWarning(ex, "Failed to enqueue notification for class message");
+            _logger.LogWarning(ex, "Failed to push class message {MessageId} in realtime", dto.Id);
         }
     }
 }

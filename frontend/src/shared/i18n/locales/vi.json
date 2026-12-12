@@ -10927,7 +10927,9 @@
     "closePreview": "Đóng xem trước",
     "totalMessages": "{{count}} tin nhắn",
     "mentorRoleBadge": "Giảng viên",
-    "studentRoleBadge": "Học viên"
+    "studentRoleBadge": "Học viên",
+    "realtimeReply": "Trả lời",
+    "realtimeAttachment": "Đã gửi tệp đính kèm"
   },
   "classSpace": {
     "attendancePendingShort": "Chưa ghi nhận",

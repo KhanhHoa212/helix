@@ -18,6 +18,12 @@ import { translate } from "@/shared/i18n/config";
 import type { NotificationItem } from "@/features/notifications/types";
 import { notificationKeys } from "../api/notificationKeys";
 import { isSafeInternalRoute } from "../utils/notificationHelpers";
+import {
+  applyClassMessage,
+  refetchClassMessages,
+  type ClassMessageRealtimePayload,
+} from "@/features/class-messages/realtime/classMessageRealtime";
+import { showClassMessageAlert } from "@/features/class-messages/realtime/showClassMessageAlert";
 
 // Retries after the first start() fails or automatic reconnect gives up. They
 // never stop while the page is visible and online: after the ramp the delay
@@ -111,6 +117,16 @@ export function useNotificationHub() {
     },
   );
 
+  // Class chat arrives on its own channel: update the open conversation at once
+  // and alert Messenger-style instead of adding an entry to the bell.
+  const receiveClassMessage = useEffectEvent(
+    (payload: ClassMessageRealtimePayload) => {
+      if (applyClassMessage(queryClient, payload)) {
+        showClassMessageAlert(payload, navigate);
+      }
+    },
+  );
+
   useEffect(() => {
     if (userId === undefined) return;
     let disposed = false;
@@ -147,6 +163,13 @@ export function useNotificationHub() {
       if (!disposed) receiveNotification(notification);
     });
 
+    connection.on(
+      "ReceiveClassMessage",
+      (payload: ClassMessageRealtimePayload) => {
+        if (!disposed && payload?.message) receiveClassMessage(payload);
+      },
+    );
+
     // The server revoked sessions of this account (password reset/change, sign-out of other
     // devices, deactivation, token-reuse detection). A revoked device fails this refresh and the
     // client's failure handler signs it out; a surviving device just gets a fresh access token.
@@ -170,7 +193,9 @@ export function useNotificationHub() {
     // Messages sent while the socket was down are never replayed by SignalR;
     // refetch the list after reconnecting so the badge cannot stay stale.
     connection.onreconnected(() => {
-      if (!disposed) refetchNotifications();
+      if (disposed) return;
+      refetchNotifications();
+      refetchClassMessages(queryClient);
     });
 
     const clearRetryTimer = () => {
@@ -227,6 +252,7 @@ export function useNotificationHub() {
       retryAttempt = 0;
       scheduleRetry();
       refetchNotifications();
+      refetchClassMessages(queryClient);
     });
 
     // Defer start by a tick to allow React StrictMode double-mount to settle

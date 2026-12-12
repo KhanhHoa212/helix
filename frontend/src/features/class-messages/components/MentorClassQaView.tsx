@@ -54,7 +54,8 @@ export function MentorClassQaView({
     queryKey: classMessageKeys.threads(classId),
     queryFn: ({ signal }) => classMessagesApi.getThreads(classId, signal),
     enabled: classId > 0,
-    refetchInterval: 20_000,
+    // Kept fresh by SignalR; polling is only a safety net.
+    refetchInterval: 60_000,
   });
 
   const threads = useMemo(() => threadsQuery.data ?? [], [threadsQuery.data]);

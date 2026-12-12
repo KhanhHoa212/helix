@@ -103,6 +103,7 @@ builder.Services.AddHealthChecks()
 builder.Services.AddSignalR();
 builder.Services.AddSingleton<Microsoft.AspNetCore.SignalR.IUserIdProvider, Helix.API.Hubs.SignalRUserIdProvider>();
 builder.Services.AddScoped<Helix.Application.Contracts.Services.INotificationRealtimeService, Helix.API.Services.NotificationRealtimeService>();
+builder.Services.AddScoped<Helix.Application.Contracts.Services.IClassMessageRealtimeService, Helix.API.Services.ClassMessageRealtimeService>();
 
 var app = builder.Build();
 if (!app.Configuration.GetValue("BackgroundJobs:Enabled", true))

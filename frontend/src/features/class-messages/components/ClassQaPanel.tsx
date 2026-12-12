@@ -59,6 +59,10 @@ import { useTranslation } from "@/shared/i18n";
 import { getErrorMessage } from "@/shared/i18n/errorMessages";
 import { cn } from "@/shared/utils/cn";
 import { toast } from "@/shared/utils/toast";
+import {
+  registerOpenClassThread,
+  requestChatNotificationPermission,
+} from "../realtime/classMessageRealtime";
 
 const PAGE_LIMIT = 25;
 const GROUP_WINDOW_MS = 5 * 60 * 1000;
@@ -311,8 +315,20 @@ export function ClassQaPanel({
         : undefined,
     enabled: classId > 0 && (role === "student" || Boolean(studentId)),
     staleTime: 10_000,
-    refetchInterval: 15_000,
+    // New messages arrive over SignalR; polling is only a safety net.
+    refetchInterval: 60_000,
   });
+
+  // Tell the realtime layer this conversation is on screen, so incoming
+  // messages are marked read here instead of raising an alert.
+  useEffect(() => {
+    if (classId <= 0) return;
+    if (role === "mentor" && !studentId) return;
+    return registerOpenClassThread({
+      classId,
+      studentId: role === "mentor" ? studentId : undefined,
+    });
+  }, [classId, role, studentId]);
 
   // Search query (only active when search bar is open and non-empty).
   const searchQuery = useQuery({
@@ -517,6 +533,8 @@ export function ClassQaPanel({
         entry.classId,
         role === "mentor" ? entry.studentId : undefined,
       );
+      // Sending is a user action, so the browser will show the desktop-alert prompt.
+      requestChatNotificationPermission();
       // Fire immediately without serializing behind earlier slow requests so rapid bursts confirm in parallel.
       void (async () => {
         try {

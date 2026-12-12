@@ -64,3 +64,12 @@ public sealed record ClassMessageThreadDto(
     string? LastMessagePreview,
     bool LastHasAttachments,
     DateTimeOffset? LastMessageAt);
+
+/// <summary>
+/// Realtime push for a new Q&amp;A message, shaped for one receiver: <see cref="ClassMessageDto.IsMine"/>
+/// is true only on the sender's own other devices. <paramref name="LinkUrl"/> opens the thread.
+/// </summary>
+public sealed record ClassMessageRealtimeDto(
+    ClassMessageDto Message,
+    string ClassName,
+    string LinkUrl);

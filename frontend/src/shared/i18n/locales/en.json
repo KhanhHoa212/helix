@@ -3905,7 +3905,8 @@
       "tabs": {
         "questions": "Questions",
         "coverage": "Coverage & Health",
-        "deliverySettings": "Placement settings"
+        "deliverySettings": "Placement settings",
+        "overview": "Overview"
       },
       "navCount": "{{approved}}/{{total}} approved",
       "backToNavigator": "Bank categories",
@@ -3925,6 +3926,16 @@
         "resolve": "Close reports",
         "resolved": "Reports closed",
         "noNote": "No note"
+      },
+      "overview": {
+        "empty": "No questions yet",
+        "openSkill": "Open {{skill}} questions",
+        "cefrSpread": "Questions per CEFR level",
+        "drafts_one": "{{count}} draft",
+        "drafts_other": "{{count}} drafts",
+        "allApproved": "All approved",
+        "browseAll": "All questions ({{count}})",
+        "reviewDrafts": "Review drafts ({{count}})"
       }
     },
     "authoring": {

@@ -1,4 +1,6 @@
+using Helix.Application.Features.Audit.Commands.CreateAuditArchiveDownloadLink;
 using Helix.Application.Features.Audit.Queries.ExportAuditLogs;
+using Helix.Application.Features.Audit.Queries.GetAuditLogArchives;
 using Helix.Application.Features.Audit.Queries.GetAuditLogs;
 using Helix.Shared.Constants;
 using MediatR;
@@ -9,7 +11,9 @@ namespace Helix.API.Controllers;
 
 /// <summary>
 /// Append-only security audit trail (Module 7). Read-only: rows are written
-/// automatically by AuditBehavior, never by this controller (BR-42).
+/// automatically by AuditBehavior, never by this controller (BR-42). Months older than
+/// the hot window live in R2 archives (<c>AuditLogArchiveWorker</c>); this controller only
+/// lists them and hands out short-lived download links.
 /// </summary>
 [Authorize(Policy = Policies.AdminOnly)]
 public class AuditLogsController : BaseApiController
@@ -57,12 +61,32 @@ public class AuditLogsController : BaseApiController
         [FromQuery] DateTimeOffset? to,
         [FromQuery] string? searchTerm = null,
         [FromQuery] ExportFormat format = ExportFormat.Csv,
+        [FromQuery] bool excludeSignIns = false,
         CancellationToken cancellationToken = default)
     {
         var result = await _mediator.Send(
-            new ExportAuditLogsQuery(actorUserId, action, entityType, from, to, searchTerm, format),
+            new ExportAuditLogsQuery(actorUserId, action, entityType, from, to, searchTerm, format, excludeSignIns),
             cancellationToken);
 
         return File(result.Content, result.ContentType, result.FileName);
+    }
+
+    /// <summary>Lists archived audit-log months (newest first). Storage keys are never returned.</summary>
+    [HttpGet("archives")]
+    public async Task<IActionResult> GetArchives(
+        [FromQuery] int pageNumber = 1,
+        [FromQuery] int pageSize = 10,
+        CancellationToken cancellationToken = default)
+    {
+        var result = await _mediator.Send(new GetAuditLogArchivesQuery(pageNumber, pageSize), cancellationToken);
+        return Ok(result);
+    }
+
+    /// <summary>Returns a short-lived download link for a completed archive month and records the download.</summary>
+    [HttpGet("archives/{id:long}/download")]
+    public async Task<IActionResult> DownloadArchive(long id, CancellationToken cancellationToken = default)
+    {
+        var url = await _mediator.Send(new CreateAuditArchiveDownloadLinkCommand(id), cancellationToken);
+        return Ok(new { url });
     }
 }

@@ -31,6 +31,7 @@ public class RecommendationAgreementTests
         context.Setup(c => c.Grades).Returns(MockDbSetFactory.Create(new List<Grade>()).Object);
         context.Setup(c => c.AiPracticeSessions).Returns(MockDbSetFactory.Create(new List<AiPracticeSession>()).Object);
         context.Setup(c => c.ListeningQuizAttempts).Returns(MockDbSetFactory.Create(new List<ListeningQuizAttempt>()).Object);
+        context.Setup(c => c.ListeningDictationAttempts).Returns(MockDbSetFactory.Create(new List<ListeningDictationAttempt>()).Object);
         context.Setup(c => c.DictationGameAttempts).Returns(MockDbSetFactory.Create(new List<DictationGameAttempt>()).Object);
         return world;
     }

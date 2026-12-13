@@ -1,5 +1,6 @@
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
+using Helix.Application.Features.AiPractice.Common;
 using Helix.Application.Features.AiPractice.DTOs;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
@@ -31,58 +32,65 @@ public sealed class GetListeningQuizResultsQueryHandler
         GetListeningQuizResultsQuery request,
         CancellationToken cancellationToken)
     {
-        if (!_currentUser.IsAuthenticated || !long.TryParse(_currentUser.UserId, out var studentId))
-            throw new UnauthorizedAccessException();
+        var studentId = ListeningStudent.Id(_currentUser);
 
-        var finished = await _context.ListeningQuizAttempts
+        // Every quiz has its own number of questions and every dictation its own number of words, so the best attempt is
+        // picked by share and its count and total are kept together (a 3/3 and a 2/8 make "Best 3/3", never "3/8").
+        // A student has few attempts: grouped here.
+        var quizzes = ByVideo(await _context.ListeningQuizAttempts
             .AsNoTracking()
             .Where(a => a.StudentId == studentId)
-            .GroupBy(a => a.VideoId)
-            .Select(g => new
-            {
-                VideoId = g.Key,
-                Attempts = g.Count(),
-                Best = g.Max(a => a.FirstTryCorrect),
-                Total = g.Max(a => a.TotalQuestions),
-                Last = g.Max(a => a.CreatedAt)
-            })
-            .ToListAsync(cancellationToken);
+            .Select(a => new Scored(a.VideoId, new ListeningScore(a.FirstTryCorrect, a.TotalQuestions), a.CreatedAt))
+            .ToListAsync(cancellationToken));
+
+        // The dictation table may not be there yet.
+        var dictations = ByVideo(await _context.HasListeningDictationSchemaAsync(cancellationToken)
+            ? await _context.ListeningDictationAttempts
+                .AsNoTracking()
+                .Where(a => a.StudentId == studentId)
+                .Select(a => new Scored(a.VideoId, new ListeningScore(a.CorrectWords, a.TotalWords), a.CreatedAt))
+                .ToListAsync(cancellationToken)
+            : []);
 
         var opened = await _context.StudentListeningVideos
             .AsNoTracking()
             .Where(v => v.StudentId == studentId)
-            .Select(v => new { v.VideoId, v.LastOpenedAt })
-            .ToListAsync(cancellationToken);
+            .ToDictionaryAsync(v => v.VideoId, v => v.LastOpenedAt, cancellationToken);
 
-        var videoIds = finished.Select(r => r.VideoId).Union(opened.Select(o => o.VideoId)).ToList();
-        if (videoIds.Count == 0) return [];
-
-        var finishedOf = finished.ToDictionary(r => r.VideoId);
-        var openedOf = opened.ToDictionary(o => o.VideoId);
-
-        return videoIds
+        return quizzes.Keys.Union(dictations.Keys).Union(opened.Keys)
             .Select(videoId =>
             {
-                finishedOf.TryGetValue(videoId, out var done);
-                openedOf.TryGetValue(videoId, out var open);
+                var quiz = quizzes.GetValueOrDefault(videoId);
+                var dictation = dictations.GetValueOrDefault(videoId);
                 // Titles come from the library; a video practised before it left the library keeps an empty title.
                 var t = _library.Find(videoId);
-
                 // Videos finished before opens were kept have no open row: the last attempt is the last visit.
-                var lastOpened = done is null
-                    ? open!.LastOpenedAt
-                    : open is null || open.LastOpenedAt < done.Last ? done.Last : open.LastOpenedAt;
+                var lastOpened = new[] { quiz?.Last, dictation?.Last, opened.GetValueOrDefault(videoId) }.Max()!.Value;
                 return new ListeningQuizResultItemDto(
                     videoId,
-                    done?.Attempts ?? 0,
-                    done?.Best ?? 0,
-                    done?.Total ?? 0,
-                    done?.Last,
+                    quiz?.Attempts ?? 0,
+                    quiz?.Best.FirstTryCorrect ?? 0,
+                    quiz?.Best.TotalQuestions ?? 0,
+                    quiz?.Last,
                     lastOpened,
                     t?.Title ?? string.Empty,
-                    t?.ChannelTitle ?? string.Empty);
+                    t?.ChannelTitle ?? string.Empty,
+                    dictation?.Attempts ?? 0,
+                    dictation?.Best.FirstTryCorrect ?? 0,
+                    dictation?.Best.TotalQuestions ?? 0);
             })
             .OrderByDescending(r => r.LastOpenedAt)
             .ToList();
     }
+
+    private sealed record Scored(string VideoId, ListeningScore Score, DateTimeOffset At);
+
+    private sealed record VideoBest(int Attempts, ListeningScore Best, DateTimeOffset Last);
+
+    private static Dictionary<string, VideoBest> ByVideo(IEnumerable<Scored> attempts) =>
+        attempts
+            .GroupBy(a => a.VideoId)
+            .ToDictionary(
+                g => g.Key,
+                g => new VideoBest(g.Count(), ListeningScores.Best(g.Select(a => a.Score))!.Value, g.Max(a => a.At)));
 }

@@ -217,8 +217,9 @@ public sealed class GetLearningSnapshotQueryHandler : IRequestHandler<GetLearnin
     {
         var selfStudy = await db.HasSelfStudySchemaAsync(cancellationToken);
         var ledger = await db.HasLearningLedgerSchemaAsync(cancellationToken);
+        var dictation = await db.HasListeningDictationSchemaAsync(cancellationToken);
         var moments = GetStudentAiContextQueryHandler.StudyMoments(db, studentId,
-            now.AddDays(-LearningSnapshotPolicy.StreakWindowDays), selfStudy, ledger)
+            now.AddDays(-LearningSnapshotPolicy.StreakWindowDays), selfStudy, ledger, dictation)
             ?.Select(at => new { At = at, Band = (string?)null });
         var bands = ledger
             ? db.LearningEvidenceLedger.AsNoTracking()
@@ -230,7 +231,7 @@ public sealed class GetLearningSnapshotQueryHandler : IRequestHandler<GetLearnin
         var rows = query is null ? [] : await query.ToListAsync(cancellationToken);
 
         var days = await StudyStreakReader.CompleteAsync(db, studentId, now, LearningSnapshotPolicy.StreakWindowDays,
-            ActivityDayCalculator.ActiveDays(rows.Where(r => r.Band is null).Select(r => r.At)), selfStudy, ledger, cancellationToken);
+            ActivityDayCalculator.ActiveDays(rows.Where(r => r.Band is null).Select(r => r.At)), selfStudy, ledger, dictation, cancellationToken);
         var today = ActivityDayCalculator.DayOf(now);
         return new StudyDays(ActivityDayCalculator.CurrentStreak(days, today), ActivityDayCalculator.ActiveWeekdays(days, today),
             SpeakingProgression.LevelOf(rows.Where(r => r.Band is not null).Select(r => r.Band)));

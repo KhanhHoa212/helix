@@ -82,19 +82,40 @@ var consumes = await Task.WhenAll(Enumerable.Range(0, 10).Select(async i =>
 }));
 Check("ResetPassword: 10 concurrent submissions -> one success", consumes.Count(c => c) == 1, $"{consumes.Count(c => c)} succeeded");
 
+// A reset link of an account that is not active is refused (Erin is 'pending'), and a refused
+// consume changes nothing, so the security_version check on 9005 further down still holds.
+var erinHash = OneTimeToken.Hash("RSTerinEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEE");
+await using (var db = Db())
+{
+    await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE users SET password_reset_token = {erinHash}, password_reset_token_expires_at = {now.AddMinutes(10)} WHERE user_id = 9005");
+    var consumed = await db.ConsumePasswordResetTokenAsync(erinHash, "ERIN_HASH", now);
+    Check("ResetPassword: link of a non-active account is refused", !consumed);
+}
+Check("ResetPassword: non-active account keeps no password",
+    await Scalar<bool>($"SELECT password_hash IS NULL AS \"Value\" FROM users WHERE user_id = 9005"));
+
 // ── ConsumeActivationTokenAsync by hash ──
 await using (var db = Db())
     Check("SetupPassword: activation consumed by hash",
         await db.ConsumeActivationTokenAsync(OneTimeToken.Hash("ACTliveAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"), "PW", now));
 
-// ── Logout chain: walks from an old token to the live successor and bumps the version ──
+// ── Logout chain: an old rotated token must not end the live session (the walk starts only from a
+//    live token or one rotated within the lost-response window); a just-rotated one reaches the live successor ──
 await using (var db = Db())
 {
-    var revoked = await db.RevokeRefreshTokenChainAsync("dave-t1", "logout", now);
-    Check("Logout: live successor revoked through the chain", revoked == 1, $"{revoked} row(s)");
+    var staleRevoked = await db.RevokeRefreshTokenChainAsync("dave-t1", "logout", now);
+    Check("Logout: an old rotated token cannot end the live session", staleRevoked == 0, $"{staleRevoked} row(s)");
 }
-Check("Logout: security version bumped",
-    await Scalar<int>($"SELECT security_version AS \"Value\" FROM users WHERE user_id = 9004") == 1);
+Check("Logout: live session and security version untouched by the old token",
+    await Scalar<bool>($"SELECT (SELECT is_revoked FROM refresh_tokens WHERE token = 'dave-t3') = FALSE AND (SELECT security_version FROM users WHERE user_id = 9004) = 0 AS \"Value\""));
+await using (var db = Db())
+{
+    await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE refresh_tokens SET revoked_at = {now} WHERE token = 'dave-t2'");
+    var chainRevoked = await db.RevokeRefreshTokenChainAsync("dave-t2", "logout", now);
+    Check("Logout: a just-rotated token revokes the live successor through the chain", chainRevoked == 1, $"{chainRevoked} row(s)");
+}
+Check("Logout: security version bumped and successor revoked as logout",
+    await Scalar<bool>($"SELECT (SELECT security_version FROM users WHERE user_id = 9004) = 1 AND (SELECT is_revoked AND revoked_reason = 'logout' FROM refresh_tokens WHERE token = 'dave-t3') AS \"Value\""));
 
 // ── RevokeUserRefreshTokensAsync bumps the version too ──
 await using (var db = Db())

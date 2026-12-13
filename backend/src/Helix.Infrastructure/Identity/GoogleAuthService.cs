@@ -46,7 +46,7 @@ public class GoogleAuthService : IGoogleAuthService
             // account from an address Google has not verified.
             if (!payload.EmailVerified)
             {
-                _logger.LogWarning("Google token for {Email} has an unverified email address.", payload.Email);
+                _logger.LogWarning("Google token validation rejected: the email address is not verified.");
                 return null;
             }
 

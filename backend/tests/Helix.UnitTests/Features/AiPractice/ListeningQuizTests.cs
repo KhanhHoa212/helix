@@ -33,8 +33,17 @@ public class ListeningQuizTests
     private static GeneratedListeningQuestion Mcq(string question, string evidence = "s2", int correct = 0) => new(
         "multiple_choice", question, ["A dream book", "A map", "A song", "A calendar"], correct, [evidence], "Vì người nói nói vậy.");
 
-    private static GeneratedListeningQuestion TrueFalse(string question, string answer, string evidence = "s3") => new(
-        "true_false", question, ["True", "False"], answer == "True" ? 0 : 1, [evidence], "Người nói nói chưa có câu trả lời.");
+    private static GeneratedListeningQuestion Gap(string evidence, params string[] words) => new(
+        "gap_fill", "", [], -1, [evidence], "Từ này nghĩa là ...", AnswerWords: [.. words]);
+
+    private static GeneratedListeningQuestion WordPick(string evidence, string heard, params string[] soundAlikes) => new(
+        "word_choice", "", [heard, .. soundAlikes], 0, [evidence], "Từ này dễ nghe nhầm với ...");
+
+    private static GeneratedListeningQuestion Dictate(string evidence) => new(
+        "dictation", "", [], -1, [evidence], "Câu này nghĩa là ...");
+
+    private static GeneratedListeningQuestion OrderOf(string[] evidence, string[] items, string[] itemSentences) => new(
+        "order", "", [.. items], -1, [.. evidence], "Người nói nói theo thứ tự này.", OptionSentenceIds: [.. itemSentences]);
 
     [Fact]
     public void Check_KeepsGoodQuestionsWithTheirEvidenceTime()
@@ -69,15 +78,163 @@ public class ListeningQuizTests
     }
 
     [Fact]
-    public void Check_UsesFixedWordingForTrueFalse()
+    public void Check_NoLongerAcceptsTrueFalse()
     {
+        // With a second try, true/false gives the answer away; it is no longer a kind the quiz uses.
         var questions = ListeningQuizRules.Check(
-            [new("true_false", "Scientists know exactly why we dream.", ["false", "true"], 0, ["s3"], "Chưa có câu trả lời.")],
+            [new("true_false", "Scientists know exactly why we dream.", ["True", "False"], 1, ["s3"], "Chưa có câu trả lời.")],
             Sentences, VideoId, 8);
 
-        var q = Assert.Single(questions);
-        Assert.Equal(["True", "False"], q.Options);
-        Assert.Equal(1, q.CorrectIndex);
+        Assert.Empty(questions);
+    }
+
+    [Fact]
+    public void Check_WordChoice_BlanksTheHeardWordAndShufflesTheSoundAlikes()
+    {
+        var q = Assert.Single(ListeningQuizRules.Check(
+            [WordPick("s4", "wishes", "witches", "dishes", "wishing")], Sentences, VideoId, 8));
+
+        Assert.Equal(ListeningQuizRules.WordChoice, q.Kind);
+        Assert.Equal("Freud said dreams fulfil our hidden _____.", q.GapText);
+        Assert.Equal("wishes", q.Options[q.CorrectIndex]);
+        Assert.Equal(["dishes", "wishes", "wishing", "witches"], q.Options.Order());
+        Assert.Equal("Which word did you hear in the gap?", q.Question);
+        Assert.Equal(Sentences[3].Text, q.EvidenceText);
+    }
+
+    [Fact]
+    public void Check_WordChoice_CanBlankAShortPhrase()
+    {
+        var q = Assert.Single(ListeningQuizRules.Check(
+            [WordPick("s2", "A thousand", "A thousandth", "Our thousand", "A thousand and")], Sentences, VideoId, 8));
+
+        Assert.Equal("_____ years later, Egyptians wrote a dream book.", q.GapText);
+        Assert.Equal("Which words did you hear in the gap?", q.Question);
+    }
+
+    [Fact]
+    public void Check_WordChoice_DropsOptionsThatAreNotAFairListeningTest()
+    {
+        var questions = ListeningQuizRules.Check(
+        [
+            WordPick("s4", "wishes", "dreams", "dishes", "wishing"),          // "dreams" is said too: two right answers
+            WordPick("s4", "witches", "fishes", "dishes", "wishing"),         // the marked word is not said
+            WordPick("s4", "wishes", "wishes", "dishes", "wishing"),          // the same option twice
+            WordPick("s4", "wishes", "dishes", "wishing"),                    // only three options
+            WordPick("s4", "wishes", "a very long wrong option", "dishes", "wishing"),
+            new("word_choice", "", ["wishes", "dishes", "wishing", "witches"], 0, ["s4", "s5"], "x") // two sentences
+        ], Sentences, VideoId, 8);
+
+        Assert.Empty(questions);
+    }
+
+    [Fact]
+    public void Check_GapFill_BlanksTheWordsInOrderAndKeepsTheTranscriptSpelling()
+    {
+        var q = Assert.Single(ListeningQuizRules.Check([Gap("s2", "egyptians", "dream")], Sentences, VideoId, 8));
+
+        Assert.Equal(ListeningQuizRules.GapFill, q.Kind);
+        Assert.Equal("A thousand years later, _____ wrote a _____ book.", q.GapText);
+        Assert.Equal(["Egyptians", "dream"], q.Answers);
+        Assert.Empty(q.Options);
+        Assert.Equal(-1, q.CorrectIndex);
+        Assert.Equal("Type the 2 missing words you heard.", q.Question);
+    }
+
+    [Fact]
+    public void Check_GapFill_DropsGapsThatAreNotRealWordsOfTheSentence()
+    {
+        var questions = ListeningQuizRules.Check(
+        [
+            Gap("s2", "giraffe"),                    // not said
+            Gap("s2", "a"),                          // too short to be worth typing
+            Gap("s2", "book", "dream"),              // not in the order they are said
+            Gap("s2", "years", "wrote", "book"),     // more than two gaps
+            Gap("s2", "dream book"),                 // a gap is one word
+            Gap("s2"),                               // no gap at all
+            new("gap_fill", "", [], -1, ["s4", "s5"], "x", AnswerWords: ["dreams"]) // two sentences
+        ], Sentences, VideoId, 8);
+
+        Assert.Empty(questions);
+    }
+
+    [Fact]
+    public void Check_Dictation_AsksForTheWholeShortSentence()
+    {
+        var q = Assert.Single(ListeningQuizRules.Check([Dictate("s3")], Sentences, VideoId, 8));
+
+        Assert.Equal(ListeningQuizRules.Dictation, q.Kind);
+        Assert.Equal([Sentences[2].Text], q.Answers);
+        Assert.Equal("Type the sentence you heard.", q.Question);
+        Assert.Empty(q.Options);
+    }
+
+    [Fact]
+    public void Check_Dictation_NeedsATrustedShortSentence()
+    {
+        var sentences = new List<TranscriptSentenceDto>
+        {
+            new("s1", "Hello there.", 0, 2),
+            new("s2", string.Join(' ', Enumerable.Repeat("word", 16)) + ".", 2, 9),
+            new("s3", "We still do not have any definite answers.", 9, 12)
+        };
+
+        Assert.Empty(ListeningQuizRules.Check([Dictate("s1"), Dictate("s2")], sentences, VideoId, 8));
+        // Automatic captions: the words cannot be trusted enough to grade typing against them.
+        Assert.Empty(ListeningQuizRules.Check([Dictate("s3")], sentences, VideoId, 8, allowDictation: false));
+        Assert.Single(ListeningQuizRules.Check([Dictate("s3")], sentences, VideoId, 8));
+    }
+
+    private static readonly string[] Spoken = ["There is no clear answer yet.", "Freud linked dreams to wishes.", "Some link dreams to memory."];
+
+    [Fact]
+    public void Check_Order_GivesTheSpokenOrderAndNeverShowsItAlready()
+    {
+        // The AI may list the items in any order; optionSentenceIds says which sentence each restates.
+        for (var v = 0; v < 40; v++)
+        {
+            var videoId = $"video{v:D6}";
+            var q = Assert.Single(ListeningQuizRules.Check(
+                [OrderOf(["s3", "s4", "s5"], [Spoken[2], Spoken[0], Spoken[1]], ["s5", "s3", "s4"])], Sentences, videoId, 8));
+
+            Assert.Equal(ListeningQuizRules.Order, q.Kind);
+            Assert.Equal(Spoken, q.CorrectOrder!.Select(i => q.Options[i]));
+            Assert.NotEqual(Spoken, q.Options);
+            Assert.Equal(3, q.EvidenceSentenceCount);
+            Assert.Equal(-1, q.CorrectIndex);
+        }
+    }
+
+    [Fact]
+    public void Check_Order_DropsItemsThatDoNotMatchTheThreeSentences()
+    {
+        var questions = ListeningQuizRules.Check(
+        [
+            OrderOf(["s3", "s4", "s5"], Spoken, ["s3", "s3", "s5"]),          // two items for one sentence
+            OrderOf(["s3", "s4", "s5"], Spoken, ["s3", "s4", "s1"]),          // a sentence outside the evidence
+            OrderOf(["s3", "s4", "s5"], Spoken, ["s3", "s4"]),                // an item without its sentence
+            OrderOf(["s3", "s4", "s5"], [Spoken[0], Spoken[0], Spoken[1]], ["s3", "s4", "s5"]),
+            OrderOf(["s4", "s5"], [Spoken[1], Spoken[2]], ["s4", "s5"])       // only two sentences
+        ], Sentences, VideoId, 8);
+
+        Assert.Empty(questions);
+    }
+
+    [Fact]
+    public void PreviousLabel_TellsFixedWordingKindsApartByTheirSentence()
+    {
+        var checkedQs = ListeningQuizRules.Check(
+            [Mcq("What did the Egyptians write?"), Gap("s3", "definite"), WordPick("s4", "wishes", "witches", "dishes", "wishing")],
+            Sentences, VideoId, 8);
+
+        Assert.Equal(
+            ["What did the Egyptians write?", $"Missing words in \"{Sentences[2].Text}\"", $"Which word was said in \"{Sentences[3].Text}\""],
+            checkedQs.Select(ListeningQuizRules.PreviousLabel));
+
+        // A long sentence is clipped so the label still fits what the next start accepts.
+        var longSentence = new ListeningQuizQuestionDto("q1", "dictation", "Type the sentence you heard.", [], -1, "x",
+            new string('a', 600), 0, 5);
+        Assert.InRange(ListeningQuizRules.PreviousLabel(longSentence).Length, 1, 300);
     }
 
     [Fact]
@@ -87,8 +244,8 @@ public class ListeningQuizTests
         [
             Mcq("What did the Egyptians write?"),
             Mcq("what did the egyptians write?"),
-            TrueFalse("There is a final answer.", "False"),
-            TrueFalse("Freud talked about wishes.", "True", "s4")
+            Gap("s3", "definite"),
+            Dictate("s4")
         ], Sentences, VideoId, 2);
 
         Assert.Equal(2, questions.Count);
@@ -120,9 +277,9 @@ public class ListeningQuizTests
     {
         var questions = ListeningQuizRules.Check(
         [
-            TrueFalse("Freud talked about wishes.", "True", "s4"),
+            Dictate("s4"),
             Mcq("What did the Egyptians write?", evidence: "s2"),
-            TrueFalse("Another question on the same sentence.", "True", "s4")
+            Gap("s4", "hidden")
         ], Sentences, VideoId, 8);
 
         Assert.Equal(["s2", "s4"], questions.Select(q => Sentences.First(s => s.Text == q.EvidenceText).Id));
@@ -179,8 +336,8 @@ public class ListeningQuizTests
         var questions = ListeningQuizRules.Check(
         [
             Window("What did the Egyptians write?", "s1", "s2"),
-            TrueFalse("There is a final answer.", "False", "s2"),
-            TrueFalse("Freud talked about wishes.", "True", "s4")
+            Gap("s2", "dream"),
+            Dictate("s4")
         ], Sentences, VideoId, 8);
 
         Assert.Equal(2, questions.Count);
@@ -221,7 +378,8 @@ public class ListeningQuizTests
         bool failToRemember = false,
         string studentLevel = "B1",
         bool inLibrary = true,
-        Random? random = null)
+        Random? random = null,
+        bool autoCaptions = false)
     {
         // By default the reviewer approves every question it is shown.
         review ??= qs => qs.Select(q => new ListeningQuestionReview(q.Id, true, "ok")).ToList();
@@ -239,14 +397,15 @@ public class ListeningQuizTests
 
         var sender = new Mock<ISender>();
         sender.Setup(s => s.Send(It.IsAny<GetVideoTranscriptQuery>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new VideoTranscriptDto(VideoId, "Why do we dream?", "TED-Ed", false, Sentences));
+            .ReturnsAsync(new VideoTranscriptDto(VideoId, "Why do we dream?", "TED-Ed", autoCaptions, Sentences));
         sender.Setup(s => s.Send(It.IsAny<GetStudentAiContextQuery>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(StudentAt(studentLevel));
 
         var ai = new Mock<IListeningQuizWriter>();
         ai.Setup(a => a.GenerateAsync(
                 It.IsAny<string>(), It.IsAny<IReadOnlyList<TranscriptSentenceDto>>(), It.IsAny<int>(), It.IsAny<string>(),
-                It.IsAny<ListeningDifficultyMix>(), It.IsAny<IReadOnlyList<string>>(), It.IsAny<CancellationToken>()))
+                It.IsAny<ListeningDifficultyMix>(), It.IsAny<ListeningKindMix>(), It.IsAny<IReadOnlyList<string>>(),
+                It.IsAny<CancellationToken>()))
             .ReturnsAsync(generated);
         ai.Setup(a => a.ReviewAsync(
                 It.IsAny<string>(), It.IsAny<IReadOnlyList<TranscriptSentenceDto>>(),
@@ -277,7 +436,7 @@ public class ListeningQuizTests
         Assert.Equal("A2", quiz.CefrLevel);
         setup.Ai.Verify(a => a.GenerateAsync(
             It.IsAny<string>(), It.IsAny<IReadOnlyList<TranscriptSentenceDto>>(), It.IsAny<int>(), "A2", It.IsAny<ListeningDifficultyMix>(),
-            It.IsAny<IReadOnlyList<string>>(), It.IsAny<CancellationToken>()));
+            It.IsAny<ListeningKindMix>(), It.IsAny<IReadOnlyList<string>>(), It.IsAny<CancellationToken>()));
         setup.Ai.Verify(a => a.ReviewAsync(
             It.IsAny<string>(), It.IsAny<IReadOnlyList<TranscriptSentenceDto>>(),
             It.IsAny<IReadOnlyList<ListeningQuizQuestionDto>>(), "A2", It.IsAny<CancellationToken>()));
@@ -293,7 +452,8 @@ public class ListeningQuizTests
 
         setup.Ai.Verify(a => a.GenerateAsync(
             It.IsAny<string>(), It.IsAny<IReadOnlyList<TranscriptSentenceDto>>(), It.IsAny<int>(), It.IsAny<string>(),
-            It.IsAny<ListeningDifficultyMix>(), It.IsAny<IReadOnlyList<string>>(), It.IsAny<CancellationToken>()), Times.Exactly(2));
+            It.IsAny<ListeningDifficultyMix>(), It.IsAny<ListeningKindMix>(), It.IsAny<IReadOnlyList<string>>(),
+            It.IsAny<CancellationToken>()), Times.Exactly(2));
     }
 
     [Fact]
@@ -307,20 +467,47 @@ public class ListeningQuizTests
 
         setup.Ai.Verify(a => a.GenerateAsync(
             It.IsAny<string>(), It.IsAny<IReadOnlyList<TranscriptSentenceDto>>(), It.IsAny<int>(), It.IsAny<string>(),
-            It.IsAny<ListeningDifficultyMix>(), It.Is<IReadOnlyList<string>>(q => q.SequenceEqual(new[] { "Old question one?", "Old question two?" })),
+            It.IsAny<ListeningDifficultyMix>(), It.IsAny<ListeningKindMix>(),
+            It.Is<IReadOnlyList<string>>(q => q.SequenceEqual(new[] { "Old question one?", "Old question two?" })),
             It.IsAny<CancellationToken>()));
     }
 
     [Fact]
     public async Task Handle_DropsAQuestionAskedWordForWordLastTime()
     {
-        var setup = Create([.. GoodQuestions, TrueFalse("Some scientists link dreams to memory.", "True", "s5")]);
+        var setup = Create([.. GoodQuestions, MemoryWord]);
 
         var quiz = await setup.Handler.Handle(
             new GetListeningQuizQuery(VideoId, ["what did the EGYPTIANS write"]), CancellationToken.None);
 
         Assert.DoesNotContain(quiz.Questions, q => q.Question.Contains("Egyptians"));
         Assert.Equal(3, quiz.Questions.Count);
+    }
+
+    [Fact]
+    public async Task Handle_DropsAFixedWordingQuestionOnASentenceAskedLastTime()
+    {
+        var setup = Create([.. GoodQuestions, MemoryWord]);
+
+        var quiz = await setup.Handler.Handle(
+            new GetListeningQuizQuery(VideoId, [$"Missing words in \"{Sentences[2].Text}\""]), CancellationToken.None);
+
+        Assert.DoesNotContain(quiz.Questions, q => q.Kind == ListeningQuizRules.GapFill);
+        Assert.Equal(3, quiz.Questions.Count);
+    }
+
+    [Fact]
+    public async Task Handle_AutomaticCaptionsGetNoDictation()
+    {
+        var setup = Create([.. GoodQuestions, MemoryWord], autoCaptions: true);
+
+        var quiz = await setup.Handler.Handle(new GetListeningQuizQuery(VideoId), CancellationToken.None);
+
+        Assert.DoesNotContain(quiz.Questions, q => q.Kind == ListeningQuizRules.Dictation);
+        var asked = Assert.Single(setup.Ai.Invocations, i => i.Method.Name == nameof(IListeningQuizWriter.GenerateAsync));
+        var kinds = (ListeningKindMix)asked.Arguments[5];
+        Assert.Equal(0, kinds.Dictation);
+        Assert.Equal((int)asked.Arguments[2], kinds.Total);
     }
 
     [Fact]
@@ -346,6 +533,23 @@ public class ListeningQuizTests
         Assert.Equal(10, key.StudentId);
         Assert.Equal("B1", key.CefrLevel);
         Assert.Equal(quiz.Questions.Select(q => (q.Id, q.CorrectIndex)), key.Answers.Select(a => (a.QuestionId, a.CorrectIndex)));
+        Assert.Equal(quiz.Questions.Select(q => q.Options.Count), key.Answers.Select(a => a.OptionCount));
+        // Each kind is graded its own way: the typed words and the right order travel in the key too.
+        Assert.Equal(quiz.Questions.Select(q => q.Kind), key.Answers.Select(a => a.Kind));
+        Assert.Equal(["definite"], key.Answers.Single(a => a.Kind == ListeningQuizRules.GapFill).Answers);
+        Assert.Equal([Sentences[3].Text], key.Answers.Single(a => a.Kind == ListeningQuizRules.Dictation).Answers);
+        Assert.False(string.IsNullOrEmpty(key.QuizId));
+    }
+
+    [Fact]
+    public async Task Handle_EveryQuizGetsItsOwnId_SoEachIsSavedOnce()
+    {
+        var setup = Create(GoodQuestions);
+
+        var first = await setup.Handler.Handle(new GetListeningQuizQuery(VideoId), CancellationToken.None);
+        var second = await setup.Handler.Handle(new GetListeningQuizQuery(VideoId), CancellationToken.None);
+
+        Assert.NotEqual(Keys.Unprotect(first.QuizToken)!.QuizId, Keys.Unprotect(second.QuizToken)!.QuizId);
     }
 
     [Fact]
@@ -397,9 +601,12 @@ public class ListeningQuizTests
     private static readonly IReadOnlyList<GeneratedListeningQuestion> GoodQuestions =
     [
         Mcq("What did the Egyptians write?"),
-        TrueFalse("There is a final answer.", "False"),
-        TrueFalse("Freud talked about wishes.", "True", "s4")
+        Gap("s3", "definite"),
+        Dictate("s4")
     ];
+
+    private static readonly GeneratedListeningQuestion MemoryWord =
+        WordPick("s5", "remember", "remembered", "member", "remain");
 
     [Fact]
     public async Task Handle_ReturnsTheCheckedQuizWithTheLibraryTitle()
@@ -488,15 +695,15 @@ public class ListeningQuizTests
     public async Task Handle_QuestionsTheReviewerRejects_NeverReachStudents()
     {
         var setup = Create(
-            [.. GoodQuestions, TrueFalse("Some scientists link dreams to memory.", "True", "s5")],
+            [.. GoodQuestions, MemoryWord],
             review: qs => qs
-                .Select(q => new ListeningQuestionReview(q.Id, !q.Question.Contains("Freud"), "trivia"))
+                .Select(q => new ListeningQuestionReview(q.Id, !q.EvidenceText.Contains("Freud"), "unclear"))
                 .ToList());
 
         var quiz = await setup.Handler.Handle(new GetListeningQuizQuery(VideoId), CancellationToken.None);
 
         Assert.Equal(3, quiz.Questions.Count);
-        Assert.DoesNotContain(quiz.Questions, q => q.Question.Contains("Freud"));
+        Assert.DoesNotContain(quiz.Questions, q => q.EvidenceText.Contains("Freud"));
     }
 
     [Fact]
@@ -534,6 +741,41 @@ public class ListeningQuizTests
         var mix = (ListeningDifficultyMix)asked.Arguments[4];
         Assert.Equal((int)asked.Arguments[2], mix.Total);
         Assert.True(mix.Hard >= mix.Easy, "an advanced student gets mostly harder questions");
+        Assert.Equal(mix.Total, ((ListeningKindMix)asked.Arguments[5]).Total);
+    }
+
+    [Fact]
+    public void Plan_KindsCoverEveryCandidateAndShiftWithTheLevel()
+    {
+        static Dictionary<string, double> Share(string level)
+        {
+            var plans = Enumerable.Range(0, 2000).Select(s => ListeningQuizPlanner.Create(level, 300, new Random(s))).ToList();
+            Assert.All(plans, p => Assert.Equal(p.CandidateCount, p.Kinds.Total));
+            var total = (double)plans.Sum(p => p.Kinds.Total);
+            return new()
+            {
+                ["choice"] = plans.Sum(p => p.Kinds.MultipleChoice) / total,
+                ["words"] = plans.Sum(p => p.Kinds.WordChoice + p.Kinds.GapFill) / total,
+                ["dictation"] = plans.Sum(p => p.Kinds.Dictation) / total,
+                ["order"] = plans.Sum(p => p.Kinds.Order) / total
+            };
+        }
+
+        var a2 = Share("A2");
+        var c1 = Share("C1");
+
+        Assert.True(a2["words"] > c1["words"], "beginners practise hearing single words more");
+        Assert.True(c1["choice"] > a2["choice"] && c1["order"] > a2["order"]);
+        // Typing whole sentences is the dictation mode now: a quiz asks for none.
+        Assert.All(new[] { a2, c1 }, s => Assert.Equal(0, s["dictation"]));
+        Assert.All(new[] { a2, c1 }, s => Assert.All(s.Where(kv => kv.Key != "dictation").Select(kv => kv.Value),
+            v => Assert.True(v > 0.03, "every other kind shows up")));
+    }
+
+    [Fact]
+    public void KindMix_WithoutDictationTurnsItIntoMultipleChoice()
+    {
+        Assert.Equal(new ListeningKindMix(4, 1, 1, 0, 1), new ListeningKindMix(2, 1, 1, 2, 1).WithoutDictation());
     }
 
     [Fact]
@@ -656,7 +898,7 @@ public class ListeningQuizTests
     public void PickSpread_KeepsQuestionsEvenlyOverTheVideo()
     {
         var many = Enumerable.Range(0, 9)
-            .Select(i => new ListeningQuizQuestionDto($"x{i}", "true_false", $"Q{i}", ["True", "False"], 0, "why", "e", i * 30, i * 30 + 5))
+            .Select(i => new ListeningQuizQuestionDto($"x{i}", "multiple_choice", $"Q{i}", ["A", "B", "C", "D"], 0, "why", "e", i * 30, i * 30 + 5))
             .ToList();
 
         var picked = ListeningQuizRules.PickSpread(many, 3);
@@ -671,7 +913,9 @@ public class ListeningQuizTests
         // Seen live at A2: the whole quiz came back in Vietnamese, options included.
         var questions = ListeningQuizRules.Check(
         [
-            TrueFalse("Người Ai Cập đã viết một cuốn sách về giấc mơ.", "True"),
+            new GeneratedListeningQuestion("multiple_choice", "Người Ai Cập đã viết gì?",
+                ["A dream book", "A map", "A song", "A calendar"], 0, ["s3"], "Vì..."),
+            new GeneratedListeningQuestion("gap_fill", "", [], -1, ["s4"], "x", AnswerWords: ["giấc"]),
             new GeneratedListeningQuestion("multiple_choice", "What did the Egyptians write?",
                 ["Một cuốn sách", "A map", "A song", "A calendar"], 0, ["s2"], "Vì..."),
             Mcq("What did the Egyptians write?")

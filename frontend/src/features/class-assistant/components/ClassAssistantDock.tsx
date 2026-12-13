@@ -12,8 +12,10 @@ import {
   ArrowLeft,
   ArrowUpRight,
   BookOpen,
+  CalendarDays,
   ChevronRight,
   ClipboardCheck,
+  Clock,
   Columns2,
   GraduationCap,
   History,
@@ -21,6 +23,7 @@ import {
   Maximize2,
   Minimize2,
   Plus,
+  Search,
   Users,
   X,
 } from "lucide-react";
@@ -50,12 +53,25 @@ import AssistantMessageList from "./AssistantMessageList";
 
 const NOT_CONFIGURED = "ASSISTANT_NOT_CONFIGURED";
 
-/** Starters on the empty state; `direct` sends immediately, templates fill the composer for editing. */
-const QUICK_STARTERS = [
-  { key: "createClass", icon: GraduationCap, direct: false },
-  { key: "createAll", icon: Layers, direct: false },
-  { key: "freeMentors", icon: Users, direct: false },
-  { key: "openCourses", icon: BookOpen, direct: true },
+/** Starters on the empty state, in two groups; `direct` sends at once, the others fill the composer so each <…> can be replaced. */
+const QUICK_START_GROUPS = [
+  {
+    id: "create",
+    starters: [
+      { key: "createClass", icon: GraduationCap, direct: false },
+      { key: "createAll", icon: Layers, direct: false },
+    ],
+  },
+  {
+    id: "lookup",
+    starters: [
+      { key: "classInfo", icon: Search, direct: false },
+      { key: "mentorSchedule", icon: CalendarDays, direct: false },
+      { key: "mentorFree", icon: Clock, direct: false },
+      { key: "freeMentors", icon: Users, direct: false },
+      { key: "openCourses", icon: BookOpen, direct: true },
+    ],
+  },
 ] as const;
 
 const CLASS_ASSISTANT_WIDTH_KEY = "helix.ui.classAssistant.width";
@@ -427,57 +443,61 @@ export default function ClassAssistantDock({
             </p>
           </div>
 
-          <div className="mx-auto mt-4 w-full max-w-md space-y-2">
-            <p className="m-0 text-xs font-medium text-ink-muted">
-              {t("empty.chipsLabel")}
-            </p>
-            <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
-              {QUICK_STARTERS.map(({ key, icon: Icon, direct }, idx) => {
-                const prompt = t(`empty.chips.${key}.prompt`);
-                return (
-                  <li
-                    key={key}
-                    className="assistant-chip-in"
-                    style={{ animationDelay: `${idx * 40}ms` }}
-                  >
-                    <button
-                      type="button"
-                      disabled={busy || notConfigured}
-                      onClick={() => {
-                        if (direct) {
-                          cardEditRef.current = false;
-                          setReviewPinnedId(null);
-                          void assistant.send(prompt);
-                        } else {
-                          composerRef.current?.fill(prompt);
-                        }
-                      }}
-                      className="group flex w-full cursor-pointer items-center gap-3 rounded-xl border border-line bg-surface px-3 py-2.5 text-left transition-all hover:border-brand-300 hover:bg-surface-hover active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 disabled:cursor-not-allowed disabled:opacity-40"
-                    >
-                      <span
-                        aria-hidden="true"
-                        className="grid size-8 shrink-0 place-items-center rounded-lg bg-surface-muted text-ink-muted transition-colors group-hover:bg-brand-50 group-hover:text-brand-700"
+          <div className="mx-auto mt-4 w-full max-w-md space-y-3">
+            {QUICK_START_GROUPS.map((group) => (
+              <div key={group.id} className="space-y-2">
+                <p className="m-0 text-xs font-medium text-ink-muted">
+                  {t(`empty.groups.${group.id}`)}
+                </p>
+                <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
+                  {group.starters.map(({ key, icon: Icon, direct }, idx) => {
+                    const prompt = t(`empty.chips.${key}.prompt`);
+                    return (
+                      <li
+                        key={key}
+                        className="assistant-chip-in"
+                        style={{ animationDelay: `${idx * 40}ms` }}
                       >
-                        <Icon size={15} />
-                      </span>
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-sm font-medium text-ink">
-                          {t(`empty.chips.${key}.label`)}
-                        </span>
-                        <span className="mt-0.5 block truncate text-xs text-ink-muted">
-                          {prompt}
-                        </span>
-                      </span>
-                      <ArrowUpRight
-                        size={14}
-                        aria-hidden="true"
-                        className="shrink-0 text-ink-subtle opacity-0 transition-opacity group-hover:opacity-100"
-                      />
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
+                        <button
+                          type="button"
+                          disabled={busy || notConfigured}
+                          onClick={() => {
+                            if (direct) {
+                              cardEditRef.current = false;
+                              setReviewPinnedId(null);
+                              void assistant.send(prompt);
+                            } else {
+                              composerRef.current?.fill(prompt);
+                            }
+                          }}
+                          className="group flex w-full cursor-pointer items-center gap-3 rounded-xl border border-line bg-surface px-3 py-2.5 text-left transition-all hover:border-brand-300 hover:bg-surface-hover active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 disabled:cursor-not-allowed disabled:opacity-40"
+                        >
+                          <span
+                            aria-hidden="true"
+                            className="grid size-8 shrink-0 place-items-center rounded-lg bg-surface-muted text-ink-muted transition-colors group-hover:bg-brand-50 group-hover:text-brand-700"
+                          >
+                            <Icon size={15} />
+                          </span>
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate text-sm font-medium text-ink">
+                              {t(`empty.chips.${key}.label`)}
+                            </span>
+                            <span className="mt-0.5 block truncate text-xs text-ink-muted">
+                              {prompt}
+                            </span>
+                          </span>
+                          <ArrowUpRight
+                            size={14}
+                            aria-hidden="true"
+                            className="shrink-0 text-ink-subtle opacity-0 transition-opacity group-hover:opacity-100"
+                          />
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            ))}
           </div>
         </div>
       ) : (

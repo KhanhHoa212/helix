@@ -9912,6 +9912,34 @@
         "cancel": "Hủy",
         "confirm": "Chuyển kịch bản",
         "connecting": "Đang kết nối…"
+      },
+      "lobby": {
+        "intro": "Chọn một người bạn và bắt đầu nói chuyện.",
+        "tabTopics": "Chủ đề",
+        "tabFree": "Nói tự do",
+        "tabHistory": "Đã nói",
+        "keepGoing": "Nói tiếp nào",
+        "tryThis": "Thử chủ đề này",
+        "talkAgain": "Nói lại",
+        "withName": "cùng {{name}}",
+        "continue": "Nói tiếp",
+        "start": "Bắt đầu",
+        "now": "Đang nói",
+        "goalsDone": "Đã xong {{done}}/{{total}} mục tiêu",
+        "points": "{{score}} điểm",
+        "openTopic": "{{title}}, cùng {{name}}",
+        "searchTopics": "Tìm chủ đề",
+        "noMatch": "Không có chủ đề phù hợp.",
+        "showAll": "Xem tất cả chủ đề",
+        "topicsHeading": "Tất cả chủ đề",
+        "categories": {
+          "All": "Tất cả",
+          "Daily Life": "Hằng ngày",
+          "Travel": "Du lịch",
+          "Workplace": "Công việc",
+          "Academic": "Trường học",
+          "Social": "Bạn bè"
+        }
       }
     },
     "freeChat": {
@@ -10106,7 +10134,27 @@
       "tabFocus": "Trọng tâm cần sửa",
       "tabConversation": "Nội dung hội thoại",
       "callGoals": "Mục tiêu bài nói",
+      "nextTimeGoals": "Lần sau thử",
+      "mistakesTitle": "Lỗi của bạn",
+      "mistakeGrammar": "Ngữ pháp",
+      "mistakeWordUse": "Cách dùng từ",
+      "noMistakes": "Cuộc gọi này không có lỗi nào. Tuyệt vời!",
       "measuredNote": "Đo đạc thực tế từ cuộc gọi của bạn: độ rõ âm 30%, độ lưu loát 20%, độ chuẩn ngữ pháp 30%, hoàn thành mục tiêu 20%.",
+      "workOnNext": "Luyện tiếp",
+      "sentencesToFix": "{{count}} câu cần sửa",
+      "sentencesToFix_other": "{{count}} câu cần sửa",
+      "wordsToSay": "{{count}} từ cần nói rõ hơn",
+      "wordsToSay_other": "{{count}} từ cần nói rõ hơn",
+      "fixSentence": "Sửa câu này",
+      "practiseAsExercises": "Ôn bằng bài tập",
+      "scoreInfo": "Cách tính điểm",
+      "levelUpShort": "Bạn đã lên {{level}}!",
+      "levelCallsLeft": "Còn {{count}} cuộc gọi tốt nữa để lên trình độ",
+      "levelCallsLeft_other": "Còn {{count}} cuộc gọi tốt nữa để lên trình độ",
+      "levelKeepAverage": "Cần điểm trung bình từ 75 để lên trình độ",
+      "sayItLikeThis": "Nói thế này",
+      "listenBetter": "Nghe câu đúng",
+      "why": "Vì sao?",
       "whatWentWell": "Điểm làm tốt",
       "thingsToFix": "Cần cải thiện",
       "backToHub": "Về Hub luyện tập",
@@ -11488,19 +11536,34 @@
     "empty": {
       "title": "Trợ lý học vụ",
       "description": "Hỏi thông tin lớp học, lịch giảng viên, dữ liệu hệ thống hoặc mô tả chương trình, khóa, lớp cần tạo.",
-      "chipsLabel": "Thử bắt đầu",
+      "groups": {
+        "create": "Tạo mới",
+        "lookup": "Tra cứu"
+      },
       "chips": {
         "createClass": {
           "label": "Tạo lớp cho khóa có sẵn",
-          "prompt": "Tạo lớp cho khóa AI cơ bản, học thứ 2-4-6 từ 19h đến 21h, bắt đầu từ thứ 2 tuần sau, học 8 tuần"
+          "prompt": "Tạo lớp cho khóa <tên khóa>, học thứ 2-4-6 từ 19h đến 21h, bắt đầu từ thứ 2 tuần sau, học 8 tuần"
         },
         "createAll": {
           "label": "Tạo chương trình, khóa và lớp một lượt",
-          "prompt": "Tạo chương trình mới tên Tiếng Anh Giao tiếp, khóa Cơ bản và một lớp học thứ 3, thứ 5 từ 18h30 đến 20h30, bắt đầu từ thứ 2 tuần sau, học 10 tuần"
+          "prompt": "Tạo chương trình mới tên <tên chương trình>, khóa <tên khóa> và một lớp học thứ 3, thứ 5 từ 18h30 đến 20h30, bắt đầu từ thứ 2 tuần sau, học 10 tuần"
+        },
+        "classInfo": {
+          "label": "Thông tin một lớp",
+          "prompt": "Cho mình thông tin lớp <tên lớp>"
+        },
+        "mentorSchedule": {
+          "label": "Lịch dạy của mentor",
+          "prompt": "Mentor <tên mentor> đang dạy những lớp nào, vào khung giờ nào?"
+        },
+        "mentorFree": {
+          "label": "Mentor rảnh giờ nào",
+          "prompt": "Mentor <tên mentor> còn rảnh những ca nào trong tuần sau?"
         },
         "freeMentors": {
           "label": "Mentor nào còn rảnh?",
-          "prompt": "Những mentor nào còn rảnh tối thứ 3 và thứ 5?"
+          "prompt": "Những mentor nào còn rảnh tối thứ 3 và thứ 5 tuần sau?"
         },
         "openCourses": {
           "label": "Xem các khóa đang mở",
@@ -11514,6 +11577,7 @@
       "postCreatePlaceholder": "Nhờ sửa lớp vừa tạo, gán giảng viên hoặc hỏi tiếp…",
       "send": "Gửi",
       "stop": "Dừng trả lời",
+      "placeholderHint": "Thay <…> bằng tên thật trước khi gửi.",
       "completedHint": "Cuộc trò chuyện đã kết thúc; bấm Mới để tạo tiếp."
     },
     "messages": {
@@ -11559,6 +11623,8 @@
         "configure_new_course_draft": "Cập nhật bản nháp khóa học",
         "configure_class_draft": "Dựng lịch học và bản nháp lớp",
         "manage_conversation_flow": "Chuẩn bị bước tiếp theo",
+        "get_class_details": "Tra cứu thông tin lớp",
+        "get_mentor_schedule": "Tra cứu lịch dạy của mentor",
         "default": "Kiểm tra dữ liệu hệ thống"
       }
     },

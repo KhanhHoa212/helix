@@ -152,6 +152,19 @@ public class LearningSnapshotTests
         Assert.Equal(3, snapshot.WeeklyActiveDays.Count);
     }
 
+    // The window is a month, but a streak that reaches its start reads further back: 45 days in a row are 45, not about 32.
+    [Fact]
+    public async Task Handle_AStreakLongerThanTheWindow_IsCountedInFull()
+    {
+        var world = new SelfStudyFixture();
+        world.FillBank();
+        for (var day = 0; day < 45; day++) world.AddListeningAttempt(daysAgo: day);
+
+        var snapshot = await Read(world);
+
+        Assert.Equal(45, snapshot.StreakDays);
+    }
+
     [Fact]
     public async Task Handle_ReadsTheSpeakingLevelFromTheLedger()
     {

@@ -103,15 +103,10 @@ public sealed class GetStudentAiContextQueryHandler
         // (UTC+7), so a session at 00:30 Vietnam time counts for that day and not the day before.
         var today = PondCatalog.VietnamDate(_clock.UtcNow);
 
-        // Every kind of practice of the last month, read in one round trip (see StudyMoments).
-        var windowStart = new DateTimeOffset(_clock.UtcNow, TimeSpan.Zero).AddDays(-31);
-        var studyMoments = StudyMoments(_context, studentId, windowStart,
-            selfStudy: await _context.HasSelfStudySchemaAsync(cancellationToken),
-            ledger: await _context.HasLearningLedgerSchemaAsync(cancellationToken));
-        var recentSessionDates = studyMoments is null ? [] : await studyMoments.ToListAsync(cancellationToken);
-
-        // The same calculator the rest of the app uses for study days, so the Hub and the Overview cannot disagree.
-        var activeDays = ActivityDayCalculator.ActiveDays(recentSessionDates);
+        // Every kind of practice of the last month, read in one round trip (see StudyMoments), and further back only while the
+        // streak goes on (StudyStreakReader). The same reader and calculator as the rest of the app, so no two screens disagree.
+        var activeDays = await StudyStreakReader.DaysAsync(_context, studentId, new DateTimeOffset(_clock.UtcNow, TimeSpan.Zero),
+            cancellationToken);
         var weeklyActiveDays = ActivityDayCalculator.ActiveWeekdays(activeDays, today); // 0 = Monday ... 6 = Sunday
         var streak = ActivityDayCalculator.CurrentStreak(activeDays, today);
 
@@ -151,8 +146,8 @@ public sealed class GetStudentAiContextQueryHandler
     }
 
     /// <summary>
-    /// When the student practised in the window, one instant per activity, as one query (a single round trip): speaking calls (from the moment
-    /// they start), finished dictations, finished listening quizzes, finished self-study sessions, mistake reviews and "Fix it" drills (from the
+    /// When the student practised in the window, one instant per activity, as one query (a single round trip): finished speaking calls (when
+    /// they finished), finished dictations, finished listening quizzes, finished self-study sessions, mistake reviews and "Fix it" drills (from the
     /// learning ledger), class homework handed in, finished vocabulary quizzes and flashcard sittings with at least a minute of active time. Null when there is nothing
     /// to read. <paramref name="selfStudy"/> and <paramref name="ledger"/> say whether those tables exist yet.
     /// </summary>
@@ -179,7 +174,7 @@ public sealed class GetStudentAiContextQueryHandler
                 .Select(a => a.CompletedAt);
             studyMoments = studyMoments is null ? dictations : studyMoments.Concat(dictations);
         }
-        // A finished listening quiz is a study day too (a speaking call counts from the moment it starts).
+        // A finished listening quiz is a study day too (an attempt is saved once it is finished).
         if (db.ListeningQuizAttempts is not null)
         {
             var listening = db.ListeningQuizAttempts.AsNoTracking()

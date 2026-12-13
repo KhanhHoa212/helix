@@ -133,6 +133,11 @@ public class ChangeDolphinTests
             Db.SetupGet(c => c.StudentDolphins).Returns(MockDbSetFactory.Create<StudentDolphin>([Dolphin]).Object);
             Db.SetupGet(c => c.DolphinInventoryItems).Returns(MockDbSetFactory.Create(Inventory).Object);
             Db.SetupGet(c => c.DolphinCoinEntries).Returns(MockDbSetFactory.Create(Entries).Object);
+            // Seven study days in a row up to today: the pond shows the study streak, whatever dolphin the student keeps.
+            Db.SetupGet(c => c.AiPracticeSessions).Returns(MockDbSetFactory.Create(Enumerable.Range(0, 7)
+                .Select(d => new AiPracticeSession { Id = 100 + d, StudentId = 7, Status = "Completed",
+                    CompletedAt = new DateTimeOffset(2026, 11, 15, 6, 0, 0, TimeSpan.Zero).AddDays(-d) })
+                .ToList()).Object);
             Db.Setup(c => c.ExecuteDolphinPondAsync(7, It.IsAny<Func<CancellationToken, Task>>(), It.IsAny<CancellationToken>()))
                 .Returns((long _, Func<CancellationToken, Task> op, CancellationToken ct) => op(ct));
             Db.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>())).Returns(() =>

@@ -27,8 +27,8 @@ public static class LearningSnapshotPolicy
     /// <summary>The topics that need review the snapshot lists, highest priority first.</summary>
     public const int MaxReviewTopics = 6;
 
-    /// <summary>How far back study days are read for the streak (the same window as the AI context).</summary>
-    public const int StreakWindowDays = 31;
+    /// <summary>How far back study days are read first (the AI context's window); a streak that reaches back further reads more.</summary>
+    public const int StreakWindowDays = StudyStreakReader.WindowDays;
 }
 
 /// <summary>
@@ -210,7 +210,7 @@ public sealed class GetLearningSnapshotQueryHandler : IRequestHandler<GetLearnin
     /// <summary>
     /// The streak and this week's study days, counted the way the AI context counts them, and the speaking level the way the speaking
     /// call sets it (<see cref="SpeakingProgression.LevelAsync"/>): one statement, the speaking bands first so their text column types the
-    /// study moments' nulls.
+    /// study moments' nulls. A streak that reaches the start of the window reads more days (<see cref="StudyStreakReader.CompleteAsync"/>).
     /// </summary>
     private static async Task<StudyDays> StudyDaysAsync(IApplicationDbContext db, long studentId, DateTimeOffset now,
         CancellationToken cancellationToken)
@@ -229,7 +229,8 @@ public sealed class GetLearningSnapshotQueryHandler : IRequestHandler<GetLearnin
         var query = bands is null ? moments : moments is null ? bands : bands.Concat(moments);
         var rows = query is null ? [] : await query.ToListAsync(cancellationToken);
 
-        var days = ActivityDayCalculator.ActiveDays(rows.Where(r => r.Band is null).Select(r => r.At));
+        var days = await StudyStreakReader.CompleteAsync(db, studentId, now, LearningSnapshotPolicy.StreakWindowDays,
+            ActivityDayCalculator.ActiveDays(rows.Where(r => r.Band is null).Select(r => r.At)), selfStudy, ledger, cancellationToken);
         var today = ActivityDayCalculator.DayOf(now);
         return new StudyDays(ActivityDayCalculator.CurrentStreak(days, today), ActivityDayCalculator.ActiveWeekdays(days, today),
             SpeakingProgression.LevelOf(rows.Where(r => r.Band is not null).Select(r => r.Band)));

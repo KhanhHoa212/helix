@@ -171,10 +171,9 @@ export default function StudentDashboardPage() {
     },
   );
 
-  // Real student dolphin + real dolphin streak + feeding status (non-blocking)
+  // Real student dolphin + feeding status (non-blocking). Its streak is the study streak the streak tile already shows.
   const pond = usePond({ loadLeaderboard: false });
   const dolphin = pond.state?.dolphin ?? null;
-  const dolphinStreak = dolphin?.checkInStreak ?? 0;
   const fedToday = dolphin
     ? (dolphin.fedToday ?? (!dolphin.hungry && dolphin.dailyBurnGrams <= 0))
     : false;
@@ -423,10 +422,7 @@ export default function StudentDashboardPage() {
       id: "pond",
       icon: "pond",
       title: t("dailyQuest.pondTitle"),
-      hint:
-        dolphinStreak > 0
-          ? t("dailyQuest.pondStreakHint", { count: dolphinStreak })
-          : t("dailyQuest.pondDefaultHint"),
+      hint: t("dailyQuest.pondDefaultHint"),
       done: fedToday,
       bonus,
       to: "/student/pond",
@@ -489,7 +485,6 @@ export default function StudentDashboardPage() {
     dictationHistory,
     recentPondEntries,
     today,
-    dolphinStreak,
     fedToday,
     t,
     i18n.language,

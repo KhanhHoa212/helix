@@ -373,6 +373,24 @@ public class GetStudentAiContextQueryHandlerTests
         Assert.Equal([2, 3], result.WeeklyActiveDays);
     }
 
+    // The first read covers a month; a streak that reaches its start goes on reading further back, so a long streak is never cut at about 32 days.
+    [Theory]
+    [InlineData(40, 40)]
+    [InlineData(700, 700)]
+    [InlineData(1200, StudyStreakReader.LongestWindowDays + 1)]
+    public async Task Handle_AStreakLongerThanTheFirstWindow_IsCountedInFull(int studiedDays, int expected)
+    {
+        var now = new DateTimeOffset(StudyNow);
+        var homework = Enumerable.Range(0, studiedDays)
+            .Select(d => new Submission { StudentId = 10, Status = SubmissionStatus.Submitted, SubmittedAt = now.AddDays(-d) })
+            .Append(new Submission { StudentId = 10, Status = SubmissionStatus.Submitted, SubmittedAt = now.AddDays(-studiedDays - 5) })
+            .ToList();
+
+        var result = await Create([], fixedClock: StudyNow, homework: homework).Handler.Handle(new GetStudentAiContextQuery(), CancellationToken.None);
+
+        Assert.Equal(expected, result.StreakDays);
+    }
+
     // MockQueryable runs LINQ in memory; rendering the query with the real provider proves PostgreSQL gets one statement for every kind of practice.
     [Fact]
     public void StudyMoments_TranslatesToOneStatementOverEveryKindOfPractice()

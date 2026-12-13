@@ -69,7 +69,7 @@ public static class SelfStudyAiTrigger
             var areaIds = await SelfStudyAiData.AreaIdsAsync(db, skill, cancellationToken);
             // Only counted here, so a bank up to a minute old is fine.
             var bank = (await SelfStudyBankReads.QuestionsAsync(db, bankCache, areaIds, cancellationToken))
-                .Concat(await SelfStudyAiData.ServableDraftsAsync(db, areaIds, cancellationToken)).ToList();
+                .Concat(await SelfStudyAiData.ServableDraftsAsync(db, areaIds, cancellationToken, bankCache)).ToList();
             var seen = await SelfStudyHistory.SeenFamiliesAsync(db, studentId, cancellationToken);
             var weak = SelfStudyHistory.WeakKeys(await SelfStudyHistory.DetailsAsync(db, studentId, now, rules, cancellationToken),
                 skill, RecommendationPolicy.Default);

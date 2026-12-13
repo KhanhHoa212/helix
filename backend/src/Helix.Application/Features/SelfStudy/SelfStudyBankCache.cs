@@ -27,6 +27,9 @@ public sealed class SelfStudyBankCache(TimeProvider? clock = null, IServiceScope
     public static readonly TimeSpan StaleGrace = TimeSpan.FromMinutes(10);
 
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
+
+    /// <summary>The fingerprint of each AI draft's content as last read (<see cref="Ai.SelfStudyAiData.ServableDraftsAsync"/>).</summary>
+    public Ai.SelfStudyDraftContent DraftContent { get; } = new();
     private readonly ConcurrentDictionary<string, (DateTimeOffset Until, object Value)> _entries = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, Task> _refreshing = new(StringComparer.Ordinal);
 

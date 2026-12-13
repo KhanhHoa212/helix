@@ -5,12 +5,17 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { Play } from "lucide-react";
 import { cn } from "@/shared/utils/cn";
 
 /** The few methods of the YouTube IFrame API player this page uses. */
 interface YtPlayer {
   playVideo(): void;
   pauseVideo(): void;
+  mute(): void;
+  unMute(): void;
+  getVolume?(): number;
+  setVolume(volume: number): void;
   seekTo(seconds: number, allowSeekAhead: boolean): void;
   getCurrentTime(): number;
   getDuration?(): number;
@@ -18,9 +23,8 @@ interface YtPlayer {
   getPlaybackRate?(): number;
   setPlaybackRate?(rate: number): void;
   destroy(): void;
-  /** Undocumented but long-stable: unloading "captions" hides the subtitles and the CC button. */
-  loadModule?(name: string): void;
-  unloadModule?(name: string): void;
+  /** Undocumented but long-stable: an empty "captions" track turns the subtitles off. */
+  setOption?(module: string, option: string, value: unknown): void;
 }
 
 /** How one question ended up, or whether it is still ahead. */
@@ -36,6 +40,9 @@ interface YtNamespace {
       events?: {
         onReady?: () => void;
         onError?: () => void;
+        /** A module (captions among them) was loaded or unloaded. */
+        onApiChange?: () => void;
+        onStateChange?: (event: { data: number }) => void;
       };
     },
   ) => YtPlayer;
@@ -85,10 +92,10 @@ function loadYoutubeApi(): Promise<YtNamespace> {
   return apiPromise;
 }
 
-function applyCaptions(player: YtPlayer | null, enabled: boolean) {
+/** Subtitles are always off in listening: they would give the answers away, and the page has its own transcript. */
+function hideCaptions(player: YtPlayer | null) {
   try {
-    if (enabled) player?.loadModule?.("captions");
-    else player?.unloadModule?.("captions");
+    player?.setOption?.("captions", "track", {});
   } catch {
     // The module calls are not part of the documented API; the video still works without them.
   }
@@ -116,12 +123,14 @@ export function useYoutubeClip(
   const playerRef = useRef<YtPlayer | null>(null);
   const clipEndRef = useRef<number | null>(null);
   const stopTimerRef = useRef<number | undefined>(undefined);
-  /** Subtitles would give the answer away, so they stay off until the student is done. */
-  const captionsRef = useRef(false);
   const stopAtRef = useRef(options.stopAt ?? null);
   const onStoppedRef = useRef(options.onStopped);
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
+  /** The page's own sound setting: YouTube's controls are hidden, so this is the only one the student has. */
+  const [muted, setMutedState] = useState(false);
+  const mutedRef = useRef(false);
+  const [volume, setVolumeState] = useState(100);
 
   useEffect(() => {
     stopAtRef.current = options.stopAt ?? null;
@@ -177,7 +186,11 @@ export function useYoutubeClip(
           events: {
             onReady: () => {
               if (cancelled) return;
-              applyCaptions(playerRef.current, captionsRef.current);
+              hideCaptions(playerRef.current);
+              // Keep the volume YouTube remembers, unless it is silent: nothing on the page could be heard.
+              const remembered = playerRef.current?.getVolume?.() ?? 100;
+              if (remembered === 0) playerRef.current?.setVolume(100);
+              setVolumeState(remembered || 100);
               setReady(true);
               timer = window.setInterval(() => {
                 const player = playerRef.current;
@@ -205,6 +218,12 @@ export function useYoutubeClip(
               }, TICK_MS);
             },
             onError: () => !cancelled && setFailed(true),
+            // YouTube loads the subtitles again when a video starts, after a jump, or by the viewer's own setting:
+            // take them off each time, so they are never on.
+            onApiChange: () => hideCaptions(playerRef.current),
+            onStateChange: ({ data }) => {
+              if (data === PLAYING) hideCaptions(playerRef.current);
+            },
           },
         });
       })
@@ -233,9 +252,28 @@ export function useYoutubeClip(
     playerRef.current?.pauseVideo();
   };
 
-  const setCaptions = (enabled: boolean) => {
-    captionsRef.current = enabled;
-    applyCaptions(playerRef.current, enabled);
+  /**
+   * Plays with the page's sound setting. YouTube keeps a mute from earlier visits, and may mute a play the browser
+   * would not let start with sound; unless the student muted it here, it is unmuted. Every play comes from a press,
+   * so unmuting is allowed.
+   */
+  const playAloud = (player: YtPlayer) => {
+    if (!mutedRef.current) player.unMute();
+    player.playVideo();
+  };
+
+  const setMuted = (value: boolean) => {
+    mutedRef.current = value;
+    setMutedState(value);
+    if (value) playerRef.current?.mute();
+    else playerRef.current?.unMute();
+  };
+
+  /** 0 to 100. Moving it up from silence also unmutes, like YouTube's own slider. */
+  const setVolume = (value: number) => {
+    setVolumeState(value);
+    playerRef.current?.setVolume(value);
+    setMuted(value === 0);
   };
 
   /** Plays from <paramref name="startSeconds"/> without stopping on its own (except at <c>stopAt</c>). */
@@ -245,7 +283,7 @@ export function useYoutubeClip(
     cancelStop();
     clipEndRef.current = null;
     player.seekTo(startSeconds, true);
-    player.playVideo();
+    playAloud(player);
   };
 
   /** Plays one part of the video and stops exactly at its end. */
@@ -283,7 +321,7 @@ export function useYoutubeClip(
 
   /** Carries on from where the video is, keeping the pause planned for the next question. */
   const resume = () => {
-    playerRef.current?.playVideo();
+    if (playerRef.current) playAloud(playerRef.current);
   };
 
   const getRate = useCallback(() => {
@@ -308,9 +346,12 @@ export function useYoutubeClip(
     resume,
     playFrom,
     playClip,
-    setCaptions,
     setRate,
     getRate,
+    muted,
+    setMuted,
+    volume,
+    setVolume,
     getTime,
     getDuration,
     isPlaying,
@@ -367,28 +408,57 @@ export function useClipClock(
 
 /**
  * The video, with the page's own controls drawn over its bottom edge (`controls`). A press on the picture itself
- * plays or pauses it (`onToggle`); the iframe underneath never gets the click, so YouTube's own end screens and
- * overlays cannot be used to jump around the video.
+ * plays or pauses it (`onToggle`, or what the page names in its place, such as starting); the iframe underneath never
+ * gets the click, so YouTube's own buttons, title links and end screens cannot take the student elsewhere. Until the
+ * video first plays, its picture (`poster`) covers YouTube's start screen (its title and red button); after that a
+ * pause keeps the frame the student just watched.
  */
 export function YoutubeClipPlayer({
-  player: { setHost, failed },
+  player,
   onToggle,
+  toggleLabel = "Play or pause the video",
+  poster,
   controls,
 }: {
   player: YoutubeClip;
   onToggle?: () => void;
+  toggleLabel?: string;
+  poster?: string;
   controls?: ReactNode;
 }) {
+  const { setHost, failed } = player;
+  const { playing } = useClipClock(player);
+  const [played, setPlayed] = useState(false);
+  if (playing && !played) setPlayed(true);
+  const covered = Boolean(poster) && !played && !failed;
   return (
-    <div className="group/player relative aspect-video w-full overflow-hidden rounded-2xl bg-black shadow-md ring-1 ring-black/10">
+    <div className="group/player relative aspect-video w-full overflow-hidden rounded-lg bg-black ring-1 ring-black/10">
       <div ref={setHost} className="size-full [&_iframe]:size-full" />
-      {onToggle && (
+      {covered && (
+        <div aria-hidden className="pointer-events-none absolute inset-0">
+          <img
+            src={poster}
+            alt=""
+            className="size-full object-cover"
+            draggable={false}
+          />
+          {onToggle && (
+            <span className="absolute left-1/2 top-1/2 grid size-16 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full bg-black/60 text-white">
+              <Play size={28} fill="currentColor" className="ml-1" />
+            </span>
+          )}
+        </div>
+      )}
+      {onToggle ? (
         <button
           type="button"
           onClick={onToggle}
-          aria-label="Play or pause the video"
+          aria-label={toggleLabel}
           className="absolute inset-0 cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white/70"
         />
+      ) : (
+        // Nothing to do with a press now: it still never reaches YouTube.
+        <div aria-hidden className="absolute inset-0" />
       )}
       {/* The controls place themselves over the bottom edge (see <VideoControls/>), like YouTube's own. */}
       {controls}
@@ -398,25 +468,6 @@ export function YoutubeClipPlayer({
           again.
         </p>
       )}
-    </div>
-  );
-}
-
-/**
- * Under the video: the student's own actions on the clip (replay this part). Speed is not here: the
- * YouTube player has its own speed control, and nothing in this page sets a speed, so the student's
- * choice there is kept.
- */
-export function ClipDock({
-  children,
-  className,
-}: {
-  children: ReactNode;
-  className?: string;
-}) {
-  return (
-    <div className={cn("flex flex-wrap items-center gap-2", className)}>
-      {children}
     </div>
   );
 }
@@ -447,11 +498,14 @@ export function ListeningHeader({
   status,
   backButton,
   steps,
+  progress,
 }: {
   title: string;
   status: string;
   backButton: ReactNode;
   steps?: StepState[];
+  /** Instead of steps, for an exercise too long for one segment each: the share done (0 to 1). */
+  progress?: number;
 }) {
   return (
     <div className="shrink-0 border-b border-line bg-white">
@@ -466,6 +520,21 @@ export function ListeningHeader({
           {status}
         </span>
       </div>
+      {progress !== undefined && (
+        <div
+          role="progressbar"
+          aria-label="Progress"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={Math.round(progress * 100)}
+          className="h-1.5 bg-line"
+        >
+          <div
+            className="h-full bg-brand-600 transition-[width]"
+            style={{ width: `${progress * 100}%` }}
+          />
+        </div>
+      )}
       {steps && steps.length > 0 && (
         <ol aria-label="Progress" className="flex gap-0.5">
           {steps.map((state, i) => (

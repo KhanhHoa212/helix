@@ -1,8 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui";
 import { useTranslation } from "@/shared/i18n";
-import { aiPracticeApi } from "../api/aiPracticeApi";
 import { useVoiceRecorder } from "../hooks/useVoiceRecorder";
 import { useAiSpeech } from "../hooks/useAiSpeech";
 import { useAutoSpeakAiTurns } from "../hooks/useAutoSpeakAiTurns";
@@ -17,7 +15,6 @@ import {
   type CallStatus,
   type SpeakingMode,
 } from "./AiVoiceCallView";
-import { FixItView } from "./FixItView";
 import { CallTranscriptDrawer } from "./CallTranscriptDrawer";
 import { AiSessionReportView } from "./AiSessionReportView";
 import { AiTopicLobby, type LobbyTab } from "./AiTopicLobby";
@@ -54,6 +51,8 @@ interface AiRoleplayWorkspaceProps {
   }) => Promise<void>;
   /** The lobby's first tab when no call is open (the free chat tab when the learner came for it). */
   lobbyTab?: LobbyTab;
+  /** Keeps the lobby's tab in the address. */
+  onLobbyTabChange?: (tab: LobbyTab) => void;
   onResetSession: () => Promise<StartedSession | null>;
   onCompleteSession?: () => Promise<unknown>;
   onClearSummary?: () => void;
@@ -113,6 +112,7 @@ export function AiRoleplayWorkspace({
   onStartSession,
   onSendTurn,
   lobbyTab,
+  onLobbyTabChange,
   onResetSession,
   onCompleteSession,
   onNavigateToWorkout,
@@ -129,20 +129,6 @@ export function AiRoleplayWorkspace({
   const [isExitConfirmOpen, setIsExitConfirmOpen] = useState(false);
   const [isContextOpen, setIsContextOpen] = useState(false);
   const [isTranscriptOpen, setIsTranscriptOpen] = useState(false);
-  const [isFixItOpen, setIsFixItOpen] = useState(false);
-
-  // "Fix it" items for the finished call (built on the server from this session's mistakes).
-  const fixItSessionId =
-    sessionSummary && !sessionSummary.isAbandoned
-      ? sessionSummary.sessionId
-      : null;
-  const fixItQuery = useQuery({
-    queryKey: ["ai-practice", "fix-it", fixItSessionId],
-    queryFn: () => aiPracticeApi.getFixItItems(fixItSessionId!),
-    enabled: fixItSessionId !== null,
-    staleTime: Infinity,
-  });
-  const fixItItems = fixItQuery.data ?? [];
   const infoButtonRef = useRef<HTMLButtonElement>(null);
 
   // The call is held at the student's speaking level: the one the call started at, else the level the next call will start at.
@@ -517,7 +503,9 @@ export function AiRoleplayWorkspace({
   // From the first nudge on, the first suggestion is on screen by itself (tap mode only, see the nudge effect below).
   const firstSuggestion = suggestions[0];
   const nudgeHint =
-    mode === "tap" && callStatus === "yourTurn" && nudgeStage(tapIdleSeconds, isGuided) >= 1
+    mode === "tap" &&
+    callStatus === "yourTurn" &&
+    nudgeStage(tapIdleSeconds, isGuided) >= 1
       ? (firstSuggestion ?? null)
       : null;
   const shownHint = hintText ?? nudgeHint;
@@ -531,7 +519,8 @@ export function AiRoleplayWorkspace({
   // screen, then the suggestion read out. They are not turns (nothing is saved or scored) and the mic or a tap cuts them off.
   // Tap mode only: with hands-free on, the open mic could hear the partner.
   useEffect(() => {
-    if (nudgeRef.current.turn !== turns.length) nudgeRef.current = { turn: turns.length, stage: 0 };
+    if (nudgeRef.current.turn !== turns.length)
+      nudgeRef.current = { turn: turns.length, stage: 0 };
     if (
       mode !== "tap" ||
       callStatus !== "yourTurn" ||
@@ -546,7 +535,8 @@ export function AiRoleplayWorkspace({
     nudgeRef.current.stage = stage;
     if (!autoSpeechEnabled) return;
     if (stage === 1) playFiller(voiceOptions, NUDGE_PHRASES);
-    else if (firstSuggestion) playFiller(voiceOptions, [youCouldSay(firstSuggestion)]);
+    else if (firstSuggestion)
+      playFiller(voiceOptions, [youCouldSay(firstSuggestion)]);
   }, [
     turns.length,
     mode,
@@ -623,7 +613,9 @@ export function AiRoleplayWorkspace({
           : 0
         : tapIdleSeconds;
     // The suggestions go in different directions; "Another idea" steps through them.
-    const hintIndex = shownHint ? Math.max(0, suggestions.indexOf(shownHint)) : 0;
+    const hintIndex = shownHint
+      ? Math.max(0, suggestions.indexOf(shownHint))
+      : 0;
     const hintVi =
       isGuided && fromAi ? lastTurn!.suggestedRepliesVi?.[hintIndex] : null;
     const hintAfter = isGuided ? GUIDED_HINT_AFTER_SECONDS : HINT_AFTER_SECONDS;
@@ -633,7 +625,8 @@ export function AiRoleplayWorkspace({
         speakText: shownHint,
         textVi: hintVi,
         ...(suggestions.length > 1 && {
-          onNext: () => setHintText(suggestions[(hintIndex + 1) % suggestions.length]),
+          onNext: () =>
+            setHintText(suggestions[(hintIndex + 1) % suggestions.length]),
           nextLabel: `${hintIndex + 1}/${suggestions.length}`,
         }),
       };
@@ -685,7 +678,6 @@ export function AiRoleplayWorkspace({
 
   const handleConfirmReset = () => {
     setIsResetConfirmOpen(false);
-    setIsFixItOpen(false);
     stopAiVoice();
     cancelRecording();
     setIsPaused(false);
@@ -739,6 +731,7 @@ export function AiRoleplayWorkspace({
         <main className="flex-1 min-h-0 overflow-y-auto">
           <AiTopicLobby
             initialTab={lobbyTab}
+            onTabChange={onLobbyTabChange}
             context={context}
             isLoadingSession={isLoadingSession}
             errorMessage={sessionError}
@@ -773,18 +766,6 @@ export function AiRoleplayWorkspace({
   );
 
   if (sessionSummary) {
-    if (isFixItOpen && fixItItems.length > 0) {
-      return (
-        <div className="relative flex h-full flex-col overflow-hidden bg-canvas">
-          <FixItView
-            items={fixItItems}
-            onSpeak={speak}
-            onClose={() => setIsFixItOpen(false)}
-          />
-        </div>
-      );
-    }
-
     return (
       <div className="relative flex h-full flex-col overflow-hidden bg-canvas">
         <AiSessionReportView
@@ -797,8 +778,6 @@ export function AiRoleplayWorkspace({
           onChangeTopic={() => setIsChangingTopic(true)}
           onBackToSpeakingHub={handleConfirmExit}
           onSpeak={speak}
-          fixItCount={fixItItems.length}
-          onStartFixIt={() => setIsFixItOpen(true)}
         />
         {topicOverlay}
       </div>

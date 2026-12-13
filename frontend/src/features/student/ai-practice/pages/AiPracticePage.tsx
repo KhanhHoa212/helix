@@ -1,18 +1,13 @@
 import { useMemo, useState } from "react";
 import { Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft } from "lucide-react";
-import { Button } from "@/components/ui";
 import { useTranslation } from "@/shared/i18n";
 import { aiPracticeApi } from "../api/aiPracticeApi";
 import { AiPracticeHubView } from "../components/AiPracticeHubView";
 import { AiRoleplayWorkspace } from "../components/AiRoleplayWorkspace";
 import { ListeningQuizWorkspace } from "../components/listening/ListeningQuizWorkspace";
 import { ListeningDictationWorkspace } from "../components/listening/ListeningDictationWorkspace";
-import {
-  ListeningLobbyView,
-  type ListeningMode,
-} from "../components/listening/ListeningLobbyView";
+import { ListeningLobbyView } from "../components/listening/ListeningLobbyView";
 import type { ListeningAnswer } from "../components/listening/listeningProgress";
 import { useAiRoleplaySession } from "../hooks/useAiRoleplaySession";
 import { isFreeChat } from "../data/freeChat";
@@ -49,16 +44,6 @@ export default function AiPracticePage() {
   // The dictation the student opened (listening in dictation mode).
   const [listeningDictation, setListeningDictation] =
     useState<ListeningDictation | null>(null);
-  // Listening has two modes: a quiz about the video, or a dictation of its sentences. Kept in the address so
-  // coming back from a video returns to the same mode.
-  const listeningMode: ListeningMode =
-    searchParams.get("mode") === "dictation" ? "dictation" : "quiz";
-  const setListeningMode = (mode: ListeningMode) => {
-    const next = new URLSearchParams({ category: "listening" });
-    if (mode === "dictation") next.set("mode", "dictation");
-    setSearchParams(next, { replace: true });
-  };
-
   // Roleplay Session Hook
   const {
     currentSession,
@@ -161,7 +146,7 @@ export default function AiPracticePage() {
     if (listeningDictation) {
       return (
         <ListeningDictationWorkspace
-          key={listeningDictation.token}
+          key={listeningDictation.dictationId}
           dictation={listeningDictation}
           onBackToLobby={() => setListeningDictation(null)}
           onNewDictation={setListeningDictation}
@@ -175,32 +160,18 @@ export default function AiPracticePage() {
           quiz={listeningQuiz.quiz}
           resume={listeningQuiz.resume}
           onBackToLobby={() => setListeningQuiz(null)}
-          onNewQuiz={(quiz) => setListeningQuiz({ quiz, resume: null })}
         />
       );
     }
 
     return (
-      <div className="flex h-full flex-col overflow-hidden bg-canvas">
-        <header className="flex h-14 shrink-0 items-center justify-between border-b border-line bg-white px-4 sm:px-6 shadow-2xs">
-          <Button
-            variant="ghost"
-            size="sm"
-            icon={ArrowLeft}
-            onClick={handleBackToHub}
-            className="font-bold text-ink hover:text-brand-900 cursor-pointer"
-          >
-            {t("studentHome:practice.backToHub")}
-          </Button>
-        </header>
-        <main className="flex-1 min-h-0 overflow-hidden">
-          <ListeningLobbyView
-            mode={listeningMode}
-            onModeChange={setListeningMode}
-            onOpen={(quiz, resume) => setListeningQuiz({ quiz, resume })}
-            onOpenDictation={setListeningDictation}
-          />
-        </main>
+      <div className="h-full bg-canvas">
+        <ListeningLobbyView
+          onOpen={(quiz, resume) => setListeningQuiz({ quiz, resume })}
+          onOpenDictation={setListeningDictation}
+          onBackToHub={handleBackToHub}
+          backToHubLabel={t("studentHome:practice.backToHub")}
+        />
       </div>
     );
   }

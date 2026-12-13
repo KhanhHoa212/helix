@@ -20,18 +20,12 @@ public sealed record ListeningAnswerKeyItem(
 /// Unique per written quiz, so one quiz is saved at most once (a second submit returns the first result). Null in keys
 /// written before it was kept.
 /// </param>
-/// <param name="Mode">Null for a quiz; <see cref="DictationMode"/> for a dictation, so neither token is saved as the other.</param>
 public sealed record ListeningAnswerKey(
     string VideoId,
     long? StudentId,
     string CefrLevel,
     IReadOnlyList<ListeningAnswerKeyItem> Answers,
-    string? QuizId = null,
-    string? Mode = null)
-{
-    /// <summary>The key of a dictation: its items are the sentences to type, saved apart from quizzes.</summary>
-    public const string DictationMode = "dictation";
-}
+    string? QuizId = null);
 
 /// <summary>
 /// Listening quizzes are written fresh each time a student starts a video and are not saved. The answer key travels

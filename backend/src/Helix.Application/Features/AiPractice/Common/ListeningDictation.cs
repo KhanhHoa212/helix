@@ -1,49 +1,28 @@
+using System.Text.RegularExpressions;
+using Helix.Application.Common.Exceptions;
 using Helix.Application.Features.AiPractice.DTOs;
 using Helix.Application.Features.AiPractice.Queries.GetListeningQuiz;
+using Helix.Application.Features.AiPractice.Queries.GetVideoTranscript;
+using MediatR;
 
 namespace Helix.Application.Features.AiPractice.Common;
 
-/// <summary>How many sentences a dictation has at a level, how long they are, and how often each may be replayed.</summary>
-public sealed record ListeningDictationProfile(int Sentences, int MinWords, int MaxWords, int MaxReplays);
-
 /// <summary>
-/// Dictation mode of listening: the student hears real sentences of a library video one at a time and types each one.
-/// No AI is involved. The sentences come straight from the video's own captions and the typing is graded word by word
-/// with the same allowances as the quiz (<see cref="ListeningTextAnswers"/>). Every word that is not right gets a
+/// Dictation mode of listening: the student types the whole script of a library video, one sentence at a time, while
+/// the video plays it. No AI is involved. The sentences are the video's own captions and the typing is graded word by
+/// word with the same allowances as the quiz (<see cref="ListeningTextAnswers"/>). Every word that is not right gets a
 /// category (<see cref="Categories"/>), so the summary can say what kind of listening went wrong, not only how much.
 /// </summary>
-public static class ListeningDictation
+public static partial class ListeningDictation
 {
-    /// <summary>Fewer than this many usable sentences and the video cannot make a dictation.</summary>
+    /// <summary>Fewer than this many sentences to type and the video cannot make a dictation.</summary>
     public const int MinSentences = 3;
-
-    /// <summary>A sentence longer than this is too long to hold in mind after one hearing, whatever its word count.</summary>
-    public const double MaxSentenceSeconds = 12;
 
     /// <summary>The clip starts this much before the sentence, so its first sound is not cut.</summary>
     public const double LeadSeconds = 0.2;
 
     /// <summary>The clip runs this much past the sentence, so its last sound is not cut.</summary>
     public const double TailSeconds = 0.3;
-
-    // Beginners get fewer, shorter sentences and more replays. The numbers are a starting point nobody has calibrated yet.
-    private static readonly ListeningDictationProfile Beginner = new(6, 4, 10, 5);
-    private static readonly ListeningDictationProfile Intermediate = new(8, 5, 13, 4);
-    private static readonly ListeningDictationProfile UpperIntermediate = new(8, 6, 16, 3);
-    private static readonly ListeningDictationProfile Advanced = new(10, 7, 20, 3);
-
-    /// <summary>The widest lengths used when a video has too few sentences of the level's length.</summary>
-    private const int FallbackMinWords = 3;
-    private const int FallbackMaxWords = 22;
-
-    public static ListeningDictationProfile ProfileFor(string? level) => ListeningLevel.Normalize(level) switch
-    {
-        "A1" or "A2" => Beginner,
-        "B1" => Intermediate,
-        "B2" => UpperIntermediate,
-        "C1" or "C2" => Advanced,
-        _ => Beginner
-    };
 
     /// <summary>What a word that is not right is counted as (see <see cref="Classify"/>).</summary>
     public static class Categories
@@ -77,41 +56,32 @@ public static class ListeningDictation
     };
 
     /// <summary>
-    /// The sentences of the dictation, in video order: real sentences of the covered transcript whose length suits the
-    /// level, spread over the video. The video is cut into as many equal parts as there are sentences to give and one
-    /// sentence is drawn at random from each part, so every try is different but still runs from start to end.
+    /// The sentences to type: the whole transcript in video order, without sound labels ("[Music]", "(laughs)"), which
+    /// are not words to type. A sentence that is only a sound label, or not English, is left out.
     /// </summary>
-    public static IReadOnlyList<TranscriptSentenceDto> Pick(
-        IReadOnlyList<TranscriptSentenceDto> covered, ListeningDictationProfile profile, Random random)
-    {
-        var usable = Usable(covered, profile.MinWords, profile.MaxWords);
-        if (usable.Count < profile.Sentences)
-            usable = Usable(covered, Math.Min(profile.MinWords, FallbackMinWords), Math.Max(profile.MaxWords, FallbackMaxWords));
-        if (usable.Count <= profile.Sentences) return usable;
+    public static IReadOnlyList<TranscriptSentenceDto> Script(IReadOnlyList<TranscriptSentenceDto> sentences) =>
+        sentences
+            .Select(s => s with { Text = Spaces().Replace(SoundLabel().Replace(s.Text, " "), " ").Trim() })
+            .Where(s => ListeningTextAnswers.Tokens(s.Text).Count > 0 && !ListeningQuizRules.LooksVietnamese(s.Text))
+            .ToList();
 
-        var count = profile.Sentences;
-        var picked = new List<TranscriptSentenceDto>(count);
-        for (var part = 0; part < count; part++)
-        {
-            var from = part * usable.Count / count;
-            var to = (part + 1) * usable.Count / count;
-            picked.Add(usable[random.Next(from, to)]);
-        }
-        return picked;
+    /// <summary>
+    /// The transcript a dictation is made from and graded against. Typing is compared word for word, which automatic
+    /// captions cannot be trusted for.
+    /// </summary>
+    public static async Task<VideoTranscriptDto> TranscriptAsync(ISender sender, string videoId, CancellationToken cancellationToken)
+    {
+        var transcript = await sender.Send(new GetVideoTranscriptQuery(videoId), cancellationToken);
+        return transcript.IsAutoGenerated
+            ? throw new ConflictException("This video has no exact transcript, so it cannot be used for dictation. Try its quiz instead.")
+            : transcript;
     }
 
-    private static List<TranscriptSentenceDto> Usable(IReadOnlyList<TranscriptSentenceDto> covered, int minWords, int maxWords) =>
-        covered
-            .Where(s =>
-            {
-                // "[Music]", "(laughs)": sounds, not words to type.
-                if (s.Text.IndexOfAny(['[', ']', '(', ')']) >= 0) return false;
-                if (s.EndSeconds - s.StartSeconds is <= 0 or > MaxSentenceSeconds) return false;
-                if (ListeningQuizRules.LooksVietnamese(s.Text)) return false;
-                var words = ListeningTextAnswers.Tokens(s.Text).Count;
-                return words >= minWords && words <= maxWords;
-            })
-            .ToList();
+    [GeneratedRegex(@"\[[^\]]*\]|\([^)]*\)")]
+    private static partial Regex SoundLabel();
+
+    [GeneratedRegex(@"\s+")]
+    private static partial Regex Spaces();
 
     /// <summary>
     /// Where the clip of <paramref name="sentence"/> starts and ends: a little before and after it, never into the
@@ -140,7 +110,7 @@ public static class ListeningDictation
 
     /// <summary>
     /// Grades one typed sentence word by word. The typed words are lined up with the sentence's words (an alignment that
-    /// prefers pairing words that look alike); each word of the sentence is then right, or a mistake of some category,
+    /// prefers pairing words that look alike, each with the earliest word it can be); each word of the sentence is then right, or a mistake of some category,
     /// and every typed word paired with nothing is an extra. Whether the sentence is right is the quiz's dictation rule
     /// (<see cref="ListeningTextAnswers.DictationMatches"/>: at most one mistake in six words), so the browser and the
     /// quiz agree with it.
@@ -156,40 +126,43 @@ public static class ListeningDictation
             : LookAlike(want[i], got[j]) ? AlikeCost
             : OtherWordCost;
 
-        var table = new int[want.Count + 1, got.Count + 1];
-        for (var i = 0; i <= want.Count; i++) table[i, 0] = i * GapCost;
-        for (var j = 0; j <= got.Count; j++) table[0, j] = j * GapCost;
-        for (var i = 1; i <= want.Count; i++)
-        for (var j = 1; j <= got.Count; j++)
-            table[i, j] = Math.Min(
-                table[i - 1, j - 1] + Pair(i - 1, j - 1),
-                Math.Min(table[i - 1, j] + GapCost, table[i, j - 1] + GapCost));
+        // table[i, j]: the cost of lining up the sentence from its word i with the typing from its word j. Walking it
+        // from the start, preferring a word against a word, a typo stays a typo (not a miss plus an extra) and a typed
+        // word is paired with the earliest word it can be: "very well" typed for "very well as well" is the first "well".
+        int wanted = want.Count, typedCount = got.Count;
+        var table = new int[wanted + 1, typedCount + 1];
+        for (var i = wanted; i >= 0; i--)
+        for (var j = typedCount; j >= 0; j--)
+            table[i, j] =
+                i == wanted ? (typedCount - j) * GapCost
+                : j == typedCount ? (wanted - i) * GapCost
+                : Math.Min(
+                    table[i + 1, j + 1] + Pair(i, j),
+                    Math.Min(table[i + 1, j] + GapCost, table[i, j + 1] + GapCost));
 
-        // Walk back from the end, preferring a word against a word, so a typo stays a typo and not a miss plus an extra.
-        var marks = new ListeningDictationWordDto[want.Count];
+        var marks = new ListeningDictationWordDto[wanted];
         var extra = new List<string>();
-        int a = want.Count, b = got.Count;
-        while (a > 0 || b > 0)
+        int a = 0, b = 0;
+        while (a < wanted || b < typedCount)
         {
-            if (a > 0 && b > 0 && table[a, b] == table[a - 1, b - 1] + Pair(a - 1, b - 1))
+            if (a < wanted && b < typedCount && table[a, b] == table[a + 1, b + 1] + Pair(a, b))
             {
-                var same = ListeningTextAnswers.SameToken(want[a - 1], got[b - 1]);
-                marks[a - 1] = new(want[a - 1], got[b - 1], same ? Categories.Correct : Classify(want[a - 1], got[b - 1]));
-                a--;
-                b--;
+                var same = ListeningTextAnswers.SameToken(want[a], got[b]);
+                marks[a] = new(want[a], got[b], same ? Categories.Correct : Classify(want[a], got[b]));
+                a++;
+                b++;
             }
-            else if (a > 0 && table[a, b] == table[a - 1, b] + GapCost)
+            else if (a < wanted && table[a, b] == table[a + 1, b] + GapCost)
             {
-                marks[a - 1] = new(want[a - 1], null, Classify(want[a - 1], null));
-                a--;
+                marks[a] = new(want[a], null, Classify(want[a], null));
+                a++;
             }
             else
             {
-                extra.Add(got[b - 1]);
-                b--;
+                extra.Add(got[b]);
+                b++;
             }
         }
-        extra.Reverse();
 
         return new ListeningDictationSentenceResultDto(
             id,

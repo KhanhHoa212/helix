@@ -61,7 +61,7 @@ public sealed class GetStudentAiContextQueryHandler
                 u.Role,
                 u.Status,
                 Memory = _context.StudentAiMemories.Where(m => m.StudentId == studentId)
-                    .Select(m => new { m.LearningMemoryJson, m.SkillMasteryJson, m.EffectiveCefrLevel, m.EffectiveCourseLevel })
+                    .Select(m => new { m.LearningMemoryJson, m.SkillMasteryJson })
                     .FirstOrDefault(),
                 Profile = _context.LearningProfiles.Where(p => p.StudentId == studentId)
                     .Select(p => new { p.LearningGoals, p.TargetSkills })
@@ -92,7 +92,7 @@ public sealed class GetStudentAiContextQueryHandler
         var skillLevels = SkillLevelsOf(memory?.SkillMasteryJson);
 
         // What the student wrote in their learning profile: the goals (one per line) and the skills they want to focus on. The memory's
-        // CoreProfileJson is no longer read (nothing writes it; the column stays because the retained schema contract lists it).
+        // CoreProfileJson, EffectiveCefrLevel and EffectiveCourseLevel are not read: nothing writes them (D8; the columns go in slice 4.4).
         var learningProfile = student.Profile;
         IReadOnlyList<string> goals = LearningProfileText.Goals(learningProfile?.LearningGoals);
         IReadOnlyList<string>? targetSkills = null;
@@ -131,8 +131,6 @@ public sealed class GetStudentAiContextQueryHandler
         // Structured, attributable evidence is read from immutable results. Do not overwrite
         // Speaking memory or turn a provisional question band into an official global level.
         return new StudentAiContextSummaryDto(
-            EffectiveCefrLevel: memory?.EffectiveCefrLevel ?? StudentLevelWording.DefaultCefr,
-            EffectiveCourseLevel: (memory?.EffectiveCourseLevel ?? CourseLevel.Beginner).ToString(),
             LearningGoals: goals,
             // Nothing records devices any more; the field stays in the prompts' contract.
             DeviceAvailability: [],

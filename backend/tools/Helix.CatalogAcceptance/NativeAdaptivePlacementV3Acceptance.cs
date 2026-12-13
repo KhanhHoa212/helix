@@ -369,8 +369,6 @@ internal static partial class NativeAdaptivePlacementAcceptance
                     "The AI context's levels did not match the ledger rows of the finished placement.");
                 Require(skillLevels.Where(l => rows.All(r => r.Skill != l.Skill)).All(l => l.Level is null && l.Status == "NoData"),
                     "A skill that nothing measured was given a level.");
-                Require(aiContext.EffectiveCefrLevel == "A1" && aiContext.EffectiveCourseLevel == "Beginner",
-                    "Writing the skill state changed the fields the speaking features read.");
                 // What a practice prompt would say for this learner.
                 var grammarBand = rows.Single(r => r.Skill == "Grammar").CefrBand;
                 Require(StudentLevelWording.PracticeLevelBlock(skillLevels, ["Grammar"]).Contains($"Grammar: {grammarBand} (question level, measured ", StringComparison.Ordinal),

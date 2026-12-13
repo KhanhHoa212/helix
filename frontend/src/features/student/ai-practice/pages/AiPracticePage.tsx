@@ -79,8 +79,6 @@ export default function AiPracticePage() {
     if (contextQuery.data) return contextQuery.data;
     // Neutral stand-in while the real context loads (or if it fails): no invented skills or weaknesses.
     return {
-      effectiveCefrLevel: "A1",
-      effectiveCourseLevel: "Beginner",
       learningGoals: [],
       deviceAvailability: [],
       weakestSkill: null,

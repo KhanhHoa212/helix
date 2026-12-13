@@ -444,8 +444,6 @@ public class SendAiPracticeTurnCommandHandlerTests
         var cache = new Mock<IStudentAiContextCache>();
         cache.Setup(c => c.GetAsync(It.IsAny<long>(), It.IsAny<long>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new StudentAiContextSummaryDto(
-                EffectiveCefrLevel: "B1",
-                EffectiveCourseLevel: "Intermediate",
                 LearningGoals: ["Travel English"],
                 DeviceAvailability: ["Mobile"],
                 StrongestSkill: null,

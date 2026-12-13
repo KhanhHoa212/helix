@@ -21,7 +21,7 @@ public class GenerateMistakeWorkoutCommandTests
     private static readonly WorkoutAnswerKeyProtector Keys = new(new EphemeralDataProtectionProvider());
 
     private static readonly StudentAiContextSummaryDto Context = new(
-        "A1", "Beginner", [], [], null, null, [], null);
+        [], [], null, null, [], null);
 
     private static AiRecordedMistakeItem Mistake(string id, long session, string status = "New") =>
         new() { Id = id, SessionId = session, MasteryStatus = status, GrammarRuleTag = "rule-" + id };

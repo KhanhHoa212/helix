@@ -20,10 +20,10 @@ public class PracticePromptGoldenTests
 
     private static readonly Dictionary<string, string> Golden = new()
     {
-        ["measured-level-no-state"] = """
+        ["no-state-no-evidence"] = """
             You are an English assessment designer for Hope School (HELIX platform).
             Generate exactly 5 multiple-choice workout questions targeted at these student mistakes:
-            - Student level: B1 (Intermediate)
+            - Student level: not measured yet - start with easy tasks and adjust to the student's answers
             - Provisional placement evidence: No structured adaptive-placement evidence is available.
             Use placement evidence only for the skills it covers. Do not infer Speaking/Writing ability,
             convert raw scores directly to CEFR, or treat this evidence as a certified overall level.

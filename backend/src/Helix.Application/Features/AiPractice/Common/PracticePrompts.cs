@@ -56,7 +56,7 @@ public static class PracticePrompts
         context.SkillLevels is { } levels
             ? StudentLevelWording.PracticeLevelBlock(levels, targetSkills)
             : $"""
-              - Student level: {StudentLevelWording.Describe(context.EffectiveCefrLevel, context.EffectiveCourseLevel)}
+              - Student level: {StudentLevelWording.Unmeasured}
               - Provisional placement evidence: {AdaptivePlacementPracticeContext(context)}
               Use placement evidence only for the skills it covers. Do not infer Speaking/Writing ability,
               convert raw scores directly to CEFR, or treat this evidence as a certified overall level.

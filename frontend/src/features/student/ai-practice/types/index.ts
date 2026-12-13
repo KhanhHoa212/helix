@@ -1,6 +1,5 @@
 import type {
   CefrLevel,
-  CourseLevel,
   QuestionType,
 } from "@/features/assessments/types/proficiency";
 
@@ -9,8 +8,6 @@ export * from "./listening";
 export type PracticeCategory = "roleplay" | "dictation-game" | "listening";
 
 export interface StudentAiContextSummary {
-  effectiveCefrLevel: CefrLevel;
-  effectiveCourseLevel: CourseLevel;
   learningGoals: string[];
   deviceAvailability: string[];
   strongestSkill?: { id?: number; name: string; percent: number } | null;
@@ -20,9 +17,7 @@ export interface StudentAiContextSummary {
   streakDays?: number;
   weeklyActiveDays?: number[];
   /**
-   * Evidence from the placement test. This is the only measured level; effectiveCefrLevel is the
-   * working setting the AI tailors to and may still be its untouched default, so never show that
-   * one as if it were the student's result.
+   * Evidence from the placement test: with placementLevel and skillLevels, the only measured levels.
    */
   placementEvidence?: PlacementEvidenceSummary | null;
   /** The placement level across the student's tests (not only the newest), by the same rule as the Coordinator overview. */

@@ -53,11 +53,6 @@ public sealed class GetClassStudentProficiencyQueryHandler(
     ICurrentUserService currentUser)
     : IRequestHandler<GetClassStudentProficiencyQuery, ClassStudentProficiencyDto>
 {
-    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
-    {
-        PropertyNameCaseInsensitive = true
-    };
-
     private static readonly string[] CoreSkills = ["Grammar", "Vocabulary", "Reading", "Listening"];
 
     public async Task<ClassStudentProficiencyDto> Handle(
@@ -88,11 +83,11 @@ public sealed class GetClassStudentProficiencyQueryHandler(
         var memory = context.StudentAiMemories is not null
             ? await context.StudentAiMemories.AsNoTracking()
                 .Where(m => m.StudentId == request.StudentId)
-                .Select(m => new { m.SkillMasteryJson, m.CoreProfileJson })
+                .Select(m => m.SkillMasteryJson)
                 .FirstOrDefaultAsync(cancellationToken)
             : null;
 
-        var storedSkills = LearningStateReader.Read(memory?.SkillMasteryJson)?.Skills
+        var storedSkills = LearningStateReader.Read(memory)?.Skills
             .ToDictionary(s => s.Skill, StringComparer.OrdinalIgnoreCase);
 
         var skillLevels = CoreSkills
@@ -123,7 +118,8 @@ public sealed class GetClassStudentProficiencyQueryHandler(
             })
             .ToList();
 
-        var goals = DeserializeGoalsFallback(memory?.CoreProfileJson);
+        // Goals come only from the learning profile: the memory's CoreProfileJson is never written (D8).
+        IReadOnlyList<string> goals = [];
         IReadOnlyList<string> targetSkills = [];
         if (context.LearningProfiles is not null)
         {
@@ -179,20 +175,4 @@ public sealed class GetClassStudentProficiencyQueryHandler(
             goals,
             targetSkills);
     }
-
-    private static IReadOnlyList<string> DeserializeGoalsFallback(string? coreProfileJson)
-    {
-        if (string.IsNullOrWhiteSpace(coreProfileJson)) return [];
-        try
-        {
-            var payload = JsonSerializer.Deserialize<CoreProfileGoalsPayload>(coreProfileJson, JsonOptions);
-            return payload?.Goals?.Where(g => !string.IsNullOrWhiteSpace(g)).Select(g => g.Trim()).ToList() ?? [];
-        }
-        catch
-        {
-            return [];
-        }
-    }
-
-    private sealed record CoreProfileGoalsPayload(List<string>? Goals);
 }

@@ -266,9 +266,10 @@ camelCase (`EssayFeedbackJson`); rows written earlier in PascalCase are normaliz
 Lease reclaim of an essay job moves `updated_at`, so a worker that lost its claim cannot overwrite
 the new owner's result.
 
-AI usage reports (design `docs/development/ai-usage-reports-design.md`) cover the 17 AI
-features of the `AiFeature` enum, from the academic assistant to pronunciation scoring and
-speech synthesis. Each service entry point wraps its work in `IAiUsageTracker.TrackAsync`,
+AI usage reports (design `docs/development/ai-usage-reports-design.md`, upgraded per
+`docs/development/ai-reports-upgrade-design.md`) cover the 17 AI features of the `AiFeature`
+enum, from the academic assistant to pronunciation scoring and speech synthesis. The pages list
+16: `SkillWorkout` lost its endpoint on 2026-11-30, is never tracked and stays only in the enum. Each service entry point wraps its work in `IAiUsageTracker.TrackAsync`,
 which opens an ambient `AiUsageScope`; the `AiUsageHttpHandler` on every AI `HttpClient`
 reports each provider request to it (model, HTTP status, Gemini `usageMetadata` tokens for
 non-streaming calls, daily-quota 429s), and streamed practice turns add their tokens
@@ -286,11 +287,17 @@ saves the queue in batches, drains it on shutdown and deletes rows older than
 `AiUsage:RetentionDays` (default 400, never below 30) once a day, only on hosts with
 `BackgroundJobs:Enabled`. Tracking never fails or slows the AI call
 itself. The Admin pages `/admin/ai-reports` (all features grouped, with provider and
-configured models from `IAiFeatureCatalog`, status NotConfigured/Idle/Attention/Healthy,
-operations, success rate, latency, tokens, users, a daily trend and the previous period for
-comparison, omitted (`previous: null`) when tracking began after that period started) and
-`/admin/ai-reports/{feature}` (KPIs, daily series, outcomes, errors by code, models with
-nearest-rank p95 latency computed in SQL, top users paged) read `GET /api/ai-reports?days=`,
+configured models from `IAiFeatureCatalog`; a status NotConfigured/Idle/Attention/Healthy
+computed over the last 24 hours, not the period: Attention when at least 10% of 5 or more
+succeeded-or-failed operations failed, or when 2 or more failed and none succeeded; a strip of
+the features that failed in those 24 hours; operations, success rate, latency, tokens, users, a
+daily trend of operations or of input, output and thinking tokens, a table by model across
+features, and the previous period for comparison, omitted (`previous: null`) when tracking began
+after that period started) and `/admin/ai-reports/{feature}` (the 24-hour summary, KPIs, a daily
+series with an operations, tokens or errors-per-code view, outcomes, failures by error code with
+share, last occurrence and most affected model, by model and per day, where a day picked on the
+chart narrows them, models with nearest-rank p95 latency computed in SQL, top users paged) read
+`GET /api/ai-reports?days=`,
 `GET /api/ai-reports/{feature}?days=` and `GET /api/ai-reports/{feature}/users` (Admin only,
 SQL aggregation, periods of 1–365 Vietnam-local days). The academic assistant keeps its own
 detailed report built on `assistant_turn_metrics` at `/admin/ai-reports/academic-assistant`; `/admin/ai-reports` is

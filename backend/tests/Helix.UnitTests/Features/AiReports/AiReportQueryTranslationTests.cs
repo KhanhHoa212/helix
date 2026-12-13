@@ -16,6 +16,7 @@ public class AiReportQueryTranslationTests
 
     private static readonly DateOnly From = new(2026, 11, 5);
     private static readonly DateOnly To = new(2026, 12, 4);
+    private static readonly DateTimeOffset Since = new(2026, 12, 3, 3, 0, 0, TimeSpan.Zero);
 
     public static TheoryData<string, Func<ApplicationDbContext, IQueryable>> Queries()
     {
@@ -29,11 +30,13 @@ public class AiReportQueryTranslationTests
             { "distinct users", c => AiUsageAggregates.BuildDistinctUsersQuery(Window(c)) },
             { "daily", c => AiUsageAggregates.BuildDailyQuery(Window(c)) },
             { "by model", c => AiUsageAggregates.BuildByModelQuery(Window(c, AiFeature.PracticeConversation)) },
-            { "errors", c => AiUsageAggregates.BuildErrorsQuery(Window(c, AiFeature.PracticeConversation)) },
+            { "model × feature", c => AiUsageAggregates.BuildModelFeatureQuery(Window(c)) },
+            { "error cells", c => AiUsageAggregates.BuildErrorCellsQuery(Window(c, AiFeature.PracticeConversation)) },
             { "p95 latency (model)", c => AiUsageAggregates.BuildP95LatencyQuery(Window(c, AiFeature.PracticeConversation), "m1", 19) },
             { "p95 latency (null model)", c => AiUsageAggregates.BuildP95LatencyQuery(Window(c, AiFeature.PracticeConversation), null, 1) },
-            { "last used (all)", c => AiUsageAggregates.BuildLastUsedQuery(c) },
-            { "last used (feature)", c => AiUsageAggregates.BuildLastUsedQuery(c, AiFeature.PracticeConversation) },
+            { "last event (feature)", c => AiUsageAggregates.BuildLastEventQuery(c, AiFeature.PracticeConversation).Take(1) },
+            { "recent activity (all)", c => AiUsageAggregates.BuildRecentActivityQuery(c, Since) },
+            { "recent activity (feature)", c => AiUsageAggregates.BuildRecentActivityQuery(c, Since, AiFeature.PracticeConversation) },
             { "first event (all)", c => AiUsageAggregates.BuildFirstEventQuery(c).Take(1) },
             { "first event (feature)", c => AiUsageAggregates.BuildFirstEventQuery(c, AiFeature.PracticeConversation).Take(1) },
             { "per user", c => AiUsageAggregates.BuildUserUsageQuery(Window(c, AiFeature.PracticeConversation)) },

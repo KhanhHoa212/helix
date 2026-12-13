@@ -102,7 +102,7 @@ are not architecture sources.
 | Authentication | BCrypt, JWT access token, rotating refresh token in HttpOnly cookie, Google ID token validation |
 | File storage | Cloudflare R2 through the S3-compatible AWS SDK; DB stores object keys/metadata |
 | Email | MailKit SMTP, optional/best-effort infrastructure |
-| AI | Google Gemini only, over `HttpClient` (Function Calling `tools` with `thoughtSignature` preservation for the academic assistant; JSON `responseSchema` for the remaining AI modules), registered in `AiTextProviderRegistration` and `DependencyInjection`: academic assistant (programs, courses, classes), exercise import extraction, question catalog (generation, completion, quality review), placement feedback and proficiency summaries, assignment feedback suggestions for Mentors (background worker), AI practice (question sets, recorded speaking), listening questions. Settings: `Gemini:*` (models, fallbacks, timeouts) and `Assistant:*`; `Gemini:ApiKey` is server-only. DeepSeek and the `Ai:Provider` / `Ai:PracticeProvider` switches were removed: older plans under `docs/development/` that mention them are historical, and leftover `DeepSeek__*` / `Ai__*` keys in a local `.env` are ignored. Usage tracking: every AI operation (Gemini and the pronunciation service) opens an `AiUsageScope` (`IAiUsageTracker.TrackAsync`), an `AiUsageHttpHandler` on each AI `HttpClient` records requests, model, status and tokens, and `AiUsageWriter` saves one content-free `ai_usage_events` row per operation in batches; the Admin reads it at `/admin/ai-reports` (`AiReportsController`, `GET /api/ai-reports[/{feature}[/users]]`). Setting: `AiUsage:RetentionDays` |
+| AI | Google Gemini only, over `HttpClient` (Function Calling `tools` with `thoughtSignature` preservation for the academic assistant; JSON `responseSchema` for the remaining AI modules), registered in `AiTextProviderRegistration` and `DependencyInjection`: academic assistant (programs, courses, classes), exercise import extraction, question catalog (generation, completion, quality review), placement feedback and proficiency summaries, assignment feedback suggestions for Mentors (background worker), AI practice (question sets, recorded speaking), listening questions. Settings: `Gemini:*` (models, fallbacks, timeouts) and `Assistant:*`; `Gemini:ApiKey` is server-only. DeepSeek and the `Ai:Provider` / `Ai:PracticeProvider` switches were removed: older plans under `docs/development/` that mention them are historical, and leftover `DeepSeek__*` / `Ai__*` keys in a local `.env` are ignored. Usage tracking: every AI operation (Gemini and the pronunciation service) opens an `AiUsageScope` (`IAiUsageTracker.TrackAsync`), an `AiUsageHttpHandler` on each AI `HttpClient` records requests, model, status and tokens, and `AiUsageWriter` saves one content-free `ai_usage_events` row per operation in batches; the Admin reads it at `/admin/ai-reports` (`AiReportsController`, `GET /api/ai-reports[/{feature}[/users]]`; feature status covers the last 24 hours, the rest the chosen period). Setting: `AiUsage:RetentionDays` |
 | Pronunciation | Separate Python/FastAPI service in `services/pronunciation-service/` (own Dockerfile and CI workflow), called by the API through `PronunciationService:*` settings |
 | Backend tests | xUnit + Moq + MockQueryable.Moq |
 | Frontend | React 19, TypeScript 6, Vite 8 |
@@ -298,9 +298,13 @@ Current implementation status:
   only by answering "no" to the yes/no question that follows a standalone program or course;
   at most one program, one course and one class per conversation; history kept 12
   months, delete button, thumbs up/down, Admin statistics), and AI usage reports (17 AI
-  features tracked without content; Admin overview at `/admin/ai-reports` with status,
-  operations, success rate, latency, tokens and users per feature, and one report per
-  feature at `/admin/ai-reports/{feature}`, where the academic assistant keeps its detailed
+  features in the enum, 16 shown: `SkillWorkout` lost its endpoint on 2026-11-30 and is
+  hidden; tracked without content; Admin overview at `/admin/ai-reports` with the features
+  that failed in the last 24 hours, a status per feature computed over those 24 hours,
+  operations, success rate, latency, tokens (input, output and thinking per day) and users per
+  feature, and a table by model across features; one report per feature at
+  `/admin/ai-reports/{feature}`, with failures by error code, by model and by day (a day
+  picked on the chart narrows them), where the academic assistant keeps its detailed
   page at `/admin/ai-reports/academic-assistant` (`/admin/ai-reports` is the only admin area
   for AI; the system monitoring page has no assistant tab, and the old `/admin/ai-assistant` and
   `/admin/monitoring?tab=assistant` links redirect there); no history before the feature shipped).

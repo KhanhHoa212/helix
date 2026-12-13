@@ -2,7 +2,6 @@ import {
   AudioLines,
   BookOpenCheck,
   Bot,
-  BrainCircuit,
   ClipboardCheck,
   FilePlus2,
   FileSearch,
@@ -112,12 +111,6 @@ export const AI_FEATURES: readonly AiFeatureInfo[] = [
     icon: FileText,
   },
   {
-    feature: "SkillWorkout",
-    slug: "skill-workout",
-    group: "practice",
-    icon: BrainCircuit,
-  },
-  {
     feature: "MistakeWorkout",
     slug: "mistake-workout",
     group: "practice",
@@ -164,4 +157,9 @@ export function featureInfo(feature: AiFeature): AiFeatureInfo {
 /** Every feature has its own report under the AI reports area, keyed by its slug. */
 export function featureReportPath(feature: AiFeature): string {
   return `${AI_REPORTS_PATH}/${featureInfo(feature).slug}`;
+}
+
+/** False for features the backend still returns but the reports no longer list (SkillWorkout). */
+export function isListedFeature(feature: AiFeature): boolean {
+  return AI_FEATURES.some((item) => item.feature === feature);
 }

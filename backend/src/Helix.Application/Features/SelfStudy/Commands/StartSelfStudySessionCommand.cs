@@ -347,7 +347,7 @@ public sealed class StartSelfStudySessionCommandHandler : IRequestHandler<StartS
         else
         {
             // AI drafts are read only while AI questions are on; off, self-study is exactly the approved bank.
-            var drafts = _ai.Enabled ? await SelfStudyAiData.ServableDraftsAsync(_context, areaIds, cancellationToken) : [];
+            var drafts = _ai.Enabled ? await SelfStudyAiData.ServableDraftsAsync(_context, areaIds, cancellationToken, _bankCache) : [];
             async Task<List<BankQuestion>> ReadBank() =>
                 [.. await SelfStudyBankReads.QuestionsAsync(_context, _bankCache, areaIds, cancellationToken), .. drafts];
             // Chooses, then reads the text of the chosen questions and of a few backups (one read either way) and swaps a question

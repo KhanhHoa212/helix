@@ -3905,7 +3905,8 @@
       "tabs": {
         "questions": "Danh sách câu hỏi",
         "coverage": "Độ phủ & Sức khỏe",
-        "deliverySettings": "Thiết lập xếp lớp"
+        "deliverySettings": "Thiết lập xếp lớp",
+        "overview": "Tổng quan"
       },
       "navCount": "{{approved}}/{{total}} đã duyệt",
       "backToNavigator": "Danh mục ngân hàng",
@@ -3925,6 +3926,16 @@
         "resolve": "Đóng báo lỗi",
         "resolved": "Đã đóng báo lỗi",
         "noNote": "Không có ghi chú"
+      },
+      "overview": {
+        "empty": "Chưa có câu hỏi",
+        "openSkill": "Mở câu hỏi {{skill}}",
+        "cefrSpread": "Số câu theo trình độ CEFR",
+        "drafts_one": "{{count}} bản nháp",
+        "drafts_other": "{{count}} bản nháp",
+        "allApproved": "Đã duyệt hết",
+        "browseAll": "Tất cả câu hỏi ({{count}})",
+        "reviewDrafts": "Duyệt bản nháp ({{count}})"
       }
     },
     "authoring": {

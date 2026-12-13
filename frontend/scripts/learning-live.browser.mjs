@@ -105,8 +105,9 @@ try {
     );
     assert.equal(overflow, false, `${label}: the page scrolls sideways`);
   };
+  // The main button is the filled brand one; a secondary one is drawn on the surface (bg-surface since the 08/12 restyle).
   const filled = async (locator) =>
-    !((await locator.getAttribute("class")) ?? "").includes("bg-white");
+    ((await locator.getAttribute("class")) ?? "").includes("bg-brand-600");
   const button = (page, key, params) =>
     page.getByRole("button", { name: tr(key, params), exact: true });
   const hub = async (page) => {
@@ -150,8 +151,9 @@ try {
   {
     const { context, page } = await signIn(fixture.fresh);
     await hub(page);
+    // The Hub's next step is the placement test (its card since the 08/12 restyle), with the reason the planner gave.
     await page
-      .getByText(tr("assessments:adaptive.takeTestPrompt"))
+      .getByText(tr("selfStudy:reasons.PlacementNeeded"))
       .first()
       .waitFor();
     assert.equal(
@@ -251,11 +253,15 @@ try {
     );
 
     // One tap from the Hub to the first question, timed on a real new set each time.
-    // The plan's own button: "Start" before any step is done, "Continue" after.
+    // The plan's own button (since the 08/12 restyle): "Start N Qs now" before any step is done, "Continue" after.
+    const escape = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const startLabel = escape(
+      tr("studentHome:hub.voyage.ctaSelfStudy", { count: 999 }),
+    ).replace("999", "\\d+");
     const planButton = () =>
       plan.getByRole("button", {
         name: new RegExp(
-          `^(${tr("studentHome:hub.start")}|${tr("selfStudy:plan.continue")})$`,
+          `^(${startLabel}|${escape(tr("selfStudy:plan.continue"))})$`,
         ),
       });
     const timeFirstQuestion = async (label, tap) => {
@@ -281,13 +287,27 @@ try {
     note(
       "the plan's step starts the set in one tap; a finished set ticks the step, also after a reload",
     );
+    // The overview reads the same learning snapshot as the Hub (stage 4): the finished set shows there too.
+    await page.goto(origin + "/student");
+    await page
+      .locator('[data-quest-stop="self-study"][data-quest-state="done"]')
+      .waitFor();
+    note("the overview shows the same finished step as the Hub");
 
-    if (steps >= 2) {
+    // Today's plan is multi-skill (self-study, then speaking and listening): a second step is timed only when it is a set too.
+    const nextStep = await plan
+      .locator('[data-plan-step][data-plan-step-done="no"]')
+      .first()
+      .getAttribute("data-plan-step")
+      .catch(() => null);
+    if (steps >= 2 && ["Grammar", "Vocabulary", "Reading"].includes(nextStep)) {
       await timeFirstQuestion("plan step 2", () => planButton().click());
       await answerSet(page);
       await hub(page);
-      await page.locator('[data-daily-plan-done="yes"]').waitFor();
-      note("with every step finished the plan says today is done");
+      if (steps === 2) {
+        await page.locator('[data-daily-plan-done="yes"]').waitFor();
+        note("with every step finished the plan says today is done");
+      }
     }
     const other = skill === "Grammar" ? "Vocabulary" : "Grammar";
     await timeFirstQuestion(`${other} card`, () =>

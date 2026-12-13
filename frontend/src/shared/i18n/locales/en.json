@@ -9746,7 +9746,9 @@
           "history": "History",
           "friends": "Friends"
         }
-      }
+      },
+      "fixMistakesTitle": "Fix your mistakes",
+      "fixMistakesSubtitle": "Topics you keep getting wrong, the most important first."
     },
     "aiContext": {
       "regionLabel": "Personalized AI Context",

@@ -16,7 +16,6 @@ import {
 import { Button } from "@/components/ui";
 import { DolphinMascot } from "@/components/common/DolphinMascot";
 import { useAuth } from "@/features/auth/AuthContext";
-import { adaptivePlacementApi } from "@/features/assessments/api/adaptivePlacementApi";
 import { useMinutesLeft } from "@/features/student/placement/useMinutesLeft";
 import { placementRoutes } from "@/features/student/placement/paths";
 import { isLevelConfirmed } from "@/features/student/proficiency/proficiencyModel";
@@ -26,7 +25,8 @@ import { DEFAULT_EQUIPMENT } from "@/features/student/pond/pondCatalog";
 import { selfStudyApi } from "@/features/student/self-study/api/selfStudyApi";
 import { SelfStudyHistoryDrawer } from "@/features/student/self-study/components/SelfStudyHistoryDrawer";
 import { HISTORY_PARAM } from "@/features/student/self-study/historyLinks";
-import { useDailyPlan } from "@/features/student/self-study/hooks/useDailyPlan";
+import type { ReviewTopic } from "@/features/student/learning-snapshot/types";
+import { useLearningSnapshot } from "@/features/student/learning-snapshot/useLearningSnapshot";
 import { useStartSelfStudy } from "@/features/student/self-study/hooks/useStartSelfStudy";
 import { useSessionSize } from "@/features/student/self-study/sessionSize";
 import {
@@ -53,6 +53,7 @@ import type {
   PracticeCategory,
   StudentAiContextSummary,
 } from "../types";
+import { FixMistakesCard } from "./hub/FixMistakesCard";
 import { HubHeaderStrip } from "./hub/HubHeaderStrip";
 import { LiveMediaDiscoveryDeck } from "./hub/LiveMediaDiscoveryDeck";
 import {
@@ -116,13 +117,11 @@ export function AiPracticeHubView({
       : "loading";
   const ready = contextState === "ready";
 
-  // 1. Unified RecommendationPlanner + Self-Study overview
-  const recommendationsQuery = useQuery({
-    queryKey: ["self-study", "overview"],
-    queryFn: () => selfStudyApi.getOverview(),
-    staleTime: 30000,
-    retry: false,
-  });
+  // 1. Where the student stands, in one read shared with the overview and the profile: the planner's recommendations, today's
+  // plan (Self-Study → Speaking → Listening) and the placement state (resume banner, level holding, error recovery).
+  const snapshotQuery = useLearningSnapshot(user?.role === "Student");
+  const snapshot = snapshotQuery.data;
+  const recommendations = snapshot?.recommendations;
 
   // Sets left open and untouched for hours are ended once when the Hub opens (counted when they have answers); a set left a
   // moment ago stays for "Continue". Never with a refetch of the overview: starting a set refetches it. When one was ended,
@@ -140,19 +139,10 @@ export function AiPracticeHubView({
       .catch(() => undefined);
   }, [queryClient]);
 
-  // 2. Multi-skill Daily Study Plan (Self-Study → Speaking → Listening)
-  const { plan } = useDailyPlan();
+  const plan = snapshot?.dailyPlan.ready ? snapshot.dailyPlan : null;
   const selfStudy = useStartSelfStudy();
 
-  // 3. Adaptive Placement availability (urgent resume banner / level-holding / error recovery)
-  const availabilityQuery = useQuery({
-    queryKey: ["adaptive-placement", "availability"],
-    queryFn: adaptivePlacementApi.availability,
-    enabled: user?.role === "Student",
-    staleTime: 30000,
-    retry: false,
-  });
-  const availability = availabilityQuery.data;
+  const availability = snapshot?.placement;
   const minutesToResume = useMinutesLeft(availability?.resumeExpiresAt);
 
   // 4. Listening video library (shared React Query key with ListeningLobbyView — zero duplicate calls)
@@ -183,15 +173,16 @@ export function AiPracticeHubView({
     context.skillLevels,
     context.placementEvidence?.skills.map((skill) => skill.skillCode),
   );
-  const availabilityFailed = availabilityQuery.isError && !availability;
+  const availabilityFailed =
+    (snapshotQuery.isError && !snapshot) || (!!snapshot && !availability);
 
-  const selfStudyOverview = recommendationsQuery.data?.sessionsReady
-    ? recommendationsQuery.data
+  const selfStudyOverview = recommendations?.sessionsReady
+    ? recommendations
     : null;
   const selfStudyReady = selfStudyOverview !== null;
-  const selfStudyStatus = recommendationsQuery.isPending
+  const selfStudyStatus = snapshotQuery.isPending
     ? "loading"
-    : !recommendationsQuery.data
+    : !recommendations
       ? "error"
       : selfStudyReady
         ? "ready"
@@ -249,7 +240,7 @@ export function AiPracticeHubView({
       .getElementById(SELF_STUDY_SECTION_ID)
       ?.scrollIntoView({ block: "start" });
   }, [highlightSkill, selfStudyStatus]);
-  const topPlan = recommendationsQuery.data?.items[0] ?? null;
+  const topPlan = recommendations?.items[0] ?? null;
 
   // Priority skill badge on the 3 Self-Study cards stays 100% synced with the planner & plan step 1.
   const suggestedSkill: SelfStudySkill | null = (() => {
@@ -462,8 +453,25 @@ export function AiPracticeHubView({
     return fallbackNextStep;
   })();
 
+  // A topic of "Fix your mistakes": the mistake review with that topic first, or a self-study set of it (the planner only names
+  // self-study for a skill self-study serves).
+  const openReviewTopic = (topic: ReviewTopic) => {
+    if (topic.opens === "mistake-review") {
+      navigate(mistakeReviewPath(topic.code));
+      return;
+    }
+    if (!isSelfStudySkill(topic.skill)) return;
+    if (selfStudyReady)
+      selfStudy.start({
+        skill: topic.skill,
+        detailLabel: topic.code,
+        reason: "RecurringMistake",
+      });
+    else showSelfStudy(topic.skill);
+  };
+
   // The review of speaking mistakes does not need the self-study sessions: it is offered even by a server without them.
-  const openMistakeCount = recommendationsQuery.data?.openMistakeCount ?? 0;
+  const openMistakeCount = recommendations?.openMistakeCount ?? 0;
   const showAttentionPanel =
     openMistakeCount > 0 ||
     (ready && (Boolean(topMistake) || Boolean(context.lastMentorFeedback)));
@@ -509,7 +517,7 @@ export function AiPracticeHubView({
                 variant="outline"
                 size="sm"
                 icon={RotateCcw}
-                onClick={() => void availabilityQuery.refetch()}
+                onClick={() => void snapshotQuery.refetch()}
               >
                 {t("common:actions.retry")}
               </Button>
@@ -707,10 +715,18 @@ export function AiPracticeHubView({
                 )}
               </section>
 
+              {ready && snapshot && (
+                <FixMistakesCard
+                  topics={snapshot.reviewTopics}
+                  busy={selfStudy.isStarting}
+                  onOpen={openReviewTopic}
+                />
+              )}
+
               <QuickSelfStudyStrip
                 overview={selfStudyOverview}
                 status={selfStudyStatus}
-                onRetry={() => void recommendationsQuery.refetch()}
+                onRetry={() => void snapshotQuery.refetch()}
                 suggestedSkill={suggestedSkill}
                 highlightSkill={highlightSkill}
                 sessionSize={sessionSize}

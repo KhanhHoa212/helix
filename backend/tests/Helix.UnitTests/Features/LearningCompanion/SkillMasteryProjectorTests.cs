@@ -7,7 +7,7 @@ public class SkillMasteryProjectorTests
     private static readonly DateTimeOffset Now = DateTimeOffset.Parse("2026-11-18T03:00:00Z");
 
     private static LearningEvidence Row(string skill, decimal? ratio, EvidenceFinality finality = EvidenceFinality.Provisional,
-        decimal weight = 1m, double daysAgo = 0, string? band = null, string source = EvidenceSources.SkillDrill, string sourceRef = "1") =>
+        decimal weight = 1m, double daysAgo = 0, string? band = null, string source = EvidenceSources.SelfStudy, string sourceRef = "1") =>
         new(source, sourceRef, skill, null, ratio, finality, weight, band, Now.AddDays(-daysAgo));
 
     private static SkillMastery Skill(string skill, params LearningEvidence[] rows) =>
@@ -129,12 +129,12 @@ public class SkillMasteryProjectorTests
     {
         var state = SkillMasteryProjector.Project([
             Row(CompanionSkills.Reading, 0.6m, EvidenceFinality.Final, band: "A2", source: EvidenceSources.Placement, sourceRef: "40", daysAgo: 30),
-            Row(CompanionSkills.Reading, 0.8m, EvidenceFinality.Final, band: "B1", source: EvidenceSources.MentorGrade, sourceRef: "9", daysAgo: 3),
+            Row(CompanionSkills.Reading, 0.8m, EvidenceFinality.Final, band: "B1", source: EvidenceSources.Placement, sourceRef: "9", daysAgo: 3),
         ], Now);
 
         var measured = state.Of(CompanionSkills.Reading).Measured!;
         Assert.Equal("B1", measured.Band);
-        Assert.Equal(EvidenceSources.MentorGrade, measured.Source);
+        Assert.Equal(EvidenceSources.Placement, measured.Source);
         Assert.Equal(Now.AddDays(-3), measured.At);
         Assert.Null(measured.HeldBand);
         Assert.Equal("B1", state.AiLevelOf(CompanionSkills.Reading));
@@ -245,7 +245,7 @@ public class SkillMasteryProjectorTests
     {
         LearningEvidence[] rows = [
             Row(CompanionSkills.Reading, 0.8m, EvidenceFinality.Final, band: "B1", source: EvidenceSources.Placement, sourceRef: "40", daysAgo: 5),
-            Row(CompanionSkills.Reading, 0.7m, EvidenceFinality.Final, band: "B2", source: EvidenceSources.MentorGrade, sourceRef: "9", daysAgo: 5),
+            Row(CompanionSkills.Reading, 0.7m, EvidenceFinality.Final, band: "B2", source: EvidenceSources.Placement, sourceRef: "9", daysAgo: 5),
             Row(CompanionSkills.Grammar, 0.5m, daysAgo: 1, sourceRef: "3"),
             Row(CompanionSkills.Grammar, 0.9m, daysAgo: 9, sourceRef: "4"),
         ];
@@ -267,5 +267,93 @@ public class SkillMasteryProjectorTests
 
         Assert.Equal(1m, skill.Confidence);
         Assert.Equal(MasteryStatus.Solid, skill.Status);
+    }
+
+    // The ledger only grows: a record measured again (a regraded submission) adds a row, and only its newest row is its measurement.
+    [Fact]
+    public void Project_ARecordMeasuredAgain_OnlyItsNewestRowCounts()
+    {
+        var skill = Skill(CompanionSkills.Grammar,
+            Row(CompanionSkills.Grammar, 0.4m, EvidenceFinality.Final, source: EvidenceSources.Placement, sourceRef: "9", daysAgo: 5),
+            Row(CompanionSkills.Grammar, 0.9m, EvidenceFinality.Final, source: EvidenceSources.Placement, sourceRef: "9", daysAgo: 1));
+
+        Assert.Equal(0.9m, skill.Score);
+        Assert.Equal(1, skill.EvidenceCount);
+        Assert.Equal(Now.AddDays(-1), skill.LastEvidenceAt);
+    }
+
+    [Fact]
+    public void Project_RowsOfOneRecordDatedAlike_TheOneRecordedLastWins()
+    {
+        var skill = Skill(CompanionSkills.Grammar,
+            Row(CompanionSkills.Grammar, 0.4m, source: EvidenceSources.Placement, sourceRef: "9", daysAgo: 1),
+            Row(CompanionSkills.Grammar, 0.7m, source: EvidenceSources.Placement, sourceRef: "9", daysAgo: 1));
+
+        Assert.Equal(0.7m, skill.Score);
+    }
+
+    // A record names a measurement only together with its source and skill: a placement measures several skills at once, and two features may
+    // number their records alike.
+    [Fact]
+    public void Project_TheSameReferenceOnAnotherSkillOrFromAnotherSource_IsAnotherMeasurement()
+    {
+        var state = SkillMasteryProjector.Project(
+        [
+            Row(CompanionSkills.Grammar, 0.6m, EvidenceFinality.Final, source: EvidenceSources.Placement, sourceRef: "40", daysAgo: 2),
+            Row(CompanionSkills.Vocabulary, 0.8m, EvidenceFinality.Final, source: EvidenceSources.Placement, sourceRef: "40", daysAgo: 2),
+            Row(CompanionSkills.Grammar, 1.0m, source: EvidenceSources.SelfStudy, sourceRef: "40", daysAgo: 1),
+        ], Now);
+
+        Assert.Equal(2, state.Of(CompanionSkills.Grammar).EvidenceCount);
+        Assert.Equal(1, state.Of(CompanionSkills.Vocabulary).EvidenceCount);
+    }
+
+    // A corrected level replaces the old one at once: it is the same measurement fixed, not a second, lower measurement waiting for confirmation.
+    [Fact]
+    public void Project_ALevelCorrectedLater_IsTheRecordsLevel()
+    {
+        var skill = Skill(CompanionSkills.Reading,
+            Row(CompanionSkills.Reading, 0.8m, EvidenceFinality.Final, band: "B1", source: EvidenceSources.Placement, sourceRef: "9", daysAgo: 5),
+            Row(CompanionSkills.Reading, 0.6m, EvidenceFinality.Final, band: "A2", source: EvidenceSources.Placement, sourceRef: "9", daysAgo: 1));
+
+        Assert.Equal("A2", skill.Measured!.Band);
+        Assert.Null(skill.Measured.HeldBand);
+    }
+
+    // A source taken out of the policy can no longer be recorded, but what it recorded before still counts: the weight is the one stored in
+    // the row, never looked up again.
+    [Fact]
+    public void Project_ARowFromARetiredSource_StillCountsWithItsStoredWeight()
+    {
+        var skill = Skill(CompanionSkills.Grammar, Row(CompanionSkills.Grammar, 0.5m, weight: 0.4m, source: "SkillDrill"));
+
+        Assert.Equal(0.5m, skill.Score);
+        Assert.Equal(1, skill.EvidenceCount);
+    }
+
+    // A mistake review writes its scored skill row and, beside it, one unscored row per topic it touched (slice 2.4). The topic rows only
+    // detail the review: one review is one piece of evidence, however many topics it touched.
+    [Fact]
+    public void Project_TheTopicRowsOfAReview_AreNotCountedAsEvidenceOfTheirOwn()
+    {
+        var skill = Skill(CompanionSkills.Grammar,
+            Row(CompanionSkills.Grammar, 0.6m, source: EvidenceSources.Workout, sourceRef: "workout:w1"),
+            new LearningEvidence(EvidenceSources.Workout, "workout:w1:grammar.past", CompanionSkills.Grammar, "grammar.past", null,
+                EvidenceFinality.Engagement, 0m, null, Now),
+            new LearningEvidence(EvidenceSources.Workout, "workout:w1:grammar.present", CompanionSkills.Grammar, "grammar.present", null,
+                EvidenceFinality.Engagement, 0m, null, Now));
+
+        Assert.Equal((1, 0.6m), (skill.EvidenceCount, skill.Score));
+    }
+
+    // A Fix it drill of a sound names the sound too, but it is an activity of its own.
+    [Fact]
+    public void Project_AFixItRowThatNamesASound_StillCounts()
+    {
+        var skill = Skill(CompanionSkills.Pronunciation,
+            new LearningEvidence(EvidenceSources.FixIt, "fixit:th:1", CompanionSkills.Pronunciation, "sound./θ/", 1m,
+                EvidenceFinality.Provisional, 0.4m, null, Now));
+
+        Assert.Equal(1, skill.EvidenceCount);
     }
 }

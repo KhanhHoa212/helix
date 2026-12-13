@@ -16,8 +16,8 @@ internal static class PracticePromptScenarios
         band is null ? null : "Placement", band is null ? null : Measured);
 
     private static StudentAiContextSummaryDto Student(
-        IReadOnlyList<StudentSkillLevelDto>? levels, string cefr = "A1", string course = "Beginner", AdaptivePlacementResult? placement = null) => new(
-        EffectiveCefrLevel: cefr, EffectiveCourseLevel: course, LearningGoals: ["Travel", "Everyday conversation"], DeviceAvailability: ["Laptop"],
+        IReadOnlyList<StudentSkillLevelDto>? levels, AdaptivePlacementResult? placement = null) => new(
+        LearningGoals: ["Travel", "Everyday conversation"], DeviceAvailability: ["Laptop"],
         StrongestSkill: null, WeakestSkill: null, ActiveWeaknesses: ["Past tense", "Articles"], LastMentorFeedback: null,
         PlacementEvidence: placement, SkillLevels: levels);
 
@@ -35,7 +35,7 @@ internal static class PracticePromptScenarios
 
     internal static readonly Scenario[] All =
     [
-        new("measured-level-no-state", Student(null, "B1", "Intermediate"), "direct_errors"),
+        new("no-state-no-evidence", Student(null), "direct_errors"),
         new("no-state-with-placement-evidence", Student(null, placement: Placement), "similar_patterns"),
         new("state-grammar-measured", Student([Level("Grammar", "B2"), Level("Vocabulary", null), Level("Reading", "C1"), Level("Speaking", null)]), "adaptive_mix"),
         new("state-held-level", Student([Level("Grammar", "B2", held: "B1"), Level("Vocabulary", "B1")]), "direct_errors"),

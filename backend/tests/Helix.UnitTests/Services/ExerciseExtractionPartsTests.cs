@@ -53,6 +53,38 @@ public sealed class ExerciseExtractionPartsTests
         Assert.All(parts, part => Assert.Contains("Đáp án", part.Request.Sources[0].Text));
     }
 
+    // One option per line: "C. third" or "c) third" looks like the Roman numeral C, but it is a question's third answer. Taking it
+    // for a section heading cut questions in half between the parts read at the same time.
+    [Theory]
+    [InlineData("C. ")]
+    [InlineData("c) ")]
+    public void ThirdAnswerOption_OnItsOwnLine_IsNotASectionHeading(string third)
+    {
+        var text = "Grammar: Level A1\n2 questions. Focus: articles.\n" + string.Join("\n", Enumerable.Range(1, 16).Select(i =>
+            $"Question {i}. Choose the word that completes sentence number {i} of this worksheet.\nA. first\nB. second\n" +
+            $"{third}third\nD. fourth\nAnswer: C\nExplanation: The third option fits sentence {i}."));
+        Assert.True(text.Length >= ExerciseExtractionParts.MinCharactersToSplit);
+
+        Assert.Single(ExerciseExtractionParts.Split(Request(text)));
+    }
+
+    [Fact]
+    public void RomanNumeralHeadings_StillSplit_AndNeverInsideAQuestion()
+    {
+        static string Section(string heading, string tag, int count) => heading + "\n" + string.Join("\n", Enumerable.Range(1, count).Select(i =>
+            $"Question {i}. {tag} sentence number {i} needs the right word from the options below.\nA. first\nB. second\n" +
+            "C. third\nD. fourth"));
+        // Sections of different lengths, so parts balanced by size would end inside a question if "C." counted as a heading.
+        var text = Section("I. Grammar", "Grammar", 9) + "\n" + Section("II. Vocabulary", "Vocabulary", 3) + "\n" +
+            Section("III. Reading", "Reading", 6) + "\n" + Section("IV. Writing", "Writing", 6);
+
+        var parts = ExerciseExtractionParts.Split(Request(text));
+
+        Assert.Equal(4, parts.Count);
+        Assert.Equal(["I. Grammar", "II. Vocabulary", "III. Reading", "IV. Writing"], parts.Select(p => p.Body.Split('\n')[0]));
+        Assert.Equal([9, 3, 6, 6], parts.Select(part => part.Body.Split("\nC. third").Length - 1));
+    }
+
     [Fact]
     public void EachPart_GetsOnlyTheKeyLinesForItsOwnItems()
     {

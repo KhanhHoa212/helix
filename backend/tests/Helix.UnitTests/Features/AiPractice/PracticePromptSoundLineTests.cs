@@ -7,7 +7,7 @@ namespace Helix.UnitTests.Features.AiPractice;
 public class PracticePromptSoundLineTests
 {
     private static readonly StudentAiContextSummaryDto Context = new(
-        "A1", "Beginner", [], [], null, null,
+        [], [], null, null,
         ["pronunciation:/z/: the sound is not clear yet", "past-simple: wrong verb form", "Pronunciation:/s/: weak"], null);
 
     [Fact]

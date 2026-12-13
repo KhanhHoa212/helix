@@ -1,7 +1,29 @@
 # Tự học GĐ2: AI soạn trước khi hết câu, lưu nháp
 
 Viết ngày 2026-11-30, đối chiếu với code tại commit `a29c944a`. Kế hoạch gốc: [self-study-plan.md](self-study-plan.md).
-Trạng thái: **chưa triển khai**. Không cần migration.
+Trạng thái (cập nhật 2026-12-08): **lát 2.1 đến 2.5 đã triển khai và commit** (`84d6a44c`, `4b6ab4b6`, `038abafe`; GĐ4 và D9 ở `a3e46240`), đã vào `develop`. Lát 2.0 có số đo máy (2026-12-01) nhưng **chưa có kết luận của người soát**. Lát 2.6: công tắc **đã bật trên một máy phát triển**, chưa có số đo ghi lại. Không cần migration.
+
+**Cập nhật 2026-12-08, khác bản kế hoạch dưới đây (code là nguồn đúng):**
+
+| Mục | Kế hoạch | Code hiện tại (`SelfStudyAiPolicy`, `SelfStudyPolicy`) |
+|---|---|---|
+| Mức AI soạn | PreA1 đến B2 (D5) | **PreA1 đến C2** (mọi mức tự học luyện), từ `84d6a44c` |
+| Nháp chưa duyệt mỗi ô | 30 | **100** (`MaxDraftsPerCell`) |
+| Việc soạn mỗi học sinh mỗi ngày | 5 | **12** (`MaxJobsPerStudentPerDay`, khoảng 12 × 5.700 token) |
+| Câu AI trong một buổi | lấp phần thiếu | Câu đã duyệt phát trước; tỉ lệ AI mục tiêu **30%** (`AiShare`), AI soạn thêm khi học sinh còn dưới **4** câu AI chưa gặp ở mức đó (`DraftBuffer`), mỗi việc **5** câu |
+| Việc tiếp theo | không có | Sau một việc đã lưu câu, kiểm lại sau **30 giây**, tối đa **3** việc liên tiếp mỗi lần bắt đầu hoặc kết thúc buổi |
+| Prompt soạn | `self-study-writer-v3` | **`self-study-writer-v4`**; bộ chấm vẫn `self-study-option-judge-v1` |
+| Cầu nối DeepSeek | đang chạy trên một máy | **Đã gỡ khỏi máy phát triển ngày 2026-12-09** (chưa từng commit). Bộ viết, bộ chấm và bộ kiểm tra của kho đều chỉ đi qua Gemini |
+
+Mặc định trong `backend/.env.example` vẫn là `SelfStudyAi__Enabled=false`; chỉ môi trường đã bật mới ghi nháp vào kho chung.
+
+**Kiểm tra chạy thật (2026-12-08):** `backend/tools/Helix.LearningAcceptance` chạy API thật với công tắc bật, worker thật và PostgreSQL thật (DB tạm), chỉ thay người viết và người chấm bằng bản viết sẵn để không tốn tiền: một buổi Ngữ pháp đã duyệt làm worker soạn 5 nháp, buổi sau phát 4/5 câu nguồn `AiDraft`. `npm run test:learning:live` kiểm trên trình duyệt rằng cả 4 câu đều có nhãn "Câu do AI soạn, chưa được duyệt". Bộ này không đo chất lượng câu của Gemini; việc đó vẫn là lát 2.0 (`Helix.SelfStudyAiGate`).
+
+**Còn mở:**
+- Lát 2.0: người soát 50 câu (ngưỡng 2/50) chưa ghi kết luận, trong khi công tắc đã bật ở một môi trường.
+- Khi kho đã duyệt mỏng, một buổi 5 câu có thể có 4 câu AI chưa duyệt (bài chạy thật cho thấy đúng như vậy). Đây là quy tắc "kho hết câu đã duyệt thì thêm câu AI đúng mức" của phương án A ([self-study-improvements-plan.md](self-study-improvements-plan.md), mục 6), không phải lỗi; muốn giữ tối đa 30% thì phải đổi quy tắc đó.
+- Việc soạn tự học chưa hiện trong `/admin/ai-reports`, nên chưa theo dõi được chi phí khi công tắc bật.
+- D5 (chỉ PreA1 đến B2) đã bị code thay bằng PreA1 đến C2; cần chốt lại có giữ C1, C2 không.
 
 **Sửa ngày 2026-11-30, theo ý bạn:** học sinh **không bao giờ chờ AI**. Bản trước soạn ngay lúc học sinh bấm (chờ ước tính 8 đến 12 giây);
 bản này soạn **trước khi hết câu**, chạy nền, và đưa phần soạn sẵn của GĐ3 cũ lên GĐ2.
@@ -36,9 +58,9 @@ tự học (GĐ4), tính câu AI vào hồ sơ năng lực.
    ngưỡng 2/50. Lát 2.0 xử lý việc này.
 2. **Khóa Gemini hết số dư** (HTTP 402, ngày 2026-11-30). Viết code và test bằng bộ giả thì làm được ngay; đo và chạy thật phải nạp tiền.
 3. **Cầu nối DeepSeek tạm thời** đang chuyển bộ kiểm tra của kho sang DeepSeek trên máy này. Khi đo và chạy GĐ2 phải đặt `Ai__Provider=Gemini`,
-   vì số đo trước đó là của Gemini và bản ghi kiểm tra sẽ ghi nhầm tên model.
+   vì số đo trước đó là của Gemini và bản ghi kiểm tra sẽ ghi nhầm tên model. (2026-12-09: cầu nối đã gỡ, mọi lượt gọi đi qua Gemini; `Ai__Provider` và `DeepSeek__*` trong `.env` cục bộ không còn tác dụng.)
 
-Công tắc `SelfStudyAi__Enabled` **mặc định tắt**. Các lát 2.1 đến 2.5 làm được trong khi Cổng AI chưa đạt; chỉ bật sau khi đạt.
+Công tắc `SelfStudyAi__Enabled` **mặc định tắt**. Các lát 2.1 đến 2.5 làm được trong khi Cổng AI chưa đạt; chỉ bật sau khi đạt. (2026-12-08: đã bật trên một máy phát triển trước khi lát 2.0 có kết luận.)
 
 ## 4. Thiết kế
 
@@ -159,7 +181,9 @@ không bao giờ được phát. Buổi đã tạo trước khi có báo lỗi v
 | Thời hạn một việc | 2 phút | Quá hạn thì `Failed` |
 | Nghỉ sau khi nhà cung cấp lỗi | 10 phút | Còn việc hỏng do hết tiền, hết hạn mức, quá hạn… trong khoảng này thì không xếp việc |
 
-Chi phí bị chặn trên: 2 kỹ năng × 5 mức × 30 = tối đa 300 nháp chờ duyệt; đầy thì không gọi AI nữa cho đến khi coordinator duyệt hoặc xóa.
+(2026-12-08: số trong code đã đổi, xem bảng ở đầu tài liệu: 100 nháp mỗi ô, 12 việc mỗi ngày, 7 mức.)
+
+Chi phí bị chặn trên (bản kế hoạch): 2 kỹ năng × 5 mức × 30 = tối đa 300 nháp chờ duyệt (code hiện tại: 2 × 7 × 100 = 1.400); đầy thì không gọi AI nữa cho đến khi coordinator duyệt hoặc xóa.
 Số đo 2026-11-27 cho một lượt 5 câu (soạn và bộ kiểm tra của kho): 3 request, trung bình khoảng 3.400 token vào, 1.400 token ra, trung vị 5,8 giây.
 Bước chấm từng phương án thêm một request, **chưa đo**.
 
@@ -197,7 +221,7 @@ nhãn "Hệ thống tạo" và bộ lọc riêng để GĐ4.
 
 Lát 2.1 và 2.2 làm song song với 2.0 được. 2.6 chỉ chạy khi 2.0 đã đạt.
 
-**Kết quả (2026-11-30): lát 2.1 đến 2.5 xong, chưa commit; 2.0 và 2.6 chưa làm** (cần Gemini có tiền).
+**Kết quả (2026-11-30): lát 2.1 đến 2.5 xong; 2.0 và 2.6 chưa làm** (cần Gemini có tiền). Đã commit ngày 2026-12-02 và 2026-12-04 (xem trạng thái ở đầu tài liệu).
 
 - Code mới ở `Features/SelfStudy/Ai/` (chính sách, cổng, bộ quyết định, đọc dữ liệu, xếp việc, kiểm tra nền, chạy việc), bộ viết và bộ chấm Gemini,
   hàng đợi và tiến trình nền trong `SelfStudyAiWorker.cs`, đăng ký trong `SelfStudyAiRegistration.cs`. Không sửa `AiTextProviderRegistration.cs`.
@@ -216,7 +240,7 @@ Lát 2.1 và 2.2 làm song song với 2.0 được. 2.6 chỉ chạy khi 2.0 đ�
   `--self-study` cũ vẫn qua, số câu lệnh không đổi (tạo buổi 12, trả lời 5, câu cuối 11, gợi ý 9).
   Giao diện: typecheck, lint, build, `test:quality`, `test:i18n` (46), `test:self-study` (thêm bước thông báo và nhãn AI) qua.
 - **Chưa làm:** đo thật (2.0), chạy thật (2.6); chưa chạy toàn bộ `--native`; chưa đo thời gian giữ khóa kho trên DB ở xa.
-- **GĐ4 và D9 (2026-11-30, chưa commit, chưa chạy test, chỉ mới build và typecheck):**
+- **GĐ4 và D9 (2026-11-30; commit `a3e46240` ngày 2026-12-02):**
   - Bộ lọc "Nguồn" của kho tự học có thêm "AI soạn cho tự học" và "Có học sinh báo lỗi" (giá trị `SelfStudyAi`, `Reported`, không phải nguồn lưu trong DB).
   - Thẻ câu hiện "Hệ thống tạo (tự học)" và số báo lỗi đang mở; khung xem câu liệt kê lý do và ghi chú (không có tên học sinh) với nút "Đóng báo lỗi".
     API trả `CreatedByName` rỗng cho câu AI tự học. Đóng báo lỗi có ghi audit; nháp AI bị ẩn vì báo lỗi sẽ được phát lại.
@@ -275,7 +299,7 @@ Lượng gọi ước tính cho 2.0: khoảng 20 request để chạy lại 96 c
 | D2 | Nhà cung cấp AI cho GĐ2 | Gemini sau khi nạp tiền; dùng DeepSeek thì phải đo lại từ đầu |
 | D3 | Công tắc mặc định | Tắt; bật trên môi trường thật là một lần bạn đồng ý riêng |
 | D4 | Loại cả câu gần trùng với kho tự học (kế hoạch gốc chỉ loại gần trùng placement) | Có |
-| D5 | Chỉ soạn PreA1 đến B2 | Có |
+| D5 | Chỉ soạn PreA1 đến B2 | Có (2026-12-08: code soạn cả C1, C2; cần chốt lại) |
 | D6 | Ngưỡng 10 câu chưa gặp; việc tối đa 2 phút; nghỉ 10 phút khi AI lỗi | Có |
 | D7 | Việc nền chạy trong máy chủ nhận yêu cầu, không có máy nào quét bảng | Có |
 | D8 | Cổng AI không đạt sau hai vòng | Dừng, giữ tắt (hoặc chuyển sang D0 = B) |

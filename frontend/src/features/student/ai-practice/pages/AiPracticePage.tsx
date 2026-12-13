@@ -13,10 +13,12 @@ import type { ListeningAnswer } from "../components/listening/listeningProgress"
 import { useAiRoleplaySession } from "../hooks/useAiRoleplaySession";
 import { isFreeChat } from "../data/freeChat";
 import type {
+  AiScenarioPreset,
+  ListeningQuiz,
+  ListeningVideo,
   PracticeCategory,
   StudentAiContextSummary,
   ListeningDictation,
-  ListeningQuiz,
 } from "../types";
 
 /** Written practice has one page of its own. The old addresses of it still work. */
@@ -88,8 +90,6 @@ export default function AiPracticePage() {
     if (contextQuery.data) return contextQuery.data;
     // Neutral stand-in while the real context loads (or if it fails): no invented skills or weaknesses.
     return {
-      effectiveCefrLevel: "A1",
-      effectiveCourseLevel: "Beginner",
       learningGoals: [],
       deviceAvailability: [],
       weakestSkill: null,
@@ -100,6 +100,17 @@ export default function AiPracticePage() {
 
   const handleSelectCategory = (category: PracticeCategory) =>
     setSearchParams(new URLSearchParams({ category }));
+
+  const handleQuickStartScenario = (scenario: AiScenarioPreset) => {
+    setSearchParams(new URLSearchParams({ category: "roleplay" }));
+    void startSession(scenario).catch(() => undefined);
+  };
+
+  const handleQuickOpenVideo = (video: ListeningVideo) => {
+    setSearchParams(
+      new URLSearchParams({ category: "listening", video: video.videoId }),
+    );
+  };
 
   const handleBackToHub = () => {
     clearSession();
@@ -196,7 +207,7 @@ export default function AiPracticePage() {
   }
 
   if (requestedCategory === "skill-drill") {
-    return <Navigate to="/student/self-study" replace />;
+    return <Navigate to="/student/learning" replace />;
   }
 
   return (
@@ -207,6 +218,13 @@ export default function AiPracticePage() {
       isContextError={contextQuery.isError && !contextQuery.isFetching}
       onRetryContext={() => void contextQuery.refetch()}
       onSelectCategory={handleSelectCategory}
+      onOpenFreeChat={() =>
+        setSearchParams(
+          new URLSearchParams({ category: "roleplay", tab: "free" }),
+        )
+      }
+      onQuickStartScenario={handleQuickStartScenario}
+      onQuickOpenVideo={handleQuickOpenVideo}
     />
   );
 }

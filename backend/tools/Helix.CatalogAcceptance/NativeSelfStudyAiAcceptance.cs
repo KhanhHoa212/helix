@@ -22,14 +22,19 @@ using Npgsql;
 /// </summary>
 internal static class NativeSelfStudyAiAcceptance
 {
-    private sealed class Counter { public int Statements { get; set; } }
+    private sealed class Counter
+    {
+        public int Statements { get; set; }
+        public List<string> Texts { get; } = [];
+        public void Reset() { Statements = 0; Texts.Clear(); }
+    }
 
     private sealed class StatementCounter(Counter counter) : DbCommandInterceptor
     {
         public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand c, CommandEventData e, InterceptionResult<DbDataReader> r, CancellationToken ct = default)
-        { counter.Statements++; return ValueTask.FromResult(r); }
+        { counter.Statements++; counter.Texts.Add(c.CommandText); return ValueTask.FromResult(r); }
         public override ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(DbCommand c, CommandEventData e, InterceptionResult<int> r, CancellationToken ct = default)
-        { counter.Statements++; return ValueTask.FromResult(r); }
+        { counter.Statements++; counter.Texts.Add(c.CommandText); return ValueTask.FromResult(r); }
     }
 
     private sealed class SignedIn(long id) : ICurrentUserService
@@ -193,13 +198,21 @@ internal static class NativeSelfStudyAiAcceptance
             Require(Convert.ToString(await Scalar(cn, $"SELECT status || ' ' || (result_manifest_json->>'saved') FROM content_jobs WHERE id={jobId}")) == "Completed 3",
                 "The job was not closed with its result.");
 
+            // One process-wide cache, as the API has: it remembers what each draft's content was when it last read it.
+            var apiCache = new SelfStudyBankCache();
             List<BankQuestion> Servable() => Ask(async db => await SelfStudyAiData.ServableDraftsAsync(db,
-                await SelfStudyAiData.AreaIdsAsync(db, "Grammar", default), default)).GetAwaiter().GetResult();
-            counter.Statements = 0;
+                await SelfStudyAiData.AreaIdsAsync(db, "Grammar", default), default, apiCache)).GetAwaiter().GetResult();
+            static bool ReadsText(string sql) => sql.Contains("explanation_json", StringComparison.Ordinal);
+            counter.Reset();
             var servableNow = Servable();
             Require(servableNow.Count == 3, "The three saved drafts must be servable.");
-            Require(counter.Statements == 2, $"Reading the servable drafts must be one statement (plus the skill areas), it was {counter.Statements - 1}.");
-            Console.WriteLine($"MEASURE: servable drafts read in {counter.Statements - 1} statement");
+            Require(counter.Statements <= 3, $"Reading new drafts must be the list and their content (plus the skill areas), it was {counter.Statements - 1}.");
+            Console.WriteLine($"MEASURE: servable drafts, first read: {counter.Statements - 1} statements");
+            counter.Reset();
+            Require(Servable().Count == 3, "The three drafts must still be servable.");
+            Require(counter.Statements == 2 && !counter.Texts.Any(ReadsText),
+                $"Reading the drafts again with nothing changed must be one statement that reads no question text (plus the skill areas), it was {counter.Statements - 1}{(counter.Texts.Any(ReadsText) ? " and read the text" : "")}.");
+            Console.WriteLine($"MEASURE: servable drafts, next read: {counter.Statements - 1} statement, no question text");
 
             // 4. The next session: every new question at the level (the approved one left and the drafts, mixed), then review. It
             // says more are coming.
@@ -264,6 +277,18 @@ internal static class NativeSelfStudyAiAcceptance
             }), default));
             Require(Servable().Count == 1, "A draft a coordinator edited must stop being served until it is approved.");
 
+            // Only the content the gate passed is served: a changed option stops a draft too, and the same content again lets it back.
+            var lastDraft = VersionOf(drafts[2]);
+            var firstOption = Convert.ToString(await Scalar(cn, $"SELECT content FROM question_version_options WHERE question_version_id={lastDraft} ORDER BY display_order LIMIT 1"))!;
+            await Exec(cn, $"UPDATE question_version_options SET content=content || ' (changed)', updated_at=now() WHERE question_version_id={lastDraft} AND display_order=(SELECT min(display_order) FROM question_version_options WHERE question_version_id={lastDraft})");
+            Require(Servable().Count == 0, "A draft whose option changed must stop being served.");
+            await using (var restore = new NpgsqlCommand($"UPDATE question_version_options SET content=@content, updated_at=now() WHERE question_version_id={lastDraft} AND display_order=(SELECT min(display_order) FROM question_version_options WHERE question_version_id={lastDraft})", cn))
+            {
+                restore.Parameters.AddWithValue("content", firstOption);
+                await restore.ExecuteNonQueryAsync();
+            }
+            Require(Servable().Count == 1, "A draft whose content is again what the gate passed must be served again.");
+
             // The existing approval, with the catalog's own check, releases the last draft as an ordinary approved question.
             var approved = VersionOf(drafts[2]);
             var approvedEntry = await Ask(db => new GetCatalogEntryHandler(db, coordinatorUser).Handle(new(BankType.Practice, $"q-{approved}"), default));
@@ -277,6 +302,33 @@ internal static class NativeSelfStudyAiAcceptance
             Require(Servable().Count == 0, "Approved drafts must leave the draft pool.");
             var usable = await Ask(db => SelfStudyCatalog.UsableSets(db).CountAsync(s => s.Items.Any(i => i.QuestionVersionId == approved || i.QuestionVersionId == edited)));
             Require(usable == 2, "Approved AI questions must be served as approved ones.");
+
+            // The AI decision reads all it needs in one statement, and reads what the database holds.
+            var stateNow = DateTimeOffset.UtcNow;
+            counter.Reset();
+            var state = await Ask(db => SelfStudyAiData.CellStateAsync(db, studentId, "Grammar", "A1", [grammar], 0, stateNow, default));
+            Require(counter.Statements == 1, $"The AI decision must read what it needs in one statement, it was {counter.Statements}.");
+            async Task<object?> At(string sql)
+            {
+                await using var command = new NpgsqlCommand(sql, cn);
+                command.Parameters.AddWithValue("now", stateNow);
+                command.Parameters.AddWithValue("day", SelfStudyAiData.DayStart(stateNow));
+                return await command.ExecuteScalarAsync();
+            }
+            var jobsOf = $"FROM content_jobs WHERE kind='{SelfStudyAiNames.JobKind}'";
+            var draftsInCell = Convert.ToInt32(await At($"""
+                SELECT count(*) FROM question_content_versions q JOIN content_jobs j ON j.id=q.content_job_id AND j.kind='{SelfStudyAiNames.JobKind}'
+                WHERE q.deleted_at IS NULL AND q.review_status='Draft' AND q.sealed_at IS NULL AND q.stimulus_version_id IS NULL
+                  AND q.type='SingleChoice' AND q.skill_area_id={grammar} AND q.target_cefr='A1'
+                """));
+            var jobsToday = Convert.ToInt32(await At($"SELECT count(*) {jobsOf} AND requested_by={studentId} AND created_at >= @day AND status <> 'Failed'"));
+            var cellBusy = Convert.ToBoolean(await At($"SELECT EXISTS(SELECT 1 {jobsOf} AND status IN ('Queued','Processing') AND lease_until > @now AND idempotency_key LIKE 'self-study:Grammar:A1:%')"));
+            var lastFailure = await At($"SELECT max(finished_at) {jobsOf} AND status='Failed' AND error_code IS DISTINCT FROM '{SelfStudyAiNames.LeaseExpired}' AND finished_at IS NOT NULL");
+            Require(jobsToday >= 1 && cellBusy && draftsInCell >= 1, $"The scenario must have jobs today, a busy cell and a draft: {jobsToday}, {cellBusy}, {draftsInCell}.");
+            Require(state.DraftsInCell == draftsInCell && state.StudentJobsToday == jobsToday && state.CellBusy == cellBusy
+                    && state.LastProviderFailureAt?.UtcDateTime == (lastFailure as DateTime?)?.ToUniversalTime(),
+                $"The AI decision read {state}, the database holds drafts {draftsInCell}, jobs today {jobsToday}, busy {cellBusy}, last failure {lastFailure}.");
+            Console.WriteLine($"MEASURE: self-study AI decision read in {counter.Statements} statement");
 
             // 6. A job whose lease ran out is closed, and two requests at once for the same skill and level make one job.
             await Exec(cn, "UPDATE content_jobs SET lease_until=now() - interval '1 minute' WHERE status='Queued'");

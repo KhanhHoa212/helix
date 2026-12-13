@@ -11,8 +11,9 @@ export const vietnamDay = (instant: string) =>
   });
 
 /**
- * The result screen as a station between two steps of today's plan: how far the student is, one button for the next step, and
- * (when something was missed) a way to look at the mistakes first. When the plan is finished it says so instead.
+ * Clean flat Daily Plan station shown in the right rail of the result screen:
+ * crisp step list, one dominant primary button for the next step, and a quiet
+ * shortcut to jump to missed questions when applicable.
  */
 export function PlanStation({
   plan,
@@ -34,20 +35,16 @@ export function PlanStation({
     plan.nextStepIndex === null ? null : plan.steps[plan.nextStepIndex];
 
   return (
-    <div
+    <section
       data-plan-station={next ? "next" : "done"}
-      className={cn(
-        "space-y-3 rounded-2xl border p-4",
-        next
-          ? "border-sky-200/80 bg-sky-50/50"
-          : "border-emerald-200/90 bg-emerald-50/60",
-      )}
+      aria-label={t("selfStudy:plan.label")}
+      className="overflow-hidden rounded-2xl border border-line bg-surface"
     >
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-xs font-bold uppercase tracking-wider text-sky-900">
+      <div className="flex items-center justify-between gap-2 border-b border-line px-4 py-3">
+        <p className="text-xs font-semibold uppercase tracking-wider text-ink-subtle">
           {t("selfStudy:plan.label")}
         </p>
-        <p className="text-xs font-semibold tabular-nums text-ink-muted">
+        <p className="text-xs font-medium tabular-nums text-ink-muted">
           {t("selfStudy:plan.progress", {
             done: plan.doneCount,
             total: plan.steps.length,
@@ -55,74 +52,67 @@ export function PlanStation({
         </p>
       </div>
 
-      <ol
-        aria-label={t("selfStudy:plan.stepsLabel")}
-        className="flex flex-wrap gap-1.5"
-      >
-        {plan.steps.map((step, index) => (
-          <li
-            key={`${step.skill}-${index}`}
-            data-plan-step-done={step.done ? "yes" : "no"}
-            className={cn(
-              "inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-bold",
-              step.done
-                ? "border-emerald-200 bg-white text-emerald-800"
-                : "border-slate-200 bg-white text-ink-muted",
-            )}
-          >
-            {step.done && <Check size={11} strokeWidth={3} aria-hidden />}
-            {t(`selfStudy:skills.${step.skill}`)}
-            <span className="sr-only">
-              {step.done
-                ? t("selfStudy:plan.stepDone")
-                : t("selfStudy:plan.stepTodo")}
-            </span>
-          </li>
-        ))}
-      </ol>
+      <div className="space-y-4 p-4">
+        <ol
+          aria-label={t("selfStudy:plan.stepsLabel")}
+          className="divide-y divide-line rounded-xl border border-line bg-surface-muted/40"
+        >
+          {plan.steps.map((step, index) => {
+            const isNext = index === plan.nextStepIndex;
+            return (
+              <li
+                key={`${step.skill}-${index}`}
+                data-plan-step-done={step.done ? "yes" : "no"}
+                className="flex items-center justify-between gap-2 px-3 py-2 text-xs"
+              >
+                <span className="inline-flex min-w-0 items-center gap-2">
+                  <span
+                    aria-hidden
+                    className={cn(
+                      "grid size-5 shrink-0 place-items-center rounded-full text-[11px] font-bold tabular-nums",
+                      step.done
+                        ? "bg-emerald-500/15 text-emerald-700"
+                        : isNext
+                          ? "bg-brand-600/12 text-brand-600"
+                          : "bg-surface text-ink-subtle",
+                    )}
+                  >
+                    {step.done ? <Check size={11} strokeWidth={3} /> : index + 1}
+                  </span>
+                  <span
+                    className={cn(
+                      "truncate",
+                      step.done
+                        ? "font-medium text-ink-muted line-through"
+                        : isNext
+                          ? "font-bold text-ink"
+                          : "font-medium text-ink-muted",
+                    )}
+                  >
+                    {t(`selfStudy:skills.${step.skill}`)}
+                  </span>
+                </span>
+                <span className="sr-only">
+                  {step.done
+                    ? t("selfStudy:plan.stepDone")
+                    : t("selfStudy:plan.stepTodo")}
+                </span>
+              </li>
+            );
+          })}
+        </ol>
 
-      {next ? (
-        <div className="flex flex-wrap items-center gap-2.5">
-          <Button
-            icon={ArrowRight}
-            isLoading={isStarting}
-            onClick={() => onStartStep(next)}
-          >
-            {t("selfStudy:plan.station.next", {
-              skill: t(`selfStudy:skills.${next.skill}`),
-            })}
-          </Button>
-          {mistakes > 0 && (
+        {next ? (
+          <div className="space-y-2">
             <Button
-              variant="outline"
-              icon={XCircle}
-              disabled={isStarting}
-              onClick={onShowMistakes}
+              icon={ArrowRight}
+              isLoading={isStarting}
+              onClick={() => onStartStep(next)}
+              className="w-full justify-center rounded-xl"
             >
-              {t("selfStudy:plan.station.mistakesFirst", { count: mistakes })}
-            </Button>
-          )}
-        </div>
-      ) : (
-        <div className="space-y-2.5">
-          <div className="flex items-start gap-2.5">
-            <PartyPopper
-              size={20}
-              className="mt-0.5 shrink-0 text-emerald-700"
-              aria-hidden
-            />
-            <div className="space-y-0.5">
-              <h3 className="text-base font-extrabold text-emerald-900">
-                {t("selfStudy:plan.station.allDoneTitle")}
-              </h3>
-              <p className="text-sm text-ink-muted">
-                {t("selfStudy:plan.station.allDoneBody")}
-              </p>
-            </div>
-          </div>
-          <div className="flex flex-wrap items-center gap-2.5">
-            <Button icon={ArrowRight} onClick={onBackToHub}>
-              {t("selfStudy:plan.station.backToHub")}
+              {t("selfStudy:plan.station.next", {
+                skill: t(`selfStudy:skills.${next.skill}`),
+              })}
             </Button>
             {mistakes > 0 && (
               <Button
@@ -130,13 +120,54 @@ export function PlanStation({
                 icon={XCircle}
                 disabled={isStarting}
                 onClick={onShowMistakes}
+                className="w-full justify-center rounded-xl"
               >
                 {t("selfStudy:plan.station.mistakesFirst", { count: mistakes })}
               </Button>
             )}
           </div>
-        </div>
-      )}
-    </div>
+        ) : (
+          <div className="space-y-3">
+            <div className="flex items-start gap-2.5">
+              <PartyPopper
+                size={18}
+                className="mt-0.5 shrink-0 text-emerald-600"
+                aria-hidden
+              />
+              <div className="space-y-0.5">
+                <h3 className="text-sm font-bold text-ink">
+                  {t("selfStudy:plan.station.allDoneTitle")}
+                </h3>
+                <p className="text-xs leading-relaxed text-ink-muted">
+                  {t("selfStudy:plan.station.allDoneBody")}
+                </p>
+              </div>
+            </div>
+            <div className="space-y-2">
+              <Button
+                icon={ArrowRight}
+                onClick={onBackToHub}
+                className="w-full justify-center rounded-xl"
+              >
+                {t("selfStudy:plan.station.backToHub")}
+              </Button>
+              {mistakes > 0 && (
+                <Button
+                  variant="outline"
+                  icon={XCircle}
+                  disabled={isStarting}
+                  onClick={onShowMistakes}
+                  className="w-full justify-center rounded-xl"
+                >
+                  {t("selfStudy:plan.station.mistakesFirst", {
+                    count: mistakes,
+                  })}
+                </Button>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+    </section>
   );
 }

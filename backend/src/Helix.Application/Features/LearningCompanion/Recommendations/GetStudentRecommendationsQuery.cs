@@ -13,10 +13,18 @@ namespace Helix.Application.Features.LearningCompanion.Recommendations;
 
 public sealed record GetStudentRecommendationsQuery : IRequest<StudentRecommendationsDto>;
 
-/// <param name="Kind">Placement, Practice or Warmup.</param>
+/// <param name="Kind">Placement, Practice, Warmup or Review.</param>
 /// <param name="Reason">A code the screen translates (see <see cref="RecommendationReason"/>).</param>
-/// <param name="Target">Where it opens: "placement" or "self-study".</param>
-public sealed record RecommendationDto(string Kind, string Reason, string? Skill, string? DetailTag, int Minutes, string Target);
+/// <param name="Target">Where it opens: "placement", "self-study", or for a review "mistake-review" or "self-study"
+/// (<see cref="ReviewTargets"/>).</param>
+/// <param name="Topic">For a review: the topic and the numbers behind it.</param>
+public sealed record RecommendationDto(string Kind, string Reason, string? Skill, string? DetailTag, int Minutes, string Target,
+    RecommendationTopic? Topic = null)
+{
+    public static RecommendationDto From(Recommendation r) =>
+        new(r.Kind.ToString(), r.Reason.ToString(), r.Skill, r.DetailTag, r.Minutes,
+            r.Topic?.Opens ?? (r.Kind == RecommendationKind.Placement ? "placement" : "self-study"), r.Topic);
+}
 
 /// <param name="Available">The bank has enough approved questions for this skill, or a session of it is still open.</param>
 /// <param name="PracticeLevel">The level the next session of this skill would use.</param>
@@ -79,19 +87,22 @@ public sealed class GetStudentRecommendationsQueryHandler : IRequestHandler<GetS
         var studentId = await CurrentActorResolver.ActiveStudentIdAsync(_context, _currentUser, cancellationToken);
 
         var policy = RecommendationPolicy.Default;
-        var selfStudyPolicy = SelfStudyPolicy.Default;
         var now = new DateTimeOffset(_clock.UtcNow, TimeSpan.Zero);
         var snapshot = await RecommendationInputReader.ReadSnapshotAsync(
             _context, studentId, now, policy, cancellationToken, _bankCache, _retakeCooldown?.RetakeCooldown);
+        return ToDto(snapshot, now, _aiPolicy?.Enabled == true);
+    }
+
+    /// <summary>The response for a planner snapshot: the learning snapshot builds the same one from the same read.</summary>
+    internal static StudentRecommendationsDto ToDto(RecommendationSnapshot snapshot, DateTimeOffset now, bool aiEnabled)
+    {
+        var selfStudyPolicy = SelfStudyPolicy.Default;
         var input = snapshot.Input;
         var ready = snapshot.SessionsReady;
         var sessions = snapshot.Sessions;
         var standings = snapshot.Standings;
 
-        var items = snapshot.Items
-            .Select(r => new RecommendationDto(r.Kind.ToString(), r.Reason.ToString(), r.Skill, r.DetailTag, r.Minutes,
-                r.Kind == RecommendationKind.Placement ? "placement" : "self-study"))
-            .ToList();
+        var items = snapshot.Items.Select(RecommendationDto.From).ToList();
 
         var skills = SelfStudyPolicy.Skills.Select(skill =>
         {
@@ -114,6 +125,6 @@ public sealed class GetStudentRecommendationsQueryHandler : IRequestHandler<GetS
             input.OpenMistakeCount,
             now,
             input.RetakeAvailableAt,
-            _aiPolicy?.Enabled == true);
+            aiEnabled);
     }
 }

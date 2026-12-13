@@ -1,6 +1,7 @@
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
 using Helix.Application.Features.AdaptivePlacement;
+using Helix.Application.Features.LearningCompanion;
 using Helix.Application.Features.QuestionCatalog.DTOs;
 using Helix.Domain.Entities;
 using Helix.Domain.Enums;
@@ -84,7 +85,9 @@ public sealed class GetCatalogSummaryHandler(IApplicationDbContext db,ICurrentUs
                 .Select(q => detailLabelsByQuestion.GetValueOrDefault(q.QuestionId))
                 .Where(label => !string.IsNullOrWhiteSpace(label))
                 .GroupBy(label => label!, StringComparer.Ordinal)
-                .Select(g => new CatalogDetailLabelCountDto(g.Key, g.Count()))
+                // The learning topic of the label (learning-profile plan 6.1): an "other" topic tells the coordinator the topic table does
+                // not know the label yet; null for a skill without topics.
+                .Select(g => new CatalogDetailLabelCountDto(g.Key, g.Count(), LearningTopics.Of(skill.SkillName, g.Key)))
                 .OrderByDescending(x => x.Count)
                 .ThenBy(x => x.Label, StringComparer.OrdinalIgnoreCase)
                 .Take(50)

@@ -50,9 +50,13 @@ public static class SpeakingProgression
                         && e.Finality == nameof(EvidenceFinality.Final) && e.CefrBand != null)
             .Select(e => e.CefrBand!)
             .ToListAsync(cancellationToken);
-        return bands.Select(b => ListeningLevel.Normalize(b)).Where(b => b is not null).Select(b => b!)
-            .OrderByDescending(b => Array.IndexOf(Ladder, b)).FirstOrDefault() ?? Start;
+        return LevelOf(bands);
     }
+
+    /// <summary>The level for the bands the speaking assessments gave: the highest one, or <see cref="Start"/> without any.</summary>
+    public static string LevelOf(IEnumerable<string?> bands) =>
+        bands.Select(b => ListeningLevel.Normalize(b)).Where(b => b is not null).Select(b => b!)
+            .OrderByDescending(b => Array.IndexOf(Ladder, b)).FirstOrDefault() ?? Start;
 
     /// <summary>How hard the call should be at a level, as the prompts state it: the communicative task, the support given and what to expect back.</summary>
     public static string Describe(string? level) => ListeningLevel.Normalize(level) switch

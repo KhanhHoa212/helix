@@ -87,10 +87,16 @@ public sealed class GetStudentRecommendationsQueryHandler : IRequestHandler<GetS
         var studentId = await CurrentActorResolver.ActiveStudentIdAsync(_context, _currentUser, cancellationToken);
 
         var policy = RecommendationPolicy.Default;
-        var selfStudyPolicy = SelfStudyPolicy.Default;
         var now = new DateTimeOffset(_clock.UtcNow, TimeSpan.Zero);
         var snapshot = await RecommendationInputReader.ReadSnapshotAsync(
             _context, studentId, now, policy, cancellationToken, _bankCache, _retakeCooldown?.RetakeCooldown);
+        return ToDto(snapshot, now, _aiPolicy?.Enabled == true);
+    }
+
+    /// <summary>The response for a planner snapshot: the learning snapshot builds the same one from the same read.</summary>
+    internal static StudentRecommendationsDto ToDto(RecommendationSnapshot snapshot, DateTimeOffset now, bool aiEnabled)
+    {
+        var selfStudyPolicy = SelfStudyPolicy.Default;
         var input = snapshot.Input;
         var ready = snapshot.SessionsReady;
         var sessions = snapshot.Sessions;
@@ -119,6 +125,6 @@ public sealed class GetStudentRecommendationsQueryHandler : IRequestHandler<GetS
             input.OpenMistakeCount,
             now,
             input.RetakeAvailableAt,
-            _aiPolicy?.Enabled == true);
+            aiEnabled);
     }
 }

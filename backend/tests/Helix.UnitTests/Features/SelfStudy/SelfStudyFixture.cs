@@ -149,6 +149,41 @@ internal sealed class SelfStudyFixture
     public Helix.Application.Features.LearningCompanion.DailyPlan.DailyPlanHandler DailyPlan =>
         new(Context.Object, CurrentUser(), Clock());
 
+    /// <summary>The learning snapshot the Hub, the overview and the profile read.</summary>
+    public Helix.Application.Features.LearningCompanion.Snapshot.GetLearningSnapshotQueryHandler Snapshot =>
+        new(Context.Object, CurrentUser(), Clock());
+
+    /// <summary>The learning snapshot as the API runs it: its independent reads at once, each on a context handed out by <paramref name="contexts"/>.</summary>
+    public Helix.Application.Features.LearningCompanion.Snapshot.GetLearningSnapshotQueryHandler SnapshotWith(
+        Helix.Application.Features.LearningCompanion.Snapshot.LearningSnapshotContexts contexts) =>
+        new(Context.Object, CurrentUser(), Clock(), contexts: contexts);
+
+    /// <summary>The recommendations endpoint, with the default retake wait.</summary>
+    public Helix.Application.Features.LearningCompanion.Recommendations.GetStudentRecommendationsQueryHandler Recommendations =>
+        new(Context.Object, CurrentUser(), Clock());
+
+    /// <summary>The placement availability endpoint.</summary>
+    public Helix.Application.Features.AdaptivePlacement.GetAdaptivePlacementAvailabilityHandler Availability =>
+        new(Context.Object, CurrentUser());
+
+    /// <summary>
+    /// Makes the placement tables readable: the catalog and completion schemas exist, but no live placement bank is published, so a test
+    /// cannot be started (the result rows still count).
+    /// </summary>
+    public void PlacementTablesExist()
+    {
+        Context.Setup(c => c.HasCatalogAuthoringSchemaAsync(It.IsAny<CancellationToken>())).ReturnsAsync(true);
+        Context.Setup(c => c.HasPlacementCompletionSchemaAsync(It.IsAny<CancellationToken>())).ReturnsAsync(true);
+        Context.Setup(c => c.PlacementBlueprintVersions).Returns(MockDbSetFactory.Create(new List<PlacementBlueprintVersion>()).Object);
+        Context.Setup(c => c.AssessmentDeliveryConfigs).Returns(MockDbSetFactory.Create(new List<AssessmentDeliveryConfig>()).Object);
+        Context.Setup(c => c.Assessments).Returns(MockDbSetFactory.Create(new List<Assessment>()).Object);
+        // A graded test's labelled answers are read for the topics (WeakTopicReader): none here.
+        Context.Setup(c => c.DeliveryBlocks).Returns(MockDbSetFactory.Create(new List<DeliveryBlock>()).Object);
+        Context.Setup(c => c.DeliveryItems).Returns(MockDbSetFactory.Create(new List<DeliveryItem>()).Object);
+        Context.Setup(c => c.DeliveryResponses).Returns(MockDbSetFactory.Create(new List<DeliveryResponse>()).Object);
+        Context.Setup(c => c.ResponseEvaluations).Returns(MockDbSetFactory.Create(new List<ResponseEvaluation>()).Object);
+    }
+
     /// <summary>A start handler with the placement retake wait the API was configured with.</summary>
     public StartSelfStudySessionCommandHandler StartWithRetakeWait(TimeSpan wait) =>
         new(Context.Object, CurrentUser(), Clock(), retakeCooldown: new Helix.Application.Features.AdaptivePlacement.AdaptivePlacementPolicy.RuntimeCooldown(wait));

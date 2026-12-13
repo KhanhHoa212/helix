@@ -112,12 +112,22 @@ public static class RecommendationPlanner
         return items.Take(rules.MaxItems).ToList();
     }
 
-    /// <summary>
-    /// The review of the topic with the highest priority among those that need review. An "other" topic names no point to practise and
-    /// a sound belongs to the spoken Fix it drill, so neither is offered. A topic with open speaking mistakes opens the mistake review;
-    /// one weak only in questions opens a self-study set of its skill, so only when self-study can serve that skill.
-    /// </summary>
+    /// <summary>The review of the topic with the highest priority among those that need review (<see cref="ReviewTopics"/>).</summary>
     private static Recommendation? Review(RecommendationInput input, RecommendationPolicy rules)
+    {
+        foreach (var (skill, topic) in ReviewTopics(input))
+            return new Recommendation(RecommendationKind.Review, RecommendationReason.RecurringMistake, skill, topic.Code,
+                rules.ReviewMinutes) { Topic = topic };
+        return null;
+    }
+
+    /// <summary>
+    /// The topics that need review and can be reviewed, highest priority first: the first is the planner's review, and the learning
+    /// snapshot lists the first few. An "other" topic names no point to practise and a sound belongs to the spoken Fix it drill, so
+    /// neither is listed. A topic with open speaking mistakes opens the mistake review; one weak only in questions opens a self-study
+    /// set of its skill, so only when self-study can serve that skill.
+    /// </summary>
+    public static IEnumerable<(string Skill, RecommendationTopic Topic)> ReviewTopics(RecommendationInput input)
     {
         foreach (var weak in input.WeakTopics
                      .Where(t => t.NeedsReview)
@@ -132,14 +142,9 @@ public static class RecommendationPlanner
             if (opens is null) continue;
 
             DateTimeOffset?[] dates = [weak.Speaking.LastAt, weak.SelfStudy.LastAt, weak.Placement.LastAt, weak.Workout.LastAt];
-            return new Recommendation(RecommendationKind.Review, RecommendationReason.RecurringMistake, topic.Skill, topic.Code,
-                rules.ReviewMinutes)
-            {
-                Topic = new RecommendationTopic(topic.Code, topic.NameEn, topic.NameVi, weak.Speaking.RecentTimes, weak.Answered,
-                    weak.Answered - weak.Correct, dates.Max(), opens),
-            };
+            yield return (topic.Skill, new RecommendationTopic(topic.Code, topic.NameEn, topic.NameVi, weak.Speaking.RecentTimes,
+                weak.Answered, weak.Answered - weak.Correct, dates.Max(), opens));
         }
-        return null;
     }
 
     private static Recommendation Placement(RecommendationReason reason, RecommendationPolicy rules) =>

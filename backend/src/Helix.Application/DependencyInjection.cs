@@ -55,6 +55,14 @@ public static class DependencyInjection
 
         // The approved self-study bank, kept for a minute in this process (see SelfStudyBankCache).
         services.AddSingleton<Features.SelfStudy.SelfStudyBankCache>();
+        // The shared placement setup, kept for a minute in this process (see PlacementLiveSetupCache).
+        services.AddSingleton(_ => new Features.AdaptivePlacement.PlacementLiveSetupCache());
+        // The learning snapshot runs its independent reads at once, each on a context (and connection) of its own scope.
+        services.AddSingleton(provider => new Features.LearningCompanion.Snapshot.LearningSnapshotContexts(() =>
+        {
+            var scope = provider.GetRequiredService<IServiceScopeFactory>().CreateAsyncScope();
+            return (scope.ServiceProvider.GetRequiredService<Contracts.Persistence.IApplicationDbContext>(), scope);
+        }));
         return services;
     }
 }

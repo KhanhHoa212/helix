@@ -36,4 +36,22 @@ public class PlacementOverviewQueryShapeTests
         Assert.Contains("OFFSET", pageSql, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("count", aggregateSql, StringComparison.OrdinalIgnoreCase);
     }
+
+    [Fact]
+    public void CefrCountsAndFilter_TranslateToSql()
+    {
+        using var db = new ApplicationDbContext(new DbContextOptionsBuilder<ApplicationDbContext>()
+            .UseNpgsql("Host=localhost;Database=metadata_only;Username=unused;Password=unused").Options);
+        var scope = GetPlacementOverviewQueryHandler.BuildRowsQuery(db, new GetPlacementOverviewQuery(), resultSchema: true);
+
+        // The same grouping the handler runs for the level distribution.
+        var countsSql = scope.Where(row => row.HasResult && row.EstimatedCefr != null)
+            .GroupBy(row => row.EstimatedCefr!)
+            .Select(group => new { Level = group.Key, Count = group.Count() }).ToQueryString();
+        var filteredSql = GetPlacementOverviewQueryHandler.ApplyListFilters(scope, new GetPlacementOverviewQuery(Cefr: "B1"))
+            .Take(20).ToQueryString();
+
+        Assert.Contains("GROUP BY", countsSql, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("B1", filteredSql, StringComparison.OrdinalIgnoreCase);
+    }
 }

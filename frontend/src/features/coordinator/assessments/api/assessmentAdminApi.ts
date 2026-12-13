@@ -202,6 +202,7 @@ export const assessmentAdminApi = {
     status?: PlacementProgressStatus;
     hasResult?: boolean;
     programId?: number;
+    cefr?: string;
     pageNumber?: number;
     pageSize?: number;
   }) => {

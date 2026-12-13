@@ -177,8 +177,9 @@ public class AssessmentsController : BaseApiController
         [FromQuery] int pageNumber = 1,
         [FromQuery] int pageSize = 20,
         [FromQuery] bool? hasResult = null,
+        [FromQuery] string? cefr = null,
         CancellationToken cancellationToken = default) =>
-        Ok(await _mediator.Send(new GetPlacementOverviewQuery(search, status, pageNumber, pageSize, programId, hasResult), cancellationToken));
+        Ok(await _mediator.Send(new GetPlacementOverviewQuery(search, status, pageNumber, pageSize, programId, hasResult, cefr), cancellationToken));
 }
 
 public record AssessmentStatusRequest(DateTimeOffset ExpectedUpdatedAt);

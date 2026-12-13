@@ -281,6 +281,11 @@ export interface DailyPlan {
   completed: boolean;
   /** The first step not done, or null when all are (or there are none). */
   nextStepIndex: number | null;
+  /**
+   * The skills really finished today (a completed speaking call, a listening quiz, a self-study set), whether or not the plan has a
+   * step for them. Missing from an older server.
+   */
+  practicedToday?: string[] | null;
 }
 
 /** A new question from another level (filling a session whose level ran out): practice, not scored. */

@@ -1,4 +1,4 @@
-import { memo, useEffect, useState } from "react";
+import { Fragment, memo, useEffect, useState } from "react";
 import {
   ArrowRight,
   BookOpen,
@@ -39,6 +39,8 @@ export interface DailyQuestStop {
   /** Optional direct action (e.g. 1-tap self-study start straight from the map). */
   onActivate?: () => void;
   zone: "warmup" | "practice" | "reward";
+  /** An extra after today's route: shown and ticked like the others, but not counted in the progress and never the next stop. */
+  bonus?: boolean;
 }
 
 export interface QuestPlacementBanner {
@@ -61,6 +63,8 @@ const ICONS: Record<DailyQuestIcon, LucideIcon> = {
 const CURVE_OFFSETS = [-48, 52, -56, 54, -44, 16];
 const ROW_H = 112;
 const ACTIVE_EXTRA_TOP = 26;
+/** The gap that holds the "Practise more" label between today's route and the extras. */
+const EXTRAS_GAP = 44;
 
 const BUBBLES = [
   { left: "10%", size: 8, dur: 9.2, delay: -1.4 },
@@ -334,7 +338,7 @@ export const DailyOceanQuestMap = memo(function DailyOceanQuestMap({
   placementBanner?: QuestPlacementBanner | null;
   onNavigate: (to: string) => void;
 }) {
-  const { t } = useTranslation("studentHome");
+  const { t } = useTranslation(["studentHome", "selfStudy"]);
   const [jumpTick, setJumpTick] = useState(0);
   const [cheerIdx, setCheerIdx] = useState<number | null>(null);
 
@@ -344,12 +348,16 @@ export const DailyOceanQuestMap = memo(function DailyOceanQuestMap({
     return () => window.clearTimeout(timer);
   }, [cheerIdx, jumpTick]);
 
-  const doneCount = stops.filter((s) => s.done).length;
-  const totalCount = stops.length;
+  // Today's route comes first and is what the progress counts; the extras after it never become the next stop.
+  const routeStops = stops.filter((s) => !s.bonus);
+  const doneCount = routeStops.filter((s) => s.done).length;
+  const totalCount = routeStops.length;
   const pct = totalCount ? Math.round((doneCount / totalCount) * 100) : 0;
-  const nextIndex = stops.findIndex((s) => !s.done);
+  const nextIndex = stops.findIndex((s) => !s.bonus && !s.done);
   const activeStop = nextIndex >= 0 ? stops[nextIndex] : null;
   const allDone = nextIndex === -1 && totalCount > 0;
+  const firstExtra = stops.findIndex((s) => s.bonus);
+  const lastRouteIndex = firstExtra >= 0 ? firstExtra - 1 : stops.length - 1;
 
   const dolphinSpecies = dolphin?.species ?? "bottlenose";
   const dolphinEquip = dolphin?.equipment ?? DEFAULT_EQUIPMENT;
@@ -367,25 +375,28 @@ export const DailyOceanQuestMap = memo(function DailyOceanQuestMap({
   const points = stops.map((stop, idx) => {
     const isCurrent = idx === nextIndex;
     const extraBefore =
-      nextIndex >= 0 && idx >= nextIndex ? ACTIVE_EXTRA_TOP : 0;
+      (nextIndex >= 0 && idx >= nextIndex ? ACTIVE_EXTRA_TOP : 0) +
+      (firstExtra >= 0 && idx >= firstExtra ? EXTRAS_GAP : 0);
     const cy = idx * ROW_H + extraBefore + ROW_H / 2;
     const offset = CURVE_OFFSETS[idx % CURVE_OFFSETS.length];
     return {
       stop,
       idx,
       isCurrent,
-      isLast: idx === stops.length - 1,
+      isLast: idx === lastRouteIndex,
       offset,
       cx: svgHalfW + offset,
       cy,
     };
   });
   const totalTrailH =
-    stops.length * ROW_H + (nextIndex >= 0 ? ACTIVE_EXTRA_TOP : 0);
+    stops.length * ROW_H +
+    (nextIndex >= 0 ? ACTIVE_EXTRA_TOP : 0) +
+    (firstExtra >= 0 ? EXTRAS_GAP : 0);
 
   // Anchor the student's real dolphin cleanly beside the active mission (24px clear gap on the opposite side of the label — ZERO flicker & ZERO overlap!)
   const dolphinAnchorIdx =
-    nextIndex >= 0 ? nextIndex : Math.max(0, points.length - 1);
+    nextIndex >= 0 ? nextIndex : Math.max(0, lastRouteIndex);
   const dolphinAnchor = points[dolphinAnchorIdx] ?? points[0];
   const dolphinOnRight = dolphinAnchor ? dolphinAnchor.offset > 0 : false;
   const dolphinLeftPx = dolphinAnchor
@@ -612,7 +623,8 @@ export const DailyOceanQuestMap = memo(function DailyOceanQuestMap({
                 const nextPt = points[idx + 1];
                 const midY = (pt.cy + nextPt.cy) / 2;
                 const d = `M ${pt.cx} ${pt.cy} C ${pt.cx} ${midY}, ${nextPt.cx} ${midY}, ${nextPt.cx} ${nextPt.cy}`;
-                const lit = pt.stop.done;
+                // The route lights up as it is done; the way to and between the extras stays a faint current.
+                const lit = pt.stop.done && !nextPt.stop.bonus;
                 return (
                   <g key={pt.stop.id}>
                     {lit && (
@@ -686,7 +698,7 @@ export const DailyOceanQuestMap = memo(function DailyOceanQuestMap({
             </div>
           )}
 
-          {/* 6 Tactile 3D Pearl Stepping Stones — open & free to tap in any order, with the next recommended stop highlighted */}
+          {/* Tactile 3D Pearl Stepping Stones — today's route, then the extras; open & free to tap in any order, with the next stop of the route highlighted */}
           <ol className="relative z-10 m-0 flex list-none flex-col items-center p-0">
             {points.map((pt) => {
               const { stop, idx, isCurrent, isLast, offset } = pt;
@@ -697,113 +709,132 @@ export const DailyOceanQuestMap = memo(function DailyOceanQuestMap({
               const onActivate = () => activateStop(stop);
 
               return (
-                <li
-                  key={stop.id}
-                  data-quest-stop={stop.id}
-                  data-quest-state={
-                    isDone ? "done" : isCurrent ? "current" : "open"
-                  }
-                  className="relative flex w-full items-center justify-center"
-                  style={{
-                    height: `${ROW_H}px`,
-                    marginTop: isCurrent ? `${ACTIVE_EXTRA_TOP}px` : undefined,
-                  }}
-                >
-                  <div
-                    className="relative flex items-center justify-center"
-                    style={{ transform: `translate3d(${offset}px, 0, 0)` }}
+                <Fragment key={stop.id}>
+                  {idx === firstExtra && (
+                    <li
+                      data-quest-extras
+                      className="relative z-10 flex w-full items-center justify-center"
+                      style={{ height: `${EXTRAS_GAP}px` }}
+                    >
+                      <span className="rounded-full border border-line bg-surface/95 px-3 py-1 text-[11px] font-extrabold uppercase tracking-wide text-ink-muted shadow-2xs">
+                        {t("selfStudy:plan.practiseMore")}
+                      </span>
+                    </li>
+                  )}
+                  <li
+                    data-quest-stop={stop.id}
+                    data-quest-extra={stop.bonus ? "" : undefined}
+                    data-quest-state={
+                      isDone ? "done" : isCurrent ? "current" : "open"
+                    }
+                    className="relative flex w-full items-center justify-center"
+                    style={{
+                      height: `${ROW_H}px`,
+                      marginTop: isCurrent
+                        ? `${ACTIVE_EXTRA_TOP}px`
+                        : undefined,
+                    }}
                   >
-                    {/* Floating bouncing "DO NOW!" pill directly above the current stone */}
-                    {isCurrent && (
-                      <span className="quest-pill-bob quest-pointer-pill pointer-events-none absolute bottom-full mb-3 whitespace-nowrap rounded-xl px-3 py-1 text-[11px] font-extrabold uppercase tracking-wide">
-                        {t("dailyQuest.doNow")}
-                      </span>
-                    )}
-
-                    {/* Tactile 3D Pearl Stepping Stone */}
-                    <button
-                      type="button"
-                      onClick={onActivate}
-                      aria-current={isCurrent ? "step" : undefined}
-                      aria-label={`${idx + 1}. ${stop.title} · ${isDone ? t("dailyQuest.stepDone") : stop.hint}`}
-                      className={cn(
-                        "group relative grid cursor-pointer place-items-center rounded-full transition-transform duration-150 hover:-translate-y-1 hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2",
-                        isCurrent
-                          ? "quest-node-current size-[76px]"
-                          : isDone
-                            ? "quest-node-done size-16"
-                            : "quest-node-open size-16",
-                      )}
+                    <div
+                      className="relative flex items-center justify-center"
+                      style={{ transform: `translate3d(${offset}px, 0, 0)` }}
                     >
+                      {/* Floating bouncing "DO NOW!" pill directly above the current stone */}
                       {isCurrent && (
-                        <span
-                          aria-hidden="true"
-                          className="quest-ring-pulse pointer-events-none absolute inset-0 rounded-full border-[3px] border-amber-400"
-                        />
+                        <span className="quest-pill-bob quest-pointer-pill pointer-events-none absolute bottom-full mb-3 whitespace-nowrap rounded-xl px-3 py-1 text-[11px] font-extrabold uppercase tracking-wide">
+                          {t("dailyQuest.doNow")}
+                        </span>
                       )}
-                      {isDone ? (
-                        <>
-                          <Check size={28} strokeWidth={3} aria-hidden="true" />
-                          <span
-                            aria-hidden="true"
-                            className="absolute -right-1 -top-1 grid size-6 place-items-center rounded-full bg-amber-400 text-white shadow-sm"
-                          >
-                            <Star size={12} className="fill-current" />
-                          </span>
-                        </>
-                      ) : (
-                        <>
-                          <Icon
-                            size={isCurrent ? 31 : 25}
-                            strokeWidth={2.3}
-                            aria-hidden="true"
-                          />
-                          {isLast && !isCurrent && (
-                            <span
-                              aria-hidden="true"
-                              className="absolute -right-1 -top-1 grid size-6 place-items-center rounded-full border border-line bg-surface text-amber-600 shadow-2xs"
-                            >
-                              <Trophy size={11} />
-                            </span>
-                          )}
-                        </>
-                      )}
-                    </button>
 
-                    {/* Crisp 2-line floating station tag beside the stone */}
-                    <button
-                      type="button"
-                      onClick={onActivate}
-                      className={cn(
-                        "absolute top-1/2 -translate-y-1/2 cursor-pointer whitespace-nowrap rounded-2xl border px-3.5 py-2 text-left transition-all duration-150 hover:-translate-y-[54%]",
-                        isCurrent
-                          ? "border-amber-400 bg-surface shadow-sm"
-                          : isDone
-                            ? "border-emerald-500/35 bg-surface shadow-xs hover:border-emerald-500"
-                            : "border-line bg-surface/95 shadow-2xs hover:border-brand-300",
-                        labelOnLeft
-                          ? "right-[calc(100%+14px)]"
-                          : "left-[calc(100%+14px)]",
-                      )}
-                    >
-                      <span className="flex items-center gap-1.5 text-[13px] font-extrabold leading-tight text-ink">
-                        {stop.title}
-                      </span>
-                      <span
+                      {/* Tactile 3D Pearl Stepping Stone */}
+                      <button
+                        type="button"
+                        onClick={onActivate}
+                        aria-current={isCurrent ? "step" : undefined}
+                        aria-label={`${stop.bonus ? "" : `${idx + 1}. `}${stop.title} · ${isDone ? t("dailyQuest.stepDone") : stop.hint}`}
                         className={cn(
-                          "mt-0.5 block text-[11px] font-semibold",
+                          "group relative grid cursor-pointer place-items-center rounded-full transition-transform duration-150 hover:-translate-y-1 hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2",
                           isCurrent
-                            ? "text-amber-600"
+                            ? "quest-node-current size-[76px]"
                             : isDone
-                              ? "text-emerald-600"
-                              : "text-ink-muted",
+                              ? "quest-node-done size-16"
+                              : "quest-node-open size-16",
                         )}
                       >
-                        {isDone ? `✓ ${t("dailyQuest.stepDone")}` : stop.hint}
-                      </span>
-                    </button>
-                  </div>
-                </li>
+                        {isCurrent && (
+                          <span
+                            aria-hidden="true"
+                            className="quest-ring-pulse pointer-events-none absolute inset-0 rounded-full border-[3px] border-amber-400"
+                          />
+                        )}
+                        {isDone ? (
+                          <>
+                            <Check
+                              size={28}
+                              strokeWidth={3}
+                              aria-hidden="true"
+                            />
+                            <span
+                              aria-hidden="true"
+                              className="absolute -right-1 -top-1 grid size-6 place-items-center rounded-full bg-amber-400 text-white shadow-sm"
+                            >
+                              <Star size={12} className="fill-current" />
+                            </span>
+                          </>
+                        ) : (
+                          <>
+                            <Icon
+                              size={isCurrent ? 31 : 25}
+                              strokeWidth={2.3}
+                              aria-hidden="true"
+                            />
+                            {isLast && !isCurrent && (
+                              <span
+                                aria-hidden="true"
+                                className="absolute -right-1 -top-1 grid size-6 place-items-center rounded-full border border-line bg-surface text-amber-600 shadow-2xs"
+                              >
+                                <Trophy size={11} />
+                              </span>
+                            )}
+                          </>
+                        )}
+                      </button>
+
+                      {/* Crisp 2-line floating station tag beside the stone */}
+                      <button
+                        type="button"
+                        onClick={onActivate}
+                        className={cn(
+                          "absolute top-1/2 -translate-y-1/2 cursor-pointer whitespace-nowrap rounded-2xl border px-3.5 py-2 text-left transition-all duration-150 hover:-translate-y-[54%]",
+                          isCurrent
+                            ? "border-amber-400 bg-surface shadow-sm"
+                            : isDone
+                              ? "border-emerald-500/35 bg-surface shadow-xs hover:border-emerald-500"
+                              : "border-line bg-surface/95 shadow-2xs hover:border-brand-300",
+                          labelOnLeft
+                            ? "right-[calc(100%+14px)]"
+                            : "left-[calc(100%+14px)]",
+                        )}
+                      >
+                        <span className="flex items-center gap-1.5 text-[13px] font-extrabold leading-tight text-ink">
+                          {stop.title}
+                        </span>
+                        <span
+                          className={cn(
+                            "mt-0.5 block text-[11px] font-semibold",
+                            isCurrent
+                              ? "text-amber-600"
+                              : isDone
+                                ? "text-emerald-600"
+                                : "text-ink-muted",
+                          )}
+                        >
+                          {isDone ? `✓ ${t("dailyQuest.stepDone")}` : stop.hint}
+                        </span>
+                      </button>
+                    </div>
+                  </li>
+                </Fragment>
               );
             })}
           </ol>

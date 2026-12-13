@@ -34,6 +34,9 @@ public sealed record DailyPlanStepDto(string Kind, string Skill, string? DetailT
 /// <param name="Ready">False while the server cannot keep a plan (no tables yet, or no self-study sessions): the screen shows none.</param>
 /// <param name="PlanDate">The Vietnam calendar day.</param>
 /// <param name="NextStepIndex">The first step not done yet, or null when every step is done (or there are none).</param>
+/// <param name="PracticedToday">The skills the student really finished something in today (a completed speaking call, a listening
+/// quiz, a self-study set that answered enough to count for the plan), in the companion's order, whether or not the plan has a step for them:
+/// the overview marks its speaking and listening stops from it. Null when the plan is not ready.</param>
 public sealed record DailyPlanDto(
     bool Ready,
     DateOnly PlanDate,
@@ -41,7 +44,8 @@ public sealed record DailyPlanDto(
     IReadOnlyList<DailyPlanStepDto> Steps,
     int DoneCount,
     bool Completed,
-    int? NextStepIndex)
+    int? NextStepIndex,
+    IReadOnlyList<string>? PracticedToday = null)
 {
     public static DailyPlanDto NotReady(DateOnly day, int goal) => new(false, day, goal, [], 0, false, null);
 }
@@ -171,13 +175,13 @@ public static class DailyPlanner
     /// skill that is in the plan twice needs two sets. A review step that opens the mistake review is paid only by a mistake review that
     /// asked about its topic (the review's topic row), not by one about other topics; a review step that opens self-study is paid by a
     /// set of its skill. A mistake review pays no other step.
+    /// Then a practice or warm-up step still open is paid by a set of another self-study skill that no step needed: the Hub lets the student swap
+    /// the written step for another skill, and a student may open self-study on their own. A review step is about its topic and is never
+    /// paid that way, and a speaking call or a listening quiz never pays a written step.
     /// </summary>
     public static bool[] Done(IReadOnlyList<DailyPlanStep> steps, IReadOnlyList<FinishedSet> finished, SelfStudyPolicy? policy = null)
     {
-        var minimum = (policy ?? SelfStudyPolicy.Default).MinScoredAnswers;
-        var unused = finished
-            .Where(set => set.QuestionCount > 0 && set.Answered >= Math.Min(minimum, set.QuestionCount))
-            .ToList();
+        var unused = finished.Where(set => Counts(set, policy)).ToList();
         var done = new bool[steps.Count];
         for (var i = 0; i < steps.Count; i++)
         {
@@ -189,8 +193,20 @@ public static class DailyPlanner
             unused.RemoveAt(at);
             done[i] = true;
         }
+        for (var i = 0; i < steps.Count; i++)
+        {
+            if (done[i] || steps[i].Kind == nameof(RecommendationKind.Review) || !SelfStudyPolicy.Skills.Contains(steps[i].Skill)) continue;
+            var at = unused.FindIndex(set => !set.IsReview && SelfStudyPolicy.Skills.Contains(set.Skill));
+            if (at < 0) break;
+            unused.RemoveAt(at);
+            done[i] = true;
+        }
         return done;
     }
+
+    /// <summary>A finished set answered enough to count: all its questions, or the minimum when it was ended early.</summary>
+    private static bool Counts(FinishedSet set, SelfStudyPolicy? policy) =>
+        set.QuestionCount > 0 && set.Answered >= Math.Min((policy ?? SelfStudyPolicy.Default).MinScoredAnswers, set.QuestionCount);
 
     public static string Serialize(IReadOnlyList<DailyPlanStep> steps) => JsonSerializer.Serialize(steps, Json);
 
@@ -225,6 +241,7 @@ public static class DailyPlanner
         }).ToList();
         var doneCount = done.Count(d => d);
         int? next = Array.IndexOf(done, false) is var index and >= 0 ? index : null;
-        return new DailyPlanDto(true, day, goalMinutes, dtoSteps, doneCount, steps.Count > 0 && doneCount == steps.Count, next);
+        var practiced = CompanionSkills.All.Where(skill => finished.Any(f => !f.IsReview && f.Skill == skill && Counts(f, null))).ToArray();
+        return new DailyPlanDto(true, day, goalMinutes, dtoSteps, doneCount, steps.Count > 0 && doneCount == steps.Count, next, practiced);
     }
 }

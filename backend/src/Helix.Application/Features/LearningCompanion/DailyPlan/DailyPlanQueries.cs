@@ -147,7 +147,9 @@ internal static class DailyPlanReader
                 .Concat(selfStudySets)
             : selfStudySets;
 
-        if (steps!.Any(s => s.Skill == CompanionSkills.Speaking) && db.AiPracticeSessions is not null)
+        // Speaking and listening are read even when the goal leaves them out of the plan (same statement, no extra round trip): the
+        // overview still shows them, and "practised today" must mean a finished call or quiz, not any activity of the day.
+        if (db.AiPracticeSessions is not null)
         {
             finishedQuery = finishedQuery.Concat(
                 db.AiPracticeSessions.AsNoTracking()
@@ -155,7 +157,7 @@ internal static class DailyPlanReader
                     .Select(_ => new { Skill = CompanionSkills.Speaking, Topic = (string?)null, Answered = 1, QuestionCount = 1, IsReview = false }));
         }
 
-        if (steps!.Any(s => s.Skill == CompanionSkills.Listening) && db.ListeningQuizAttempts is not null)
+        if (db.ListeningQuizAttempts is not null)
         {
             finishedQuery = finishedQuery.Concat(
                 db.ListeningQuizAttempts.AsNoTracking()

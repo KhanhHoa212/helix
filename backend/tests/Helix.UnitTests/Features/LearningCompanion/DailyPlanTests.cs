@@ -167,6 +167,31 @@ public class DailyPlanTests
 
     private static FinishedSet Reviewed(string skill, string topic) => new(skill, 1, 1, IsReview: true, Topic: topic);
 
+    // The Hub lets a student swap the written step for another skill, and a student may open self-study on their own: a practice step
+    // is about practising, so a set of another skill pays it once no step of that skill needs the set. A review step is about its
+    // topic and is paid only as before; a speaking call or a listening quiz never pays a written step.
+    [Fact]
+    public void Done_ASetOfAnotherSkill_PaysAPracticeStepLeftOpen_ButNeverAReviewOrBeforeItsOwnSkill()
+    {
+        var steps = DailyPlanner.Build([Practice("Reading")], AllSkills, [], 15);
+
+        Assert.Equal([true, false, false], DailyPlanner.Done(steps, [new FinishedSet("Grammar", 5, 5)]));
+        Assert.Equal([false, false, false], DailyPlanner.Done(steps, [new FinishedSet("Grammar", 2, 5)]));
+        Assert.Equal([false, true, true], DailyPlanner.Done(steps, [new FinishedSet("Speaking", 1, 1), new FinishedSet("Listening", 1, 1)]));
+
+        DailyPlanStep[] two = [new("Practice", "Reading", null, "WeakestSkill"), new("Practice", "Grammar", null, "KeepSharp")];
+        Assert.Equal([false, true], DailyPlanner.Done(two, [new FinishedSet("Grammar", 5, 5)]));
+        Assert.Equal([true, true], DailyPlanner.Done(two, [new FinishedSet("Vocabulary", 5, 5), new FinishedSet("Grammar", 5, 5)]));
+        Assert.Equal([true], DailyPlanner.Done([new DailyPlanStep("Warmup", "Grammar", null, "NewStudent")], [new FinishedSet("Reading", 5, 5)]));
+
+        DailyPlanStep[] reviews =
+        [
+            new("Review", "Grammar", "grammar.past", "RecurringMistake", ReviewTargets.SelfStudy),
+            new("Review", "Grammar", "grammar.past", "RecurringMistake", ReviewTargets.MistakeReview),
+        ];
+        Assert.Equal([false, false], DailyPlanner.Done(reviews, [new FinishedSet("Reading", 5, 5)]));
+    }
+
     [Fact]
     public void Done_ASetThatIsShorterThanThreeQuestionsCountsWhenAllAreAnswered() =>
         Assert.Equal([true], DailyPlanner.Done([new DailyPlanStep("Practice", "Reading", null, "KeepSharp")], [new FinishedSet("Reading", 1, 1)]));
@@ -301,6 +326,38 @@ public class DailyPlanTests
         Assert.True(afterToday.Steps[1].Done);
         Assert.True(afterToday.Steps[2].Done);
         Assert.Equal(0, afterToday.NextStepIndex);
+    }
+
+    // The overview shows speaking and listening even on a goal that leaves them out of the plan. It asks the plan what the student
+    // really finished today, never whether the student did anything at all today (a vocabulary game used to tick speaking).
+    [Fact]
+    public async Task Get_AShortGoal_StillSaysWhichSkillsWereReallyPractisedToday()
+    {
+        var world = World();
+        world.Plans.Add(new DailyStudyPlan
+        {
+            Id = 1, StudentId = SelfStudyFixture.StudentId, PlanDate = new DateOnly(2026, 11, 20), GoalMinutes = 5, StepsJson = "[]",
+        });
+        world.AddSpeakingSession(status: "Active", daysAgo: 0);
+        world.AddSpeakingSession(status: "Completed", daysAgo: 1);
+        world.AddListeningAttempt(totalQuestions: 4, daysAgo: 1);
+
+        var before = await world.DailyPlan.Handle(new GetDailyPlanQuery(), CancellationToken.None);
+
+        Assert.DoesNotContain(before.Steps, s => s.Skill is "Speaking" or "Listening");
+        Assert.Empty(before.PracticedToday!);
+
+        world.AddSpeakingSession(status: "Completed", daysAgo: 0);
+        world.AddListeningAttempt(totalQuestions: 4, daysAgo: 0);
+        world.AddSession("Vocabulary", SelfStudyStatuses.Completed, answers: [true, true, false, true, true]);
+        // Ended after one answer: too short to count for the plan, so not "practised" either.
+        world.AddSession("Reading", SelfStudyStatuses.Completed, answers: [true, null, null, null, null]);
+
+        var after = await world.DailyPlan.Handle(new GetDailyPlanQuery(), CancellationToken.None);
+
+        Assert.Equal(["Speaking", "Vocabulary", "Listening"], after.PracticedToday);
+        Assert.Single(after.Steps);
+        Assert.Equal(1, after.DoneCount);
     }
 
     [Fact]

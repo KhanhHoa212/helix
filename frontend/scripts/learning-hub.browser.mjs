@@ -4,6 +4,10 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createServer } from "vite";
 import { chromium } from "playwright-core";
+import {
+  LEARNING_SNAPSHOT_PATH,
+  replyLearningSnapshot,
+} from "./learning-snapshot-mock.mjs";
 
 // The Student learning hub must say what it really knows. While the student's data is loading, or failed to load,
 // it must not show a suggestion, a level or "not tested yet" that nobody measured.
@@ -172,6 +176,12 @@ let selfStudyReady = false; // the server can keep self-study sessions: the hub 
 let dailyPlanMode = "none"; // none (an older server) | open | half | done
 let placementFirst = false; // the planner's first step is a placement test
 let planReview = false; // today's written step reviews a topic said wrong again and again
+let reviewTopics = null; // the snapshot's topics that need review; null: the ones the recommendations name
+let practicedToday = null; // the skills the plan says were really finished today; null: an older server
+let activeEveryDay = false; // the snapshot says the student studied on every day of this week, today included
+let pondOwner = false; // the student has adopted a dolphin, so the overview opens past the pond's adoption gate
+let planDoneSteps = null; // the plan steps done, by index and in any order; null: as the plan mode says
+let vocabularyPracticeLevel = "A1"; // the level the next Vocabulary set is at
 let planGoal = 15;
 const goalChanges = []; // minutes the student chose
 const selfStudyStarts = []; // bodies of the sets the hub started
@@ -234,14 +244,19 @@ const dailyPlanBody = () => {
       : dailyPlanMode === "half"
         ? Math.min(1, slice.length)
         : 0;
+  const isDone = (index) =>
+    planDoneSteps ? planDoneSteps.includes(index) : index < done;
+  const doneCount = slice.filter((_, index) => isDone(index)).length;
+  const next = slice.findIndex((_, index) => !isDone(index));
   return {
     ready: true,
     planDate: "2026-12-04",
     goalMinutes: planGoal,
-    steps: slice.map((step, index) => ({ ...step, done: index < done })),
-    doneCount: done,
-    completed: done === slice.length,
-    nextStepIndex: done === slice.length ? null : done,
+    steps: slice.map((step, index) => ({ ...step, done: isDone(index) })),
+    doneCount,
+    completed: doneCount === slice.length,
+    nextStepIndex: next < 0 ? null : next,
+    ...(practicedToday ? { practicedToday } : {}),
   };
 };
 const selfStudySession = {
@@ -297,10 +312,17 @@ try {
   await context.addInitScript(() =>
     localStorage.setItem("helix.ui.language.v1", "en"),
   );
-  await context.route("**/*", async (route) => {
+  await context.route("**/*", async function handle(route) {
     const url = new URL(route.request().url());
     if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/hubs/")) {
       requests.push(url.pathname);
+      if (url.pathname === LEARNING_SNAPSHOT_PATH)
+        return replyLearningSnapshot(route, handle, requests, {
+          ...(reviewTopics ? { reviewTopics } : {}),
+          ...(activeEveryDay
+            ? { weeklyActiveDays: [0, 1, 2, 3, 4, 5, 6] }
+            : {}),
+        });
       if (url.pathname.startsWith("/hubs/")) {
         return reply(route, { message: "Realtime disabled" }, 503);
       }
@@ -533,7 +555,7 @@ try {
             {
               skill: "Vocabulary",
               available: true,
-              practiceLevel: "A1",
+              practiceLevel: vocabularyPracticeLevel,
               measuredLevel: "A2",
               levelProgress: {
                 level: "A1",
@@ -602,6 +624,39 @@ try {
           skills: [],
           openMistakeCount: 1,
           generatedAt: "2026-11-27T00:00:00Z",
+        });
+      // The overview: a student whose learning profile is filled in, with no classes, lessons or homework, so its map of today's
+      // stops is what it shows.
+      if (url.pathname === "/api/learningprofiles/me")
+        return reply(route, { isCompleted: true });
+      if (pondOwner && url.pathname === "/api/student/pond")
+        return reply(route, {
+          dolphin: { id: 1 },
+          items: [],
+          recentEntries: [],
+          claimedRewards: [],
+          species: [],
+          totalDolphins: 1,
+          decorSlots: 0,
+        });
+      if (pondOwner && url.pathname === "/api/student/pond/check-in")
+        return reply(route, {
+          newLoginCoins: 0,
+          creditedCoins: 0,
+          pendingCoins: 0,
+          coinBalance: 20,
+        });
+      if (
+        ["/api/classes", "/api/sessions", "/api/assignments"].includes(
+          url.pathname,
+        )
+      )
+        return reply(route, {
+          items: [],
+          pageNumber: 1,
+          pageSize: 100,
+          totalCount: 0,
+          totalPages: 0,
         });
       return reply(route, {}, 404);
     }
@@ -1271,6 +1326,8 @@ try {
     )
     .waitFor();
   assert.equal(await plan.getByText("grammar.past").count(), 0);
+  // Only a review of the topic finishes the step, so the card offers no other skill in its place.
+  assert.equal(await plan.locator("[data-hub-swap-step]").count(), 0);
   const callsBeforeTopic = workoutCalls.length;
   await plan.getByRole("button", { name: reviewTitle, exact: true }).click();
   await atAddress("/student/self-study?review=1&topic=grammar.past");
@@ -1289,6 +1346,328 @@ try {
     window.hubTest.router.navigate("/student/learning"),
   );
   await waitState("ready");
+
+  // "Fix your mistakes" lists the topics that need review, most important first, by name and with the numbers behind them. A
+  // topic with speaking mistakes opens the mistake review with that topic first; one weak only in questions starts a self-study
+  // set of it. No topic, no box.
+  const selfStudyReadyBefore = selfStudyReady;
+  selfStudyReady = true;
+  dailyPlanMode = "open";
+  reviewTopics = [
+    {
+      skill: "Grammar",
+      code: "grammar.past",
+      nameEn: "Past tenses",
+      nameVi: "Thì quá khứ",
+      speakingTimes: 3,
+      answered: 4,
+      wrong: 3,
+      lastAt: "2026-12-12T08:00:00Z",
+      opens: "mistake-review",
+    },
+    {
+      skill: "Vocabulary",
+      code: "vocab.collocations",
+      nameEn: "Collocations",
+      nameVi: "Kết hợp từ",
+      speakingTimes: 0,
+      answered: 5,
+      wrong: 3,
+      lastAt: "2026-12-11T08:00:00Z",
+      opens: "self-study",
+    },
+  ];
+  await load("measured");
+  await waitState("ready");
+  const fixBox = page.locator("[data-hub-review-topics]");
+  await fixBox
+    .getByRole("heading", {
+      name: await tr("studentHome:hub.fixMistakesTitle"),
+      exact: true,
+    })
+    .waitFor();
+  await fixBox
+    .getByText(await tr("studentHome:hub.fixMistakesSubtitle"), {
+      exact: true,
+    })
+    .waitFor();
+  assert.deepEqual(
+    await fixBox
+      .locator("[data-hub-review-topic]")
+      .evaluateAll((rows) =>
+        rows.map((row) => row.getAttribute("data-hub-review-topic")),
+      ),
+    ["grammar.past", "vocab.collocations"],
+  );
+  const pastRow = fixBox.locator('[data-hub-review-topic="grammar.past"]');
+  await pastRow.getByText("Past tenses", { exact: true }).waitFor();
+  await pastRow
+    .getByText(
+      `${await tr("selfStudy:reviewCounts.speaking", { count: 3 })} · ${await tr(
+        "selfStudy:reviewCounts.quiz",
+        { wrong: 3, answered: 4 },
+      )}.`,
+      { exact: true },
+    )
+    .waitFor();
+  assert.equal(await fixBox.getByText("grammar.past").count(), 0);
+  assert.equal(await fixBox.getByText("vocab.collocations").count(), 0);
+  // The page keeps a single filled button: the rows are quiet.
+  assert.equal(
+    await fixBox.locator('[class*="bg-[var(--hub-brand)]"]').count(),
+    0,
+  );
+  await page.evaluate(() => window.hubTest.changeLanguage("vi"));
+  await fixBox
+    .getByRole("heading", {
+      name: await tr("studentHome:hub.fixMistakesTitle"),
+      exact: true,
+    })
+    .waitFor();
+  await pastRow.getByText("Thì quá khứ", { exact: true }).waitFor();
+  for (const theme of ["light", "paper", "dusk", "lagoon"]) {
+    await page.evaluate((t) => {
+      document.documentElement.setAttribute("data-theme", t);
+    }, theme);
+    await page.waitForTimeout(100);
+    await fixBox.screenshot({
+      path: path.join(output, `fix-mistakes-${theme}-vi.png`),
+    });
+  }
+  await page.evaluate(() => {
+    document.documentElement.setAttribute("data-theme", "light");
+  });
+  await page.setViewportSize({ width: 390, height: 900 });
+  await noSideOverflow("fix your mistakes on mobile");
+  await fixBox.screenshot({
+    path: path.join(output, "fix-mistakes-mobile-vi.png"),
+  });
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.evaluate(() => window.hubTest.changeLanguage("en"));
+  await pastRow.getByText("Past tenses", { exact: true }).waitFor();
+  await pastRow.click();
+  await atAddress("/student/self-study?review=1&topic=grammar.past");
+  await page.evaluate(() =>
+    window.hubTest.router.navigate("/student/learning"),
+  );
+  await waitState("ready");
+  const startsBeforeTopic = selfStudyStarts.length;
+  await fixBox.locator('[data-hub-review-topic="vocab.collocations"]').click();
+  for (let i = 0; i < 50 && selfStudyStarts.length === startsBeforeTopic; i++)
+    await page.waitForTimeout(100);
+  assert.deepEqual(selfStudyStarts.at(-1), {
+    skill: "Vocabulary",
+    detailLabel: "vocab.collocations",
+    reason: "RecurringMistake",
+    questionCount: 15,
+  });
+  reviewTopics = [];
+  await page.evaluate(() =>
+    window.hubTest.router.navigate("/student/learning"),
+  );
+  await load("measured");
+  await waitState("ready");
+  assert.equal(await page.locator("[data-hub-review-topics]").count(), 0);
+  reviewTopics = null;
+  selfStudyReady = selfStudyReadyBefore;
+  note(
+    '"Fix your mistakes" lists the topics to review by name with their numbers, opens the mistake review or a self-study set of the topic, and is left out with no topic',
+  );
+
+  // The overview's map follows today's plan: its route is the plan's steps in the plan's order, counted "x of y" as on the Hub, and
+  // Word Quest, games and the pond (with speaking or listening when the goal leaves them out) follow as extras that never count.
+  // Every stop is ticked only by its own activity today.
+  const overviewBefore = { goal: planGoal, ready: selfStudyReady };
+  const questMap = page.locator("[data-daily-quest-map]");
+  const openOverview = async () => {
+    pondOwner = false;
+    await load("measured");
+    await waitState("ready");
+    pondOwner = true;
+    await page.evaluate(() => window.hubTest.router.navigate("/student"));
+    await questMap.locator("[data-quest-stop]").first().waitFor();
+  };
+  const stopIds = (selector) =>
+    questMap
+      .locator(selector)
+      .evaluateAll((nodes) =>
+        nodes.map((node) => node.getAttribute("data-quest-stop")),
+      );
+  const route = () => stopIds("[data-quest-stop]:not([data-quest-extra])");
+  const extras = () => stopIds("[data-quest-stop][data-quest-extra]");
+  const stopState = (id) =>
+    questMap
+      .locator(`[data-quest-stop="${id}"]`)
+      .getAttribute("data-quest-state");
+  const progress = async (done, total) =>
+    questMap
+      .getByText(
+        await tr("studentHome:dailyQuest.progressCount", { done, total }),
+        { exact: true },
+      )
+      .waitFor();
+
+  // A five-minute goal: one step is the whole route; speaking is an extra, and studying every day does not tick it.
+  selfStudyReady = true;
+  dailyPlanMode = "open";
+  planGoal = 5;
+  activeEveryDay = true;
+  practicedToday = [];
+  vocabularyPracticeLevel = "A2";
+  await openOverview();
+  assert.deepEqual(await route(), ["self-study"]);
+  assert.deepEqual(await extras(), [
+    "speaking",
+    "listening",
+    "vocab",
+    "games",
+    "pond",
+  ]);
+  assert.equal(
+    (await questMap.locator("[data-quest-extras]").innerText()).trim(),
+    (await tr("selfStudy:plan.practiseMore")).toUpperCase(),
+  );
+  await progress(0, 1);
+  assert.equal(await stopState("self-study"), "current");
+  assert.equal(await stopState("speaking"), "open");
+  assert.equal(
+    await questMap
+      .locator('[data-quest-extra][data-quest-state="current"]')
+      .count(),
+    0,
+  );
+  // The stop names the level its next set is at (A2), not the placement level (A1).
+  const writtenTitle = await tr("studentHome:dailyQuest.skillVocabulary", {
+    level: "A2",
+  });
+  await questMap
+    .getByRole("button", {
+      name: await tr("studentHome:dailyQuest.startNext", {
+        step: writtenTitle,
+      }),
+      exact: true,
+    })
+    .waitFor();
+  for (const theme of ["light", "paper", "dusk", "lagoon"]) {
+    await page.evaluate((t) => {
+      document.documentElement.setAttribute("data-theme", t);
+    }, theme);
+    await page.waitForTimeout(100);
+    await questMap.screenshot({
+      path: path.join(output, `overview-route-${theme}.png`),
+    });
+  }
+  await page.evaluate(() => {
+    document.documentElement.setAttribute("data-theme", "light");
+  });
+  await page.setViewportSize({ width: 390, height: 900 });
+  await page.waitForTimeout(150);
+  assert.ok(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth + 1,
+    ),
+    "the overview's route fits a phone",
+  );
+  await questMap.screenshot({
+    path: path.join(output, "overview-route-mobile.png"),
+  });
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  // The route's stop starts today's step: its skill and its knowledge point.
+  const startsBefore = selfStudyStarts.length;
+  await questMap
+    .locator('[data-quest-stop="self-study"] button')
+    .first()
+    .click();
+  for (let i = 0; i < 50 && selfStudyStarts.length === startsBefore; i++)
+    await page.waitForTimeout(100);
+  assert.equal(selfStudyStarts.at(-1)?.skill, "Vocabulary");
+  assert.equal(selfStudyStarts.at(-1)?.detailLabel, "articles");
+  // A speaking call finished today ticks the speaking extra, and the route still counts only its own step.
+  practicedToday = ["Speaking"];
+  await openOverview();
+  assert.equal(await stopState("speaking"), "done");
+  await progress(0, 1);
+  note(
+    "the overview's route is today's plan (0/1 for five minutes), the extras follow under Practise more, and speaking is ticked only by a call finished today",
+  );
+
+  // Steps done out of order: a speaking call before the written step ticks the speaking stop, and the written step stays next.
+  planGoal = 15;
+  practicedToday = ["Speaking"];
+  planDoneSteps = [1];
+  await openOverview();
+  assert.deepEqual(await route(), ["self-study", "speaking", "listening"]);
+  assert.deepEqual(await extras(), ["vocab", "games", "pond"]);
+  await progress(1, 3);
+  assert.equal(await stopState("speaking"), "done");
+  assert.equal(await stopState("self-study"), "current");
+  assert.equal(await stopState("listening"), "open");
+  planDoneSteps = [1, 2];
+  await openOverview();
+  await progress(2, 3);
+  assert.equal(await stopState("self-study"), "current");
+  note(
+    "steps done out of order are ticked where they are, and the first step left open stays the next one",
+  );
+
+  // Every step done: the route says so, no stop is "do now", and the extras stay open to tap.
+  planDoneSteps = null;
+  dailyPlanMode = "done";
+  await openOverview();
+  await progress(3, 3);
+  await questMap
+    .getByText(await tr("studentHome:dailyQuest.allDone"), { exact: true })
+    .waitFor();
+  assert.equal(
+    await questMap.locator('[data-quest-state="current"]').count(),
+    0,
+  );
+  assert.equal(await stopState("vocab"), "open");
+
+  // A review of a topic said wrong in calls: the stop is called a review, names the topic, and opens that topic's review.
+  dailyPlanMode = "open";
+  planGoal = 5;
+  planReview = true;
+  await openOverview();
+  await questMap
+    .getByText(await tr("selfStudy:reviewMistakes"), { exact: true })
+    .waitFor();
+  await questMap
+    .getByText(
+      `Past tenses · ${await tr("studentHome:dailyQuest.skillMinutes", { count: 5 })}`,
+      { exact: true },
+    )
+    .waitFor();
+  assert.equal(await questMap.getByText("grammar.past").count(), 0);
+  await questMap
+    .locator('[data-quest-stop="self-study"] button')
+    .first()
+    .click();
+  await atAddress("/student/self-study?review=1&topic=grammar.past");
+  planReview = false;
+
+  // No plan (a server that cannot keep one): the usual six stops, all counted, with no extras.
+  dailyPlanMode = "none";
+  practicedToday = null;
+  await openOverview();
+  assert.deepEqual(await route(), [
+    "vocab",
+    "self-study",
+    "speaking",
+    "listening",
+    "games",
+    "pond",
+  ]);
+  assert.equal(await questMap.locator("[data-quest-extras]").count(), 0);
+  await progress(0, 6);
+  activeEveryDay = false;
+  pondOwner = false;
+  vocabularyPracticeLevel = "A1";
+  planGoal = overviewBefore.goal;
+  selfStudyReady = overviewBefore.ready;
+  note(
+    "a review step names its topic and opens it; with every step done the route says so; without a plan the six stops all count",
+  );
 
   // A placement test comes before the plan, and a server without the plan shows the usual next step.
   dailyPlanMode = "open";

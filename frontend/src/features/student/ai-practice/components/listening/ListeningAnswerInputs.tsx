@@ -63,7 +63,7 @@ function GapSentence({
   );
 }
 
-/** The quiet check button under a typed or ordered answer, with why it is not ready yet. */
+/** The check button under a typed or ordered answer. It waits for a changed answer on a second try. */
 function CheckRow({
   ready,
   repeated,
@@ -81,11 +81,9 @@ function CheckRow({
       <Button icon={Check} disabled={!ready || repeated} onClick={onCheck}>
         Check
       </Button>
-      <p className="text-[13px] text-ink-muted">
-        {repeated
-          ? "That is what you tried before. Listen again and change it."
-          : hint}
-      </p>
+      {hint && !repeated && (
+        <p className="text-[13px] tabular-nums text-ink-muted">{hint}</p>
+      )}
     </div>
   );
 }
@@ -276,16 +274,7 @@ export function GapFillAnswer({
         />
       </div>
       {!revealed && (
-        <CheckRow
-          ready={ready}
-          repeated={repeated}
-          onCheck={check}
-          hint={
-            count > 1
-              ? "Fill every gap, then check."
-              : "Type the word, then press Enter or Check."
-          }
-        />
+        <CheckRow ready={ready} repeated={repeated} onCheck={check} />
       )}
     </div>
   );
@@ -345,12 +334,7 @@ export function DictationAnswer({
         />
       </label>
       {!revealed && (
-        <CheckRow
-          ready={ready}
-          repeated={repeated}
-          onCheck={check}
-          hint="Press Enter or Check. Capitals, commas and small typos do not count."
-        />
+        <CheckRow ready={ready} repeated={repeated} onCheck={check} />
       )}
       {revealed && (
         <div className="space-y-1.5 rounded-2xl bg-surface-muted px-4 py-3">
@@ -453,9 +437,6 @@ export function OrderAnswer({
 
   return (
     <div className="space-y-4">
-      <p className="text-[15px] text-ink-muted">
-        Tap them in the order you heard them: first, then second, then third.
-      </p>
       <div className="grid gap-2.5" role="group" aria-label="Statements">
         {items.map((item, i) => {
           const place = picked.indexOf(i);

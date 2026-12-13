@@ -35,6 +35,7 @@ import {
   Clock,
   FileUp,
   Layers,
+  LayoutGrid,
   List,
   Loader2,
   Plus,
@@ -42,10 +43,16 @@ import {
   Search,
   Settings2,
   ShieldCheck,
+  SlidersHorizontal,
   Trash2,
   X,
 } from "lucide-react";
 import { Button } from "@/components/ui";
+import { WorkspacePageHeader } from "@/components/common/WorkspacePageHeader";
+import {
+  SectionPillTabs,
+  type SectionPillItem,
+} from "@/components/common/SectionPillTabs";
 import { CoordinatorSelectDropdown } from "@/features/coordinator/components/CoordinatorSelectDropdown";
 import { cn } from "@/shared/utils/cn";
 import ConfirmDialog from "@/components/common/ConfirmDialog";
@@ -53,6 +60,7 @@ import ActionMenu, {
   type ActionMenuItem,
 } from "@/components/common/ActionMenu";
 import { CatalogEntryRow } from "../components/CatalogEntryRow";
+import { CatalogBankOverview } from "../components/CatalogBankOverview";
 import { CatalogEntryPreview } from "../components/CatalogEntryPreview";
 import {
   CATALOG_REVIEW_STATES,
@@ -438,6 +446,7 @@ export function QuestionBankWorkspacePage() {
       : true,
   );
   const [bankSwitcherOpen, setBankSwitcherOpen] = useState(false);
+  const [moreFiltersOpen, setMoreFiltersOpen] = useState(false);
   const bankSwitcherRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!bankSwitcherOpen) return;
@@ -458,9 +467,30 @@ export function QuestionBankWorkspacePage() {
       window.removeEventListener("keydown", onKeyDown);
     };
   }, [bankSwitcherOpen]);
+  // Land on the skill overview, not a long question list. A link that already
+  // names a list (skill, search, filter) or a return from the editor opens the
+  // list directly. Preview mode is the fixture bank, which starts on the list.
   const [workspaceTab, setWorkspaceTab] = useState<
-    "questions" | "coverage" | "settings"
-  >("questions");
+    "overview" | "questions" | "coverage" | "settings"
+  >(() => {
+    const listParams = [
+      "view",
+      "skill",
+      "q",
+      "cefr",
+      "status",
+      "origin",
+      "format",
+      "sort",
+    ];
+    const opensList =
+      listParams.some((key) => searchParams.has(key)) ||
+      Boolean(
+        (location.state as { catalogView?: unknown } | null)?.catalogView,
+      ) ||
+      preview;
+    return opensList ? "questions" : "overview";
+  });
   const activeTab =
     workspaceTab === "settings" && (bankType !== "Placement" || preview)
       ? "questions"
@@ -1142,22 +1172,34 @@ export function QuestionBankWorkspacePage() {
       : "assessments:catalog.bankPlacementTitle",
   );
 
-  const workspaceTabs: Array<{
-    key: "questions" | "coverage" | "settings";
-    label: string;
-    icon: React.ElementType;
-    badge?: number;
-  }> = [
+  // Less-used filters stay folded until needed; an active one keeps them shown.
+  const moreFiltersCount =
+    (formatFilter !== "all" ? 1 : 0) +
+    (originFilter !== "All" ? 1 : 0) +
+    (sortFilter !== "recent" ? 1 : 0);
+  const showMoreFilters = moreFiltersOpen || moreFiltersCount > 0;
+
+  const workspaceTabs: SectionPillItem<
+    "overview" | "questions" | "coverage" | "settings"
+  >[] = [
+    {
+      key: "overview",
+      label: t("assessments:catalog.tabs.overview"),
+      icon: LayoutGrid,
+      tone: "sky",
+    },
     {
       key: "questions",
       label: t("assessments:catalog.tabs.questions"),
       icon: List,
-      badge: totalCount,
+      tone: "brand",
+      count: entriesQuery.isPending ? null : totalCount,
     },
     {
       key: "coverage",
       label: t("assessments:catalog.tabs.coverage"),
       icon: BarChart3,
+      tone: "emerald",
     },
     ...(bankType === "Placement" && !preview
       ? [
@@ -1165,6 +1207,7 @@ export function QuestionBankWorkspacePage() {
             key: "settings" as const,
             label: t("assessments:catalog.tabs.deliverySettings"),
             icon: Settings2,
+            tone: "slate" as const,
           },
         ]
       : []),
@@ -1172,358 +1215,289 @@ export function QuestionBankWorkspacePage() {
 
   return (
     <CatalogLookupContext.Provider value={lookups}>
-      {/* Cloned floating-card shell matching Mentor TeachingWorkspacePage */}
       <div className="flex h-full min-h-0 w-full flex-col overflow-y-auto bg-transparent px-4 sm:px-6 lg:px-[clamp(22px,3.2vw,52px)]">
-        {/* ─── 1. Unified Page Header aligned to AppShell margins ─── */}
-        <header className="relative z-30 mx-auto w-full max-w-[1480px] shrink-0 pb-3 pt-5">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            {/* Left: Breadcrumb + Bank Switcher Title + Inline Stat */}
-            <div className="min-w-0">
-              <div className="mb-1 flex min-w-0 items-center gap-1.5 text-xs text-ink-muted">
-                <button
-                  type="button"
-                  onClick={() => {
-                    handleSelectTaxonomyView(
-                      { mode: "all", skillCode: null },
-                      "All",
-                    );
-                    setWorkspaceTab("questions");
-                  }}
-                  className="shrink-0 hover:text-brand-700"
-                >
-                  {t("assessments:catalog.title")}
-                </button>
-                <span aria-hidden="true">/</span>
-                <span className="truncate">{activeScopeLabel}</span>
-              </div>
-
-              <div
-                className="relative flex min-w-0 flex-wrap items-center gap-2.5"
-                ref={bankSwitcherRef}
-              >
-                <h1 className="m-0 min-w-0 break-words text-2xl font-bold leading-tight tracking-tight text-ink">
-                  {bankTitle}
-                </h1>
+        {/* ─── 1. Page header: one title, one count, actions on the right (Classes page pattern) ─── */}
+        <div className="relative z-30 mx-auto w-full max-w-[1480px] shrink-0 pb-4 pt-5">
+          <WorkspacePageHeader
+            title={
+              // The title itself switches banks, so the control never wraps away from it.
+              <span className="relative inline-block" ref={bankSwitcherRef}>
                 <button
                   type="button"
                   onClick={() => setBankSwitcherOpen((prev) => !prev)}
-                  aria-label={t("assessments:catalog.bankSwitchLabel")}
+                  aria-haspopup="menu"
                   aria-expanded={bankSwitcherOpen}
-                  className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg text-ink-muted transition-colors hover:bg-surface hover:text-ink"
+                  title={t("assessments:catalog.bankSwitchLabel")}
+                  className="group inline-flex items-center gap-1.5 rounded-lg text-left transition-colors hover:text-brand-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600"
                 >
-                  <ChevronsUpDown className="size-4" />
+                  <span>{bankTitle}</span>
+                  <ChevronsUpDown
+                    className="size-4 shrink-0 text-ink-muted transition-colors group-hover:text-brand-700"
+                    aria-hidden="true"
+                  />
                 </button>
-
                 {bankSwitcherOpen && (
                   <div
                     role="menu"
-                    className="absolute left-0 top-full z-50 mt-1.5 w-80 max-w-[calc(100vw-32px)] rounded-xl border border-line bg-surface p-2 shadow-xl ring-1 ring-slate-900/5"
+                    className="absolute left-0 top-full z-50 mt-1.5 w-72 max-w-[calc(100vw-32px)] rounded-xl border border-line bg-surface p-1.5 shadow-xl"
                   >
-                    <div className="flex items-center justify-between px-2 py-1 text-xs font-semibold text-ink-muted">
-                      <span>{t("assessments:catalog.title")}</span>
-                      <span className="text-brand-700">
-                        {t("assessments:catalog.switchBank")}
-                      </span>
-                    </div>
-                    <div className="space-y-1 p-0.5">
-                      {(["Placement", "Practice"] as const).map((tabBank) => {
-                        const isSelected = bankType === tabBank;
-                        const count =
-                          tabBank === "Placement"
-                            ? placementApproved
-                            : practiceApproved;
-                        return (
-                          <button
-                            key={tabBank}
-                            type="button"
-                            role="menuitemradio"
-                            aria-checked={isSelected}
-                            onClick={() => {
-                              handleSwitchBank(tabBank);
-                              setBankSwitcherOpen(false);
-                            }}
-                            className={cn(
-                              "flex w-full items-center justify-between gap-2 rounded-xl border p-2.5 text-left text-sm transition-colors",
-                              isSelected
-                                ? "border-brand-200/80 bg-brand-50/90 font-semibold text-brand-950"
-                                : "border-transparent text-ink-muted hover:bg-slate-50 hover:text-ink",
-                            )}
-                          >
-                            <span className="truncate">
-                              {t(
-                                tabBank === "Placement"
-                                  ? "assessments:catalog.bankPlacementTitle"
-                                  : "assessments:catalog.bankPracticeTitle",
-                              )}
-                            </span>
-                            <span className="flex shrink-0 items-center gap-1.5">
-                              <span className="rounded border border-line/60 bg-slate-50 px-1.5 py-0.5 text-xs font-medium tabular-nums text-ink-muted">
-                                {count}
-                              </span>
-                              {isSelected && (
-                                <Check className="size-3.5 text-brand-700" />
-                              )}
-                            </span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                )}
-
-                <span className="hidden items-center gap-1.5 text-xs tabular-nums text-ink-muted sm:inline-flex">
-                  <CheckCircle2 className="size-3.5 text-emerald-600" />
-                  {t("assessments:catalog.navCount", {
-                    approved: taxonomy.approvedCount,
-                    total: taxonomy.totalItems,
-                  })}
-                </span>
-              </div>
-            </div>
-
-            {/* Right: Standalone Results Link (Placement) + Refresh */}
-            <div className="flex min-w-0 max-w-full items-center gap-1.5">
-              {bankType === "Placement" && (
-                <Link
-                  to="/coordinator/assessments/results"
-                  className="inline-flex min-h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border border-line bg-white px-3 text-xs font-medium text-ink shadow-2xs transition-colors hover:border-brand-300 hover:bg-brand-50/40 hover:text-brand-800"
-                >
-                  <ClipboardCheck className="size-4 shrink-0 text-emerald-600" />
-                  <span>{t("assessments:catalog.viewCompetencyResults")}</span>
-                </Link>
-              )}
-
-              <button
-                type="button"
-                onClick={() => void refreshCatalogQueries()}
-                aria-label={t("common:actions.refresh")}
-                title={t("common:actions.refresh")}
-                className="inline-flex size-9 shrink-0 items-center justify-center rounded-xl border border-line bg-surface text-ink-muted transition-colors hover:border-brand-300 hover:text-brand-700"
-              >
-                <RotateCcw
-                  className={cn(
-                    "size-4",
-                    entriesQuery.isFetching && "animate-spin",
-                  )}
-                />
-              </button>
-            </div>
-          </div>
-        </header>
-
-        {/* ─── 2. Collapsed Left Panel Re-Open Bar ─── */}
-        {!panelOpen && activeTab !== "settings" && (
-          <div className="mx-auto mb-3 w-full max-w-[1480px]">
-            <Button
-              variant="secondary"
-              size="sm"
-              className="w-full justify-between bg-surface min-[900px]:w-auto"
-              onClick={() => setPanelOpen(true)}
-            >
-              <span className="inline-flex items-center gap-2">
-                <Layers className="size-4 shrink-0 text-brand-600" />
-                {activeScopeLabel}
-              </span>
-              <span className="inline-flex items-center gap-1.5 font-normal text-ink-muted">
-                {t("assessments:catalog.showPanel")}
-                <ChevronDown className="size-4" />
-              </span>
-            </Button>
-          </div>
-        )}
-
-        {/* ─── 3. 2-Column Floating Rounded-2xl Cards aligned to AppShell margins ─── */}
-        <div className="mx-auto mb-6 flex w-full max-w-[1480px] min-w-0 flex-1 flex-col items-start gap-4 min-[900px]:flex-row">
-          {/* Left Sticky Floating Card */}
-          {panelOpen && activeTab !== "settings" && (
-            <div className="flex w-full shrink-0 flex-col self-start rounded-2xl border border-line bg-surface min-[900px]:sticky min-[900px]:top-3 min-[900px]:max-h-[calc(100dvh-76px)] min-[900px]:w-64 min-[900px]:overflow-hidden min-[1200px]:w-[272px]">
-              <div className="flex shrink-0 items-center justify-between gap-2 px-4 pb-2 pt-3">
-                <h2 className="text-sm font-semibold text-ink">
-                  {t("assessments:catalog.navTitle")}
-                </h2>
-                <button
-                  type="button"
-                  onClick={() => setPanelOpen(false)}
-                  aria-label={t("assessments:catalog.hidePanel")}
-                  title={t("assessments:catalog.hidePanel")}
-                  className="inline-flex size-7 items-center justify-center rounded-lg text-ink-muted transition-colors hover:bg-brand-50 hover:text-brand-700"
-                >
-                  <ChevronLeft className="size-4" />
-                </button>
-              </div>
-
-              {/* Overall Progress Gauge */}
-              <div className="shrink-0 px-4 pb-2.5">
-                <div className="mb-1 flex justify-between gap-2 text-[10px] tabular-nums text-ink-muted">
-                  <span>
-                    {taxonomy.approvedCount} / {taxonomy.totalItems}
-                  </span>
-                  <span>{approvalPercent}%</span>
-                </div>
-                <div
-                  role="progressbar"
-                  aria-valuemin={0}
-                  aria-valuemax={100}
-                  aria-valuenow={approvalPercent}
-                  className="h-1 overflow-hidden rounded-full bg-slate-100"
-                >
-                  <div
-                    className="h-full rounded-full bg-brand-500 transition-all duration-300"
-                    style={{ width: `${approvalPercent}%` }}
-                  />
-                </div>
-              </div>
-
-              {/* Taxonomy List */}
-              <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-3">
-                <CatalogTaxonomySidebar
-                  embedded
-                  taxonomy={taxonomy}
-                  selection={selection}
-                  activeCefr={cefrFilter}
-                  onSelect={(nextSel, nextCefr) => {
-                    handleSelectTaxonomyView(nextSel, nextCefr);
-                    setWorkspaceTab("questions");
-                    if (
-                      typeof window !== "undefined" &&
-                      !window.matchMedia("(min-width: 900px)").matches
-                    ) {
-                      setPanelOpen(false);
-                    }
-                  }}
-                />
-              </div>
-            </div>
-          )}
-
-          {/* Right Floating Main Card */}
-          <div className="flex w-full min-w-0 flex-1 flex-col overflow-clip rounded-2xl border border-line bg-surface">
-            {/* Card Top Bar */}
-            <div className="shrink-0 bg-surface px-4 pt-4 sm:px-5">
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                <div className="flex min-w-0 flex-1 items-start gap-3">
-                  {/* Square Soft-Blue Context Badge */}
-                  <div
-                    aria-hidden="true"
-                    className="flex h-12 w-12 shrink-0 flex-col items-center justify-center rounded-xl bg-brand-50 text-brand-800"
-                  >
-                    {activeTab === "settings" ? (
-                      <Settings2 className="size-5 text-brand-700" />
-                    ) : (
-                      <>
-                        <strong className="text-lg font-semibold leading-6 tabular-nums">
-                          {entriesQuery.isPending ? "…" : totalCount}
-                        </strong>
-                        <span className="text-[10px] font-medium leading-3">
-                          {t("assessments:catalog.unitQuestion")}
-                        </span>
-                      </>
-                    )}
-                  </div>
-
-                  <div className="min-w-0 flex-1">
-                    <div className="mb-0.5 flex flex-wrap items-center gap-2">
-                      <span className="text-xs font-medium text-ink-muted">
-                        {bankTitle}
-                      </span>
-                      {activeTab !== "settings" && cefrFilter !== "All" && (
+                    {(["Placement", "Practice"] as const).map((tabBank) => {
+                      const isSelected = bankType === tabBank;
+                      const count =
+                        tabBank === "Placement"
+                          ? placementApproved
+                          : practiceApproved;
+                      return (
                         <button
+                          key={tabBank}
                           type="button"
-                          data-active-cefr-filter={cefrFilter}
-                          onClick={() => setCefrFilter("All")}
-                          aria-label={t(
-                            "assessments:catalog.filters.clearCefr",
-                            { level: cefrFilter },
+                          role="menuitemradio"
+                          aria-checked={isSelected}
+                          onClick={() => {
+                            handleSwitchBank(tabBank);
+                            setBankSwitcherOpen(false);
+                          }}
+                          className={cn(
+                            "flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-sm transition-colors",
+                            isSelected
+                              ? "bg-brand-50 font-semibold text-brand-900"
+                              : "text-ink-muted hover:bg-surface-hover hover:text-ink",
                           )}
-                          className="inline-flex items-center gap-1 rounded-full border border-brand-200 bg-brand-50 px-2 py-0.5 text-[11px] font-semibold text-brand-800 hover:bg-brand-100"
                         >
-                          <span>{cefrFilter}</span>
-                          <X className="size-3" />
-                        </button>
-                      )}
-                    </div>
-                    <h2 className="break-words text-lg font-semibold text-ink">
-                      {activeTab === "settings"
-                        ? t("assessments:catalog.tabs.deliverySettings")
-                        : activeScopeLabel}
-                    </h2>
-                    {activeTab === "settings" ? (
-                      <p className="mt-1 text-xs leading-5 text-ink-muted">
-                        {t("assessments:catalog.bankPlacementSubtitle")}
-                      </p>
-                    ) : (
-                      <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs tabular-nums text-ink-muted">
-                        <span className="inline-flex items-center gap-1">
-                          <CheckCircle2 className="size-3.5 text-emerald-500" />
-                          {scopeApprovedCount}{" "}
-                          {t("assessments:catalog.filterApproved")}
-                        </span>
-                        {activeSkillBranch && scopeStimulusSetCount > 0 && (
-                          <span className="inline-flex items-center gap-1">
-                            <Layers className="size-3.5 text-brand-500" />
+                          <span className="truncate">
                             {t(
-                              "assessments:catalog.coverageBanner.stimulusSetsCount",
-                              { count: scopeStimulusSetCount },
+                              tabBank === "Placement"
+                                ? "assessments:catalog.bankPlacementTitle"
+                                : "assessments:catalog.bankPracticeTitle",
                             )}
                           </span>
-                        )}
-                        {(scopeDraftCount > 0 || !activeSkillBranch) && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              if (activeSkillBranch) {
-                                setStatusFilter("Draft");
-                              } else {
-                                handleSelectTaxonomyView(
-                                  { mode: "needsReview", skillCode: null },
-                                  "All",
-                                );
-                              }
-                              setWorkspaceTab("questions");
-                            }}
-                            className="inline-flex items-center gap-1 transition-colors hover:text-brand-700"
-                          >
-                            <Clock className="size-3.5 text-amber-500" />
-                            {scopeDraftCount}{" "}
-                            {t("assessments:catalog.viewNeedsReview")}
-                          </button>
-                        )}
-                      </div>
+                          <span className="flex shrink-0 items-center gap-1.5 text-xs tabular-nums text-ink-muted">
+                            {count}
+                            {isSelected && (
+                              <Check className="size-3.5 text-brand-700" />
+                            )}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </span>
+            }
+            count={taxonomy.totalItems}
+            subtitle={
+              <span className="inline-flex flex-wrap items-center gap-x-3 gap-y-1 tabular-nums">
+                <span className="inline-flex items-center gap-1">
+                  <CheckCircle2
+                    className="size-3.5 text-emerald-600"
+                    aria-hidden="true"
+                  />
+                  {t("assessments:catalog.tabApprovedBadge", {
+                    count: scopeApprovedCount,
+                  })}
+                </span>
+                {activeSkillBranch && scopeStimulusSetCount > 0 && (
+                  <span className="inline-flex items-center gap-1">
+                    <Layers
+                      className="size-3.5 text-brand-500"
+                      aria-hidden="true"
+                    />
+                    {t("assessments:catalog.coverageBanner.stimulusSetsCount", {
+                      count: scopeStimulusSetCount,
+                    })}
+                  </span>
+                )}
+                {scopeDraftCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (activeSkillBranch) {
+                        setStatusFilter("Draft");
+                      } else {
+                        handleSelectTaxonomyView(
+                          { mode: "needsReview", skillCode: null },
+                          "All",
+                        );
+                      }
+                      setWorkspaceTab("questions");
+                    }}
+                    className="inline-flex items-center gap-1 transition-colors hover:text-brand-700"
+                  >
+                    <Clock
+                      className="size-3.5 text-amber-500"
+                      aria-hidden="true"
+                    />
+                    {scopeDraftCount} {t("assessments:catalog.viewNeedsReview")}
+                  </button>
+                )}
+              </span>
+            }
+            actions={
+              <>
+                {bankType === "Placement" && (
+                  <Link
+                    to="/coordinator/assessments/results"
+                    className="inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border border-line bg-surface px-3 text-sm font-medium text-ink transition-colors hover:border-brand-300 hover:text-brand-800"
+                  >
+                    <ClipboardCheck
+                      className="size-4 shrink-0 text-emerald-600"
+                      aria-hidden="true"
+                    />
+                    <span className="max-sm:sr-only">
+                      {t("assessments:catalog.viewCompetencyResults")}
+                    </span>
+                  </Link>
+                )}
+                <Button
+                  variant="outline"
+                  icon={FileUp}
+                  size="sm"
+                  onClick={() => openAiWorkspace()}
+                >
+                  <span className="max-sm:sr-only">
+                    {t("assessments:live.addFromDocument")}
+                  </span>
+                </Button>
+                <ActionMenu
+                  triggerText={t("assessments:catalog.actions.addContent")}
+                  triggerIcon={Plus}
+                  triggerVariant="primary"
+                  items={addContentItems}
+                />
+                <button
+                  type="button"
+                  onClick={() => void refreshCatalogQueries()}
+                  aria-label={t("common:actions.refresh")}
+                  title={t("common:actions.refresh")}
+                  className="inline-flex size-9 shrink-0 items-center justify-center rounded-xl border border-line bg-surface text-ink-muted transition-colors hover:border-brand-300 hover:text-brand-700"
+                >
+                  <RotateCcw
+                    className={cn(
+                      "size-4",
+                      entriesQuery.isFetching && "animate-spin",
                     )}
+                  />
+                </button>
+              </>
+            }
+          />
+        </div>
+
+        {/* ─── 2. View pills + current scope (Classes page status-pill row) ─── */}
+        <div className="mx-auto mb-4 flex w-full max-w-[1480px] flex-wrap items-center justify-between gap-3">
+          <SectionPillTabs
+            items={workspaceTabs}
+            active={activeTab}
+            onChange={setWorkspaceTab}
+            ariaLabel={t("assessments:catalog.title")}
+          />
+          {(activeTab === "questions" || activeTab === "coverage") && (
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
+              {!panelOpen && (
+                <button
+                  type="button"
+                  onClick={() => setPanelOpen(true)}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-line bg-surface px-3 text-sm font-medium text-ink transition-colors hover:border-brand-300"
+                >
+                  <Layers
+                    className="size-4 text-brand-600"
+                    aria-hidden="true"
+                  />
+                  {t("assessments:catalog.showPanel")}
+                </button>
+              )}
+              {!panelOpen && (
+                <span className="inline-flex h-9 items-center rounded-xl border border-line bg-surface px-3 text-sm font-semibold text-ink">
+                  {activeScopeLabel}
+                </span>
+              )}
+              {cefrFilter !== "All" && (
+                <button
+                  type="button"
+                  data-active-cefr-filter={cefrFilter}
+                  onClick={() => setCefrFilter("All")}
+                  aria-label={t("assessments:catalog.filters.clearCefr", {
+                    level: cefrFilter,
+                  })}
+                  className="inline-flex h-9 items-center gap-1 rounded-xl border border-brand-200 bg-brand-50 px-3 text-sm font-semibold text-brand-800 hover:bg-brand-100"
+                >
+                  {cefrFilter}
+                  <X className="size-3.5" aria-hidden="true" />
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* ─── 3. Skills panel + main card ─── */}
+        <div className="mx-auto mb-6 flex w-full max-w-[1480px] min-w-0 flex-1 flex-col items-start gap-4 min-[900px]:flex-row">
+          {panelOpen &&
+            (activeTab === "questions" || activeTab === "coverage") && (
+              <div className="flex w-full shrink-0 flex-col self-start rounded-2xl border border-line bg-surface min-[900px]:sticky min-[900px]:top-3 min-[900px]:max-h-[calc(100dvh-76px)] min-[900px]:w-64 min-[900px]:overflow-hidden min-[1200px]:w-[272px]">
+                <div className="flex shrink-0 items-center justify-between gap-2 px-4 pb-1 pt-3">
+                  <h2 className="text-sm font-semibold text-ink">
+                    {t("assessments:catalog.navTitle")}
+                  </h2>
+                  <button
+                    type="button"
+                    onClick={() => setPanelOpen(false)}
+                    aria-label={t("assessments:catalog.hidePanel")}
+                    title={t("assessments:catalog.hidePanel")}
+                    className="inline-flex size-7 items-center justify-center rounded-lg text-ink-muted transition-colors hover:bg-brand-50 hover:text-brand-700"
+                  >
+                    <ChevronLeft className="size-4" />
+                  </button>
+                </div>
+                <div className="shrink-0 px-4 pb-2.5">
+                  <div
+                    role="progressbar"
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-valuenow={approvalPercent}
+                    aria-label={t("assessments:catalog.approvedTotalLegend")}
+                    title={`${taxonomy.approvedCount} / ${taxonomy.totalItems}`}
+                    className="h-1 overflow-hidden rounded-full bg-surface-muted"
+                  >
+                    <div
+                      className="h-full rounded-full bg-brand-500 transition-all duration-300"
+                      style={{ width: `${approvalPercent}%` }}
+                    />
                   </div>
                 </div>
-
-                {/* Right Primary Actions (mobile-safe wrapping, zero clipping) */}
-                <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2 sm:shrink-0">
-                  <Button
-                    variant="outline"
-                    icon={FileUp}
-                    size="sm"
-                    onClick={() => openAiWorkspace()}
-                  >
-                    {t("assessments:live.addFromDocument")}
-                  </Button>
-                  <ActionMenu
-                    triggerText={t("assessments:catalog.actions.addContent")}
-                    triggerIcon={Plus}
-                    triggerVariant="primary"
-                    items={addContentItems}
+                <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-3">
+                  <CatalogTaxonomySidebar
+                    embedded
+                    taxonomy={taxonomy}
+                    selection={selection}
+                    activeCefr={cefrFilter}
+                    onSelect={(nextSel, nextCefr) => {
+                      handleSelectTaxonomyView(nextSel, nextCefr);
+                      setWorkspaceTab("questions");
+                      if (
+                        typeof window !== "undefined" &&
+                        !window.matchMedia("(min-width: 900px)").matches
+                      ) {
+                        setPanelOpen(false);
+                      }
+                    }}
                   />
                 </div>
               </div>
+            )}
 
-              {/* Separated Background AI Status Strip */}
-              {resumableAiRun && (
+          <div className="flex w-full min-w-0 flex-1 flex-col overflow-clip rounded-2xl border border-line bg-surface">
+            {resumableAiRun && (
+              <div className="shrink-0 px-4 pt-4 sm:px-5">
                 <button
                   type="button"
                   onClick={() => openAiWorkspace(true)}
                   className={cn(
-                    "mt-3 flex w-full items-center justify-between gap-2 rounded-xl border px-3 py-1.5 text-left text-xs font-medium transition-colors",
+                    "flex w-full items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left text-xs font-medium transition-colors",
                     aiRunProcessing
-                      ? "border-brand-200 bg-brand-50/70 text-brand-900 hover:bg-brand-100/70"
+                      ? "border-brand-200 bg-brand-50 text-brand-900 hover:bg-brand-100"
                       : aiRunReady
-                        ? "border-emerald-200 bg-emerald-50/80 text-emerald-900 hover:bg-emerald-100/80"
-                        : "border-brand-200/80 bg-slate-50 text-ink hover:bg-slate-100",
+                        ? "border-emerald-200 bg-emerald-50 text-emerald-900 hover:bg-emerald-100"
+                        : "border-line bg-surface-muted text-ink hover:bg-surface-hover",
                   )}
                 >
                   <span className="inline-flex min-w-0 items-center gap-1.5">
@@ -1547,47 +1521,8 @@ export function QuestionBankWorkspacePage() {
                     aria-hidden="true"
                   />
                 </button>
-              )}
-
-              {/* Unified Single Tab Bar INSIDE White Card */}
-              <nav
-                aria-label={t("assessments:catalog.title")}
-                className="mt-3 flex min-w-0 items-center gap-4 overflow-x-auto border-b border-line/60 sm:gap-6"
-              >
-                {workspaceTabs.map((tab) => {
-                  const TabIcon = tab.icon;
-                  const isActive = activeTab === tab.key;
-                  return (
-                    <button
-                      key={tab.key}
-                      type="button"
-                      onClick={() => setWorkspaceTab(tab.key)}
-                      aria-current={isActive ? "page" : undefined}
-                      className={cn(
-                        "inline-flex min-h-10 shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 text-xs font-medium transition-colors",
-                        isActive
-                          ? "border-brand-600 text-brand-700"
-                          : "border-transparent text-ink-muted hover:text-ink",
-                      )}
-                    >
-                      <TabIcon
-                        className="size-3.5 shrink-0"
-                        aria-hidden="true"
-                      />
-                      <span>{tab.label}</span>
-                      {tab.badge !== undefined && (
-                        <span
-                          aria-hidden="true"
-                          className="rounded bg-brand-50 px-1.5 py-0.5 text-[10px] tabular-nums"
-                        >
-                          {tab.badge}
-                        </span>
-                      )}
-                    </button>
-                  );
-                })}
-              </nav>
-            </div>
+              </div>
+            )}
 
             {/* Card Body */}
             <div
@@ -1640,6 +1575,34 @@ export function QuestionBankWorkspacePage() {
                 </div>
               )}
 
+              {activeTab === "overview" && (
+                <CatalogBankOverview
+                  taxonomy={taxonomy}
+                  onOpenSkill={(skillCode) => {
+                    handleSelectTaxonomyView(
+                      { mode: "skill", skillCode },
+                      "All",
+                    );
+                    setWorkspaceTab("questions");
+                  }}
+                  onOpenDrafts={() => {
+                    handleSelectTaxonomyView(
+                      { mode: "needsReview", skillCode: null },
+                      "All",
+                    );
+                    setWorkspaceTab("questions");
+                  }}
+                  onOpenAll={() => {
+                    handleSelectTaxonomyView(
+                      { mode: "all", skillCode: null },
+                      "All",
+                    );
+                    setWorkspaceTab("questions");
+                  }}
+                  onAddFromDocument={() => openAiWorkspace()}
+                />
+              )}
+
               {activeTab === "coverage" && (
                 <div className="space-y-4">
                   {bankType === "Placement" && !preview && (
@@ -1676,12 +1639,12 @@ export function QuestionBankWorkspacePage() {
                     </section>
                   )}
 
-                  {/* Clean Search + Dropdown Filter + Batch Strip */}
-                  <div className="space-y-2.5 rounded-xl border border-line/80 bg-slate-50/40 p-3">
-                    <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                  {/* Search + two key filters; the rest sits behind "Filters" */}
+                  <div className="space-y-2">
+                    <div className="flex flex-col gap-2 lg:flex-row lg:items-center">
                       <div className="relative min-w-0 flex-1">
                         <Search
-                          size={14}
+                          size={15}
                           className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-muted"
                         />
                         <input
@@ -1691,11 +1654,84 @@ export function QuestionBankWorkspacePage() {
                           value={searchQuery}
                           onChange={(e) => setSearchQuery(e.target.value)}
                           placeholder={t("assessments:directory.searchHint")}
-                          className="h-8 w-full rounded-lg border border-line bg-white pl-8 pr-3 text-xs text-ink placeholder:text-ink-muted outline-none transition-colors focus:border-brand-600 focus:ring-1 focus:ring-brand-600"
+                          className="h-9 w-full rounded-xl border border-line bg-surface pl-9 pr-3 text-sm text-ink placeholder:text-ink-muted outline-none transition-colors focus:border-brand-600 focus:ring-1 focus:ring-brand-600"
                         />
                       </div>
-
                       <div className="flex min-w-0 flex-wrap items-center gap-2">
+                        <CoordinatorSelectDropdown
+                          size="md"
+                          value={cefrFilter}
+                          onChange={(val) => setCefrFilter(val)}
+                          ariaLabel={t("assessments:catalog.filters.allCefr")}
+                          options={[
+                            {
+                              value: "All" as const,
+                              label: t("assessments:catalog.filters.allCefr"),
+                            },
+                            ...ALL_CEFR_BANDS.map((band) => ({
+                              value: band,
+                              label: band,
+                            })),
+                          ]}
+                        />
+
+                        <CoordinatorSelectDropdown
+                          size="md"
+                          value={statusFilter}
+                          disabled={selection.mode === "archived"}
+                          onChange={(val) => setStatusFilter(val)}
+                          ariaLabel={t(
+                            "assessments:catalog.filters.allReviewStatus",
+                          )}
+                          options={[
+                            {
+                              value: "All" as const,
+                              label: t(
+                                "assessments:catalog.filters.allReviewStatus",
+                              ),
+                            },
+                            ...CATALOG_REVIEW_STATES.map((status) => ({
+                              value: status,
+                              label: t(
+                                `assessments:catalog.reviewStatus.${status}`,
+                              ),
+                            })),
+                          ]}
+                        />
+
+                        <button
+                          type="button"
+                          onClick={() => setMoreFiltersOpen((open) => !open)}
+                          aria-expanded={showMoreFilters}
+                          className={cn(
+                            "inline-flex h-9 items-center gap-1.5 rounded-xl border px-3 text-sm font-medium transition-colors",
+                            showMoreFilters
+                              ? "border-brand-300 bg-brand-50 text-brand-800"
+                              : "border-line bg-surface text-ink hover:border-brand-300",
+                          )}
+                        >
+                          <SlidersHorizontal
+                            className="size-4"
+                            aria-hidden="true"
+                          />
+                          {t("assessments:catalog.filters.filtersButton")}
+                          {moreFiltersCount > 0 && (
+                            <span className="rounded-full bg-brand-600 px-1.5 text-[11px] font-bold tabular-nums text-white">
+                              {moreFiltersCount}
+                            </span>
+                          )}
+                        </button>
+                        {hasFilters && (
+                          <button
+                            type="button"
+                            onClick={resetDirectoryFilters}
+                            className="h-9 px-2 text-xs font-semibold text-brand-700 hover:underline"
+                          >
+                            {t("assessments:catalog.filters.reset")}
+                          </button>
+                        )}
+                      </div>
+                      <div className="flex min-w-0 flex-wrap items-center gap-2 empty:hidden lg:ml-auto">
                         {selectedEntryIds.length > 0 ? (
                           <span className="inline-flex h-8 items-center rounded-lg border border-brand-200 bg-brand-50 px-2.5 text-xs font-semibold tabular-nums text-brand-800">
                             {t(
@@ -1727,7 +1763,7 @@ export function QuestionBankWorkspacePage() {
                             )}
                             {unapprovedEntriesInView.length > 0 && (
                               <Button
-                                size="sm"
+                                size="md"
                                 variant="outline"
                                 isLoading={isApprovingDirect}
                                 disabled={isApprovingDirect}
@@ -1750,153 +1786,111 @@ export function QuestionBankWorkspacePage() {
                         )}
                       </div>
                     </div>
+                    {showMoreFilters && (
+                      <div className="flex flex-wrap items-center gap-2">
+                        <CoordinatorSelectDropdown
+                          size="md"
+                          value={formatFilter}
+                          onChange={(val) => changeFormat(val)}
+                          ariaLabel={t("assessments:directory.contentType")}
+                          options={[
+                            {
+                              value: "all" as CatalogFormat,
+                              label: t("assessments:directory.format.all"),
+                            },
+                            {
+                              value: "question" as CatalogFormat,
+                              label: t("assessments:directory.format.question"),
+                            },
+                            {
+                              value: "reading" as CatalogFormat,
+                              label: t("assessments:directory.format.reading"),
+                            },
+                            {
+                              value: "listening" as CatalogFormat,
+                              label: t(
+                                "assessments:directory.format.listening",
+                              ),
+                            },
+                          ]}
+                        />
 
-                    <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
-                      <CoordinatorSelectDropdown
-                        size="sm"
-                        value={cefrFilter}
-                        onChange={(val) => setCefrFilter(val)}
-                        ariaLabel={t("assessments:catalog.filters.allCefr")}
-                        className="w-full min-w-0 sm:w-auto sm:min-w-[118px]"
-                        options={[
-                          {
-                            value: "All" as const,
-                            label: t("assessments:catalog.filters.allCefr"),
-                          },
-                          ...ALL_CEFR_BANDS.map((band) => ({
-                            value: band,
-                            label: band,
-                          })),
-                        ]}
-                      />
-                      <CoordinatorSelectDropdown
-                        size="sm"
-                        value={formatFilter}
-                        onChange={(val) => changeFormat(val)}
-                        ariaLabel={t("assessments:directory.contentType")}
-                        className="w-full min-w-0 sm:w-auto sm:min-w-[130px]"
-                        options={[
-                          {
-                            value: "all" as CatalogFormat,
-                            label: t("assessments:directory.format.all"),
-                          },
-                          {
-                            value: "question" as CatalogFormat,
-                            label: t("assessments:directory.format.question"),
-                          },
-                          {
-                            value: "reading" as CatalogFormat,
-                            label: t("assessments:directory.format.reading"),
-                          },
-                          {
-                            value: "listening" as CatalogFormat,
-                            label: t("assessments:directory.format.listening"),
-                          },
-                        ]}
-                      />
-                      <CoordinatorSelectDropdown
-                        size="sm"
-                        value={statusFilter}
-                        disabled={selection.mode === "archived"}
-                        onChange={(val) => setStatusFilter(val)}
-                        ariaLabel={t(
-                          "assessments:catalog.filters.allReviewStatus",
-                        )}
-                        className="w-full min-w-0 sm:w-auto sm:min-w-[130px]"
-                        options={[
-                          {
-                            value: "All" as const,
-                            label: t(
-                              "assessments:catalog.filters.allReviewStatus",
-                            ),
-                          },
-                          ...CATALOG_REVIEW_STATES.map((status) => ({
-                            value: status,
-                            label: t(
-                              `assessments:catalog.reviewStatus.${status}`,
-                            ),
-                          })),
-                        ]}
-                      />
-                      <CoordinatorSelectDropdown
-                        size="sm"
-                        value={originFilter}
-                        onChange={(val) => setOriginFilter(val)}
-                        ariaLabel={t("assessments:catalog.filters.allOrigins")}
-                        className="w-full min-w-0 sm:w-auto sm:min-w-[125px]"
-                        options={[
-                          {
-                            value: "All" as const,
-                            label: t("assessments:catalog.filters.allOrigins"),
-                          },
-                          {
-                            value: "Manual" as CatalogOriginKind,
-                            label: t("assessments:catalog.originKind.Manual"),
-                          },
-                          {
-                            value: "AI" as CatalogOriginKind,
-                            label: t("assessments:catalog.originKind.AI"),
-                          },
-                          {
-                            value: "Import" as CatalogOriginKind,
-                            label: t("assessments:catalog.originKind.Import"),
-                          },
-                          // Self-study: questions the AI wrote for students, and questions students reported.
-                          ...(bankType === "Practice"
-                            ? (["SelfStudyAi", "Reported"] as const).map(
-                                (value) => ({
-                                  value: value as CatalogOriginFilter,
-                                  label: t(
-                                    `assessments:catalog.originKind.${value}`,
-                                  ),
-                                }),
-                              )
-                            : []),
-                          ...(preview
-                            ? [
-                                {
-                                  value:
-                                    "LegacyReconstructed" as CatalogOriginKind,
-                                  label: t(
-                                    "assessments:catalog.originKind.LegacyReconstructed",
-                                  ),
-                                },
-                              ]
-                            : []),
-                        ]}
-                      />
-                      <CoordinatorSelectDropdown
-                        size="sm"
-                        align="right"
-                        value={sortFilter}
-                        onChange={(val) => updateDirectoryParams({ sort: val })}
-                        ariaLabel={t("assessments:directory.sortLabel")}
-                        className="col-span-2 w-full min-w-0 sm:col-span-1 sm:w-auto sm:min-w-[125px]"
-                        options={[
-                          {
-                            value: "recent",
-                            label: t("assessments:directory.sort.recent"),
-                          },
-                          {
-                            value: "relevance",
-                            label: t("assessments:directory.sort.relevance"),
-                          },
-                          {
-                            value: "code",
-                            label: t("assessments:directory.sort.code"),
-                          },
-                        ]}
-                      />
-                      {hasFilters && (
-                        <button
-                          type="button"
-                          onClick={resetDirectoryFilters}
-                          className="col-span-2 justify-self-start px-2 py-1 text-xs font-semibold text-brand-700 hover:underline sm:col-span-1"
-                        >
-                          {t("assessments:catalog.filters.reset")}
-                        </button>
-                      )}
-                    </div>
+                        <CoordinatorSelectDropdown
+                          size="md"
+                          value={originFilter}
+                          onChange={(val) => setOriginFilter(val)}
+                          ariaLabel={t(
+                            "assessments:catalog.filters.allOrigins",
+                          )}
+                          options={[
+                            {
+                              value: "All" as const,
+                              label: t(
+                                "assessments:catalog.filters.allOrigins",
+                              ),
+                            },
+                            {
+                              value: "Manual" as CatalogOriginKind,
+                              label: t("assessments:catalog.originKind.Manual"),
+                            },
+                            {
+                              value: "AI" as CatalogOriginKind,
+                              label: t("assessments:catalog.originKind.AI"),
+                            },
+                            {
+                              value: "Import" as CatalogOriginKind,
+                              label: t("assessments:catalog.originKind.Import"),
+                            },
+                            // Self-study: questions the AI wrote for students, and questions students reported.
+                            ...(bankType === "Practice"
+                              ? (["SelfStudyAi", "Reported"] as const).map(
+                                  (value) => ({
+                                    value: value as CatalogOriginFilter,
+                                    label: t(
+                                      `assessments:catalog.originKind.${value}`,
+                                    ),
+                                  }),
+                                )
+                              : []),
+                            ...(preview
+                              ? [
+                                  {
+                                    value:
+                                      "LegacyReconstructed" as CatalogOriginKind,
+                                    label: t(
+                                      "assessments:catalog.originKind.LegacyReconstructed",
+                                    ),
+                                  },
+                                ]
+                              : []),
+                          ]}
+                        />
+
+                        <CoordinatorSelectDropdown
+                          size="md"
+                          align="right"
+                          value={sortFilter}
+                          onChange={(val) =>
+                            updateDirectoryParams({ sort: val })
+                          }
+                          ariaLabel={t("assessments:directory.sortLabel")}
+                          options={[
+                            {
+                              value: "recent",
+                              label: t("assessments:directory.sort.recent"),
+                            },
+                            {
+                              value: "relevance",
+                              label: t("assessments:directory.sort.relevance"),
+                            },
+                            {
+                              value: "code",
+                              label: t("assessments:directory.sort.code"),
+                            },
+                          ]}
+                        />
+                      </div>
+                    )}
                   </div>
 
                   {/* Question Cards List */}

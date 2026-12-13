@@ -468,6 +468,8 @@ export default function GlobalPhinDock() {
   if (!user || !role || (hasAiAssistant && classAssistant.open)) {
     return null;
   }
+  // A focused activity asked for the screen to itself.
+  if (pageContext?.hideDock && !open) return null;
 
   const shortcuts = ROLE_SHORTCUTS[role] ?? [];
   const hasStudentHomeGuide =

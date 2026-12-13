@@ -1,7 +1,16 @@
 import type { ListeningQuiz } from "../../types/listening";
 
-/** The first choice, and a second one only when the first was wrong. */
-export type ListeningAnswer = { first: number; second?: number };
+/**
+ * One try at a question: the option chosen (multiple choice, word choice), the options in the order the student put
+ * them (order), or the words typed, one per gap or the whole sentence (gap fill, dictation).
+ */
+export type ListeningResponse = number | number[] | string[];
+
+/** The first try, and a second one only when the first was wrong. */
+export type ListeningAnswer = {
+  first: ListeningResponse;
+  second?: ListeningResponse;
+};
 
 /** Where a student stopped in a quiz they have not finished. */
 export interface ListeningProgress {
@@ -179,3 +188,88 @@ export function sweepListeningStorage(
     // Storage blocked: nothing to sweep.
   }
 }
+
+/**
+ * Videos the student hid from "Recent videos" in this browser, with when (ISO time). Hiding keeps every score and every
+ * unfinished try: the video only leaves the list, until the student opens it again.
+ */
+export type HiddenRecent = Record<string, string>;
+
+/** At most this many hidden videos are remembered; the oldest go first. */
+const MAX_HIDDEN_RECENT = 50;
+
+const hiddenRecentKeyOf = (userId: number | string) =>
+  `helix.listening.recentHidden.${userId}`;
+
+export function readHiddenRecent(
+  userId: number | string | null | undefined,
+): HiddenRecent {
+  if (!userId) return {};
+  try {
+    const raw = window.localStorage.getItem(hiddenRecentKeyOf(userId));
+    const parsed: unknown = raw ? JSON.parse(raw) : {};
+    if (!parsed || typeof parsed !== "object") return {};
+    return Object.fromEntries(
+      Object.entries(parsed).filter(
+        (entry): entry is [string, string] => typeof entry[1] === "string",
+      ),
+    );
+  } catch {
+    return {};
+  }
+}
+
+function writeHiddenRecent(userId: number | string, hidden: HiddenRecent) {
+  try {
+    const kept = Object.entries(hidden)
+      .sort((a, b) => b[1].localeCompare(a[1]))
+      .slice(0, MAX_HIDDEN_RECENT);
+    if (kept.length === 0)
+      window.localStorage.removeItem(hiddenRecentKeyOf(userId));
+    else
+      window.localStorage.setItem(
+        hiddenRecentKeyOf(userId),
+        JSON.stringify(Object.fromEntries(kept)),
+      );
+  } catch {
+    // Storage blocked or full: the video simply stays in the list.
+  }
+}
+
+/** Hides a video from "Recent videos"; returns the new list. */
+export function hideFromRecent(
+  userId: number | string | null | undefined,
+  videoId: string,
+): HiddenRecent {
+  if (!userId) return {};
+  const hidden = {
+    ...readHiddenRecent(userId),
+    [videoId]: new Date().toISOString(),
+  };
+  writeHiddenRecent(userId, hidden);
+  return hidden;
+}
+
+/** Opening a hidden video brings it back to "Recent videos"; returns the new list. */
+export function showInRecent(
+  userId: number | string | null | undefined,
+  videoId: string,
+): HiddenRecent {
+  const hidden = readHiddenRecent(userId);
+  if (!userId || !(videoId in hidden)) return hidden;
+  delete hidden[videoId];
+  writeHiddenRecent(userId, hidden);
+  return hidden;
+}
+
+/** Whether a video stays out of "Recent videos": hidden, and not opened since (here or on another device). */
+export const isHiddenFromRecent = (
+  hidden: HiddenRecent,
+  videoId: string,
+  lastOpenedAt: string,
+) => {
+  const hiddenAt = hidden[videoId];
+  return (
+    hiddenAt !== undefined && !(Date.parse(lastOpenedAt) > Date.parse(hiddenAt))
+  );
+};

@@ -15,6 +15,7 @@ import {
   PenLine,
   ScanSearch,
   Target,
+  Tags,
   Volume2,
   type LucideIcon,
 } from "lucide-react";
@@ -56,6 +57,12 @@ export const AI_FEATURES: readonly AiFeatureInfo[] = [
     slug: "exercise-extraction",
     group: "content",
     icon: FileSearch,
+  },
+  {
+    feature: "ExerciseTopicTagging",
+    slug: "exercise-topic-tagging",
+    group: "content",
+    icon: Tags,
   },
   {
     feature: "QuestionExplanation",

@@ -141,7 +141,8 @@ public static class RecommendationPlanner
                 : null;
             if (opens is null) continue;
 
-            DateTimeOffset?[] dates = [weak.Speaking.LastAt, weak.SelfStudy.LastAt, weak.Placement.LastAt, weak.Workout.LastAt];
+            DateTimeOffset?[] dates = [weak.Speaking.LastAt, weak.SelfStudy.LastAt, weak.Placement.LastAt, weak.Workout.LastAt,
+                weak.ClassExercise.LastAt];
             yield return (topic.Skill, new RecommendationTopic(topic.Code, topic.NameEn, topic.NameVi, weak.Speaking.RecentTimes,
                 weak.Answered, weak.Answered - weak.Correct, dates.Max(), opens));
         }

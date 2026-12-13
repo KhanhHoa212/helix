@@ -44,23 +44,24 @@ public sealed record WeakTopic(
     TopicAnswers SelfStudy,
     TopicAnswers Placement,
     TopicAnswers Workout,
+    TopicAnswers ClassExercise,
     bool NeedsReview,
     double Priority)
 {
-    public int Answered => SelfStudy.Answered + Placement.Answered + Workout.Answered;
-    public int Correct => SelfStudy.Correct + Placement.Correct + Workout.Correct;
+    public int Answered => SelfStudy.Answered + Placement.Answered + Workout.Answered + ClassExercise.Answered;
+    public int Correct => SelfStudy.Correct + Placement.Correct + Workout.Correct + ClassExercise.Correct;
 }
 
 /// <summary>Answers that name a topic: one question, or the topic row of a mistake review (all its answers on the topic).</summary>
 public sealed record TopicResult(string Source, string Topic, int Answered, int Correct, DateTimeOffset At);
 
 /// <summary>
-/// One reading of the student's topics (learning-profile plan 3.6, slice 2.4), from the four places that name one: approved self-study
-/// questions of the last 90 days, the latest placement test, the open speaking mistakes, and the mistake reviews' topic rows of the last
-/// 90 days. Read only, no AI.
+/// One reading of the student's topics (learning-profile plan 3.6, slices 2.4 and 4.3), from the five places that name one: approved
+/// self-study questions of the last 90 days, the latest placement test, the open speaking mistakes, and the topic rows of the last 90 days
+/// that mistake reviews and returned class exercises write. Read only, no AI.
 /// <para>
 /// Priority = Σ open mistakes (times made × 0.5^(days since the latest / 21)) + Σ wrong answers (the source's ledger weight × 0.5^(days /
-/// 21): self-study 0.4, placement 1.0, review 0.4). A right self-study answer takes its weight off again, but never more than half of what
+/// 21): self-study 0.4, placement 1.0, review 0.4, class exercise 0.6). A right self-study answer takes its weight off again, but never more than half of what
 /// the open mistakes give: recognising a point in a quiz is not saying it right (decision D7), so it lowers the topic and leaves the
 /// mistakes as they are.
 /// </para>
@@ -96,7 +97,7 @@ public static class WeakTopicReader
 
     /// <summary>
     /// Everything the topics need beyond the student's own row, in one statement (UNION ALL), because round trips are the slow part of
-    /// the screens that read it: the mistake reviews' topic rows of the last <see cref="AnswerDays"/> days
+    /// the screens that read it: the topic rows of mistake reviews and returned class exercises of the last <see cref="AnswerDays"/> days
     /// (<see cref="LearningEvidence.IsTopicDetail"/>), the self-study answers on knowledge points (the weak-point rule of self-study:
     /// approved questions only, an unreviewed AI question may be wrong; the same rows as
     /// <see cref="SelfStudyHistory.DetailAnswersAsync"/>, which the caller gets back for the weak points) and the labelled answers of the
@@ -113,11 +114,12 @@ public static class WeakTopicReader
         var attemptId = graded?.AttemptId ?? 0;
         // Each part is built only when it is used: a table that is not there yet is not touched.
         var reviews = () => db.LearningEvidenceLedger.AsNoTracking()
-            .Where(e => e.StudentId == studentId && e.Source == EvidenceSources.Workout && e.DetailTag != null
+            .Where(e => e.StudentId == studentId &&
+                        (e.Source == EvidenceSources.Workout || e.Source == EvidenceSources.ClassExercise) && e.DetailTag != null
                         && e.Finality == nameof(EvidenceFinality.Engagement) && e.OccurredAt >= since)
             .Select(e => new
             {
-                Source = EvidenceSources.Workout, Skill = (string?)e.Skill, Topic = e.DetailTag, Json = (string?)e.DetailJson, LabelKey = (string?)null,
+                Source = e.Source, Skill = (string?)e.Skill, Topic = e.DetailTag, Json = (string?)e.DetailJson, LabelKey = (string?)null,
                 Label = (string?)null, AreaId = (int?)null, IsCorrect = (bool?)null, At = (DateTimeOffset?)e.OccurredAt,
             });
         var selfStudy = () => db.SelfStudyItems.AsNoTracking()
@@ -164,8 +166,8 @@ public static class WeakTopicReader
         {
             var result = row.Source switch
             {
-                EvidenceSources.Workout => Counts(row.Json) is { } counts && row.At is { } reviewedAt
-                    ? new TopicResult(EvidenceSources.Workout, row.Topic!, counts.Answered, counts.Correct, reviewedAt)
+                EvidenceSources.Workout or EvidenceSources.ClassExercise => Counts(row.Json) is { } counts && row.At is { } reviewedAt
+                    ? new TopicResult(row.Source, row.Topic!, counts.Answered, counts.Correct, reviewedAt)
                     : null,
                 EvidenceSources.SelfStudy => row.At is { } answeredAt
                     ? Result(EvidenceSources.SelfStudy, row.Skill, row.Label, row.IsCorrect == true, answeredAt)
@@ -216,6 +218,7 @@ public static class WeakTopicReader
                     Answers(mine, EvidenceSources.SelfStudy),
                     Answers(mine, EvidenceSources.Placement),
                     Answers(mine, EvidenceSources.Workout),
+                    Answers(mine, EvidenceSources.ClassExercise),
                     NeedsReview: false,
                     Priority: Math.Max(spoken * SpeakingFloor, spoken + wrong - recognised));
                 return weak with

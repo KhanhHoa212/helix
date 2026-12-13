@@ -17,13 +17,13 @@ public class AiReportOverviewTests
     }
 
     [Fact]
-    public async Task Handle_EmptyTable_ReturnsAll17FeaturesIdleOrNotConfiguredZeroFilledDaily()
+    public async Task Handle_EmptyTable_ReturnsAll18FeaturesIdleOrNotConfiguredZeroFilledDaily()
     {
         var t = new AiReportTestContext();
 
         var report = await Handler(t).Handle(new GetAiReportOverviewQuery(30), default);
 
-        Assert.Equal(17, report.Features.Count);
+        Assert.Equal(18, report.Features.Count);
         Assert.Equal(Enum.GetValues<AiFeature>(), report.Features.Select(f => f.Feature));
         Assert.All(report.Features, f => Assert.Equal(AiFeatureStatus.Idle, f.Status));
         Assert.All(report.Features, f => Assert.Null(f.LastUsedAt));

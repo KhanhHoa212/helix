@@ -7,7 +7,6 @@ public class CompanionPolicyAndSkillsTests
     private static readonly CompanionEvidencePolicy Policy = CompanionEvidencePolicy.Default;
 
     [Theory]
-    [InlineData(EvidenceSources.MentorGrade, EvidenceFinality.Final, 1.0)]
     [InlineData(EvidenceSources.Placement, EvidenceFinality.Final, 1.0)]
     [InlineData(EvidenceSources.SpeakingSession, EvidenceFinality.Provisional, 0.6)]
     [InlineData(EvidenceSources.SpeakingAssessment, EvidenceFinality.Final, 1.0)]
@@ -15,6 +14,7 @@ public class CompanionPolicyAndSkillsTests
     [InlineData(EvidenceSources.FixIt, EvidenceFinality.Provisional, 0.4)]
     [InlineData(EvidenceSources.Workout, EvidenceFinality.Provisional, 0.4)]
     [InlineData(EvidenceSources.Vocabulary, EvidenceFinality.Provisional, 0.3)]
+    [InlineData(EvidenceSources.ClassExercise, EvidenceFinality.Provisional, 0.6)]
     public void WeightFor_GivesEachSourceItsAgreedWeight(string source, EvidenceFinality finality, double expected) =>
         Assert.Equal((decimal)expected, Policy.WeightFor(source, finality));
 
@@ -34,7 +34,7 @@ public class CompanionPolicyAndSkillsTests
 
     [Theory]
     [InlineData(EvidenceSources.Placement)]
-    [InlineData(EvidenceSources.MentorGrade)]
+    [InlineData(EvidenceSources.ClassExercise)]
     [InlineData(EvidenceSources.SpeakingSession)]
     [InlineData("SomethingNew")]
     public void WeightFor_EngagementAlwaysWeighsNothing(string source) =>
@@ -44,7 +44,8 @@ public class CompanionPolicyAndSkillsTests
     [InlineData(EvidenceSources.SpeakingSession, EvidenceFinality.Final)]    // an AI-summarised session is never a final measurement
     [InlineData(EvidenceSources.Vocabulary, EvidenceFinality.Final)]
     [InlineData(EvidenceSources.SpeakingAssessment, EvidenceFinality.Provisional)] // only the progression rule sets a speaking level
-    [InlineData(EvidenceSources.MentorGrade, EvidenceFinality.Provisional)]
+    [InlineData(EvidenceSources.ClassExercise, EvidenceFinality.Final)]  // homework is practice, never a level
+    [InlineData("MentorGrade", EvidenceFinality.Final)]                 // a mentor's total names no point (D1, 2026-12-13)
     [InlineData("SomethingNew", EvidenceFinality.Provisional)]
     [InlineData("SkillDrill", EvidenceFinality.Provisional)]      // the feature was removed
     [InlineData("SpeakingMistake", EvidenceFinality.Provisional)] // counted through the call's parts and the mistake list instead

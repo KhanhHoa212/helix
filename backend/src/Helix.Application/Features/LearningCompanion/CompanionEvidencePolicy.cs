@@ -12,7 +12,7 @@ public sealed record CompanionEvidencePolicy
     /// <summary>Evidence loses half its weight after this many days, so a skill follows what the student does now.</summary>
     public double HalfLifeDays { get; init; } = 21;
 
-    /// <summary>Total (aged) weight at which a skill's confidence reaches 1: about three mentor grades.</summary>
+    /// <summary>Total (aged) weight at which a skill's confidence reaches 1: about three placement tests.</summary>
     public decimal ConfidenceFullWeight { get; init; } = 3m;
 
     /// <summary>Below this confidence a skill is only "Emerging": there is too little to say anything about it.</summary>
@@ -33,7 +33,6 @@ public sealed record CompanionEvidencePolicy
 
     private static readonly Dictionary<(string Source, EvidenceFinality Finality), decimal> Weights = new()
     {
-        [(EvidenceSources.MentorGrade, EvidenceFinality.Final)] = 1.0m,
         [(EvidenceSources.Placement, EvidenceFinality.Final)] = 1.0m,
         // A placement that answered enough but showed no level: it says where the student is weak, but sets no level.
         [(EvidenceSources.Placement, EvidenceFinality.Provisional)] = 0.5m,
@@ -44,6 +43,8 @@ public sealed record CompanionEvidencePolicy
         [(EvidenceSources.FixIt, EvidenceFinality.Provisional)] = 0.4m,
         [(EvidenceSources.Workout, EvidenceFinality.Provisional)] = 0.4m,
         [(EvidenceSources.Vocabulary, EvidenceFinality.Provisional)] = 0.3m,
+        // Questions the mentor checked and the server graded, but answered at home: more than a self-study set, less than a test.
+        [(EvidenceSources.ClassExercise, EvidenceFinality.Provisional)] = 0.6m,
     };
 
     /// <summary>

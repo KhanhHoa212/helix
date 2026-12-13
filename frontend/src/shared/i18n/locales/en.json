@@ -8453,7 +8453,8 @@
           "assistantRetention": "Assistant chat cleanup",
           "selfStudyAi": "Self-study AI question drafting",
           "selfStudyBankWarmer": "Self-study bank cache warmer",
-          "aiUsage": "AI usage recording"
+          "aiUsage": "AI usage recording",
+          "exerciseTopics": "Class exercise topic tagging"
         },
         "reasons": {
           "stopped": "Stopped for good; restart the server",
@@ -9172,6 +9173,10 @@
         "ExerciseExtraction": {
           "name": "Exercise extraction",
           "description": "Mentors upload a worksheet and the AI splits it into questions."
+        },
+        "ExerciseTopicTagging": {
+          "name": "Exercise topic tagging",
+          "description": "The AI labels each question of a newly published class exercise with the grammar, vocabulary or reading topic it practises."
         },
         "QuestionExplanation": {
           "name": "Answer explanations",

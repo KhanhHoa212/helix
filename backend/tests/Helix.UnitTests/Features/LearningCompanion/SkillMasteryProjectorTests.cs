@@ -129,12 +129,12 @@ public class SkillMasteryProjectorTests
     {
         var state = SkillMasteryProjector.Project([
             Row(CompanionSkills.Reading, 0.6m, EvidenceFinality.Final, band: "A2", source: EvidenceSources.Placement, sourceRef: "40", daysAgo: 30),
-            Row(CompanionSkills.Reading, 0.8m, EvidenceFinality.Final, band: "B1", source: EvidenceSources.MentorGrade, sourceRef: "9", daysAgo: 3),
+            Row(CompanionSkills.Reading, 0.8m, EvidenceFinality.Final, band: "B1", source: EvidenceSources.Placement, sourceRef: "9", daysAgo: 3),
         ], Now);
 
         var measured = state.Of(CompanionSkills.Reading).Measured!;
         Assert.Equal("B1", measured.Band);
-        Assert.Equal(EvidenceSources.MentorGrade, measured.Source);
+        Assert.Equal(EvidenceSources.Placement, measured.Source);
         Assert.Equal(Now.AddDays(-3), measured.At);
         Assert.Null(measured.HeldBand);
         Assert.Equal("B1", state.AiLevelOf(CompanionSkills.Reading));
@@ -245,7 +245,7 @@ public class SkillMasteryProjectorTests
     {
         LearningEvidence[] rows = [
             Row(CompanionSkills.Reading, 0.8m, EvidenceFinality.Final, band: "B1", source: EvidenceSources.Placement, sourceRef: "40", daysAgo: 5),
-            Row(CompanionSkills.Reading, 0.7m, EvidenceFinality.Final, band: "B2", source: EvidenceSources.MentorGrade, sourceRef: "9", daysAgo: 5),
+            Row(CompanionSkills.Reading, 0.7m, EvidenceFinality.Final, band: "B2", source: EvidenceSources.Placement, sourceRef: "9", daysAgo: 5),
             Row(CompanionSkills.Grammar, 0.5m, daysAgo: 1, sourceRef: "3"),
             Row(CompanionSkills.Grammar, 0.9m, daysAgo: 9, sourceRef: "4"),
         ];
@@ -274,8 +274,8 @@ public class SkillMasteryProjectorTests
     public void Project_ARecordMeasuredAgain_OnlyItsNewestRowCounts()
     {
         var skill = Skill(CompanionSkills.Grammar,
-            Row(CompanionSkills.Grammar, 0.4m, EvidenceFinality.Final, source: EvidenceSources.MentorGrade, sourceRef: "9", daysAgo: 5),
-            Row(CompanionSkills.Grammar, 0.9m, EvidenceFinality.Final, source: EvidenceSources.MentorGrade, sourceRef: "9", daysAgo: 1));
+            Row(CompanionSkills.Grammar, 0.4m, EvidenceFinality.Final, source: EvidenceSources.Placement, sourceRef: "9", daysAgo: 5),
+            Row(CompanionSkills.Grammar, 0.9m, EvidenceFinality.Final, source: EvidenceSources.Placement, sourceRef: "9", daysAgo: 1));
 
         Assert.Equal(0.9m, skill.Score);
         Assert.Equal(1, skill.EvidenceCount);
@@ -286,8 +286,8 @@ public class SkillMasteryProjectorTests
     public void Project_RowsOfOneRecordDatedAlike_TheOneRecordedLastWins()
     {
         var skill = Skill(CompanionSkills.Grammar,
-            Row(CompanionSkills.Grammar, 0.4m, source: EvidenceSources.MentorGrade, sourceRef: "9", daysAgo: 1),
-            Row(CompanionSkills.Grammar, 0.7m, source: EvidenceSources.MentorGrade, sourceRef: "9", daysAgo: 1));
+            Row(CompanionSkills.Grammar, 0.4m, source: EvidenceSources.Placement, sourceRef: "9", daysAgo: 1),
+            Row(CompanionSkills.Grammar, 0.7m, source: EvidenceSources.Placement, sourceRef: "9", daysAgo: 1));
 
         Assert.Equal(0.7m, skill.Score);
     }
@@ -313,8 +313,8 @@ public class SkillMasteryProjectorTests
     public void Project_ALevelCorrectedLater_IsTheRecordsLevel()
     {
         var skill = Skill(CompanionSkills.Reading,
-            Row(CompanionSkills.Reading, 0.8m, EvidenceFinality.Final, band: "B1", source: EvidenceSources.MentorGrade, sourceRef: "9", daysAgo: 5),
-            Row(CompanionSkills.Reading, 0.6m, EvidenceFinality.Final, band: "A2", source: EvidenceSources.MentorGrade, sourceRef: "9", daysAgo: 1));
+            Row(CompanionSkills.Reading, 0.8m, EvidenceFinality.Final, band: "B1", source: EvidenceSources.Placement, sourceRef: "9", daysAgo: 5),
+            Row(CompanionSkills.Reading, 0.6m, EvidenceFinality.Final, band: "A2", source: EvidenceSources.Placement, sourceRef: "9", daysAgo: 1));
 
         Assert.Equal("A2", skill.Measured!.Band);
         Assert.Null(skill.Measured.HeldBand);

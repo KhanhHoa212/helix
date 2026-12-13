@@ -320,7 +320,7 @@ public class RecommendationPlannerTests
         new(LearningTopics.Find(code)!,
             said == 0 ? TopicSpeaking.None : new TopicSpeaking(said, saidLately, Now.AddDays(-2)),
             answered == 0 ? TopicAnswers.None : new TopicAnswers(answered, correct, Now.AddDays(-1)),
-            TopicAnswers.None, TopicAnswers.None, needsReview, priority);
+            TopicAnswers.None, TopicAnswers.None, TopicAnswers.None, needsReview, priority);
 
     private static RecommendationInput Ranked(params WeakTopic[] topics) =>
         Input(State(Skill("Grammar", 0.5m, 0.7m, "A2", 1), Skill("Vocabulary", 0.8m, 0.7m, "A2", 1), Skill("Reading", 0.8m, 0.7m, "A2", 1)))

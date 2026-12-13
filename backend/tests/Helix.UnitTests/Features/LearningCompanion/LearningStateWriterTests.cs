@@ -31,7 +31,7 @@ public class LearningStateWriterTests
         }
 
         public StudentLearningEvidence Add(string skill, string finality, decimal? score, decimal weight, string? band = null,
-            double daysAgo = 1, string source = EvidenceSources.MentorGrade, long student = Student)
+            double daysAgo = 1, string source = EvidenceSources.Placement, long student = Student)
         {
             var row = new StudentLearningEvidence
             {

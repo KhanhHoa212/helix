@@ -24,7 +24,9 @@ using Helix.Application.Features.AiPractice.Common;
 using Helix.Application.Features.AiPractice.DTOs;
 using Helix.Application.Features.DictationPractice.DTOs;
 using Helix.Application.Features.Exercises.DTOs;
+using Helix.Application.Features.Exercises;
 using Helix.Application.Features.LearningCompanion;
+using Helix.Application.Features.LearningCompanion.ClassExercises;
 using Helix.Application.Features.QuestionCatalog.Commands;
 using Helix.Application.Features.QuestionCatalog.DTOs;
 using Helix.Application.Features.QuestionCatalog.Queries;
@@ -532,11 +534,11 @@ try
                       $"Grammar {grammarScore}, Vocabulary unscored, study streak {streak}; topic rows [{TopicRowsOf(workoutRows)}].");
 
     // (b) The listening quiz: written at the Listening level the ledger holds, graded on the server, and its first-try score goes to the ledger
-    //     as Listening. The listener took no placement test; a mentor-graded Listening row at B1 stands in for the evidence that sets a level.
+    //     as Listening. The listener took no placement test; a final Listening row at B1 stands in for the evidence that sets a level.
     var gradedAt = DateTimeOffset.UtcNow;
     var refreshed = await With(async db =>
     {
-        await LearningEvidenceRecorder.AddAsync(db, new LearningEvidenceDraft(listener.Id, EvidenceSources.MentorGrade, "fixture:listening-grade",
+        await LearningEvidenceRecorder.AddAsync(db, new LearningEvidenceDraft(listener.Id, EvidenceSources.Placement, "fixture:listening-grade",
             CompanionSkills.Listening, EvidenceFinality.Final, 0.5m, seededAt, $"fixture:listening-grade:{listener.Id}", CefrBand: "B1"), gradedAt, default);
         await db.SaveChangesAsync();
         return await LearningStateWriter.RefreshAsync(db, listener.Id, gradedAt, default);
@@ -658,6 +660,18 @@ try
     var firstPractice = suggested["items"]!.AsArray().First(i => i!["kind"]!.GetValue<string>() != "Placement");
     Require(ReferenceEquals(firstPractice, review), "The past-tense review is not the first thing the Hub suggests after the placement test: " + suggested.ToJsonString());
 
+    // The learning snapshot (stage 4) the Hub, the overview and the profile read: the same suggestions, and the topic first in its list.
+    async Task<JsonNode> SpeakerSnapshot() => (await Call(HttpMethod.Get, "/api/student/learning-snapshot", speakToken))!;
+    var snapshot = await SpeakerSnapshot();
+    var firstTopic = snapshot["reviewTopics"]!.AsArray().FirstOrDefault();
+    Require(firstTopic?["code"]?.GetValue<string>() == PastTenses && firstTopic["opens"]!.GetValue<string>() == "mistake-review" &&
+            firstTopic["speakingTimes"]!.GetValue<int>() == 3 && firstTopic["skill"]!.GetValue<string>() == CompanionSkills.Grammar,
+        "The learning snapshot does not list the past tenses first among the topics to review: " + snapshot["reviewTopics"]?.ToJsonString());
+    Require(snapshot["recommendations"]!["items"]!.ToJsonString() == suggested["items"]!.ToJsonString(),
+        "The learning snapshot's suggestions differ from the Hub's: " + snapshot["recommendations"]?["items"]?.ToJsonString());
+    Require(snapshot["streakDays"]!.GetValue<int>() >= 1 && snapshot["dailyPlan"]!["ready"]!.GetValue<bool>() && snapshot["skills"]!.AsArray().Count == 7,
+        "The learning snapshot lacks the streak, today's plan or the seven skills: " + snapshot.ToJsonString());
+
     async Task<JsonNode> ReviewRight(string day)
     {
         var set = (await Call(HttpMethod.Post, WorkoutSet, speakToken, new { mode = "adaptive_mix", topic = PastTenses }))!;
@@ -701,11 +715,104 @@ try
         "The two reviews did not leave a Grammar row each and one unscored past-tense row each with its right answer: " +
         string.Join(", ", speakerRows.Select(r => $"{r.Skill} {r.DetailTag ?? "-"} {r.Finality} {r.ScoreRatio}")));
     Require(ReviewOf(after, PastTenses) is null, "The Hub still suggests reviewing the past tenses after the mistake was mastered: " + after.ToJsonString());
+    var snapshotAfter = await SpeakerSnapshot();
+    Require(snapshotAfter["reviewTopics"]!.AsArray().All(t => t!["code"]!.GetValue<string>() != PastTenses),
+        "The learning snapshot still lists the past tenses after the mistake was mastered: " + snapshotAfter["reviewTopics"]?.ToJsonString());
     Console.WriteLine($"PASS API: past tense said wrong 3 times over 2 calls -> the Hub suggests reviewing \"{pastTopic.NameEn}\" (said 3 times) first after the " +
                       $"placement test; the review on that topic answered right today (1 right day) and tomorrow -> mastered; ledger: Grammar rows " +
                       $"[{string.Join(", ", grammarRows.Select(r => $"{r.Finality} {r.ScoreRatio?.ToString() ?? "unscored"}"))}], topic rows " +
-                      $"[{TopicRowsOf(speakerRows)}]; the suggestion is gone; first suggestion now {after["items"]![0]!["kind"]} " +
+                      $"[{TopicRowsOf(speakerRows)}]; the suggestion is gone; first suggestion now {after["items"]![0]!["kind"]}; the learning snapshot listed the " +
+                      $"topic first and dropped it once mastered " +
                       $"({watch.Elapsed.TotalSeconds:F1} s).");
+
+    // ---- 7. A class exercise (learning-profile slice 4.3): published, tagged with topics by the job's command (a scripted tagger stands in
+    //         for Gemini), returned by its mentor through the API; only its graded questions reach the student's ledger and topics.
+    watch.Restart();
+    User classMentor, classmate;
+    long classSubmissionId;
+    {
+        var exerciseQuestions = new List<ExerciseQuestionDto>
+        {
+            new("p1", "SingleChoice", "Yesterday I ___ to the park.", "", [new("a", "go"), new("b", "went")], ["b"], 2m, 1),
+            new("p2", "SingleChoice", "Last night we ___ a film.", "", [new("a", "watch"), new("b", "watched")], ["b"], 2m, 1),
+            new("p3", "SingleChoice", "She ___ me a letter last week.", "", [new("a", "writes"), new("b", "wrote")], ["b"], 2m, 1),
+            new("p4", "SingleChoice", "They ___ home at six yesterday.", "", [new("a", "came"), new("b", "come")], ["a"], 2m, 1),
+            new("e1", "Essay", "Write two sentences about your last holiday.", "", [], [], 2m, 1),
+        };
+        var studentAnswers = new List<ExerciseAnswerDto> { new("p1", "a"), new("p2", "a"), new("p3", "a"), new("p4", "a"), new("e1", "I went to Hoi An.") };
+        (classMentor, classmate, classSubmissionId) = await With(async db =>
+        {
+            var hash = BCrypt.Net.BCrypt.HashPassword(password, 10);
+            User Person(string name, UserRole role) => new()
+            {
+                FullName = "Learning Verify " + name, Email = "learning-" + name.ToLowerInvariant() + "-" + Guid.NewGuid().ToString("N")[..8] + "@acceptance.invalid",
+                PasswordHash = hash, Role = role, Status = UserStatus.Active,
+            };
+            var mentor = Person("ClassMentor", UserRole.Mentor);
+            var student = Person("Classmate", UserRole.Student);
+            var program = new Helix.Domain.Entities.Program { Name = "Learning acceptance program", Coordinator = coordinator, Status = ProgramStatus.Active };
+            db.Attach(coordinator);
+            var course = new Course { Name = "Learning acceptance course", Program = program, Status = CourseStatus.Active };
+            var classItem = new Class { Name = "Learning acceptance class", Course = course, Mentor = mentor, Capacity = 30, Status = ClassStatus.InProgress };
+            db.AddRange(mentor, student, program, course, classItem, new Enrollment { Class = classItem, Student = student, EnrolledAt = DateTimeOffset.UtcNow.AddDays(-7) });
+            var grammarArea = await db.SkillAreas.SingleAsync(a => a.Name == "Grammar");
+            var assignment = new Assignment
+            {
+                Class = classItem, Title = "Past tense homework", SkillAreaId = grammarArea.Id, Deadline = DateTimeOffset.UtcNow.AddDays(3), MaxScore = 10,
+                Status = AssignmentStatus.Published, Creator = mentor,
+                Exercise = new AssignmentExercise
+                {
+                    SourceKey = "acceptance/past-tense.docx", SourceName = "past-tense.docx", SourceSha256 = new string('a', 64), Status = "approved",
+                    DraftJson = ExerciseJson.Write(new ExerciseDraftDto(exerciseQuestions)), ApprovedAt = DateTimeOffset.UtcNow,
+                },
+            };
+            var submission = new Submission
+            {
+                Assignment = assignment, Student = student, Status = SubmissionStatus.Graded, SubmittedAt = DateTimeOffset.UtcNow.AddHours(-1),
+                ExerciseAnswersJson = ExerciseJson.Write(studentAnswers),
+            };
+            db.AddRange(assignment, submission,
+                new Grade { Submission = submission, Score = 9, Feedback = "Well done on the writing.", IsCurrent = true, GradedBy = 0, Grader = mentor, GradedAt = DateTimeOffset.UtcNow });
+            await db.SaveChangesAsync();
+            return (mentor, student, submission.Id);
+        });
+    }
+    var classAssignmentId = await With(db => db.Submissions.Where(s => s.Id == classSubmissionId).Select(s => s.AssignmentId).SingleAsync());
+    var pendingBefore = await With(db => ClassExerciseTopics.PendingAsync(db, ClassExerciseTopics.TaggingSince, 100, default));
+    Require(pendingBefore.Contains(classAssignmentId), "The published class exercise is not waiting for its topics: [" + string.Join(", ", pendingBefore) + "]");
+    var tagged = await With(db => new TagExerciseTopicsCommandHandler(db, new ScriptedTopicTagger(), clock).Handle(new(classAssignmentId), default));
+    var topicRows = await With(db => db.ExerciseQuestionTopics.AsNoTracking().Where(t => t.AssignmentId == classAssignmentId).OrderBy(t => t.QuestionId).ToListAsync());
+    Require(tagged == ExerciseTopicTagOutcome.Tagged && topicRows.Count == 5 &&
+            topicRows.Count(t => t.TopicCode == PastTenses) == 4 && topicRows.Single(t => t.QuestionId == "e1").TopicCode is null,
+        $"Tagging the class exercise gave {tagged}: " + string.Join(", ", topicRows.Select(t => $"{t.QuestionId}={t.TopicCode ?? "none"}")));
+    var pendingAfter = await With(db => ClassExerciseTopics.PendingAsync(db, ClassExerciseTopics.TaggingSince, 100, default));
+    Require(!pendingAfter.Contains(classAssignmentId), "The class exercise was still waiting for topics after it was tagged.");
+    Require(await With(db => new TagExerciseTopicsCommandHandler(db, new ScriptedTopicTagger(), clock).Handle(new(classAssignmentId), default)) ==
+            ExerciseTopicTagOutcome.Unchanged, "Tagging the unchanged exercise again was not a no-op.");
+
+    var classmateToken = Token(classmate);
+    Require((await Call(HttpMethod.Get, "/api/student/learning-snapshot", classmateToken))!["reviewTopics"]!.AsArray().Count == 0,
+        "The classmate had topics to review before the exercise was returned.");
+    var expectedUpdatedAt = await With(db => db.Submissions.Where(s => s.Id == classSubmissionId).Select(s => s.UpdatedAt).SingleAsync());
+    await Call(HttpMethod.Post, $"/api/grades/submissions/{classSubmissionId}/return", Token(classMentor), new { expectedSubmissionUpdatedAt = expectedUpdatedAt });
+    var classRows = await LedgerOf(classmate, EvidenceSources.ClassExercise);
+    var classGrammar = classRows.SingleOrDefault(r => r.DetailTag is null && r.Skill == CompanionSkills.Grammar);
+    var classTopicRow = classRows.SingleOrDefault(r => r.DetailTag == PastTenses);
+    Require(classRows.Count == 2 && classGrammar is { Finality: nameof(EvidenceFinality.Provisional), ScoreRatio: 0.25m, Weight: 0.6m } &&
+            classTopicRow?.DetailJson is { } topicJson && JsonNode.Parse(topicJson) is { } topicCounts &&
+            topicCounts["answered"]?.GetValue<int>() == 4 && topicCounts["correct"]?.GetValue<int>() == 1 &&
+            await With(db => db.LearningEvidenceLedger.CountAsync(e => e.StudentId == classmate.Id && e.Source == "MentorGrade")) == 0,
+        "The returned exercise did not record Grammar 1/4 and the past-tense topic from its graded questions alone (the 9/10 total must not count): " +
+        string.Join(", ", classRows.Select(r => $"{r.Skill} {r.DetailTag} {r.Finality} {r.ScoreRatio} {r.DetailJson}")));
+    var classSnapshot = (await Call(HttpMethod.Get, "/api/student/learning-snapshot", classmateToken))!;
+    var classTopic = classSnapshot["reviewTopics"]!.AsArray().FirstOrDefault(t => t?["code"]?.GetValue<string>() == PastTenses);
+    Require(classTopic is not null && classTopic["answered"]!.GetValue<int>() == 4 && classTopic["wrong"]!.GetValue<int>() == 3 &&
+            classTopic["speakingTimes"]!.GetValue<int>() == 0 && classSnapshot["streakDays"]!.GetValue<int>() >= 1,
+        "The classmate's snapshot does not list the past tenses (4 answered, 3 wrong in class) or the homework's study day: " + classSnapshot.ToJsonString());
+    Console.WriteLine($"PASS API: class exercise published -> waiting for topics -> tagged once (4 graded questions -> {PastTenses}, the essay none) -> no longer " +
+                      $"waiting; returned by its mentor through the API -> ledger Grammar Provisional 0.25 (1 of 4, the 9/10 total ignored) and one topic row; " +
+                      $"the student's snapshot lists \"{LearningTopics.Find(PastTenses)!.NameEn}\" (4 answered, 3 wrong) to review, opening {classTopic!["opens"]}; " +
+                      $"the homework day counts in the streak ({watch.Elapsed.TotalSeconds:F1} s).");
 
     fixture["password"] = password;
     fixture["finishKey"] = finishKey;
@@ -787,6 +894,13 @@ sealed class FixtureActor(long id) : ICurrentUserService
 }
 
 /// <summary>Finds nothing wrong: the fixture content is plain and the check under test is the self-study gate, not the reviewer.</summary>
+/// <summary>Tags every question it is sent with the past tenses, as Gemini would for a past-tense worksheet.</summary>
+sealed class ScriptedTopicTagger : IExerciseTopicTagger
+{
+    public Task<ExerciseTopicTagging> TagAsync(IReadOnlyList<ExerciseTopicQuestion> questions, CancellationToken cancellationToken) =>
+        Task.FromResult(new ExerciseTopicTagging("scripted", questions.ToDictionary(q => q.Id, _ => (string?)"grammar.past"), null));
+}
+
 sealed class ScriptedReviewer : ICatalogAiReviewer
 {
     public Task<CatalogAiCheckResult> ReviewAsync(IReadOnlyList<CatalogReviewQuestion> questions, CancellationToken cancellationToken = default) =>

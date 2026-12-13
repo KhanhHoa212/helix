@@ -204,7 +204,9 @@ export function VoyageJourneyCard({
         reason,
         title,
         accessibleTitle,
-        canSwap: pool.length > 1 && !activeStep.done,
+        // A review is about its topic: only a review of that topic finishes the step, so it offers no other skill.
+        canSwap:
+          activeStep.kind !== "Review" && pool.length > 1 && !activeStep.done,
         eyebrow: t("studentHome:hub.voyage.stepPill", {
           index: selectedIndex + 1,
           // A step that reviews speaking mistakes is not a self-study set.

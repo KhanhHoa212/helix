@@ -167,10 +167,11 @@ public sealed class GetStudentAiContextQueryHandler
         bool selfStudy, bool ledger)
     {
         IQueryable<DateTimeOffset>? studyMoments = null;
+        // A call makes a study day once it was finished, on the day it was finished: opening one and hanging up is not studying.
         if (db.AiPracticeSessions is not null)
             studyMoments = db.AiPracticeSessions.AsNoTracking()
-                .Where(x => x.StudentId == studentId && x.CreatedAt >= windowStart)
-                .Select(x => x.CreatedAt);
+                .Where(x => x.StudentId == studentId && x.Status == "Completed" && x.CompletedAt >= windowStart)
+                .Select(x => x.CompletedAt!.Value);
         if (db.DictationGameAttempts is not null)
         {
             var dictations = db.DictationGameAttempts.AsNoTracking()

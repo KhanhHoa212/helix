@@ -16,9 +16,11 @@ import { useLearningSnapshot } from "@/features/student/learning-snapshot/useLea
 import {
   mistakeReviewPath,
   opensMistakeReview,
+  reviewTopicName,
 } from "@/features/student/self-study/reviewTopic";
 import {
   isSelfStudySkill,
+  type DailyPlanStep,
   type SelfStudySkill,
 } from "@/features/student/self-study/types";
 import { VOCAB_KEY, vocabApi } from "@/features/student/vocab/vocabApi";
@@ -138,7 +140,7 @@ function saveOverview(key: string | null, data: OverviewData, savedAt: number) {
 export default function StudentDashboardPage() {
   const navigate = useNavigate();
   const { user } = useAuth();
-  const { t } = useTranslation("studentHome");
+  const { t, i18n } = useTranslation(["studentHome", "selfStudy"]);
   const now = useNow();
 
   const queryClient = useQueryClient();
@@ -234,7 +236,6 @@ export default function StudentDashboardPage() {
   );
 
   const today = vnDateKey(now);
-  const todayWeekdayIdx = (new Date(`${today}T00:00:00Z`).getUTCDay() + 6) % 7;
   const upcoming = sessions
     .filter((s) => sessionInstant(s, "end") > now)
     .sort((a, b) => sessionInstant(a, "start") - sessionInstant(b, "start"));
@@ -260,7 +261,9 @@ export default function StudentDashboardPage() {
     [sessions, classes, t],
   );
 
-  // Build today's 6-stop vertical underwater learning journey tailored to CEFR level & live progress
+  // Today's route follows today's plan: the same steps in the same order as the Learning Hub, so both count "x of y" alike and the
+  // goal in minutes sets its length. Word Quest, games and the pond (and speaking or listening when the goal leaves them out) come
+  // after it as extras that do not count. Every stop is ticked only by its own activity today, never by having studied something else.
   const dailyQuestStops = useMemo<DailyQuestStop[]>(() => {
     const allVocabLessons =
       vocabOverview?.lists.flatMap((list) => list.lessons) ?? [];
@@ -271,74 +274,14 @@ export default function StudentDashboardPage() {
       allVocabLessons.find((l) => !l.doneToday && l.stars < 3) ??
       allVocabLessons[0] ??
       null;
-
-    const selfStudyStep =
-      dailyPlan?.steps.find((step) => isSelfStudySkill(step.skill)) ?? null;
-    const speakingStep =
-      dailyPlan?.steps.find((step) => step.skill === "Speaking") ?? null;
-    const listeningStep =
-      dailyPlan?.steps.find((step) => step.skill === "Listening") ?? null;
-    const selfStudyDone = Boolean(
-      dailyPlan &&
-        (dailyPlan.steps.some(
-          (step) => isSelfStudySkill(step.skill) && step.done,
-        ) ||
-          (dailyPlan.steps.length === 0 && dailyPlan.completed)),
-    );
     const plannerTopSkill = selfStudyOverview?.items.find(
       (item): item is typeof item & { skill: SelfStudySkill } =>
         item.target === "self-study" && Boolean(item.skill),
     );
-    const targetSkill: SelfStudySkill | null =
-      (selfStudyStep?.skill && isSelfStudySkill(selfStudyStep.skill)
-        ? selfStudyStep.skill
-        : null) ??
-      plannerTopSkill?.skill ??
-      null;
-    const targetSkillState = targetSkill
-      ? (selfStudyOverview?.skills.find((s) => s.skill === targetSkill) ?? null)
-      : null;
-    const openSelfStudyStop = () => {
-      // Today's written step may be a review of a topic that opens the speaking-mistake review.
-      if (selfStudyStep && opensMistakeReview(selfStudyStep)) {
-        navigate(mistakeReviewPath(selfStudyStep.detailTag));
-        return;
-      }
-      if (targetSkillState?.openSessionId) {
-        navigate(`/student/self-study?session=${targetSkillState.openSessionId}`);
-        return;
-      }
-      if (
-        selfStudyOverview &&
-        targetSkill &&
-        (!targetSkillState || targetSkillState.available)
-      ) {
-        selfStudy.start({
-          skill: targetSkill,
-          detailLabel: selfStudyStep?.detailTag ?? plannerTopSkill?.detailTag,
-          reason: selfStudyStep?.reason ?? plannerTopSkill?.reason,
-        });
-        return;
-      }
-      navigate("/student/learning");
-    };
-    const levelTag = currentLevel ?? "";
-    const skillTitle =
-      targetSkill === "Grammar" && levelTag
-        ? t("dailyQuest.skillGrammar", { level: levelTag })
-        : targetSkill === "Vocabulary" && levelTag
-          ? t("dailyQuest.skillVocabulary", { level: levelTag })
-          : targetSkill === "Reading" && levelTag
-            ? t("dailyQuest.skillReading", { level: levelTag })
-            : levelTag
-              ? t("dailyQuest.skillFallback", { level: levelTag })
-              : t("dailyQuest.skillDefault");
-
-    const aiDoneToday = speakingStep
-      ? speakingStep.done
-      : Boolean(snapshot?.weeklyActiveDays?.includes(todayWeekdayIdx));
+    const practicedToday = (skill: string) =>
+      Boolean(dailyPlan?.practicedToday?.includes(skill));
     const listeningDoneToday =
-      Boolean(listeningStep?.done) ||
+      practicedToday("Listening") ||
       Boolean(
         listeningResults?.some(
           (item) =>
@@ -362,76 +305,178 @@ export default function StudentDashboardPage() {
         ),
       );
 
-    return [
-      {
-        id: "vocab",
-        icon: "vocab",
-        title: t("dailyQuest.vocabTitle"),
-        hint: nextVocabLesson
-          ? t("dailyQuest.vocabLessonHint", { lesson: nextVocabLesson.lesson })
-          : t("dailyQuest.vocabDefaultHint"),
-        done: vocabDoneToday,
-        to: nextVocabLesson
-          ? `/student/vocab/${nextVocabLesson.list}/${nextVocabLesson.lesson}`
-          : "/student/vocab",
-        zone: "warmup",
-      },
-      {
+    const skillState = (skill: SelfStudySkill | null) =>
+      skill
+        ? (selfStudyOverview?.skills.find((s) => s.skill === skill) ?? null)
+        : null;
+    // The level the next set of the skill is at, not the placement level: that is what the stop opens.
+    const writtenTitle = (skill: SelfStudySkill | null) => {
+      const level = skillState(skill)?.practiceLevel || currentLevel || "";
+      if (!level) return t("dailyQuest.skillDefault");
+      if (skill === "Grammar") return t("dailyQuest.skillGrammar", { level });
+      if (skill === "Vocabulary")
+        return t("dailyQuest.skillVocabulary", { level });
+      if (skill === "Reading") return t("dailyQuest.skillReading", { level });
+      return t("dailyQuest.skillFallback", { level });
+    };
+    const openWritten = (
+      step: DailyPlanStep | null,
+      skill: SelfStudySkill | null,
+    ) => {
+      // A review of a topic said wrong in calls opens the mistake review with that topic first.
+      if (step && opensMistakeReview(step)) {
+        navigate(mistakeReviewPath(step.detailTag));
+        return;
+      }
+      const state = skillState(skill);
+      if (state?.openSessionId) {
+        navigate(`/student/self-study?session=${state.openSessionId}`);
+        return;
+      }
+      if (selfStudyOverview && skill && (!state || state.available)) {
+        selfStudy.start({
+          skill,
+          detailLabel: step
+            ? (step.detailTag ?? undefined)
+            : plannerTopSkill?.detailTag,
+          reason: step?.reason ?? plannerTopSkill?.reason,
+        });
+        return;
+      }
+      navigate("/student/learning");
+    };
+    const writtenStop = (
+      step: DailyPlanStep | null,
+      done: boolean,
+    ): DailyQuestStop => {
+      const skill =
+        step && isSelfStudySkill(step.skill)
+          ? step.skill
+          : step
+            ? null
+            : (plannerTopSkill?.skill ?? null);
+      const minutes = t("dailyQuest.skillMinutes", {
+        count: step?.minutes ?? 5,
+      });
+      const topic = step ? reviewTopicName(step, i18n.language) : null;
+      return {
         id: "self-study",
         icon: "skill",
-        title: skillTitle,
-        hint: t("dailyQuest.skillMinutes", {
-          count: selfStudyStep?.minutes ?? 5,
-        }),
-        done: selfStudyDone,
+        title:
+          step && opensMistakeReview(step)
+            ? t("selfStudy:reviewMistakes")
+            : writtenTitle(skill),
+        hint: topic ? `${topic} · ${minutes}` : minutes,
+        done,
         to: "/student/learning",
-        onActivate: openSelfStudyStop,
+        onActivate: () => openWritten(step, skill),
         zone: "warmup",
-      },
-      {
-        id: "speaking",
-        icon: "speaking",
-        title: t("dailyQuest.speakingTitle"),
-        hint: speakingLevel
-          ? t("dailyQuest.speakingHint", { level: speakingLevel })
-          : t("dailyQuest.speakingDefaultHint"),
-        done: aiDoneToday,
-        to: "/student/learning?category=roleplay",
-        zone: "practice",
-      },
-      {
-        id: "listening",
-        icon: "listening",
-        title: t("dailyQuest.listeningTitle"),
-        hint: t("dailyQuest.listeningHint", {
-          level: currentLevel ?? "A1",
-        }),
-        done: listeningDoneToday,
-        to: "/student/learning?category=listening",
-        zone: "practice",
-      },
-      {
-        id: "games",
-        icon: "games",
-        title: t("dailyQuest.gamesTitle"),
-        hint: t("dailyQuest.gamesHint"),
-        done: gamesDoneToday,
-        to: "/student/games",
-        zone: "practice",
-      },
-      {
-        id: "pond",
-        icon: "pond",
-        title: t("dailyQuest.pondTitle"),
-        hint:
-          dolphinStreak > 0
-            ? t("dailyQuest.pondStreakHint", { count: dolphinStreak })
-            : t("dailyQuest.pondDefaultHint"),
-        done: fedToday,
-        to: "/student/pond",
-        zone: "reward",
-      },
-    ];
+      };
+    };
+    const speakingStop = (done: boolean, bonus: boolean): DailyQuestStop => ({
+      id: "speaking",
+      icon: "speaking",
+      title: t("dailyQuest.speakingTitle"),
+      hint: speakingLevel
+        ? t("dailyQuest.speakingHint", { level: speakingLevel })
+        : t("dailyQuest.speakingDefaultHint"),
+      done,
+      bonus,
+      to: "/student/learning?category=roleplay",
+      zone: "practice",
+    });
+    const listeningStop = (done: boolean, bonus: boolean): DailyQuestStop => ({
+      id: "listening",
+      icon: "listening",
+      title: t("dailyQuest.listeningTitle"),
+      hint: t("dailyQuest.listeningHint", { level: currentLevel ?? "A1" }),
+      done,
+      bonus,
+      to: "/student/learning?category=listening",
+      zone: "practice",
+    });
+    const vocabStop = (bonus: boolean): DailyQuestStop => ({
+      id: "vocab",
+      icon: "vocab",
+      title: t("dailyQuest.vocabTitle"),
+      hint: nextVocabLesson
+        ? t("dailyQuest.vocabLessonHint", { lesson: nextVocabLesson.lesson })
+        : t("dailyQuest.vocabDefaultHint"),
+      done: vocabDoneToday,
+      bonus,
+      to: nextVocabLesson
+        ? `/student/vocab/${nextVocabLesson.list}/${nextVocabLesson.lesson}`
+        : "/student/vocab",
+      zone: "warmup",
+    });
+    const gamesStop = (bonus: boolean): DailyQuestStop => ({
+      id: "games",
+      icon: "games",
+      title: t("dailyQuest.gamesTitle"),
+      hint: t("dailyQuest.gamesHint"),
+      done: gamesDoneToday,
+      bonus,
+      to: "/student/games",
+      zone: "practice",
+    });
+    const pondStop = (bonus: boolean): DailyQuestStop => ({
+      id: "pond",
+      icon: "pond",
+      title: t("dailyQuest.pondTitle"),
+      hint:
+        dolphinStreak > 0
+          ? t("dailyQuest.pondStreakHint", { count: dolphinStreak })
+          : t("dailyQuest.pondDefaultHint"),
+      done: fedToday,
+      bonus,
+      to: "/student/pond",
+      zone: "reward",
+    });
+
+    const steps = dailyPlan?.ready ? dailyPlan.steps : [];
+    if (steps.length === 0) {
+      // No plan (the server cannot keep one, or nothing can be studied yet): the usual six stops, all of them counted.
+      return [
+        vocabStop(false),
+        writtenStop(
+          null,
+          (dailyPlan?.practicedToday ?? []).some(isSelfStudySkill),
+        ),
+        speakingStop(practicedToday("Speaking"), false),
+        listeningStop(listeningDoneToday, false),
+        gamesStop(false),
+        pondStop(false),
+      ];
+    }
+    const ids = new Set<string>();
+    const unique = (stop: DailyQuestStop): DailyQuestStop => {
+      let id = stop.id;
+      for (let n = 2; ids.has(id); n++) id = `${stop.id}-${n}`;
+      ids.add(id);
+      return { ...stop, id };
+    };
+    const route = steps.map((step) =>
+      unique(
+        step.skill === "Speaking"
+          ? speakingStop(step.done, false)
+          : step.skill === "Listening"
+            ? listeningStop(step.done, false)
+            : writtenStop(step, step.done),
+      ),
+    );
+    const planHas = (skill: string) => steps.some((s) => s.skill === skill);
+    const extras = [
+      ...(planHas("Speaking")
+        ? []
+        : [speakingStop(practicedToday("Speaking"), true)]),
+      ...(planHas("Listening")
+        ? []
+        : [listeningStop(listeningDoneToday, true)]),
+      vocabStop(true),
+      gamesStop(true),
+      pondStop(true),
+    ].map(unique);
+    return [...route, ...extras];
   }, [
     vocabOverview,
     dailyPlan,
@@ -440,15 +485,14 @@ export default function StudentDashboardPage() {
     navigate,
     currentLevel,
     speakingLevel,
-    snapshot,
     listeningResults,
     dictationHistory,
     recentPondEntries,
     today,
-    todayWeekdayIdx,
     dolphinStreak,
     fedToday,
     t,
+    i18n.language,
   ]);
 
   const placementBanner = useMemo<QuestPlacementBanner | null>(() => {

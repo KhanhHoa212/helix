@@ -115,7 +115,11 @@ public class GetStudentAiContextQueryHandlerTests
         var now = new DateTime(2026, 10, 22, 3, 0, 0, DateTimeKind.Utc);
         var sessions = new List<AiPracticeSession>
         {
-            new() { StudentId = 10, CreatedAt = new DateTimeOffset(2026, 10, 21, 17, 30, 0, TimeSpan.Zero) }
+            new()
+            {
+                StudentId = 10, Status = "Completed", CreatedAt = new DateTimeOffset(2026, 10, 21, 17, 20, 0, TimeSpan.Zero),
+                CompletedAt = new DateTimeOffset(2026, 10, 21, 17, 30, 0, TimeSpan.Zero),
+            },
         };
         var handler = Create([], sessions: sessions, fixedClock: now).Handler;
 
@@ -159,8 +163,12 @@ public class GetStudentAiContextQueryHandlerTests
         var fixedDate = new DateTime(2026, 10, 22, 12, 0, 0, DateTimeKind.Utc); // Thursday
         var sessions = new List<AiPracticeSession>
         {
-            new() { StudentId = 10, CreatedAt = new DateTimeOffset(fixedDate) },
-            new() { StudentId = 10, CreatedAt = new DateTimeOffset(fixedDate.AddDays(-1)) }
+            new() { StudentId = 10, Status = "Completed", CreatedAt = new DateTimeOffset(fixedDate), CompletedAt = new DateTimeOffset(fixedDate) },
+            new()
+            {
+                StudentId = 10, Status = "Completed", CreatedAt = new DateTimeOffset(fixedDate.AddDays(-1)),
+                CompletedAt = new DateTimeOffset(fixedDate.AddDays(-1)),
+            },
         };
 
         var handler = Create([], sessions: sessions, fixedClock: fixedDate).Handler;
@@ -284,6 +292,23 @@ public class GetStudentAiContextQueryHandlerTests
 
     // A mistake review and a "Fix it" drill are only remembered by the ledger, and they are practice like any other. A placement is a test, not
     // practice, and another student's practice is not this student's.
+    // Opening a call and hanging up without a word is not studying: only a finished call makes a study day.
+    [Fact]
+    public async Task Handle_ACallOpenedButNeverFinished_MakesNoStudyDay()
+    {
+        var fixedDate = new DateTime(2026, 10, 22, 12, 0, 0, DateTimeKind.Utc);
+        var sessions = new List<AiPracticeSession>
+        {
+            new() { StudentId = 10, Status = "Abandoned", CreatedAt = new DateTimeOffset(fixedDate) },
+            new() { StudentId = 10, Status = "Active", CreatedAt = new DateTimeOffset(fixedDate.AddDays(-1)) },
+        };
+
+        var result = await Create([], sessions: sessions, fixedClock: fixedDate).Handler.Handle(new GetStudentAiContextQuery(), CancellationToken.None);
+
+        Assert.Equal(0, result.StreakDays);
+        Assert.Empty(result.WeeklyActiveDays);
+    }
+
     [Fact]
     public async Task Handle_AMistakeReviewOrAFixItDrill_MakesAStudyDay()
     {

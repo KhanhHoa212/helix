@@ -7,7 +7,9 @@ import {
   ChevronDown,
   Clock,
   Compass,
+  Headphones,
   Info,
+  Mic,
   SlidersHorizontal,
   X,
 } from "lucide-react";
@@ -26,10 +28,17 @@ import { ProgressRing } from "@/features/student/self-study/components/ProgressR
 import { DailyGoalPicker } from "@/features/student/self-study/components/DailyGoalPicker";
 import { useLearningSnapshot } from "@/features/student/learning-snapshot/useLearningSnapshot";
 import { useStartSelfStudy } from "@/features/student/self-study/hooks/useStartSelfStudy";
-import { reviewTopicName } from "@/features/student/self-study/reviewTopic";
-import type {
-  SelfStudyRecommendation,
-  SelfStudySkill,
+import {
+  mistakeReviewPath,
+  opensMistakeReview,
+  reviewTopicName,
+} from "@/features/student/self-study/reviewTopic";
+import {
+  isSelfStudySkill,
+  type DailyPlanSkill,
+  type DailyPlanStep,
+  type SelfStudyRecommendation,
+  type SelfStudySkill,
 } from "@/features/student/self-study/types";
 import { AttemptStatusChip } from "@/features/student/placement/components/AttemptStatusChip";
 import { PlacementRetakePanel } from "@/features/student/placement/components/PlacementRetakePanel";
@@ -49,6 +58,16 @@ const INITIAL_VISIBLE_TESTS = 5;
 
 const QUIET_SURFACE =
   "rounded-2xl border border-slate-900/[0.07] bg-white shadow-[0_1px_2px_rgb(8,46,79,0.03)]";
+
+/** The main button of the "Recommended next step" panel and the sentence that says why. */
+interface NextStepAction {
+  skill: DailyPlanSkill;
+  reason: string;
+  cta: string;
+  /** The self-study skill the button starts a set of, so only that start shows the wait; null when it opens another screen. */
+  starts: SelfStudySkill | null;
+  open: () => void;
+}
 
 export default function ProficiencyProfilePage() {
   const { t, i18n } = useTranslation();
@@ -179,6 +198,81 @@ export default function ProficiencyProfilePage() {
     .filter((step, idx) => !step.done && idx !== plan?.nextStepIndex)
     .map((step) => step.skill);
   const showHeroActionPanel = Boolean((hasTest && availability) || plan);
+
+  // What to do next. Today's plan leads, as on the Learning Hub and the overview, so the three screens name the same step: its next
+  // step is the main button and opens where the Hub opens it, and "Up next" lists the rest. Without a plan, or once every step is
+  // done, the Hub's first practice suggestion is the button.
+  const skillName = (skill: DailyPlanSkill) => t(`selfStudy:skills.${skill}`);
+  const practiseCta = (skill: DailyPlanSkill) =>
+    t("assessments:adaptive.profile.practiceSkillCta", {
+      skill: skillName(skill),
+    });
+  const planStepAction = (step: DailyPlanStep): NextStepAction | null => {
+    if (step.skill === "Speaking")
+      return {
+        skill: step.skill,
+        reason: t("studentHome:hub.voyage.speakingStepReason"),
+        cta: practiseCta(step.skill),
+        starts: null,
+        open: () => navigate("/student/learning?category=roleplay"),
+      };
+    if (step.skill === "Listening")
+      return {
+        skill: step.skill,
+        reason: t("studentHome:hub.voyage.listeningStepReason"),
+        cta: t("studentHome:hub.voyage.ctaListening"),
+        starts: null,
+        open: () => navigate("/student/learning?category=listening"),
+      };
+    if (!isSelfStudySkill(step.skill)) return null;
+    const skill = step.skill;
+    // A review of a topic said wrong in calls opens the mistake review with that topic first; any other step starts a set.
+    const mistakeReview = opensMistakeReview(step);
+    return {
+      skill,
+      reason: t(`selfStudy:reasons.${step.reason}`, {
+        skill: skillName(skill),
+        topic: reviewTopicName(step, i18n.language) ?? skillName(skill),
+      }),
+      cta: mistakeReview ? t("selfStudy:reviewMistakes") : practiseCta(skill),
+      starts: mistakeReview ? null : skill,
+      open: mistakeReview
+        ? () => navigate(mistakeReviewPath(step.detailTag))
+        : () =>
+            startPractice({
+              skill,
+              detailLabel: step.detailTag,
+              reason: step.reason,
+            }),
+    };
+  };
+  const suggestionAction: NextStepAction | null =
+    overview?.sessionsReady && recommendedPractice
+      ? {
+          skill: recommendedPractice.skill,
+          reason: t(`selfStudy:reasons.${recommendedPractice.reason}`, {
+            skill: skillName(recommendedPractice.skill),
+            topic:
+              reviewTopicName(recommendedPractice, i18n.language) ??
+              skillName(recommendedPractice.skill),
+          }),
+          cta: practiseCta(recommendedPractice.skill),
+          starts: recommendedPractice.skill,
+          open: () =>
+            startPractice({
+              skill: recommendedPractice.skill,
+              detailLabel: recommendedPractice.detailTag,
+              reason: recommendedPractice.reason,
+            }),
+        }
+      : null;
+  const planNextStep =
+    plan && plan.nextStepIndex !== null
+      ? (plan.steps[plan.nextStepIndex] ?? null)
+      : null;
+  const nextAction =
+    (planNextStep && planStepAction(planNextStep)) ?? suggestionAction;
+  const showNextAction = !retakeIsPrimary && nextAction !== null;
 
   return (
     <main
@@ -474,23 +568,30 @@ export default function ProficiencyProfilePage() {
               {showHeroActionPanel && (
                 <div className="lg:col-span-6">
                   <div className="rounded-2xl bg-white p-4 sm:p-5 text-slate-900 shadow-[0_10px_28px_rgba(4,24,43,0.22)] space-y-3.5">
-                    {!retakeIsPrimary &&
-                      overview?.sessionsReady &&
-                      recommendedPractice &&
+                    {showNextAction &&
+                      nextAction &&
                       (() => {
-                        const SkillIcon =
-                          SELF_STUDY_SKILL_ICONS[recommendedPractice.skill];
-                        const skillTheme =
-                          SELF_STUDY_SKILL_THEMES[recommendedPractice.skill];
+                        const SkillIcon = isSelfStudySkill(nextAction.skill)
+                          ? SELF_STUDY_SKILL_ICONS[nextAction.skill]
+                          : nextAction.skill === "Speaking"
+                            ? Mic
+                            : Headphones;
+                        const skillTheme = isSelfStudySkill(nextAction.skill)
+                          ? SELF_STUDY_SKILL_THEMES[nextAction.skill]
+                          : null;
                         return (
-                          <div className="space-y-3">
+                          <div
+                            className="space-y-3"
+                            data-next-step-skill={nextAction.skill}
+                          >
                             <div className="flex flex-wrap items-center justify-between gap-2">
                               <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-brand-700">
                                 <span
                                   className={cn(
                                     "grid size-6 place-items-center rounded-lg",
-                                    skillTheme.iconBg,
-                                    skillTheme.iconText,
+                                    skillTheme
+                                      ? [skillTheme.iconBg, skillTheme.iconText]
+                                      : "bg-slate-100 text-slate-700",
                                   )}
                                 >
                                   <SkillIcon size={13} aria-hidden />
@@ -506,48 +607,21 @@ export default function ProficiencyProfilePage() {
 
                             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                               <p className="min-w-0 text-xs sm:text-[13px] font-medium leading-5 text-slate-700">
-                                {t(
-                                  `selfStudy:reasons.${recommendedPractice.reason}`,
-                                  {
-                                    skill: t(
-                                      `selfStudy:skills.${recommendedPractice.skill}`,
-                                    ),
-                                    topic:
-                                      reviewTopicName(
-                                        recommendedPractice,
-                                        i18n.language,
-                                      ) ??
-                                      t(
-                                        `selfStudy:skills.${recommendedPractice.skill}`,
-                                      ),
-                                  },
-                                )}
+                                {nextAction.reason}
                               </p>
                               <Button
                                 variant="primary"
                                 icon={ArrowRight}
                                 isLoading={
                                   isStarting &&
-                                  startingSkill === recommendedPractice.skill
+                                  nextAction.starts !== null &&
+                                  startingSkill === nextAction.starts
                                 }
                                 disabled={isStarting}
                                 className="w-full justify-center whitespace-nowrap text-xs font-bold sm:w-auto sm:shrink-0 sm:px-5"
-                                onClick={() =>
-                                  startPractice({
-                                    skill: recommendedPractice.skill,
-                                    detailLabel: recommendedPractice.detailTag,
-                                    reason: recommendedPractice.reason,
-                                  })
-                                }
+                                onClick={nextAction.open}
                               >
-                                {t(
-                                  "assessments:adaptive.profile.practiceSkillCta",
-                                  {
-                                    skill: t(
-                                      `selfStudy:skills.${recommendedPractice.skill}`,
-                                    ),
-                                  },
-                                )}
+                                {nextAction.cta}
                               </Button>
                             </div>
 
@@ -561,6 +635,7 @@ export default function ProficiencyProfilePage() {
                                 {remainingPlanSkills.map((skill, idx) => (
                                   <span
                                     key={`${skill}-${idx}`}
+                                    data-plan-up-next-step={skill}
                                     className="rounded-md bg-slate-100 px-2 py-0.5 font-semibold text-slate-700"
                                   >
                                     {t(`selfStudy:skills.${skill}`)}
@@ -572,24 +647,16 @@ export default function ProficiencyProfilePage() {
                         );
                       })()}
 
-                    {!(
-                      !retakeIsPrimary &&
-                      overview?.sessionsReady &&
-                      recommendedPractice
-                    ) &&
-                      plan && (
-                        <div className="flex items-center justify-end">
-                          <DailyGoalPicker compact plan={plan} />
-                        </div>
-                      )}
+                    {!showNextAction && plan && (
+                      <div className="flex items-center justify-end">
+                        <DailyGoalPicker compact plan={plan} />
+                      </div>
+                    )}
 
                     {hasTest && availability && (
                       <div
                         className={cn(
-                          !retakeIsPrimary &&
-                            overview?.sessionsReady &&
-                            recommendedPractice &&
-                            "border-t border-slate-100 pt-3",
+                          showNextAction && "border-t border-slate-100 pt-3",
                         )}
                       >
                         <PlacementRetakePanel

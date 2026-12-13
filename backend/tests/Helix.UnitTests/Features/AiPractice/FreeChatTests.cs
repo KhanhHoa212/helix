@@ -90,7 +90,7 @@ public class FreeChatTests
         clock.SetupGet(c => c.UtcNow).Returns(new DateTime(2026, 12, 4, 12, 0, 0, DateTimeKind.Utc));
         var sender = new Mock<ISender>();
         sender.Setup(s => s.Send(It.IsAny<GetStudentAiContextQuery>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new StudentAiContextSummaryDto("B1", "Intermediate", [], [], null, null, [], null));
+            .ReturnsAsync(new StudentAiContextSummaryDto([], [], null, null, [], null));
 
         var handler = new CompleteAiPracticeSessionCommandHandler(
             context.Object, currentUser.Object, clock.Object, ai.Object, sender.Object, new Mock<IPronunciationScoringQueue>().Object);

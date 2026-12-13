@@ -97,8 +97,7 @@ public sealed class GenerateMistakeWorkoutCommandHandler
         //    memory row already holds it, so the whole AI context (several more reads, about a second before the AI is even asked) is read
         //    only for a student who has no skill state yet.
         var studentContext = GetStudentAiContextQueryHandler.SkillLevelsOf(memory?.SkillMasteryJson) is { } skillLevels
-            ? new StudentAiContextSummaryDto(StudentLevelWording.DefaultCefr, nameof(Domain.Enums.CourseLevel.Beginner), [], [], null, null, [],
-                null, SkillLevels: skillLevels)
+            ? new StudentAiContextSummaryDto([], [], null, null, [], null, SkillLevels: skillLevels)
             : await _sender.Send(new GetStudentAiContextQuery(), cancellationToken);
         var questions = await _aiService.GenerateMistakeWorkoutAsync(
             studentContext,

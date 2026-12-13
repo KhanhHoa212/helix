@@ -69,7 +69,6 @@ import { seedClassCaches } from "@/features/student/api/studentClassQueries";
 import { OverviewSkeleton } from "@/features/student/home/OverviewSkeleton";
 import { collectPagedItems } from "@/shared/api/collectPagedItems";
 import { useTranslation } from "@/shared/i18n";
-import { statedLevel } from "@/features/student/ai-practice/utils/studentLevel";
 
 function buildTracks(
   sessions: Session[],
@@ -247,7 +246,6 @@ export default function StudentDashboardPage() {
     placementAvailability?.currentLevel ??
     aiContext?.placementLevel ??
     aiContext?.placementEvidence?.estimatedCefr ??
-    statedLevel(aiContext) ??
     null;
   const speakingLevel = aiContext?.speakingLevel ?? currentLevel;
   const studyStreak = aiContext?.streakDays ?? 0;
@@ -692,11 +690,6 @@ export default function StudentDashboardPage() {
             />
             <LevelTile
               level={currentLevel}
-              courseLevel={
-                statedLevel(aiContext)
-                  ? (aiContext?.effectiveCourseLevel ?? null)
-                  : null
-              }
               onOpen={() =>
                 placementAvailability?.resumeAttemptId
                   ? navigate(

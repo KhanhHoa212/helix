@@ -289,12 +289,8 @@ export function AiPracticeHubView({
 
   // Real Listening videos ordered by the student's current CEFR band.
   const listeningVideos = useMemo<ListeningVideo[]>(
-    () =>
-      orderVideosForLevel(
-        videosQuery.data ?? [],
-        measuredLevel ?? (ready ? context.effectiveCefrLevel : null),
-      ),
-    [videosQuery.data, measuredLevel, ready, context.effectiveCefrLevel],
+    () => orderVideosForLevel(videosQuery.data ?? [], measuredLevel),
+    [videosQuery.data, measuredLevel],
   );
 
   const handleStartSpeaking = (scenario: AiScenarioPreset | null) => {
@@ -737,11 +733,7 @@ export function AiPracticeHubView({
             <aside className="space-y-5 lg:col-span-5">
               <LiveMediaDiscoveryDeck
                 speakingLevel={
-                  ready
-                    ? (context.speakingLevel ??
-                      measuredLevel ??
-                      context.effectiveCefrLevel)
-                    : null
+                  ready ? (context.speakingLevel ?? measuredLevel) : null
                 }
                 speakingScenarios={speakingScenarios}
                 listeningVideos={listeningVideos}

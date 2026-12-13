@@ -4,9 +4,9 @@ namespace Helix.Application.Features.AiPractice.DTOs;
 
 public sealed record SkillHighlightDto(long Id, string Name, int Percent);
 
+// The memory's EffectiveCefrLevel and EffectiveCourseLevel are not part of the context: nothing ever wrote them, so they only
+// ever held the column defaults (A1, Beginner). Measured levels come from PlacementLevel, PlacementEvidence and SkillLevels.
 public sealed record StudentAiContextSummaryDto(
-    string EffectiveCefrLevel,
-    string EffectiveCourseLevel,
     IReadOnlyList<string> LearningGoals,
     IReadOnlyList<string> DeviceAvailability,
     SkillHighlightDto? StrongestSkill,

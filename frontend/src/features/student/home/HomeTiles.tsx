@@ -484,11 +484,9 @@ export function StreakTile({
 
 export function LevelTile({
   level,
-  courseLevel,
   onOpen,
 }: {
   level: string | null;
-  courseLevel: string | null;
   onOpen?: () => void;
 }) {
   const { t } = useTranslation("studentHome");
@@ -507,13 +505,6 @@ export function LevelTile({
             {level ?? "—"}
           </span>
           <span className="text-[13px] font-semibold">{t("statLevel")}</span>
-          {courseLevel && (
-            <span className="truncate text-xs text-[var(--blue-700)]">
-              {t(`courseLevels.${courseLevel.toLowerCase()}`, {
-                defaultValue: courseLevel,
-              })}
-            </span>
-          )}
         </p>
         <ol
           className="m-0 mt-2 flex list-none gap-1 p-0"

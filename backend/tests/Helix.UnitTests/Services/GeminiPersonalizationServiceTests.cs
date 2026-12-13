@@ -334,7 +334,7 @@ public class GeminiPersonalizationServiceTests
 
         await service.EvaluateAndReplyTurnAsync(SampleContext, "Hi", null, null);
         await service.GenerateMistakeWorkoutAsync(
-            new StudentAiContextSummaryDto("B1", "Intermediate", ["Grammar"], ["Laptop"], null, null, ["Past Tense"], null),
+            new StudentAiContextSummaryDto(["Grammar"], ["Laptop"], null, null, ["Past Tense"], null),
             "adaptive_mix", []);
 
         Assert.Contains("models/fast-model:generateContent", urls[0]);
@@ -377,7 +377,7 @@ public class GeminiPersonalizationServiceTests
             new GeminiOptions { ApiKey = "test-key", AnalysisModel = model });
 
         await service.GenerateMistakeWorkoutAsync(
-            new StudentAiContextSummaryDto("B1", "Intermediate", ["Grammar"], ["Laptop"], null, null, ["Past Tense"], null),
+            new StudentAiContextSummaryDto(["Grammar"], ["Laptop"], null, null, ["Past Tense"], null),
             "adaptive_mix", []);
 
         AssertThinkingConfig(body!, expectedProperty);
@@ -696,8 +696,6 @@ public class GeminiPersonalizationServiceTests
         var service = new GeminiPersonalizationService(client, options, NullLogger<GeminiPersonalizationService>.Instance);
 
         var summary = new StudentAiContextSummaryDto(
-            EffectiveCefrLevel: "B1",
-            EffectiveCourseLevel: "Intermediate",
             LearningGoals: new[] { "Grammar" },
             DeviceAvailability: new[] { "Laptop" },
             StrongestSkill: null,
@@ -713,12 +711,10 @@ public class GeminiPersonalizationServiceTests
         Assert.Equal("Grammar", result[0].SkillAreaName);
     }
 
-    [Theory]
-    [InlineData("A1", "Beginner", true)]
-    [InlineData("B1", "Intermediate", false)]
-    public async Task GenerateMistakeWorkoutAsync_StatesALevelOnlyWhenItWasSet(string cefr, string course, bool unmeasured)
+    [Fact]
+    public async Task GenerateMistakeWorkoutAsync_WithoutASkillState_SaysTheLevelWasNotMeasured()
     {
-        // The default "A1 / Beginner" was never measured; the prompt must not present it as the student's level.
+        // A student with no measured skill gets no level stated: the prompt must not present a default as the student's level.
         var jsonResponse = PracticeReplies.Usable;
         string? body = null;
         var handler = new TestHttpMessageHandler(req =>
@@ -729,8 +725,6 @@ public class GeminiPersonalizationServiceTests
         var options = Options.Create(new GeminiOptions { ApiKey = "test-key", Model = "gemini-2.5-flash" });
         var service = new GeminiPersonalizationService(new HttpClient(handler), options, NullLogger<GeminiPersonalizationService>.Instance);
         var summary = new StudentAiContextSummaryDto(
-            EffectiveCefrLevel: cefr,
-            EffectiveCourseLevel: course,
             LearningGoals: new[] { "Grammar" },
             DeviceAvailability: new[] { "Laptop" },
             StrongestSkill: null,
@@ -742,15 +736,8 @@ public class GeminiPersonalizationServiceTests
 
         using var json = JsonDocument.Parse(body!);
         var prompt = json.RootElement.GetProperty("system_instruction").GetProperty("parts")[0].GetProperty("text").GetString()!;
-        if (unmeasured)
-        {
-            Assert.Contains("not measured yet", prompt);
-            Assert.DoesNotContain("A1", prompt);
-        }
-        else
-        {
-            Assert.Contains("B1 (Intermediate)", prompt);
-        }
+        Assert.Contains("not measured yet", prompt);
+        Assert.DoesNotContain("A1", prompt);
     }
 
     [Fact]
@@ -1061,9 +1048,9 @@ public class GeminiPersonalizationServiceTests
     }
 
     private static StudentAiContextSummaryDto PracticeStudent(
-        IReadOnlyList<StudentSkillLevelDto>? levels, string cefr = "A1", string course = "Beginner",
+        IReadOnlyList<StudentSkillLevelDto>? levels,
         Helix.Application.Features.AdaptivePlacement.AdaptivePlacementResult? placement = null) => new(
-        EffectiveCefrLevel: cefr, EffectiveCourseLevel: course, LearningGoals: new[] { "Grammar" }, DeviceAvailability: new[] { "Laptop" },
+        LearningGoals: new[] { "Grammar" }, DeviceAvailability: new[] { "Laptop" },
         StrongestSkill: null, WeakestSkill: null, ActiveWeaknesses: new[] { "Past Tense" }, LastMentorFeedback: null,
         PlacementEvidence: placement, SkillLevels: levels);
 

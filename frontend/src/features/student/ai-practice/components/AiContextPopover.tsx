@@ -10,7 +10,6 @@ import {
   X,
 } from "lucide-react";
 import type { StudentAiContextSummary } from "../types";
-import { statedLevel } from "../utils/studentLevel";
 
 interface AiContextPopoverProps {
   context: StudentAiContextSummary | null;
@@ -101,9 +100,8 @@ export function AiContextPopover({
                 {t("studentHome:aiContext.levelLabel")}
               </span>
               <span className="rounded-md border border-brand-100 bg-brand-50 px-2 py-0.5 font-bold text-brand-900">
-                {statedLevel(context)
-                  ? `${statedLevel(context)} · ${context.effectiveCourseLevel}`
-                  : t("studentHome:hub.levelNotMeasured")}
+                {context.placementLevel ??
+                  t("studentHome:hub.levelNotMeasured")}
               </span>
             </div>
 

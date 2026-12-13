@@ -26,8 +26,6 @@ public class GetStudentAiContextQueryHandlerTests
         var result = await handler.Handle(new GetStudentAiContextQuery(), CancellationToken.None);
 
         // Assert
-        Assert.Equal("A1", result.EffectiveCefrLevel);
-        Assert.Equal("Beginner", result.EffectiveCourseLevel);
         Assert.Null(result.StrongestSkill);
         Assert.Null(result.WeakestSkill);
         Assert.Empty(result.ActiveWeaknesses);
@@ -69,8 +67,6 @@ public class GetStudentAiContextQueryHandlerTests
         var result = await handler.Handle(new GetStudentAiContextQuery(), CancellationToken.None);
 
         // Assert
-        Assert.Equal("B1", result.EffectiveCefrLevel);
-        Assert.Equal("Elementary", result.EffectiveCourseLevel);
         Assert.Equal("Reading", result.StrongestSkill!.Name);
         Assert.Equal(82, result.StrongestSkill.Percent);
         Assert.Equal("Grammar", result.WeakestSkill!.Name);
@@ -151,8 +147,6 @@ public class GetStudentAiContextQueryHandlerTests
         var result = await handler.Handle(new GetStudentAiContextQuery(), CancellationToken.None);
 
         // Assert
-        Assert.Equal("A1", result.EffectiveCefrLevel);
-        Assert.Equal("Beginner", result.EffectiveCourseLevel);
         Assert.Null(result.StrongestSkill);
         Assert.Null(result.WeakestSkill);
         context.VerifyGet(c => c.AssessmentResults, Times.Never);
@@ -250,9 +244,6 @@ public class GetStudentAiContextQueryHandlerTests
         // Nothing measured Speaking, so it stays unknown. Nothing is inferred from the other skills.
         Assert.Equal(("NoData", (string?)null, (decimal?)null), (levels["Speaking"].Status, levels["Speaking"].Level, levels["Speaking"].Score));
         Assert.Null(levels["Pronunciation"].Level);
-        // The fields the speaking features read are untouched.
-        Assert.Equal("A1", result.EffectiveCefrLevel);
-        Assert.Equal("Beginner", result.EffectiveCourseLevel);
     }
 
     [Fact]
@@ -280,7 +271,6 @@ public class GetStudentAiContextQueryHandlerTests
         var result = await Create(memories).Handler.Handle(new GetStudentAiContextQuery(), CancellationToken.None);
 
         Assert.Null(result.SkillLevels);
-        Assert.Equal("A1", result.EffectiveCefrLevel);
     }
 
     // Thursday 22 Oct 2026, 10:00 in Vietnam.

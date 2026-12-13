@@ -1558,7 +1558,7 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService, IA
         var systemPrompt = $"""
             You are an expert English curriculum designer for Vietnamese learners on HELIX (Hope School).
             Generate a fun, practical bilingual dictation and meaning-recall mini-game deck about: "{topic}".
-            Target CEFR Level: {cefrLevel} (Student current setting: {context.EffectiveCefrLevel}, {context.EffectiveCourseLevel}).
+            Target CEFR Level: {cefrLevel}.
             Target Weak Skill: {context.WeakestSkill?.Name ?? "General Fluency"}.
             Active weaknesses to naturally reinforce: {(context.ActiveWeaknesses.Count > 0 ? string.Join("; ", context.ActiveWeaknesses) : "Everyday collocations and sentence rhythm")}.
 

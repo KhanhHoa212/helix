@@ -150,7 +150,7 @@ public class CompleteAiPracticeSessionPronunciationTests
 
         var sender = new Mock<ISender>();
         sender.Setup(s => s.Send(It.IsAny<GetStudentAiContextQuery>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new StudentAiContextSummaryDto("B1", "Intermediate", [], [], null, null, [], null));
+            .ReturnsAsync(new StudentAiContextSummaryDto([], [], null, null, [], null));
 
         var queue = new Mock<IPronunciationScoringQueue>();
         var handler = new CompleteAiPracticeSessionCommandHandler(
@@ -259,7 +259,7 @@ public class CompleteAiPracticeSessionPronunciationTests
 
         var sender = new Mock<ISender>();
         sender.Setup(s => s.Send(It.IsAny<GetStudentAiContextQuery>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new StudentAiContextSummaryDto("B1", "Intermediate", [], [], null, null, [], null));
+            .ReturnsAsync(new StudentAiContextSummaryDto([], [], null, null, [], null));
 
         return new CompleteAiPracticeSessionCommandHandler(
             context.Object, currentUser.Object, clock.Object, ai.Object, sender.Object, new Mock<IPronunciationScoringQueue>().Object);

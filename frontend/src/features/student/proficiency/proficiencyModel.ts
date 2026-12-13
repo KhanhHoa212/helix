@@ -23,8 +23,11 @@ export const MEASURED_SKILLS = [
   "Listening",
 ] as const;
 
-/** Skills that have no measured level yet (no test measures them); they are listed so the profile is complete. */
-export const OTHER_SKILLS = ["Speaking", "Writing", "Pronunciation"] as const;
+/**
+ * Skills that have no measured level yet (no test measures them); they are listed so the profile is complete.
+ * Writing is left out on purpose: nothing records Writing evidence yet, so it would always show as empty.
+ */
+export const OTHER_SKILLS = ["Speaking", "Pronunciation"] as const;
 
 /** Real student practice routes shared by skill cards and proficiency next steps. */
 export const SKILL_PRACTICE_ROUTE: Record<string, string> = {

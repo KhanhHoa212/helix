@@ -30,12 +30,14 @@ import { useTranslation } from "@/shared/i18n";
 import { cn } from "@/shared/utils/cn";
 import { DailyGoalPicker } from "@/features/student/self-study/components/DailyGoalPicker";
 
-/** The skills a student can pick: one area per skill. Combined areas ("Grammar & Vocabulary") would only repeat two of them. */
+/**
+ * The skills a student can pick: one area per skill. Combined areas ("Grammar & Vocabulary") would only repeat two of them.
+ * Writing is not offered while the profile has no Writing practice to plan.
+ */
 const PICKABLE = new Set([
   "Listening",
   "Speaking",
   "Reading",
-  "Writing",
   "Pronunciation",
   "Grammar",
   "Vocabulary",

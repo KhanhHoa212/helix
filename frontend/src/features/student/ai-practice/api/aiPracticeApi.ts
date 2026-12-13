@@ -276,8 +276,7 @@ export const aiPracticeApi = {
   /** Saves a finished dictation; the server grades the typing word by word itself. */
   submitListeningDictation: async (input: {
     videoId: string;
-    /** The dictation's protected sentences (from the dictation): the server grades with this. */
-    token: string;
+    dictationId: string;
     answers: ListeningDictationAnswer[];
   }): Promise<ListeningDictationResult> =>
     (

@@ -142,24 +142,22 @@ export interface ListeningQuizResultItem {
 /** One sentence of a dictation and the clip of the video it is said in (a little wider, so no sound is cut). */
 export interface ListeningDictationItem {
   id: string;
-  /** Shown after the student typed it; the saved grade comes from the server. */
+  /** The transcript sentence id. Shown after the student typed it; the saved grade comes from the server. */
   text: string;
   startSeconds: number;
   endSeconds: number;
   wordCount: number;
 }
 
-/** Real sentences of a video to hear one at a time and type, picked for the student's level. */
+/** The whole script of a video, to hear and type one sentence at a time. */
 export interface ListeningDictation {
   videoId: string;
   title: string;
   channelTitle: string;
   cefrLevel: string;
-  /** How many times each sentence may be played again after the first time. */
-  maxReplays: number;
   items: ListeningDictationItem[];
-  /** The sentences, protected, sent back with the typing. */
-  token: string;
+  /** Sent back with the typing, so one dictation is saved at most once. */
+  dictationId: string;
 }
 
 export interface ListeningDictationAnswer {

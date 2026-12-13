@@ -225,8 +225,12 @@ export function gapMatches(expected: string, typed: string | null | undefined) {
 export const allowedDictationMistakes = (words: number) =>
   Math.floor(words / 6);
 
-/** The word-level edit distance table, with the allowances above. */
-function distanceTable(want: string[], got: string[]) {
+/** The word-level edit distance table, with the allowances above (or with `same` in their place). */
+function distanceTable(
+  want: string[],
+  got: string[],
+  same: (expected: string, typed: string) => boolean = sameToken,
+) {
   const table = Array.from({ length: want.length + 1 }, (_, i) =>
     Array.from({ length: got.length + 1 }, (_, j) =>
       i === 0 ? j : j === 0 ? i : 0,
@@ -235,7 +239,7 @@ function distanceTable(want: string[], got: string[]) {
   for (let i = 1; i <= want.length; i++)
     for (let j = 1; j <= got.length; j++)
       table[i][j] = Math.min(
-        table[i - 1][j - 1] + (sameToken(want[i - 1], got[j - 1]) ? 0 : 1),
+        table[i - 1][j - 1] + (same(want[i - 1], got[j - 1]) ? 0 : 1),
         table[i - 1][j] + 1,
         table[i][j - 1] + 1,
       );
@@ -274,23 +278,33 @@ export function dictationMatches(
 export function markHeardWords(
   target: string,
   typed: string | null | undefined,
+  /** Only a word typed exactly counts (spelling slips too are not heard): for the word a student must fix. */
+  exact = false,
 ): (SpokenWord & { heard: boolean })[] {
+  const match = exact
+    ? (expected: string, typedToken: string) => expected === typedToken
+    : sameToken;
   const words = spokenWords(target);
   const want = words.flatMap((w, word) =>
     w.tokens.map((token) => ({ token, word })),
   );
   const got = textTokens(typed);
+  // Built on the reversed words, so table[i][j] is the distance between the last i words of the sentence and the
+  // last j typed ones. Walking it from the start, a typed word is paired with the earliest word it can be: "very
+  // well" typed for "very well as well" marks the first "well" heard, not the second.
   const table = distanceTable(
-    want.map((w) => w.token),
-    got,
+    want.map((w) => w.token).reverse(),
+    [...got].reverse(),
+    match,
   );
   const matched = new Array<boolean>(want.length).fill(false);
   let i = want.length;
   let j = got.length;
   while (i > 0 && j > 0) {
-    const same = sameToken(want[i - 1].token, got[j - 1]);
+    const at = want.length - i;
+    const same = match(want[at].token, got[got.length - j]);
     if (table[i][j] === table[i - 1][j - 1] + (same ? 0 : 1)) {
-      matched[i - 1] = same;
+      matched[at] = same;
       i--;
       j--;
     } else if (table[i][j] === table[i - 1][j] + 1) i--;

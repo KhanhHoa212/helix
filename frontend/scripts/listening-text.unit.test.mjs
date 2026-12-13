@@ -103,4 +103,14 @@ test("dictation feedback marks the words the typing missed", () => {
       .map((w) => w.text),
     ["don't"],
   );
+  // A word said twice: what was typed is the first one, and the rest of the sentence is what was not typed.
+  assert.deepEqual(
+    markHeardWords(
+      "How are you? Yeah, I'm very well as well, thank you.",
+      "how are you yeah i'm very well",
+    )
+      .filter((w) => !w.heard)
+      .map((w) => w.text),
+    ["as", "well", "thank", "you"],
+  );
 });

@@ -273,6 +273,34 @@ public class RecommendationPlannerTests
     }
 
     [Fact]
+    public void HigherCefrSkillWithLowerAccuracy_NeverBeatsStrictlyLowerCefrSkill()
+    {
+        // Grammar is still at PreA1 (placement-only confidence or solid at PreA1), while Reading is already A1 with lower accuracy.
+        var placementOnlyLower = State(
+            Skill("Grammar", 0.9m, 0.33m, "PreA1", 1),
+            Skill("Vocabulary", 0.75m, 0.7m, "A1", 1),
+            Skill("Reading", 0.45m, 0.75m, "A1", 1));
+        var solidLower = State(
+            Skill("Grammar", 0.85m, 0.8m, "PreA1", 1),
+            Skill("Vocabulary", 0.75m, 0.7m, "A1", 1),
+            Skill("Reading", 0.45m, 0.75m, "A1", 1));
+
+        Assert.Equal((RecommendationKind.Practice, RecommendationReason.LowestLevel, (string?)"Grammar"), Plan(Input(placementOnlyLower))[0]);
+        Assert.Equal((RecommendationKind.Practice, RecommendationReason.LowestLevel, (string?)"Grammar"), Plan(Input(solidLower))[0]);
+    }
+
+    [Fact]
+    public void StrictlyLowerCefrSkillWithSufficientConfidence_IsNamedWeakestAheadOfHigherBand()
+    {
+        var state = State(
+            Skill("Grammar", 0.65m, 0.7m, "PreA1", 1),
+            Skill("Vocabulary", 0.8m, 0.8m, "A1", 1),
+            Skill("Reading", 0.4m, 0.8m, "A1", 1));
+
+        Assert.Equal((RecommendationKind.Practice, RecommendationReason.WeakestSkill, (string?)"Grammar"), Plan(Input(state))[0]);
+    }
+
+    [Fact]
     public void WhenSkillMastersCeilingDuringRetakeCooldown_UncappedSkillIsSuggestedInsteadOfPlacement()
     {
         var state = State(Skill("Grammar", 0.4m, 0.8m, "PreA1", 1), Skill("Vocabulary", 0.7m, 0.8m, "PreA1", 1), Skill("Reading", 0.8m, 0.8m, "PreA1", 1));
@@ -283,5 +311,69 @@ public class RecommendationPlannerTests
         Assert.DoesNotContain(plan, p => p.Kind == RecommendationKind.Placement);
         Assert.Equal(RecommendationKind.Practice, plan[0].Kind);
         Assert.Equal("Vocabulary", plan[0].Skill);
+    }
+
+    // ---- a topic that keeps going wrong (plan 3.7, slice 3.1)
+
+    private static WeakTopic Weak(string code, bool needsReview = true, double priority = 3, int said = 0, int saidLately = 0,
+        int answered = 0, int correct = 0) =>
+        new(LearningTopics.Find(code)!,
+            said == 0 ? TopicSpeaking.None : new TopicSpeaking(said, saidLately, Now.AddDays(-2)),
+            answered == 0 ? TopicAnswers.None : new TopicAnswers(answered, correct, Now.AddDays(-1)),
+            TopicAnswers.None, TopicAnswers.None, TopicAnswers.None, needsReview, priority);
+
+    private static RecommendationInput Ranked(params WeakTopic[] topics) =>
+        Input(State(Skill("Grammar", 0.5m, 0.7m, "A2", 1), Skill("Vocabulary", 0.8m, 0.7m, "A2", 1), Skill("Reading", 0.8m, 0.7m, "A2", 1)))
+            with { WeakTopics = topics };
+
+    [Fact]
+    public void ATopicSaidWrongAgainAndAgain_IsReviewedFirst_ThroughTheMistakeReview_WithTheNumbersBehindIt()
+    {
+        var plan = RecommendationPlanner.Plan(Ranked(Weak("grammar.past", said: 4, saidLately: 3, answered: 5, correct: 2)));
+
+        var review = plan[0];
+        Assert.Equal((RecommendationKind.Review, RecommendationReason.RecurringMistake, (string?)"Grammar", (string?)"grammar.past"),
+            (review.Kind, review.Reason, review.Skill, review.DetailTag));
+        var past = LearningTopics.Find("grammar.past")!;
+        Assert.Equal(new RecommendationTopic(past.Code, past.NameEn, past.NameVi, 3, 5, 3, Now.AddDays(-1), ReviewTargets.MistakeReview),
+            review.Topic);
+        Assert.Equal((RecommendationKind.Practice, RecommendationReason.WeakestSkill, (string?)"Grammar"), (plan[1].Kind, plan[1].Reason, plan[1].Skill));
+    }
+
+    // Weak only in quizzes: there is no speaking mistake to review, so the topic is practised in self-study.
+    [Fact]
+    public void ATopicWeakOnlyInQuizzes_IsReviewedInSelfStudy() =>
+        Assert.Equal(ReviewTargets.SelfStudy,
+            RecommendationPlanner.Plan(Ranked(Weak("vocab.collocations", answered: 6, correct: 1)))[0].Topic!.Opens);
+
+    [Fact]
+    public void ATopicWeakOnlyInQuizzes_WhoseSkillSelfStudyCannotServe_IsNotOffered()
+    {
+        var input = Ranked(Weak("vocab.collocations", answered: 6, correct: 1)) with { StudiableSkills = ["Grammar", "Reading"] };
+
+        Assert.DoesNotContain(RecommendationPlanner.Plan(input), r => r.Kind == RecommendationKind.Review);
+    }
+
+    [Fact]
+    public void TheTopicWithTheHighestPriority_IsTheOneReviewed() =>
+        Assert.Equal("grammar.present", RecommendationPlanner.Plan(Ranked(
+            Weak("grammar.past", priority: 2, said: 2, saidLately: 2), Weak("grammar.present", priority: 5, said: 3, saidLately: 3)))[0].DetailTag);
+
+    // A topic that does not need review yet, an "other" topic (it names no point to practise) and a sound (the spoken Fix it drill
+    // practises sounds) are passed over.
+    [Fact]
+    public void TopicsThatDoNotNeedReview_OtherTopicsAndSounds_AreNotOffered() =>
+        Assert.DoesNotContain(RecommendationPlanner.Plan(Ranked(
+                Weak("grammar.past", needsReview: false, priority: 9, said: 1, saidLately: 1),
+                Weak(LearningTopics.Find("grammar.other")!.Code, priority: 8, said: 3, saidLately: 3),
+                Weak("sound./θ/", priority: 7, said: 3, saidLately: 3))),
+            r => r.Kind == RecommendationKind.Review);
+
+    [Fact]
+    public void APlacementTestToFinish_StillComesBeforeAReview()
+    {
+        var plan = Plan(Ranked(Weak("grammar.past", said: 3, saidLately: 3)) with { PlacementInProgress = true });
+
+        Assert.Equal([RecommendationKind.Placement, RecommendationKind.Review], plan.Take(2).Select(p => p.Kind));
     }
 }

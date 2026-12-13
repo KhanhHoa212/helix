@@ -1,6 +1,5 @@
 import type {
   CefrLevel,
-  CourseLevel,
   QuestionType,
 } from "@/features/assessments/types/proficiency";
 
@@ -9,8 +8,6 @@ export * from "./listening";
 export type PracticeCategory = "roleplay" | "dictation-game" | "listening";
 
 export interface StudentAiContextSummary {
-  effectiveCefrLevel: CefrLevel;
-  effectiveCourseLevel: CourseLevel;
   learningGoals: string[];
   deviceAvailability: string[];
   strongestSkill?: { id?: number; name: string; percent: number } | null;
@@ -20,9 +17,7 @@ export interface StudentAiContextSummary {
   streakDays?: number;
   weeklyActiveDays?: number[];
   /**
-   * Evidence from the placement test. This is the only measured level; effectiveCefrLevel is the
-   * working setting the AI tailors to and may still be its untouched default, so never show that
-   * one as if it were the student's result.
+   * Evidence from the placement test: with placementLevel and skillLevels, the only measured levels.
    */
   placementEvidence?: PlacementEvidenceSummary | null;
   /** The placement level across the student's tests (not only the newest), by the same rule as the Coordinator overview. */
@@ -305,9 +300,47 @@ export interface AiSessionPronunciation {
   weakSounds: AiWeakSound[];
 }
 
-export interface WorkoutAnswerResultItem {
-  mistakeId: string;
+/** The option the student chose for one question of a mistake-review set. The server decides whether it was right. */
+export interface WorkoutAnswerInput {
+  questionId: string;
+  optionId: string | null;
+}
+
+/** A mistake-review set and its protected answer key, which goes back with each check and with the answers. */
+export interface AiMistakeWorkout {
+  /** The questions without their answers: the server checks each one. */
+  questions: AiReviewQuestion[];
+  /** Null when the set is empty. */
+  workoutToken: string | null;
+  /** The topic whose mistakes come first, when one was asked for and the set has some of them. */
+  topic?: ReviewTopic | null;
+}
+
+export interface ReviewTopic {
+  code: string;
+  nameEn: string;
+  nameVi: string;
+}
+
+/** A question of a mistake-review set as the browser gets it: no accepted answer and no explanation. */
+export interface AiReviewQuestion {
+  id: string;
+  skillAreaName: string;
+  type: QuestionType;
+  prompt: string;
+  options: { id: string; content: string }[];
+  mistakeId?: string | null;
+  grammarRuleTag?: string | null;
+  sourceSessionCreatedAt?: string | null;
+}
+
+/** The server's check of one review question. The first option checked is the one that counts. */
+export interface WorkoutAnswerCheck {
+  questionId: string;
+  chosenOptionId: string;
   isCorrect: boolean;
+  acceptedAnswers: string[];
+  explanation?: string | null;
 }
 
 export interface WorkoutMasteryUpdateSummary {
@@ -318,16 +351,3 @@ export interface WorkoutMasteryUpdateSummary {
 }
 
 export type WorkoutMode = "adaptive_mix" | "direct_errors" | "similar_patterns";
-
-export interface AiWorkoutQuestion {
-  id: string;
-  skillAreaName: string;
-  type: QuestionType;
-  prompt: string;
-  options: { id: string; content: string }[];
-  acceptedAnswers: string[];
-  explanation: string;
-  mistakeId?: string | null;
-  grammarRuleTag?: string | null;
-  sourceSessionCreatedAt?: string | null;
-}

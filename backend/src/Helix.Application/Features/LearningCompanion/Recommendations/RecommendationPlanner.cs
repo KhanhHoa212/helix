@@ -42,8 +42,20 @@ public static class RecommendationPlanner
             Add(new Recommendation(RecommendationKind.Placement, RecommendationReason.PracticeCeilingReached, null, ceilingSkill,
                 rules.PlacementMinutes));
 
+        // 2c. A topic that keeps going wrong (plan 3.7): the one that asks for practice most, among those that need review.
+        if (Review(input, rules) is { } review)
+            Add(review);
+
         // 3. The weakest skill, among those known well enough to rank, unless it is already solid.
-        var weakest = practicePool
+        //    When skills have measured CEFR levels, never call a higher-level skill "weakest" ahead of a strictly lower-level skill.
+        var lowestMeasuredRank = practicePool
+            .Where(s => s.Measured is not null)
+            .Select(s => (int?)AdaptivePlacementPolicy.Rank(s.Measured!.Band))
+            .Min();
+        var weakestPool = lowestMeasuredRank is { } minRank
+            ? practicePool.Where(s => s.Measured is not null && AdaptivePlacementPolicy.Rank(s.Measured.Band) == minRank).ToList()
+            : practicePool;
+        var weakest = weakestPool
             .Where(s => s.Score is not null && s.Confidence >= rules.RankingConfidence)
             .OrderBy(s => s.Score)
             .FirstOrDefault();
@@ -98,6 +110,42 @@ public static class RecommendationPlanner
         }
 
         return items.Take(rules.MaxItems).ToList();
+    }
+
+    /// <summary>The review of the topic with the highest priority among those that need review (<see cref="ReviewTopics"/>).</summary>
+    private static Recommendation? Review(RecommendationInput input, RecommendationPolicy rules)
+    {
+        foreach (var (skill, topic) in ReviewTopics(input))
+            return new Recommendation(RecommendationKind.Review, RecommendationReason.RecurringMistake, skill, topic.Code,
+                rules.ReviewMinutes) { Topic = topic };
+        return null;
+    }
+
+    /// <summary>
+    /// The topics that need review and can be reviewed, highest priority first: the first is the planner's review, and the learning
+    /// snapshot lists the first few. An "other" topic names no point to practise and a sound belongs to the spoken Fix it drill, so
+    /// neither is listed. A topic with open speaking mistakes opens the mistake review; one weak only in questions opens a self-study
+    /// set of its skill, so only when self-study can serve that skill.
+    /// </summary>
+    public static IEnumerable<(string Skill, RecommendationTopic Topic)> ReviewTopics(RecommendationInput input)
+    {
+        foreach (var weak in input.WeakTopics
+                     .Where(t => t.NeedsReview)
+                     .OrderByDescending(t => t.Priority)
+                     .ThenBy(t => t.Topic.Code, StringComparer.Ordinal))
+        {
+            var topic = weak.Topic;
+            if (!LearningTopics.IsSpecific(topic.Code) || topic.Skill == CompanionSkills.Pronunciation) continue;
+            var opens = weak.Speaking.Times > 0 ? ReviewTargets.MistakeReview
+                : input.StudiableSkills.Contains(topic.Skill) ? ReviewTargets.SelfStudy
+                : null;
+            if (opens is null) continue;
+
+            DateTimeOffset?[] dates = [weak.Speaking.LastAt, weak.SelfStudy.LastAt, weak.Placement.LastAt, weak.Workout.LastAt,
+                weak.ClassExercise.LastAt];
+            yield return (topic.Skill, new RecommendationTopic(topic.Code, topic.NameEn, topic.NameVi, weak.Speaking.RecentTimes,
+                weak.Answered, weak.Answered - weak.Correct, dates.Max(), opens));
+        }
     }
 
     private static Recommendation Placement(RecommendationReason reason, RecommendationPolicy rules) =>

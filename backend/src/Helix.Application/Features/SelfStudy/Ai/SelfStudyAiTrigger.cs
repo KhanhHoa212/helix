@@ -1,5 +1,8 @@
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
+using Helix.Application.Features.AiPractice.Common;
+using Helix.Application.Features.AiPractice.DTOs;
+using Helix.Application.Features.LearningCompanion;
 using Helix.Application.Features.LearningCompanion.Recommendations;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
@@ -66,13 +69,14 @@ public static class SelfStudyAiTrigger
             var areaIds = await SelfStudyAiData.AreaIdsAsync(db, skill, cancellationToken);
             // Only counted here, so a bank up to a minute old is fine.
             var bank = (await SelfStudyBankReads.QuestionsAsync(db, bankCache, areaIds, cancellationToken))
-                .Concat(await SelfStudyAiData.ServableDraftsAsync(db, areaIds, cancellationToken)).ToList();
+                .Concat(await SelfStudyAiData.ServableDraftsAsync(db, areaIds, cancellationToken, bankCache)).ToList();
             var seen = await SelfStudyHistory.SeenFamiliesAsync(db, studentId, cancellationToken);
             var weak = SelfStudyHistory.WeakKeys(await SelfStudyHistory.DetailsAsync(db, studentId, now, rules, cancellationToken),
                 skill, RecommendationPolicy.Default);
+            var spoken = await SpokenTopicsAsync(db, studentId, skill, cancellationToken);
             return await SelfStudyAiScheduler.TryQueueAsync(db, policy, queue, studentId, skill, level,
                 SelfStudySelector.UnseenAtLevel(bank, seen, level), SelfStudySelector.UnseenDraftsAtLevel(bank, seen, level), areaIds,
-                FocusLabels(bank, weak), now, cancellationToken, questionCount);
+                FocusLabels(bank, weak, spoken), now, cancellationToken, questionCount);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
@@ -100,6 +104,41 @@ public static class SelfStudyAiTrigger
             UnseenThreshold = Math.Max(policy.UnseenThreshold, 2 * size),
             DraftBuffer = Math.Max(policy.DraftBuffer, 2 * SelfStudyPolicy.Default.AiSlots(size)),
         };
+    }
+
+    /// <summary>
+    /// What the writer should focus on (slice 3.3): the student's weak knowledge points as the bank spells them, then the general label of
+    /// each topic the student keeps saying wrong (<see cref="SpokenTopics"/>). A general label is always offered to the writer
+    /// (<see cref="SelfStudyAiGate.OfferedLabels"/>), so a topic the bank has no label for at this level is still written for. Each once.
+    /// </summary>
+    public static List<string> FocusLabels(IEnumerable<BankQuestion> bank, IReadOnlySet<string> weakKeys, IReadOnlyList<string> spokenTopics) =>
+        FocusLabels(bank, weakKeys)
+            .Concat(spokenTopics.Select(LearningTopics.GeneralLabelOf).OfType<string>())
+            .DistinctBy(QuestionCatalog.CatalogDetailLabel.ToKey, StringComparer.Ordinal)
+            .ToList();
+
+    /// <summary>
+    /// The skill's topics of the student's open speaking mistakes that a written review can practise, most said first. An "other" topic
+    /// names no point to write for, and a sound belongs to the spoken drill.
+    /// </summary>
+    public static IReadOnlyList<string> SpokenTopics(IEnumerable<AiRecordedMistakeItem> mistakes, string skill) =>
+        mistakes.Where(MistakeMastery.NeedsWrittenReview)
+            .GroupBy(MistakeTopic.Of, StringComparer.Ordinal)
+            .Where(group => LearningTopics.Find(group.Key) is { } topic && topic.Skill == skill && LearningTopics.IsSpecific(topic.Code))
+            .OrderByDescending(group => group.Sum(m => Math.Max(1, m.OccurrenceCount)))
+            .ThenBy(group => group.Key, StringComparer.Ordinal)
+            .Select(group => group.Key)
+            .ToList();
+
+    /// <summary>The topics <see cref="SpokenTopics"/> names, read from the student's memory row. Background only: one read.</summary>
+    private static async Task<IReadOnlyList<string>> SpokenTopicsAsync(IApplicationDbContext db, long studentId, string skill,
+        CancellationToken cancellationToken)
+    {
+        var json = await db.StudentAiMemories.AsNoTracking()
+            .Where(m => m.StudentId == studentId)
+            .Select(m => m.LearningMemoryJson)
+            .FirstOrDefaultAsync(cancellationToken);
+        return SpokenTopics(AiPracticeJson.Memory(json).RecordedMistakes, skill);
     }
 
     /// <summary>The names of the student's weak knowledge points, as the bank spells them.</summary>

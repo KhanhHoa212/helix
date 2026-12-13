@@ -61,7 +61,7 @@ public sealed class GetStudentAiContextQueryHandler
                 u.Role,
                 u.Status,
                 Memory = _context.StudentAiMemories.Where(m => m.StudentId == studentId)
-                    .Select(m => new { m.LearningMemoryJson, m.SkillMasteryJson, m.EffectiveCefrLevel, m.EffectiveCourseLevel })
+                    .Select(m => new { m.LearningMemoryJson, m.SkillMasteryJson })
                     .FirstOrDefault(),
                 Profile = _context.LearningProfiles.Where(p => p.StudentId == studentId)
                     .Select(p => new { p.LearningGoals, p.TargetSkills })
@@ -86,16 +86,13 @@ public sealed class GetStudentAiContextQueryHandler
 
         var memory = student.Memory;
 
-        var memoryData = DeserializeSafe<MemoryPayload>(memory?.LearningMemoryJson ?? string.Empty) ?? new MemoryPayload();
+        var memoryData = DeserializeSafe<LearningMemoryPayload>(memory?.LearningMemoryJson ?? string.Empty) ?? new LearningMemoryPayload();
         var masteryData = DeserializeSafe<SkillMasteryPayload>(memory?.SkillMasteryJson ?? string.Empty) ?? new SkillMasteryPayload();
         // The same row, read once: the per-skill levels come from the state the ledger built, not from a second query.
-        var skillLevels = LearningStateReader.Read(memory?.SkillMasteryJson)?.Skills
-            .Select(s => new StudentSkillLevelDto(s.Skill, s.Measured?.Band, s.Measured?.HeldBand, s.Status.ToString(), s.Score, s.Confidence,
-                s.Measured?.Source, s.Measured?.At))
-            .ToList();
+        var skillLevels = SkillLevelsOf(memory?.SkillMasteryJson);
 
         // What the student wrote in their learning profile: the goals (one per line) and the skills they want to focus on. The memory's
-        // CoreProfileJson is no longer read (nothing writes it; the column stays because the retained schema contract lists it).
+        // CoreProfileJson, EffectiveCefrLevel and EffectiveCourseLevel are not read: nothing writes them (D8; the columns go in slice 4.4).
         var learningProfile = student.Profile;
         IReadOnlyList<string> goals = LearningProfileText.Goals(learningProfile?.LearningGoals);
         IReadOnlyList<string>? targetSkills = null;
@@ -106,49 +103,10 @@ public sealed class GetStudentAiContextQueryHandler
         // (UTC+7), so a session at 00:30 Vietnam time counts for that day and not the day before.
         var today = PondCatalog.VietnamDate(_clock.UtcNow);
 
-        // Speaking calls, finished dictations and finished listening quizzes of the last month, read in one round trip.
-        var windowStart = new DateTimeOffset(_clock.UtcNow, TimeSpan.Zero).AddDays(-31);
-        IQueryable<DateTimeOffset>? studyMoments = null;
-        if (_context.AiPracticeSessions is not null)
-            studyMoments = _context.AiPracticeSessions.AsNoTracking()
-                .Where(x => x.StudentId == studentId && x.CreatedAt >= windowStart)
-                .Select(x => x.CreatedAt);
-        if (_context.DictationGameAttempts is not null)
-        {
-            var dictations = _context.DictationGameAttempts.AsNoTracking()
-                .Where(a => a.StudentId == studentId && a.CompletedAt >= windowStart)
-                .Select(a => a.CompletedAt);
-            studyMoments = studyMoments is null ? dictations : studyMoments.Concat(dictations);
-        }
-        // A finished listening quiz is a study day too (a speaking call counts from the moment it starts).
-        if (_context.ListeningQuizAttempts is not null)
-        {
-            var listening = _context.ListeningQuizAttempts.AsNoTracking()
-                .Where(a => a.StudentId == studentId && a.CreatedAt >= windowStart)
-                .Select(a => a.CreatedAt);
-            studyMoments = studyMoments is null ? listening : studyMoments.Concat(listening);
-        }
-        // And a finished listening dictation (its table may not be there yet).
-        if (await _context.HasListeningDictationSchemaAsync(cancellationToken))
-        {
-            var dictated = _context.ListeningDictationAttempts.AsNoTracking()
-                .Where(a => a.StudentId == studentId && a.CreatedAt >= windowStart)
-                .Select(a => a.CreatedAt);
-            studyMoments = studyMoments is null ? dictated : studyMoments.Concat(dictated);
-        }
-        // So is a finished self-study session (its table may not be there yet), read in the same statement.
-        if (await _context.HasSelfStudySchemaAsync(cancellationToken))
-        {
-            var selfStudy = _context.SelfStudySessions
-                .AsNoTracking()
-                .Where(s => s.StudentId == studentId && s.Status == SelfStudyStatuses.Completed && s.EndedAt >= windowStart)
-                .Select(s => s.EndedAt!.Value);
-            studyMoments = studyMoments is null ? selfStudy : studyMoments.Concat(selfStudy);
-        }
-        var recentSessionDates = studyMoments is null ? [] : await studyMoments.ToListAsync(cancellationToken);
-
-        // The same calculator the rest of the app uses for study days, so the Hub and the Overview cannot disagree.
-        var activeDays = ActivityDayCalculator.ActiveDays(recentSessionDates);
+        // Every kind of practice of the last month, read in one round trip (see StudyMoments), and further back only while the
+        // streak goes on (StudyStreakReader). The same reader and calculator as the rest of the app, so no two screens disagree.
+        var activeDays = await StudyStreakReader.DaysAsync(_context, studentId, new DateTimeOffset(_clock.UtcNow, TimeSpan.Zero),
+            cancellationToken);
         var weeklyActiveDays = ActivityDayCalculator.ActiveWeekdays(activeDays, today); // 0 = Monday ... 6 = Sunday
         var streak = ActivityDayCalculator.CurrentStreak(activeDays, today);
 
@@ -168,16 +126,15 @@ public sealed class GetStudentAiContextQueryHandler
         // Structured, attributable evidence is read from immutable results. Do not overwrite
         // Speaking memory or turn a provisional question band into an official global level.
         return new StudentAiContextSummaryDto(
-            EffectiveCefrLevel: memory?.EffectiveCefrLevel ?? StudentLevelWording.DefaultCefr,
-            EffectiveCourseLevel: (memory?.EffectiveCourseLevel ?? CourseLevel.Beginner).ToString(),
             LearningGoals: goals,
             // Nothing records devices any more; the field stays in the prompts' contract.
             DeviceAvailability: [],
             StrongestSkill: masteryData.StrongestSkill,
             WeakestSkill: masteryData.WeakestSkill,
-            ActiveWeaknesses: memoryData.ActiveWeaknesses,
+            // Worked out from the open mistakes (plan, slice 2.3): a free-text list left in an old row is not read.
+            ActiveWeaknesses: MistakeMastery.ActiveWeaknesses(memoryData.RecordedMistakes ?? [], new DateTimeOffset(_clock.UtcNow, TimeSpan.Zero)),
             LastMentorFeedback: latestFeedback,
-            MemoryNotes: memoryData.MemoryNotes,
+            MemoryNotes: memoryData.MemoryNotes ?? [],
             StreakDays: streak,
             WeeklyActiveDays: weeklyActiveDays,
             PlacementEvidence: placementEvidence,
@@ -186,6 +143,97 @@ public sealed class GetStudentAiContextQueryHandler
             SkillLevels: skillLevels,
             TargetSkills: targetSkills ?? [],
             SpeakingLevel: await SpeakingProgression.LevelAsync(_context, studentId, cancellationToken));
+    }
+
+    /// <summary>What is known about each skill, from the skill state kept in the memory row; null when the student has none yet.</summary>
+    internal static List<StudentSkillLevelDto>? SkillLevelsOf(string? skillMasteryJson) =>
+        LearningStateReader.Read(skillMasteryJson)?.Skills
+            .Select(s => new StudentSkillLevelDto(s.Skill, s.Measured?.Band, s.Measured?.HeldBand, s.Status.ToString(), s.Score, s.Confidence,
+                s.Measured?.Source, s.Measured?.At))
+            .ToList();
+
+    /// <summary>
+    /// When the student practised in the window, one instant per activity, as one query (a single round trip): finished speaking calls (when
+    /// they finished), finished dictations, finished listening quizzes and listening dictations, finished self-study sessions, mistake reviews
+    /// and "Fix it" drills (from the learning ledger), class homework handed in, finished vocabulary quizzes and flashcard sittings with at
+    /// least a minute of active time. Null when there is nothing to read. <paramref name="selfStudy"/>, <paramref name="ledger"/> and
+    /// <paramref name="listeningDictation"/> say whether those tables exist yet.
+    /// </summary>
+    internal static IQueryable<DateTimeOffset>? StudyMoments(IApplicationDbContext db, long studentId, DateTimeOffset windowStart,
+        bool selfStudy, bool ledger, bool listeningDictation)
+    {
+        IQueryable<DateTimeOffset>? studyMoments = null;
+        // A call makes a study day once it was finished, on the day it was finished: opening one and hanging up is not studying.
+        if (db.AiPracticeSessions is not null)
+            studyMoments = db.AiPracticeSessions.AsNoTracking()
+                .Where(x => x.StudentId == studentId && x.Status == "Completed" && x.CompletedAt >= windowStart)
+                .Select(x => x.CompletedAt!.Value);
+        if (db.DictationGameAttempts is not null)
+        {
+            var dictations = db.DictationGameAttempts.AsNoTracking()
+                .Where(a => a.StudentId == studentId && a.CompletedAt >= windowStart)
+                .Select(a => a.CompletedAt);
+            studyMoments = studyMoments is null ? dictations : studyMoments.Concat(dictations);
+        }
+        // A finished listening quiz is a study day too (an attempt is saved once it is finished).
+        if (db.ListeningQuizAttempts is not null)
+        {
+            var listening = db.ListeningQuizAttempts.AsNoTracking()
+                .Where(a => a.StudentId == studentId && a.CreatedAt >= windowStart)
+                .Select(a => a.CreatedAt);
+            studyMoments = studyMoments is null ? listening : studyMoments.Concat(listening);
+        }
+        // And a finished listening dictation (its table may not be there yet).
+        if (listeningDictation)
+        {
+            var dictated = db.ListeningDictationAttempts.AsNoTracking()
+                .Where(a => a.StudentId == studentId && a.CreatedAt >= windowStart)
+                .Select(a => a.CreatedAt);
+            studyMoments = studyMoments is null ? dictated : studyMoments.Concat(dictated);
+        }
+        // So is a finished self-study session (its table may not be there yet), read in the same statement.
+        if (selfStudy)
+        {
+            var sessions = db.SelfStudySessions
+                .AsNoTracking()
+                .Where(s => s.StudentId == studentId && s.Status == SelfStudyStatuses.Completed && s.EndedAt >= windowStart)
+                .Select(s => s.EndedAt!.Value);
+            studyMoments = studyMoments is null ? sessions : studyMoments.Concat(sessions);
+        }
+        // So are a mistake review and a "Fix it" drill, which only the learning ledger remembers (its table may not be there yet).
+        if (ledger)
+        {
+            var ledgerSources = ActivityDayCalculator.LedgerStudySources;
+            var practised = db.LearningEvidenceLedger.AsNoTracking()
+                .Where(e => e.StudentId == studentId && e.OccurredAt >= windowStart && ledgerSources.Contains(e.Source))
+                .Select(e => e.OccurredAt);
+            studyMoments = studyMoments is null ? practised : studyMoments.Concat(practised);
+        }
+        // So is class homework the student handed in (any kind: a quiz, an essay, a file), on the day it was handed in (slice 4.3).
+        if (db.Submissions is not null)
+        {
+            var homework = db.Submissions.AsNoTracking()
+                .Where(s => s.StudentId == studentId && s.Status != SubmissionStatus.NotSubmitted && s.SubmittedAt >= windowStart)
+                .Select(s => s.SubmittedAt!.Value);
+            studyMoments = studyMoments is null ? homework : studyMoments.Concat(homework);
+        }
+        // And a vocabulary lesson: a finished quiz, or flashcards studied with at least a minute of active time.
+        if (db.VocabTestAttempts is not null)
+        {
+            var quizzes = db.VocabTestAttempts.AsNoTracking()
+                .Where(a => a.StudentId == studentId && a.Finished && a.FinishedAt >= windowStart)
+                .Select(a => a.FinishedAt!.Value);
+            studyMoments = studyMoments is null ? quizzes : studyMoments.Concat(quizzes);
+        }
+        if (db.VocabStudySessions is not null)
+        {
+            var cards = db.VocabStudySessions.AsNoTracking()
+                .Where(s => s.StudentId == studentId && s.ActiveSeconds >= ActivityDayCalculator.MinVocabularyActiveSeconds
+                            && s.LastActivityAt >= windowStart)
+                .Select(s => s.LastActivityAt);
+            studyMoments = studyMoments is null ? cards : studyMoments.Concat(cards);
+        }
+        return studyMoments;
     }
 
     private static T? DeserializeSafe<T>(string json) where T : class
@@ -200,12 +248,5 @@ public sealed class GetStudentAiContextQueryHandler
     {
         public SkillHighlightDto? StrongestSkill { get; set; }
         public SkillHighlightDto? WeakestSkill { get; set; }
-    }
-
-    private sealed class MemoryPayload
-    {
-        public List<string> ActiveWeaknesses { get; set; } = [];
-        public string? LastMentorFeedback { get; set; }
-        public List<string> MemoryNotes { get; set; } = [];
     }
 }

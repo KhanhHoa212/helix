@@ -41,6 +41,20 @@ public sealed class CatalogExtractionPartsTests
         Assert.Contains("PART 3. Reading", parts[2].Sources[0].Text);
     }
 
+    // A placement or self-study test written one option per line: "C. third" is an answer, not a section heading, so the
+    // document is not cut in the middle of a question.
+    [Fact]
+    public void OptionsOnTheirOwnLines_AreNeverCutBetweenParts()
+    {
+        var text = "Grammar: Level A1\n" + string.Join("\n", Enumerable.Range(1, 24).Select(i =>
+            $"Question {i}. Choose the word that completes sentence number {i} of this placement test.\nA. first\nB. second\n" +
+            "C. third\nD. fourth\nAnswer: C"));
+        var request = Request(new CatalogGenerationSource(9, 3, "page 1", text));
+        Assert.True(text.Length >= ExerciseExtractionParts.MinCharactersToSplit);
+
+        Assert.Same(request, Assert.Single(GeminiCatalogQuestionGenerator.Split(request)));
+    }
+
     [Fact]
     public void ShortTest_StaysInOneRequest()
     {

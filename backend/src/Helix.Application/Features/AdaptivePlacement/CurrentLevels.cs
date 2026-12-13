@@ -1,4 +1,5 @@
 using Helix.Application.Contracts.Persistence;
+using Helix.Domain.Enums;
 using Microsoft.EntityFrameworkCore;
 
 namespace Helix.Application.Features.AdaptivePlacement;
@@ -44,6 +45,42 @@ internal static class CurrentLevels
                 result.EstimationStatus, withEvidence ? result.EvidenceSummaryJson : null))
         .ToListAsync(ct);
 
+    /// <summary>
+    /// The student's finished results and the tests they have open, in one statement (UNION ALL): the placement availability needs
+    /// both on every read. The result part goes first, so its typed columns give the open part's nulls their database type.
+    /// </summary>
+    internal static async Task<(List<OpenPlacementTest> Open, List<StudentResult> Results)> StandingAsync(IApplicationDbContext db,
+        long studentId, bool withEvidence, CancellationToken ct)
+    {
+        var results =
+            from result in db.ResultEstimates.AsNoTracking()
+            join attempt in db.AssessmentAttempts.AsNoTracking() on result.AttemptId equals attempt.Id
+            where result.IsCurrent && attempt.StudentId == studentId &&
+                  AdaptivePlacementPolicy.SupportedAlgorithms.Contains(result.MethodVersion)
+            select new
+            {
+                IsOpen = false, AttemptId = attempt.Id, At = result.CreatedAt, Json = withEvidence ? result.EvidenceSummaryJson : null,
+                ResultId = (long?)result.Id, Cefr = result.EstimatedCefr, Method = (string?)result.MethodVersion,
+                Status = (string?)result.EstimationStatus,
+            };
+        var open =
+            from snapshot in db.AttemptDeliverySnapshots.AsNoTracking()
+            join attempt in db.AssessmentAttempts.AsNoTracking() on snapshot.AttemptId equals attempt.Id
+            where attempt.StudentId == studentId && attempt.Status == AttemptStatus.InProgress &&
+                  AdaptivePlacementPolicy.SupportedAlgorithms.Contains(snapshot.AlgorithmVersion)
+            select new
+            {
+                IsOpen = true, AttemptId = attempt.Id, At = attempt.StartedAt, Json = (string?)snapshot.PolicySnapshotJson,
+                ResultId = (long?)null, Cefr = (string?)null, Method = (string?)null, Status = (string?)null,
+            };
+        var rows = await results.Concat(open).ToListAsync(ct);
+        return (
+            rows.Where(r => r.IsOpen).OrderByDescending(r => r.At).ThenByDescending(r => r.AttemptId)
+                .Select(r => new OpenPlacementTest(r.AttemptId, r.At, r.Json!)).ToList(),
+            rows.Where(r => !r.IsOpen)
+                .Select(r => new StudentResult(r.AttemptId, r.ResultId!.Value, r.At, r.Cefr, r.Method!, r.Status!, r.Json)).ToList());
+    }
+
     /// <summary>The current level by <see cref="CurrentLevelRule"/>, as <see cref="ForStudentAsync"/> gives it.</summary>
     internal static CurrentLevel Of(IReadOnlyCollection<StudentResult> results) =>
         results.Count == 0
@@ -55,6 +92,9 @@ internal static class CurrentLevels
     internal static StudentResult? Latest(IEnumerable<StudentResult> results) =>
         results.OrderByDescending(r => r.CreatedAt).ThenByDescending(r => r.ResultId).FirstOrDefault();
 }
+
+/// <summary>A placement test the student has open, with the policy it was started under.</summary>
+internal sealed record OpenPlacementTest(long AttemptId, DateTimeOffset StartedAt, string PolicySnapshotJson);
 
 /// <summary>One finished placement result of a student.</summary>
 internal sealed record StudentResult(long AttemptId, long ResultId, DateTimeOffset CreatedAt, string? EstimatedCefr, string MethodVersion,

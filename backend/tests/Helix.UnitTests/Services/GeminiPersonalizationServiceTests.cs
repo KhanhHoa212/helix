@@ -5,6 +5,7 @@ using Helix.Application.Common.Exceptions;
 using Helix.Application.Features.AiFeedback.DTOs;
 using Helix.Application.Features.AiPractice.DTOs;
 using Helix.Application.Features.Exercises.DTOs;
+using Helix.Application.Features.LearningCompanion;
 using Helix.Infrastructure.Options;
 using Helix.Infrastructure.Services;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -333,7 +334,7 @@ public class GeminiPersonalizationServiceTests
 
         await service.EvaluateAndReplyTurnAsync(SampleContext, "Hi", null, null);
         await service.GenerateMistakeWorkoutAsync(
-            new StudentAiContextSummaryDto("B1", "Intermediate", ["Grammar"], ["Laptop"], null, null, ["Past Tense"], null),
+            new StudentAiContextSummaryDto(["Grammar"], ["Laptop"], null, null, ["Past Tense"], null),
             "adaptive_mix", []);
 
         Assert.Contains("models/fast-model:generateContent", urls[0]);
@@ -341,10 +342,11 @@ public class GeminiPersonalizationServiceTests
     }
 
     [Theory]
-    [InlineData("gemini-2.5-flash")]
-    [InlineData("gemini-3.1-flash-lite")]
-    [InlineData("gemini-3.5-flash-lite")]
-    public async Task EvaluateAndReplyTurnAsync_AnyFastModel_KeepsThinkingBudgetZero(string model)
+    [InlineData("gemini-2.5-flash", "thinkingBudget")]
+    [InlineData("gemini-flash-lite-latest", "thinkingBudget")]
+    [InlineData("gemini-3.1-flash-lite", "thinkingLevel")]
+    [InlineData("gemini-3.5-flash-lite", "thinkingLevel")]
+    public async Task EvaluateAndReplyTurnAsync_AnyFastModel_TurnsThinkingOffTheWayTheModelAccepts(string model, string expectedProperty)
     {
         string? body = null;
         var service = CreateService(
@@ -357,7 +359,28 @@ public class GeminiPersonalizationServiceTests
 
         await service.EvaluateAndReplyTurnAsync(SampleContext, "Hi", null, null);
 
-        AssertThinkingConfig(body!, "thinkingBudget");
+        AssertThinkingConfig(body!, expectedProperty);
+    }
+
+    [Theory]
+    [InlineData("gemini-2.5-flash", "thinkingBudget")]
+    [InlineData("gemini-3.5-flash-lite", "thinkingLevel")]
+    public async Task GenerateMistakeWorkoutAsync_AnalysisModel_TurnsThinkingOffTheWayTheModelAccepts(string model, string expectedProperty)
+    {
+        string? body = null;
+        var service = CreateService(
+            new TestHttpMessageHandler(req =>
+            {
+                body = req.Content!.ReadAsStringAsync().Result;
+                return Json(HttpStatusCode.OK, PracticeReplies.Usable);
+            }),
+            new GeminiOptions { ApiKey = "test-key", AnalysisModel = model });
+
+        await service.GenerateMistakeWorkoutAsync(
+            new StudentAiContextSummaryDto(["Grammar"], ["Laptop"], null, null, ["Past Tense"], null),
+            "adaptive_mix", []);
+
+        AssertThinkingConfig(body!, expectedProperty);
     }
 
     [Theory]
@@ -624,6 +647,24 @@ public class GeminiPersonalizationServiceTests
         Assert.False(schema.GetProperty("properties").GetProperty("feedback").GetProperty("properties").TryGetProperty("score", out _));
     }
 
+    // Mistakes are recorded once, by topic, from the call report: a turn no longer writes a free-text weakness (plan, slice 2.3).
+    [Fact]
+    public async Task EvaluateAndReplyTurnAsync_DoesNotAskForAFreeTextWeakness()
+    {
+        string? body = null;
+        var service = CreateService(new TestHttpMessageHandler(req =>
+        {
+            body = req.Content!.ReadAsStringAsync().GetAwaiter().GetResult();
+            return Json(HttpStatusCode.OK, OkTurnResponse);
+        }));
+
+        await service.EvaluateAndReplyTurnAsync(SampleContext, "Hi", null, null);
+
+        var schema = JsonDocument.Parse(body!).RootElement.GetProperty("generationConfig").GetProperty("responseSchema");
+        Assert.False(schema.GetProperty("properties").TryGetProperty("detectedWeaknessToTrack", out _));
+        Assert.DoesNotContain("detectedWeaknessToTrack", schema.GetProperty("propertyOrdering").EnumerateArray().Select(e => e.GetString()));
+    }
+
     private sealed class DelegatingTestHandler(Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> respond)
         : HttpMessageHandler
     {
@@ -655,8 +696,6 @@ public class GeminiPersonalizationServiceTests
         var service = new GeminiPersonalizationService(client, options, NullLogger<GeminiPersonalizationService>.Instance);
 
         var summary = new StudentAiContextSummaryDto(
-            EffectiveCefrLevel: "B1",
-            EffectiveCourseLevel: "Intermediate",
             LearningGoals: new[] { "Grammar" },
             DeviceAvailability: new[] { "Laptop" },
             StrongestSkill: null,
@@ -672,12 +711,10 @@ public class GeminiPersonalizationServiceTests
         Assert.Equal("Grammar", result[0].SkillAreaName);
     }
 
-    [Theory]
-    [InlineData("A1", "Beginner", true)]
-    [InlineData("B1", "Intermediate", false)]
-    public async Task GenerateMistakeWorkoutAsync_StatesALevelOnlyWhenItWasSet(string cefr, string course, bool unmeasured)
+    [Fact]
+    public async Task GenerateMistakeWorkoutAsync_WithoutASkillState_SaysTheLevelWasNotMeasured()
     {
-        // The default "A1 / Beginner" was never measured; the prompt must not present it as the student's level.
+        // A student with no measured skill gets no level stated: the prompt must not present a default as the student's level.
         var jsonResponse = PracticeReplies.Usable;
         string? body = null;
         var handler = new TestHttpMessageHandler(req =>
@@ -688,8 +725,6 @@ public class GeminiPersonalizationServiceTests
         var options = Options.Create(new GeminiOptions { ApiKey = "test-key", Model = "gemini-2.5-flash" });
         var service = new GeminiPersonalizationService(new HttpClient(handler), options, NullLogger<GeminiPersonalizationService>.Instance);
         var summary = new StudentAiContextSummaryDto(
-            EffectiveCefrLevel: cefr,
-            EffectiveCourseLevel: course,
             LearningGoals: new[] { "Grammar" },
             DeviceAvailability: new[] { "Laptop" },
             StrongestSkill: null,
@@ -701,15 +736,8 @@ public class GeminiPersonalizationServiceTests
 
         using var json = JsonDocument.Parse(body!);
         var prompt = json.RootElement.GetProperty("system_instruction").GetProperty("parts")[0].GetProperty("text").GetString()!;
-        if (unmeasured)
-        {
-            Assert.Contains("not measured yet", prompt);
-            Assert.DoesNotContain("A1", prompt);
-        }
-        else
-        {
-            Assert.Contains("B1 (Intermediate)", prompt);
-        }
+        Assert.Contains("not measured yet", prompt);
+        Assert.DoesNotContain("A1", prompt);
     }
 
     [Fact]
@@ -948,6 +976,60 @@ public class GeminiPersonalizationServiceTests
         Assert.Equal("The student may have assumed that 'since' refers to a duration rather than a starting point in time.", note);
     }
 
+    // ---- a call report names the shared topic of each mistake (learning-profile plan, slice 2.2)
+
+    private const string SummaryResponse = """
+    {
+        "candidates": [
+            {
+                "content": {
+                    "parts": [
+                        {
+                            "text": "{\"encouragingFeedback\":\"Tot lam\",\"extractedMistakes\":[{\"mistakeType\":\"Grammar\",\"originalExcerpt\":\"I go yesterday\",\"correctedExcerpt\":\"I went yesterday\",\"explanation\":\"Dung qua khu don\",\"grammarRuleTag\":\"past-simple\",\"topicCode\":\"grammar.past\"}]}"
+                        }
+                    ]
+                }
+            }
+        ]
+    }
+    """;
+
+    [Fact]
+    public async Task AnalyzeSessionSummaryAsync_AsksEachMistakeForAGrammarOrVocabularyTopicFromTheSharedList()
+    {
+        string? body = null;
+        var service = CreateService(new TestHttpMessageHandler(req =>
+        {
+            body = req.Content!.ReadAsStringAsync().GetAwaiter().GetResult();
+            return Json(HttpStatusCode.OK, SummaryResponse);
+        }));
+
+        await service.AnalyzeSessionSummaryAsync(SampleContext, [("user", "I go to school yesterday", null)]);
+
+        var root = JsonDocument.Parse(body!).RootElement;
+        var mistake = root.GetProperty("generationConfig").GetProperty("responseSchema").GetProperty("properties")
+            .GetProperty("extractedMistakes").GetProperty("items");
+        var expected = LearningTopics.All
+            .Where(t => t.Skill is CompanionSkills.Grammar or CompanionSkills.Vocabulary)
+            .Select(t => t.Code)
+            .ToList();
+        Assert.Equal(expected, mistake.GetProperty("properties").GetProperty("topicCode").GetProperty("enum").EnumerateArray()
+            .Select(e => e.GetString()!));
+        Assert.Contains("topicCode", mistake.GetProperty("required").EnumerateArray().Select(e => e.GetString()!));
+        var prompt = root.GetProperty("system_instruction").GetProperty("parts")[0].GetProperty("text").GetString()!;
+        Assert.All(expected, code => Assert.Contains(code, prompt));
+    }
+
+    [Fact]
+    public async Task AnalyzeSessionSummaryAsync_ReadsTheTopicOfEachMistake()
+    {
+        var service = CreateService(new TestHttpMessageHandler(_ => Json(HttpStatusCode.OK, SummaryResponse)));
+
+        var result = await service.AnalyzeSessionSummaryAsync(SampleContext, [("user", "I go to school yesterday", null)]);
+
+        Assert.Equal("grammar.past", Assert.Single(result.ExtractedMistakes).TopicCode);
+    }
+
     // ---- the level a practice prompt states for each skill (learning companion, step 3)
 
     private static async Task<string> PromptSentAsync(Func<GeminiPersonalizationService, Task> call)
@@ -966,9 +1048,9 @@ public class GeminiPersonalizationServiceTests
     }
 
     private static StudentAiContextSummaryDto PracticeStudent(
-        IReadOnlyList<StudentSkillLevelDto>? levels, string cefr = "A1", string course = "Beginner",
+        IReadOnlyList<StudentSkillLevelDto>? levels,
         Helix.Application.Features.AdaptivePlacement.AdaptivePlacementResult? placement = null) => new(
-        EffectiveCefrLevel: cefr, EffectiveCourseLevel: course, LearningGoals: new[] { "Grammar" }, DeviceAvailability: new[] { "Laptop" },
+        LearningGoals: new[] { "Grammar" }, DeviceAvailability: new[] { "Laptop" },
         StrongestSkill: null, WeakestSkill: null, ActiveWeaknesses: new[] { "Past Tense" }, LastMentorFeedback: null,
         PlacementEvidence: placement, SkillLevels: levels);
 

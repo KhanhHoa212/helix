@@ -1,5 +1,5 @@
 import { useNavigate } from "react-router-dom";
-import { BookOpen, MessageCircle, Video } from "lucide-react";
+import { BookOpen, Compass, MessageCircle, Video } from "lucide-react";
 import { useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { ErrorState } from "@/components/common/AsyncStates";
 import type { PhinMood } from "@/components/common/DolphinMascot";
@@ -10,7 +10,19 @@ import { sessionsApi } from "@/features/sessions/api/sessionsApi";
 import { assignmentsApi } from "@/features/assignments/api/assignmentsApi";
 import { aiPracticeApi } from "@/features/student/ai-practice/api/aiPracticeApi";
 import { dictationPracticeApi } from "@/features/student/dictation-practice/api/dictationPracticeApi";
-import { selfStudyApi } from "@/features/student/self-study/api/selfStudyApi";
+import { useMinutesLeft } from "@/features/student/placement/useMinutesLeft";
+import { useStartSelfStudy } from "@/features/student/self-study/hooks/useStartSelfStudy";
+import { useLearningSnapshot } from "@/features/student/learning-snapshot/useLearningSnapshot";
+import {
+  mistakeReviewPath,
+  opensMistakeReview,
+  reviewTopicName,
+} from "@/features/student/self-study/reviewTopic";
+import {
+  isSelfStudySkill,
+  type DailyPlanStep,
+  type SelfStudySkill,
+} from "@/features/student/self-study/types";
 import { VOCAB_KEY, vocabApi } from "@/features/student/vocab/vocabApi";
 import type { Session } from "@/features/sessions/types";
 import type { Assignment } from "@/features/assignments/types";
@@ -23,6 +35,7 @@ import {
   DAILY_QUEST_CSS,
   DailyOceanQuestMap,
   type DailyQuestStop,
+  type QuestPlacementBanner,
 } from "@/features/student/home/DailyOceanQuestMap";
 import {
   CLASSES_SHOWCASE_CSS,
@@ -57,7 +70,6 @@ import { seedClassCaches } from "@/features/student/api/studentClassQueries";
 import { OverviewSkeleton } from "@/features/student/home/OverviewSkeleton";
 import { collectPagedItems } from "@/shared/api/collectPagedItems";
 import { useTranslation } from "@/shared/i18n";
-import { statedLevel } from "@/features/student/ai-practice/utils/studentLevel";
 
 function buildTracks(
   sessions: Session[],
@@ -128,7 +140,7 @@ function saveOverview(key: string | null, data: OverviewData, savedAt: number) {
 export default function StudentDashboardPage() {
   const navigate = useNavigate();
   const { user } = useAuth();
-  const { t } = useTranslation("studentHome");
+  const { t, i18n } = useTranslation(["studentHome", "selfStudy"]);
   const now = useNow();
 
   const queryClient = useQueryClient();
@@ -159,31 +171,23 @@ export default function StudentDashboardPage() {
     },
   );
 
-  // Real student dolphin + real dolphin streak + feeding status (non-blocking)
+  // Real student dolphin + feeding status (non-blocking). Its streak is the study streak the streak tile already shows.
   const pond = usePond({ loadLeaderboard: false });
   const dolphin = pond.state?.dolphin ?? null;
-  const dolphinStreak = dolphin?.checkInStreak ?? 0;
   const fedToday = dolphin
     ? (dolphin.fedToday ?? (!dolphin.hungry && dolphin.dailyBurnGrams <= 0))
     : false;
 
-  // Lightweight cached queries for real CEFR level + live daily quest completion
-  const aiResource = useQuery({
-    queryKey: ["ai-practice", "context"],
-    queryFn: () => aiPracticeApi.getContextSummary(),
-  });
+  // Where the student stands (level, streak, today's plan, recommendations, placement), in one read shared with the Learning Hub
+  // and the profile, so the three screens never disagree.
+  const snapshotResource = useLearningSnapshot(user?.role === "Student");
   const vocabResource = useQuery({
     queryKey: VOCAB_KEY,
     queryFn: () => vocabApi.overview(),
     staleTime: 60_000,
     retry: false,
   });
-  const dailyPlanResource = useQuery({
-    queryKey: ["self-study", "daily-plan"],
-    queryFn: () => selfStudyApi.getDailyPlan(),
-    staleTime: 60_000,
-    retry: false,
-  });
+  const selfStudy = useStartSelfStudy();
   const listeningResultsResource = useQuery({
     queryKey: ["ai-practice", "listening-quiz-results"],
     queryFn: () => aiPracticeApi.getListeningQuizResults(),
@@ -203,19 +207,26 @@ export default function StudentDashboardPage() {
     sessions = [],
     assignments: loadedAssignments = [],
   } = resource.data ?? {};
-  const aiContext = aiResource.data ?? null;
+  const snapshot = snapshotResource.data ?? null;
   const vocabOverview = vocabResource.data ?? null;
-  const dailyPlan = dailyPlanResource.data ?? null;
+  const dailyPlan = snapshot?.dailyPlan ?? null;
+  const selfStudyOverview = snapshot?.recommendations.sessionsReady
+    ? snapshot.recommendations
+    : null;
+  const placementAvailability = snapshot?.placement ?? null;
+  const minutesToResumePlacement = useMinutesLeft(
+    placementAvailability?.resumeExpiresAt,
+  );
   const listeningResults = listeningResultsResource.data ?? null;
   const dictationHistory = dictationHistoryResource.data ?? null;
   const recentPondEntries = pond.state?.recentEntries ?? null;
 
   const currentLevel =
-    aiContext?.placementLevel ??
-    aiContext?.placementEvidence?.estimatedCefr ??
-    statedLevel(aiContext) ??
+    placementAvailability?.currentLevel ??
+    snapshot?.placementEvidence?.estimatedCefr ??
     null;
-  const speakingLevel = aiContext?.speakingLevel ?? currentLevel;
+  const speakingLevel = snapshot?.speakingLevel ?? currentLevel;
+  const studyStreak = snapshot?.streakDays ?? 0;
 
   const assignments = loadedAssignments.map((a) =>
     !a.isPastDue && Date.parse(a.deadline) <= now
@@ -224,7 +235,6 @@ export default function StudentDashboardPage() {
   );
 
   const today = vnDateKey(now);
-  const todayWeekdayIdx = (new Date(`${today}T00:00:00Z`).getUTCDay() + 6) % 7;
   const upcoming = sessions
     .filter((s) => sessionInstant(s, "end") > now)
     .sort((a, b) => sessionInstant(a, "start") - sessionInstant(b, "start"));
@@ -250,7 +260,9 @@ export default function StudentDashboardPage() {
     [sessions, classes, t],
   );
 
-  // Build today's 6-stop vertical underwater learning journey tailored to CEFR level & live progress
+  // Today's route follows today's plan: the same steps in the same order as the Learning Hub, so both count "x of y" alike and the
+  // goal in minutes sets its length. Word Quest, games and the pond (and speaking or listening when the goal leaves them out) come
+  // after it as extras that do not count. Every stop is ticked only by its own activity today, never by having studied something else.
   const dailyQuestStops = useMemo<DailyQuestStop[]>(() => {
     const allVocabLessons =
       vocabOverview?.lists.flatMap((list) => list.lessons) ?? [];
@@ -261,37 +273,21 @@ export default function StudentDashboardPage() {
       allVocabLessons.find((l) => !l.doneToday && l.stars < 3) ??
       allVocabLessons[0] ??
       null;
-
-    const planNextStep =
-      dailyPlan && dailyPlan.steps.length > 0
-        ? (dailyPlan.steps[dailyPlan.nextStepIndex ?? 0] ?? dailyPlan.steps[0])
-        : null;
-    const selfStudyDone = Boolean(
-      dailyPlan && (dailyPlan.completed || dailyPlan.doneCount > 0),
+    const plannerTopSkill = selfStudyOverview?.items.find(
+      (item): item is typeof item & { skill: SelfStudySkill } =>
+        item.target === "self-study" && Boolean(item.skill),
     );
-    const targetSkill = planNextStep?.skill ?? null;
-    const levelTag = currentLevel ?? "";
-    const skillTitle =
-      targetSkill === "Grammar" && levelTag
-        ? t("dailyQuest.skillGrammar", { level: levelTag })
-        : targetSkill === "Vocabulary" && levelTag
-          ? t("dailyQuest.skillVocabulary", { level: levelTag })
-          : targetSkill === "Reading" && levelTag
-            ? t("dailyQuest.skillReading", { level: levelTag })
-            : levelTag
-              ? t("dailyQuest.skillFallback", { level: levelTag })
-              : t("dailyQuest.skillDefault");
-
-    const aiDoneToday = Boolean(
-      aiContext?.weeklyActiveDays?.includes(todayWeekdayIdx),
-    );
-    const listeningDoneToday = Boolean(
-      listeningResults?.some(
-        (item) =>
-          item.lastAttemptAt &&
-          vnDateKey(Date.parse(item.lastAttemptAt)) === today,
-      ),
-    );
+    const practicedToday = (skill: string) =>
+      Boolean(dailyPlan?.practicedToday?.includes(skill));
+    const listeningDoneToday =
+      practicedToday("Listening") ||
+      Boolean(
+        listeningResults?.some(
+          (item) =>
+            item.lastAttemptAt &&
+            vnDateKey(Date.parse(item.lastAttemptAt)) === today,
+        ),
+      );
     const gamesDoneToday =
       Boolean(
         dictationHistory?.items?.some(
@@ -308,90 +304,217 @@ export default function StudentDashboardPage() {
         ),
       );
 
-    return [
-      {
-        id: "vocab",
-        icon: "vocab",
-        title: t("dailyQuest.vocabTitle"),
-        hint: nextVocabLesson
-          ? t("dailyQuest.vocabLessonHint", { lesson: nextVocabLesson.lesson })
-          : t("dailyQuest.vocabDefaultHint"),
-        done: vocabDoneToday,
-        to: nextVocabLesson
-          ? `/student/vocab/${nextVocabLesson.list}/${nextVocabLesson.lesson}`
-          : "/student/vocab",
-        zone: "warmup",
-      },
-      {
+    const skillState = (skill: SelfStudySkill | null) =>
+      skill
+        ? (selfStudyOverview?.skills.find((s) => s.skill === skill) ?? null)
+        : null;
+    // The level the next set of the skill is at, not the placement level: that is what the stop opens.
+    const writtenTitle = (skill: SelfStudySkill | null) => {
+      const level = skillState(skill)?.practiceLevel || currentLevel || "";
+      if (!level) return t("dailyQuest.skillDefault");
+      if (skill === "Grammar") return t("dailyQuest.skillGrammar", { level });
+      if (skill === "Vocabulary")
+        return t("dailyQuest.skillVocabulary", { level });
+      if (skill === "Reading") return t("dailyQuest.skillReading", { level });
+      return t("dailyQuest.skillFallback", { level });
+    };
+    const openWritten = (
+      step: DailyPlanStep | null,
+      skill: SelfStudySkill | null,
+    ) => {
+      // A review of a topic said wrong in calls opens the mistake review with that topic first.
+      if (step && opensMistakeReview(step)) {
+        navigate(mistakeReviewPath(step.detailTag));
+        return;
+      }
+      const state = skillState(skill);
+      if (state?.openSessionId) {
+        navigate(`/student/self-study?session=${state.openSessionId}`);
+        return;
+      }
+      if (selfStudyOverview && skill && (!state || state.available)) {
+        selfStudy.start({
+          skill,
+          detailLabel: step
+            ? (step.detailTag ?? undefined)
+            : plannerTopSkill?.detailTag,
+          reason: step?.reason ?? plannerTopSkill?.reason,
+        });
+        return;
+      }
+      navigate("/student/learning");
+    };
+    const writtenStop = (
+      step: DailyPlanStep | null,
+      done: boolean,
+    ): DailyQuestStop => {
+      const skill =
+        step && isSelfStudySkill(step.skill)
+          ? step.skill
+          : step
+            ? null
+            : (plannerTopSkill?.skill ?? null);
+      const minutes = t("dailyQuest.skillMinutes", {
+        count: step?.minutes ?? 5,
+      });
+      const topic = step ? reviewTopicName(step, i18n.language) : null;
+      return {
         id: "self-study",
         icon: "skill",
-        title: skillTitle,
-        hint: t("dailyQuest.skillMinutes", {
-          count: planNextStep?.minutes ?? 5,
-        }),
-        done: selfStudyDone,
-        to: "/student/self-study",
+        title:
+          step && opensMistakeReview(step)
+            ? t("selfStudy:reviewMistakes")
+            : writtenTitle(skill),
+        hint: topic ? `${topic} · ${minutes}` : minutes,
+        done,
+        to: "/student/learning",
+        onActivate: () => openWritten(step, skill),
         zone: "warmup",
-      },
-      {
-        id: "speaking",
-        icon: "speaking",
-        title: t("dailyQuest.speakingTitle"),
-        hint: speakingLevel
-          ? t("dailyQuest.speakingHint", { level: speakingLevel })
-          : t("dailyQuest.speakingDefaultHint"),
-        done: aiDoneToday,
-        to: "/student/learning?category=roleplay",
-        zone: "practice",
-      },
-      {
-        id: "listening",
-        icon: "listening",
-        title: t("dailyQuest.listeningTitle"),
-        hint: t("dailyQuest.listeningHint", {
-          level: currentLevel ?? "A1",
-        }),
-        done: listeningDoneToday,
-        to: "/student/learning?category=listening",
-        zone: "practice",
-      },
-      {
-        id: "games",
-        icon: "games",
-        title: t("dailyQuest.gamesTitle"),
-        hint: t("dailyQuest.gamesHint"),
-        done: gamesDoneToday,
-        to: "/student/games",
-        zone: "practice",
-      },
-      {
-        id: "pond",
-        icon: "pond",
-        title: t("dailyQuest.pondTitle"),
-        hint:
-          dolphinStreak > 0
-            ? t("dailyQuest.pondStreakHint", { count: dolphinStreak })
-            : t("dailyQuest.pondDefaultHint"),
-        done: fedToday,
-        to: "/student/pond",
-        zone: "reward",
-      },
-    ];
+      };
+    };
+    const speakingStop = (done: boolean, bonus: boolean): DailyQuestStop => ({
+      id: "speaking",
+      icon: "speaking",
+      title: t("dailyQuest.speakingTitle"),
+      hint: speakingLevel
+        ? t("dailyQuest.speakingHint", { level: speakingLevel })
+        : t("dailyQuest.speakingDefaultHint"),
+      done,
+      bonus,
+      to: "/student/learning?category=roleplay",
+      zone: "practice",
+    });
+    const listeningStop = (done: boolean, bonus: boolean): DailyQuestStop => ({
+      id: "listening",
+      icon: "listening",
+      title: t("dailyQuest.listeningTitle"),
+      hint: t("dailyQuest.listeningHint", { level: currentLevel ?? "A1" }),
+      done,
+      bonus,
+      to: "/student/learning?category=listening",
+      zone: "practice",
+    });
+    const vocabStop = (bonus: boolean): DailyQuestStop => ({
+      id: "vocab",
+      icon: "vocab",
+      title: t("dailyQuest.vocabTitle"),
+      hint: nextVocabLesson
+        ? t("dailyQuest.vocabLessonHint", { lesson: nextVocabLesson.lesson })
+        : t("dailyQuest.vocabDefaultHint"),
+      done: vocabDoneToday,
+      bonus,
+      to: nextVocabLesson
+        ? `/student/vocab/${nextVocabLesson.list}/${nextVocabLesson.lesson}`
+        : "/student/vocab",
+      zone: "warmup",
+    });
+    const gamesStop = (bonus: boolean): DailyQuestStop => ({
+      id: "games",
+      icon: "games",
+      title: t("dailyQuest.gamesTitle"),
+      hint: t("dailyQuest.gamesHint"),
+      done: gamesDoneToday,
+      bonus,
+      to: "/student/games",
+      zone: "practice",
+    });
+    const pondStop = (bonus: boolean): DailyQuestStop => ({
+      id: "pond",
+      icon: "pond",
+      title: t("dailyQuest.pondTitle"),
+      hint: t("dailyQuest.pondDefaultHint"),
+      done: fedToday,
+      bonus,
+      to: "/student/pond",
+      zone: "reward",
+    });
+
+    const steps = dailyPlan?.ready ? dailyPlan.steps : [];
+    if (steps.length === 0) {
+      // No plan (the server cannot keep one, or nothing can be studied yet): the usual six stops, all of them counted.
+      return [
+        vocabStop(false),
+        writtenStop(
+          null,
+          (dailyPlan?.practicedToday ?? []).some(isSelfStudySkill),
+        ),
+        speakingStop(practicedToday("Speaking"), false),
+        listeningStop(listeningDoneToday, false),
+        gamesStop(false),
+        pondStop(false),
+      ];
+    }
+    const ids = new Set<string>();
+    const unique = (stop: DailyQuestStop): DailyQuestStop => {
+      let id = stop.id;
+      for (let n = 2; ids.has(id); n++) id = `${stop.id}-${n}`;
+      ids.add(id);
+      return { ...stop, id };
+    };
+    const route = steps.map((step) =>
+      unique(
+        step.skill === "Speaking"
+          ? speakingStop(step.done, false)
+          : step.skill === "Listening"
+            ? listeningStop(step.done, false)
+            : writtenStop(step, step.done),
+      ),
+    );
+    const planHas = (skill: string) => steps.some((s) => s.skill === skill);
+    const extras = [
+      ...(planHas("Speaking")
+        ? []
+        : [speakingStop(practicedToday("Speaking"), true)]),
+      ...(planHas("Listening")
+        ? []
+        : [listeningStop(listeningDoneToday, true)]),
+      vocabStop(true),
+      gamesStop(true),
+      pondStop(true),
+    ].map(unique);
+    return [...route, ...extras];
   }, [
     vocabOverview,
     dailyPlan,
+    selfStudyOverview,
+    selfStudy,
+    navigate,
     currentLevel,
     speakingLevel,
-    aiContext,
     listeningResults,
     dictationHistory,
     recentPondEntries,
     today,
-    todayWeekdayIdx,
-    dolphinStreak,
     fedToday,
     t,
+    i18n.language,
   ]);
+
+  const placementBanner = useMemo<QuestPlacementBanner | null>(() => {
+    if (placementAvailability?.resumeAttemptId) {
+      const attemptId = placementAvailability.resumeAttemptId;
+      return {
+        title: t("dailyQuest.placementResumeTitle"),
+        body:
+          minutesToResumePlacement !== null
+            ? t("dailyQuest.placementResumeBody", {
+                count: minutesToResumePlacement,
+              })
+            : t("dailyQuest.placementNeededBody"),
+        cta: t("dailyQuest.placementCtaResume"),
+        onClick: () => navigate(`/student/placement/adaptive/${attemptId}`),
+      };
+    }
+    if (!currentLevel && placementAvailability?.available) {
+      return {
+        title: t("dailyQuest.placementNeededTitle"),
+        body: t("dailyQuest.placementNeededBody"),
+        cta: t("dailyQuest.placementCtaStart"),
+        onClick: () => navigate("/student/learning"),
+      };
+    }
+    return null;
+  }, [placementAvailability, minutesToResumePlacement, currentLevel, navigate, t]);
 
   const name =
     user?.fullName?.trim().split(/\s+/).pop() ?? user?.fullName ?? "";
@@ -455,17 +578,26 @@ export default function StudentDashboardPage() {
           onClick: () =>
             window.open(nextLesson.meetingLink ?? "", "_blank", "noopener"),
         }
-      : urgentTask
+      : placementAvailability?.resumeAttemptId
         ? {
-            label: t("doTask", { title: urgentTask.title }),
-            icon: <BookOpen size={15} aria-hidden="true" />,
-            onClick: () => openTask(urgentTask),
+            label: t("dailyQuest.placementCtaResume"),
+            icon: <Compass size={15} aria-hidden="true" />,
+            onClick: () =>
+              navigate(
+                `/student/placement/adaptive/${placementAvailability.resumeAttemptId}`,
+              ),
           }
-        : {
-            label: t("aiCardStart"),
-            icon: <MessageCircle size={15} aria-hidden="true" />,
-            onClick: openPractice,
-          };
+        : urgentTask
+          ? {
+              label: t("doTask", { title: urgentTask.title }),
+              icon: <BookOpen size={15} aria-hidden="true" />,
+              onClick: () => openTask(urgentTask),
+            }
+          : {
+              label: t("aiCardStart"),
+              icon: <MessageCircle size={15} aria-hidden="true" />,
+              onClick: openPractice,
+            };
 
   const summary =
     lessonsToday.length || dueToday.length
@@ -569,17 +701,20 @@ export default function StudentDashboardPage() {
           "col-span-2 grid gap-3 sm:gap-4 md:col-span-3 xl:col-span-3",
           <>
             <StreakTile
-              days={dolphinStreak}
-              onOpen={() => navigate("/student/pond")}
+              days={studyStreak}
+              onOpen={() => navigate("/student/learning")}
             />
             <LevelTile
               level={currentLevel}
-              courseLevel={
-                statedLevel(aiContext)
-                  ? (aiContext?.effectiveCourseLevel ?? null)
-                  : null
+              onOpen={() =>
+                placementAvailability?.resumeAttemptId
+                  ? navigate(
+                      `/student/placement/adaptive/${placementAvailability.resumeAttemptId}`,
+                    )
+                  : navigate(
+                      currentLevel ? "/student/proficiency" : "/student/learning",
+                    )
               }
-              onOpen={() => navigate("/student/proficiency")}
             />
           </>,
         )}
@@ -594,6 +729,7 @@ export default function StudentDashboardPage() {
                 stops={dailyQuestStops}
                 cefrLevel={currentLevel}
                 dolphin={dolphin}
+                placementBanner={placementBanner}
                 onNavigate={navigate}
               />,
             )}
@@ -612,6 +748,7 @@ export default function StudentDashboardPage() {
                 stops={dailyQuestStops}
                 cefrLevel={currentLevel}
                 dolphin={dolphin}
+                placementBanner={placementBanner}
                 onNavigate={navigate}
               />,
             )}
@@ -621,8 +758,12 @@ export default function StudentDashboardPage() {
               <EnrolledClassesShowcase
                 tracks={tracks}
                 now={now}
+                today={today}
+                openTasks={openTasks}
                 dolphin={dolphin}
                 onOpenTimetable={() => navigate("/student/timetable")}
+                onOpenTask={openTask}
+                onViewAllTasks={() => navigate("/student/courses")}
               />,
             )}
           </>

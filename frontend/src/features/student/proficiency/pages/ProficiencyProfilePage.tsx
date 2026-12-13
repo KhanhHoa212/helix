@@ -1,13 +1,15 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import {
   ArrowLeft,
   ArrowRight,
   ChevronDown,
   Clock,
   Compass,
+  Headphones,
   Info,
+  Mic,
   SlidersHorizontal,
   X,
 } from "lucide-react";
@@ -19,21 +21,24 @@ import {
   DATABASE_BUSY_RETRY_DELAY,
   shouldRetryDatabaseBusy,
 } from "@/shared/api/apiError";
-import { toast } from "@/shared/utils/toast";
-import { getErrorMessage } from "@/shared/i18n/errorMessages";
 import { adaptivePlacementApi } from "@/features/assessments/api/adaptivePlacementApi";
-import { aiPracticeApi } from "@/features/student/ai-practice/api/aiPracticeApi";
-import { selfStudyApi } from "@/features/student/self-study/api/selfStudyApi";
 import { SELF_STUDY_SKILL_THEMES } from "@/features/student/self-study/levelProgressVisual";
 import { SELF_STUDY_SKILL_ICONS } from "@/features/student/self-study/components/PracticeStage";
 import { ProgressRing } from "@/features/student/self-study/components/ProgressRing";
 import { DailyGoalPicker } from "@/features/student/self-study/components/DailyGoalPicker";
-import { useDailyPlan } from "@/features/student/self-study/hooks/useDailyPlan";
-import { sessionKey } from "@/features/student/self-study/components/SelfStudyPlayer";
-import { readSessionSize } from "@/features/student/self-study/sessionSize";
-import type {
-  SelfStudyRecommendation,
-  SelfStudySkill,
+import { useLearningSnapshot } from "@/features/student/learning-snapshot/useLearningSnapshot";
+import { useStartSelfStudy } from "@/features/student/self-study/hooks/useStartSelfStudy";
+import {
+  mistakeReviewPath,
+  opensMistakeReview,
+  reviewTopicName,
+} from "@/features/student/self-study/reviewTopic";
+import {
+  isSelfStudySkill,
+  type DailyPlanSkill,
+  type DailyPlanStep,
+  type SelfStudyRecommendation,
+  type SelfStudySkill,
 } from "@/features/student/self-study/types";
 import { AttemptStatusChip } from "@/features/student/placement/components/AttemptStatusChip";
 import { PlacementRetakePanel } from "@/features/student/placement/components/PlacementRetakePanel";
@@ -54,22 +59,31 @@ const INITIAL_VISIBLE_TESTS = 5;
 const QUIET_SURFACE =
   "rounded-2xl border border-slate-900/[0.07] bg-white shadow-[0_1px_2px_rgb(8,46,79,0.03)]";
 
+/** The main button of the "Recommended next step" panel and the sentence that says why. */
+interface NextStepAction {
+  skill: DailyPlanSkill;
+  reason: string;
+  cta: string;
+  /** The self-study skill the button starts a set of, so only that start shows the wait; null when it opens another screen. */
+  starts: SelfStudySkill | null;
+  open: () => void;
+}
+
 export default function ProficiencyProfilePage() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { user } = useAuth();
   const navigate = useNavigate();
-  const queryClient = useQueryClient();
   const [page, setPage] = useState(1);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [historyExpanded, setHistoryExpanded] = useState(false);
   const [goalsOpen, setGoalsOpen] = useState(false);
   const [trustOpen, setTrustOpen] = useState(false);
-  const [startingSkill, setStartingSkill] = useState<SelfStudySkill | null>(
-    null,
-  );
   const [inspectedSkill, setInspectedSkill] = useState<string>("");
   const student = user?.role === "Student";
-  const { plan } = useDailyPlan();
+  // Where the student stands, in one read shared with the Learning Hub and the overview, so the three screens never disagree.
+  const snapshotQuery = useLearningSnapshot(student);
+  const snapshot = snapshotQuery.data;
+  const plan = snapshot?.dailyPlan.ready ? snapshot.dailyPlan : null;
 
   useEffect(() => {
     if (!goalsOpen) return;
@@ -85,61 +99,14 @@ export default function ProficiencyProfilePage() {
   const reviewSkills = review.view?.content?.skills ?? [];
   const reviewBasis = review.view?.skillBasis ?? [];
 
-  const selfStudyQuery = useQuery({
-    queryKey: ["self-study", "overview"],
-    queryFn: () => selfStudyApi.getOverview(),
-    enabled: student,
-    staleTime: 30000,
-    retry: false,
-  });
+  // The same one-tap start as the Learning Hub: the practice screen opens at once and waits there for the session, and a
+  // new session's notice is shown the same way.
+  const {
+    start: startPractice,
+    isStarting,
+    startingSkill,
+  } = useStartSelfStudy();
 
-  const startPractice = useMutation({
-    mutationFn: ({
-      skill,
-      detailLabel,
-      reason,
-    }: {
-      skill: SelfStudySkill;
-      detailLabel?: string | null;
-      reason?: string | null;
-    }) => {
-      setStartingSkill(skill);
-      return selfStudyApi.start({
-        skill,
-        detailLabel: detailLabel ?? null,
-        reason: reason ?? null,
-        questionCount: readSessionSize(),
-      });
-    },
-    onSuccess: (session) => {
-      queryClient.setQueryData(sessionKey(session.id), session);
-      void queryClient.invalidateQueries({
-        queryKey: ["self-study", "overview"],
-      });
-      navigate(`/student/self-study?session=${session.id}`);
-    },
-    onError: (error) => {
-      toast.error(getErrorMessage(error));
-    },
-    onSettled: () => setStartingSkill(null),
-  });
-
-  const contextQuery = useQuery({
-    queryKey: ["ai-practice", "context"],
-    queryFn: () => aiPracticeApi.getContextSummary(),
-    enabled: student,
-    staleTime: 30000,
-    retry: shouldRetryDatabaseBusy,
-    retryDelay: DATABASE_BUSY_RETRY_DELAY,
-  });
-  const availabilityQuery = useQuery({
-    queryKey: ["adaptive-placement", "availability"],
-    queryFn: adaptivePlacementApi.availability,
-    enabled: student,
-    staleTime: 30000,
-    retry: shouldRetryDatabaseBusy,
-    retryDelay: DATABASE_BUSY_RETRY_DELAY,
-  });
   const historyQuery = useQuery({
     queryKey: ["placement-history", user?.id, page],
     queryFn: () => adaptivePlacementApi.history(user!.id, undefined, page),
@@ -150,34 +117,29 @@ export default function ProficiencyProfilePage() {
     retryDelay: DATABASE_BUSY_RETRY_DELAY,
   });
 
-  const context = contextQuery.data;
-  const availability = availabilityQuery.data;
-  const evidence = context?.placementEvidence ?? null;
-  const level =
-    availability?.currentLevel ??
-    context?.placementLevel ??
-    evidence?.estimatedCefr ??
-    null;
-  const holding =
-    availability?.levelHolding ?? context?.placementLevelHolding ?? false;
+  const availability = snapshot?.placement;
+  const evidence = snapshot?.placementEvidence ?? null;
+  const skillLevels = snapshot?.skills;
+  const level = availability?.currentLevel ?? evidence?.estimatedCefr ?? null;
+  const holding = availability?.levelHolding ?? false;
   const totalTests = historyQuery.data?.totalCount ?? 0;
   // A first test is started from the Learning Hub; "retake" only makes sense once a test exists.
   const hasTest = Boolean(
     level || availability?.latestResultAttemptId || totalTests > 0,
   );
-  const loading = contextQuery.isLoading || availabilityQuery.isLoading;
+  const loading = snapshotQuery.isLoading;
+  // The placement is what this page is about: without it (the snapshot failed, or came without it) the page says so and offers a retry.
   const failed =
-    (contextQuery.isError && !context) ||
-    (availabilityQuery.isError && !availability);
+    (snapshotQuery.isError && !snapshot) || (!!snapshot && !availability);
 
   // The skills the test covers: the running policy's, else those of the last result, else the placement skills.
   const covered =
     availability?.policy?.skills ??
     evidence?.skills.map((skill) => skill.skillCode) ??
     null;
-  const split = splitSkills(covered, context?.skillLevels);
-  const measuredRows = skillRows(context?.skillLevels, split.measured);
-  const otherRows = skillRows(context?.skillLevels, split.other);
+  const split = splitSkills(covered, skillLevels);
+  const measuredRows = skillRows(skillLevels, split.measured);
+  const otherRows = skillRows(skillLevels, split.other);
   const assessedCount = [...measuredRows, ...otherRows].filter(
     (r) => r.state === "measured" || r.state === "holding",
   ).length;
@@ -195,7 +157,7 @@ export default function ProficiencyProfilePage() {
     setHistoryExpanded(false);
   };
 
-  const overview = selfStudyQuery.data;
+  const overview = snapshot?.recommendations;
   const topRecommendation = overview?.items[0] ?? null;
   const recommendedPractice =
     overview?.items.find(
@@ -236,6 +198,81 @@ export default function ProficiencyProfilePage() {
     .filter((step, idx) => !step.done && idx !== plan?.nextStepIndex)
     .map((step) => step.skill);
   const showHeroActionPanel = Boolean((hasTest && availability) || plan);
+
+  // What to do next. Today's plan leads, as on the Learning Hub and the overview, so the three screens name the same step: its next
+  // step is the main button and opens where the Hub opens it, and "Up next" lists the rest. Without a plan, or once every step is
+  // done, the Hub's first practice suggestion is the button.
+  const skillName = (skill: DailyPlanSkill) => t(`selfStudy:skills.${skill}`);
+  const practiseCta = (skill: DailyPlanSkill) =>
+    t("assessments:adaptive.profile.practiceSkillCta", {
+      skill: skillName(skill),
+    });
+  const planStepAction = (step: DailyPlanStep): NextStepAction | null => {
+    if (step.skill === "Speaking")
+      return {
+        skill: step.skill,
+        reason: t("studentHome:hub.voyage.speakingStepReason"),
+        cta: practiseCta(step.skill),
+        starts: null,
+        open: () => navigate("/student/learning?category=roleplay"),
+      };
+    if (step.skill === "Listening")
+      return {
+        skill: step.skill,
+        reason: t("studentHome:hub.voyage.listeningStepReason"),
+        cta: t("studentHome:hub.voyage.ctaListening"),
+        starts: null,
+        open: () => navigate("/student/learning?category=listening"),
+      };
+    if (!isSelfStudySkill(step.skill)) return null;
+    const skill = step.skill;
+    // A review of a topic said wrong in calls opens the mistake review with that topic first; any other step starts a set.
+    const mistakeReview = opensMistakeReview(step);
+    return {
+      skill,
+      reason: t(`selfStudy:reasons.${step.reason}`, {
+        skill: skillName(skill),
+        topic: reviewTopicName(step, i18n.language) ?? skillName(skill),
+      }),
+      cta: mistakeReview ? t("selfStudy:reviewMistakes") : practiseCta(skill),
+      starts: mistakeReview ? null : skill,
+      open: mistakeReview
+        ? () => navigate(mistakeReviewPath(step.detailTag))
+        : () =>
+            startPractice({
+              skill,
+              detailLabel: step.detailTag,
+              reason: step.reason,
+            }),
+    };
+  };
+  const suggestionAction: NextStepAction | null =
+    overview?.sessionsReady && recommendedPractice
+      ? {
+          skill: recommendedPractice.skill,
+          reason: t(`selfStudy:reasons.${recommendedPractice.reason}`, {
+            skill: skillName(recommendedPractice.skill),
+            topic:
+              reviewTopicName(recommendedPractice, i18n.language) ??
+              skillName(recommendedPractice.skill),
+          }),
+          cta: practiseCta(recommendedPractice.skill),
+          starts: recommendedPractice.skill,
+          open: () =>
+            startPractice({
+              skill: recommendedPractice.skill,
+              detailLabel: recommendedPractice.detailTag,
+              reason: recommendedPractice.reason,
+            }),
+        }
+      : null;
+  const planNextStep =
+    plan && plan.nextStepIndex !== null
+      ? (plan.steps[plan.nextStepIndex] ?? null)
+      : null;
+  const nextAction =
+    (planNextStep && planStepAction(planNextStep)) ?? suggestionAction;
+  const showNextAction = !retakeIsPrimary && nextAction !== null;
 
   return (
     <main
@@ -297,8 +334,7 @@ export default function ProficiencyProfilePage() {
             variant="outline"
             className="bg-white"
             onClick={() => {
-              void contextQuery.refetch();
-              void availabilityQuery.refetch();
+              void snapshotQuery.refetch();
             }}
           >
             {t("assessments:adaptive.retry")}
@@ -532,23 +568,30 @@ export default function ProficiencyProfilePage() {
               {showHeroActionPanel && (
                 <div className="lg:col-span-6">
                   <div className="rounded-2xl bg-white p-4 sm:p-5 text-slate-900 shadow-[0_10px_28px_rgba(4,24,43,0.22)] space-y-3.5">
-                    {!retakeIsPrimary &&
-                      overview?.sessionsReady &&
-                      recommendedPractice &&
+                    {showNextAction &&
+                      nextAction &&
                       (() => {
-                        const SkillIcon =
-                          SELF_STUDY_SKILL_ICONS[recommendedPractice.skill];
-                        const skillTheme =
-                          SELF_STUDY_SKILL_THEMES[recommendedPractice.skill];
+                        const SkillIcon = isSelfStudySkill(nextAction.skill)
+                          ? SELF_STUDY_SKILL_ICONS[nextAction.skill]
+                          : nextAction.skill === "Speaking"
+                            ? Mic
+                            : Headphones;
+                        const skillTheme = isSelfStudySkill(nextAction.skill)
+                          ? SELF_STUDY_SKILL_THEMES[nextAction.skill]
+                          : null;
                         return (
-                          <div className="space-y-3">
+                          <div
+                            className="space-y-3"
+                            data-next-step-skill={nextAction.skill}
+                          >
                             <div className="flex flex-wrap items-center justify-between gap-2">
                               <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-brand-700">
                                 <span
                                   className={cn(
                                     "grid size-6 place-items-center rounded-lg",
-                                    skillTheme.iconBg,
-                                    skillTheme.iconText,
+                                    skillTheme
+                                      ? [skillTheme.iconBg, skillTheme.iconText]
+                                      : "bg-slate-100 text-slate-700",
                                   )}
                                 >
                                   <SkillIcon size={13} aria-hidden />
@@ -559,45 +602,26 @@ export default function ProficiencyProfilePage() {
                                   )}
                                 </span>
                               </span>
-                              {plan && <DailyGoalPicker compact />}
+                              {plan && <DailyGoalPicker compact plan={plan} />}
                             </div>
 
                             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                               <p className="min-w-0 text-xs sm:text-[13px] font-medium leading-5 text-slate-700">
-                                {t(
-                                  `selfStudy:reasons.${recommendedPractice.reason}`,
-                                  {
-                                    skill: t(
-                                      `selfStudy:skills.${recommendedPractice.skill}`,
-                                    ),
-                                  },
-                                )}
+                                {nextAction.reason}
                               </p>
                               <Button
                                 variant="primary"
                                 icon={ArrowRight}
                                 isLoading={
-                                  startPractice.isPending &&
-                                  startingSkill === recommendedPractice.skill
+                                  isStarting &&
+                                  nextAction.starts !== null &&
+                                  startingSkill === nextAction.starts
                                 }
-                                disabled={startPractice.isPending}
+                                disabled={isStarting}
                                 className="w-full justify-center whitespace-nowrap text-xs font-bold sm:w-auto sm:shrink-0 sm:px-5"
-                                onClick={() =>
-                                  startPractice.mutate({
-                                    skill: recommendedPractice.skill,
-                                    detailLabel: recommendedPractice.detailTag,
-                                    reason: recommendedPractice.reason,
-                                  })
-                                }
+                                onClick={nextAction.open}
                               >
-                                {t(
-                                  "assessments:adaptive.profile.practiceSkillCta",
-                                  {
-                                    skill: t(
-                                      `selfStudy:skills.${recommendedPractice.skill}`,
-                                    ),
-                                  },
-                                )}
+                                {nextAction.cta}
                               </Button>
                             </div>
 
@@ -611,6 +635,7 @@ export default function ProficiencyProfilePage() {
                                 {remainingPlanSkills.map((skill, idx) => (
                                   <span
                                     key={`${skill}-${idx}`}
+                                    data-plan-up-next-step={skill}
                                     className="rounded-md bg-slate-100 px-2 py-0.5 font-semibold text-slate-700"
                                   >
                                     {t(`selfStudy:skills.${skill}`)}
@@ -622,24 +647,16 @@ export default function ProficiencyProfilePage() {
                         );
                       })()}
 
-                    {!(
-                      !retakeIsPrimary &&
-                      overview?.sessionsReady &&
-                      recommendedPractice
-                    ) &&
-                      plan && (
-                        <div className="flex items-center justify-end">
-                          <DailyGoalPicker compact />
-                        </div>
-                      )}
+                    {!showNextAction && plan && (
+                      <div className="flex items-center justify-end">
+                        <DailyGoalPicker compact plan={plan} />
+                      </div>
+                    )}
 
                     {hasTest && availability && (
                       <div
                         className={cn(
-                          !retakeIsPrimary &&
-                            overview?.sessionsReady &&
-                            recommendedPractice &&
-                            "border-t border-slate-100 pt-3",
+                          showNextAction && "border-t border-slate-100 pt-3",
                         )}
                       >
                         <PlacementRetakePanel
@@ -726,12 +743,13 @@ export default function ProficiencyProfilePage() {
             reviewBasis={reviewBasis}
             writing={review.writing && review.view?.status !== "Unavailable"}
             selfStudySkills={overview?.skills}
-            startingSkill={startingSkill}
+            // This page only ever starts one of the self-study skills.
+            startingSkill={startingSkill as SelfStudySkill | null}
             selectedSkill={inspectedSkill || undefined}
             onSelectSkill={setInspectedSkill}
             onStartPractice={
               overview?.sessionsReady
-                ? (skill) => startPractice.mutate({ skill })
+                ? (skill) => startPractice({ skill })
                 : undefined
             }
           />

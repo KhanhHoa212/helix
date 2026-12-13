@@ -2,6 +2,7 @@ import { memo } from "react";
 import { Link } from "react-router-dom";
 import {
   ArrowRight,
+  BookOpen,
   CalendarDays,
   CheckCircle2,
   ChevronRight,
@@ -10,6 +11,7 @@ import {
   UserRound,
   UtensilsCrossed,
 } from "lucide-react";
+import type { Assignment } from "@/features/assignments/types";
 import type { ClassTrack } from "@/features/student/home/VoyageMap";
 import { PondDolphin, PondScenery } from "@/features/student/pond/PondArt";
 import {
@@ -19,8 +21,12 @@ import {
 } from "@/features/student/pond/pondCatalog";
 import type { PondDolphin as DolphinData } from "@/features/student/pond/pondTypes";
 import {
+  addDays,
+  daysBetween,
   sessionInstant,
   shortDayMonth,
+  vnDateKey,
+  vnTime,
   weekdayLabel,
 } from "@/features/student/home/homeTime";
 import { useTranslation } from "@/shared/i18n";
@@ -115,13 +121,21 @@ function MiniRing({ pct, complete }: { pct: number; complete: boolean }) {
 export const EnrolledClassesShowcase = memo(function EnrolledClassesShowcase({
   tracks,
   now,
+  today,
+  openTasks = [],
   dolphin,
   onOpenTimetable,
+  onOpenTask,
+  onViewAllTasks,
 }: {
   tracks: ClassTrack[];
   now: number;
+  today?: string;
+  openTasks?: Assignment[];
   dolphin: DolphinData | null;
   onOpenTimetable: () => void;
+  onOpenTask?: (assignment: Assignment) => void;
+  onViewAllTasks?: () => void;
 }) {
   const { t } = useTranslation("studentHome");
   const { t: tp } = useTranslation("pond");
@@ -134,9 +148,104 @@ export const EnrolledClassesShowcase = memo(function EnrolledClassesShowcase({
       ? dolphin.growthLevel - 1
       : STAGES.findIndex((s) => s.stage === dolphin.stage)
     : 0;
+  const todayKey = today ?? vnDateKey(now);
+
+  const dueBadge = (assignment: Assignment) => {
+    if (assignment.isPastDue) {
+      return {
+        label: t("overdue"),
+        cls: "bg-red-500/15 text-red-600",
+      };
+    }
+    const dueDay = vnDateKey(Date.parse(assignment.deadline));
+    if (dueDay === todayKey) {
+      return {
+        label: t("dueToday"),
+        cls: "bg-amber-500/15 text-amber-700",
+      };
+    }
+    if (dueDay === addDays(todayKey, 1)) {
+      return {
+        label: t("dueTomorrow"),
+        cls: "bg-amber-500/15 text-amber-700",
+      };
+    }
+    return {
+      label: t("dueInDays", { count: daysBetween(todayKey, dueDay) }),
+      cls: "bg-surface-muted text-ink-muted",
+    };
+  };
 
   return (
     <div data-stack-column className="flex min-w-0 flex-col gap-4">
+      {/* 0 · Compact Class Assignments Due (only shown when the student actually has open tasks) */}
+      {openTasks.length > 0 && onOpenTask && (
+        <section
+          data-overview-tasks
+          aria-labelledby="overview-tasks-title"
+          className="classes-panel-surface overflow-hidden rounded-[22px] border p-4 shadow-[var(--shadow-card)] sm:p-5"
+        >
+          <header className="mb-3 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <h2
+                id="overview-tasks-title"
+                className="m-0 text-base font-extrabold text-ink"
+              >
+                {t("dailyQuest.tasksDueTitle")}
+              </h2>
+              <span className="inline-flex h-5 items-center rounded-full bg-[var(--orange-500)] px-2 text-[11px] font-bold tabular-nums text-white">
+                {openTasks.length}
+              </span>
+            </div>
+            {onViewAllTasks && (
+              <button
+                type="button"
+                onClick={onViewAllTasks}
+                className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-xl px-2.5 text-xs font-bold text-brand-700 transition-colors hover:bg-surface-hover"
+              >
+                {t("viewAllTasks")}
+                <ChevronRight size={13} aria-hidden="true" />
+              </button>
+            )}
+          </header>
+          <ul className="m-0 flex list-none flex-col gap-2 p-0">
+            {openTasks.slice(0, 3).map((assignment) => {
+              const badge = dueBadge(assignment);
+              return (
+                <li key={assignment.id}>
+                  <button
+                    type="button"
+                    onClick={() => onOpenTask(assignment)}
+                    className="cls-item-card group flex w-full cursor-pointer items-center gap-3 rounded-2xl border px-3.5 py-2.5 text-left transition-all duration-150 hover:-translate-y-0.5 hover:shadow-xs"
+                  >
+                    <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-700">
+                      <BookOpen size={15} aria-hidden="true" />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="m-0 truncate text-[13px] font-bold text-ink">
+                        {assignment.title}
+                      </p>
+                      <p className="m-0 mt-0.5 truncate text-[11px] text-ink-muted">
+                        {assignment.className} · {vnTime(assignment.deadline)}{" "}
+                        {shortDayMonth(vnDateKey(Date.parse(assignment.deadline)))}
+                      </p>
+                    </div>
+                    <span
+                      className={cn(
+                        "shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-bold",
+                        badge.cls,
+                      )}
+                    >
+                      {badge.label}
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
+
       {/* 1 · Clean Cohesive Enrolled Classes Showcase */}
       <section
         data-classes-showcase
@@ -297,7 +406,7 @@ export const EnrolledClassesShowcase = memo(function EnrolledClassesShowcase({
                   +{dolphinLevel}
                 </span>
               </div>
-              <p className="m-0 mt-0.5 flex items-center gap-2 text-xs text-ink-muted">
+              <p className="m-0 mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-ink-muted">
                 <span className="tabular-nums font-semibold">
                   {formatKg(dolphin.weightGrams)} kg
                 </span>

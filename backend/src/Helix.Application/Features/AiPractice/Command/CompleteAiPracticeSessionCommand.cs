@@ -116,7 +116,7 @@ public sealed class CompleteAiPracticeSessionCommandHandler
                 FluencyScore: existingSummary.FluencyScore,
                 AccuracyScore: existingSummary.AccuracyScore,
                 EncouragingFeedback: existingSummary.EncouragingFeedback,
-                NewMistakes: stored.Where(m => m.SessionId == session.Id).ToList(),
+                NewMistakes: SessionMistakes.Of(session.Id, existingSummary.ExtractedMistakes, stored, session.CompletedAt ?? now),
                 AllUnmasteredMistakes: stored.Where(m => !MistakeMastery.IsMastered(m)).ToList(),
                 // Frozen at completion: GOP results that land later must not change a finished report. A report saved before
                 // scores were measured stored no stats, so it shows those of its turns.
@@ -193,11 +193,10 @@ public sealed class CompleteAiPracticeSessionCommandHandler
         var memory = await StudentAiMemoryStore.GetOrCreateAsync(_context, studentId, now, cancellationToken);
 
         LearningMemoryPayload learningPayload = null!;
-        List<AiRecordedMistakeItem> newlyAddedMistakes = null!;
         void RecordSessionMistakes(StudentAiMemory row)
         {
             learningPayload = AiPracticeJson.Memory(row.LearningMemoryJson);
-            newlyAddedMistakes = RecordMistakes(learningPayload, summaryResult.ExtractedMistakes, session.Id, now);
+            RecordMistakes(learningPayload, summaryResult.ExtractedMistakes, session.Id, now);
             learningPayload.MemoryNotes = MemoryNotes.Merge(learningPayload.MemoryNotes, summaryResult.MemoryNotes);
             row.LearningMemoryJson = JsonSerializer.Serialize(learningPayload);
             row.UpdatedAt = now;
@@ -241,7 +240,8 @@ public sealed class CompleteAiPracticeSessionCommandHandler
             FluencyScore: summaryResult.FluencyScore,
             AccuracyScore: summaryResult.AccuracyScore,
             EncouragingFeedback: summaryResult.EncouragingFeedback,
-            NewMistakes: newlyAddedMistakes,
+            // Every mistake of this call, one per sentence (the memory keeps one per topic): see SessionMistakes.
+            NewMistakes: SessionMistakes.Of(session.Id, summaryResult.ExtractedMistakes, learningPayload.RecordedMistakes, now),
             AllUnmasteredMistakes: allUnmasteredMistakes,
             Pronunciation: pronunciation,
             Objectives: AiCallPlan.ObjectiveDtos(session.ObjectivesJson),
@@ -250,10 +250,20 @@ public sealed class CompleteAiPracticeSessionCommandHandler
             LevelProgress: levelProgress);
     }
 
+    /// <summary>How long a mastered mistake nobody made or practised again stays in memory (plan 3.5). Its history stays in the ledger.</summary>
+    internal const int MasteredKeptDays = 90;
+
+    /// <summary>Most example sentences kept with a mistake.</summary>
+    internal const int MaxExamples = 3;
+
+    /// <summary>Most times kept in <see cref="AiRecordedMistakeItem.SeenAt"/>: enough to read "twice in the last 30 days" and a little more.</summary>
+    internal const int MaxSeenTimes = 5;
+
     /// <summary>
-    /// Adds a report's mistakes to the student's memory. An open mistake of the same rule is
-    /// updated instead of duplicated; each rule appears once per report (its first example).
-    /// Returns the report's mistakes as stored (with their memory ids).
+    /// Adds a report's mistakes to the student's memory, one mistake per topic (<see cref="MistakeTopic"/>, plan 3.5): a topic made again
+    /// counts one more time and gets the new sentence as its example; a mastered topic made again is reopened (counting from one again)
+    /// instead of added twice. A topic appears once per report, showing its first example. Mastered mistakes left alone for
+    /// <see cref="MasteredKeptDays"/> days are cleaned out. Returns the report's mistakes as stored (with their memory ids).
     /// </summary>
     internal static List<AiRecordedMistakeItem> RecordMistakes(
         LearningMemoryPayload payload,
@@ -262,31 +272,96 @@ public sealed class CompleteAiPracticeSessionCommandHandler
         DateTimeOffset now)
     {
         var recorded = new List<AiRecordedMistakeItem>();
+        payload.RecordedMistakes.RemoveAll(m => m is null);
 
         foreach (var extracted in extractedMistakes)
         {
-            var ruleTag = StudentAiMemoryHelper.Truncate(extracted.GrammarRuleTag, 60);
-            if (recorded.Any(m => string.Equals(m.GrammarRuleTag, ruleTag, StringComparison.OrdinalIgnoreCase)))
-                continue;
+            var topic = MistakeTopic.Of(extracted.MistakeType, extracted.TopicCode, extracted.GrammarRuleTag);
+            var example = new AiMistakeExample(
+                StudentAiMemoryHelper.Truncate(extracted.OriginalExcerpt, 250),
+                StudentAiMemoryHelper.Truncate(extracted.CorrectedExcerpt, 250));
 
-            var mistake = payload.RecordedMistakes.FirstOrDefault(m =>
-                string.Equals(m.GrammarRuleTag, ruleTag, StringComparison.OrdinalIgnoreCase) && !MistakeMastery.IsMastered(m));
-            if (mistake is null)
+            // The topic again in the same report: made once more, with one more example; the first example stays the one shown.
+            var listed = recorded.FirstOrDefault(m => m.TopicCode == topic);
+            if (listed is not null)
             {
-                mistake = new AiRecordedMistakeItem { MistakeType = extracted.MistakeType, GrammarRuleTag = ruleTag };
-                payload.RecordedMistakes.Insert(0, mistake);
+                if (listed.Examples.Any(e => SameExample(e, example))) continue;
+                listed.OccurrenceCount++;
+                MadeAt(listed, now);
+                listed.Examples.Insert(Math.Min(1, listed.Examples.Count), example);
+                KeepNewestExamples(listed);
+                continue;
             }
 
+            // The open mistake of the topic, else the mastered one, which the student just made again.
+            var ofTopic = payload.RecordedMistakes.Where(m => MistakeTopic.Of(m) == topic).OrderByDescending(MistakeMastery.LastSeen).ToList();
+            var mistake = ofTopic.FirstOrDefault(m => !MistakeMastery.IsMastered(m)) ?? ofTopic.FirstOrDefault();
+            if (mistake is null)
+            {
+                mistake = new AiRecordedMistakeItem { OccurrenceCount = 0, FirstSeenAt = now };
+                payload.RecordedMistakes.Insert(0, mistake);
+            }
+            else
+            {
+                if (MistakeMastery.IsMastered(mistake))
+                {
+                    // Back to review: its run of right answers starts again, and so does its count. Mastering it closed the earlier
+                    // times, so one slip does not bring them back as if they were recent (agreed 2026-12-12).
+                    mistake.MasteryStatus = "Reviewing";
+                    mistake.ConsecutiveCorrectCount = 0;
+                    mistake.OccurrenceCount = 0;
+                    mistake.SeenAt = [];
+                }
+                else if ((mistake.SeenAt ??= []).Count == 0)
+                {
+                    // Recorded before its times were kept (or by a version that drops them): the last time it was made is known.
+                    mistake.SeenAt.Add(MistakeMastery.LastSeen(mistake));
+                }
+
+                // A mistake recorded before topics: first made when it was recorded, and its sentence is its first example.
+                mistake.FirstSeenAt ??= mistake.CreatedAt;
+                if (mistake.Examples.Count == 0 && !string.IsNullOrWhiteSpace(mistake.OriginalExcerpt))
+                    mistake.Examples.Add(new AiMistakeExample(mistake.OriginalExcerpt, mistake.CorrectedExcerpt));
+            }
+
+            mistake.TopicCode = topic;
+            // The topic decides the type, so a mistake and its topic never name different skills.
+            mistake.MistakeType = LearningTopics.Find(topic)?.Skill ?? CompanionSkills.Grammar;
+            mistake.OccurrenceCount++;
+            MadeAt(mistake, now);
+            mistake.LastSeenAt = now;
             mistake.SessionId = sessionId;
-            mistake.OriginalExcerpt = StudentAiMemoryHelper.Truncate(extracted.OriginalExcerpt, 250);
-            mistake.CorrectedExcerpt = StudentAiMemoryHelper.Truncate(extracted.CorrectedExcerpt, 250);
+            mistake.GrammarRuleTag = StudentAiMemoryHelper.Truncate(extracted.GrammarRuleTag, 60);
+            mistake.OriginalExcerpt = example.Original;
+            mistake.CorrectedExcerpt = example.Corrected;
             mistake.Explanation = StudentAiMemoryHelper.Truncate(extracted.Explanation, 300);
             mistake.CreatedAt = now;
+            mistake.Examples = [example, .. mistake.Examples.Where(e => !SameExample(e, example))];
+            KeepNewestExamples(mistake);
             recorded.Add(mistake);
         }
 
+        payload.RecordedMistakes.RemoveAll(m => MistakeMastery.IsMastered(m) && LastTouched(m) < now.AddDays(-MasteredKeptDays));
         StudentAiMemoryHelper.SmartEvictMistakes(payload.RecordedMistakes, 30);
-        payload.ActiveWeaknesses = MistakeMastery.AddWeaknesses(payload.ActiveWeaknesses, recorded);
         return recorded;
     }
+
+    private static bool SameExample(AiMistakeExample a, AiMistakeExample b) =>
+        string.Equals(a.Original, b.Original, StringComparison.OrdinalIgnoreCase) &&
+        string.Equals(a.Corrected, b.Corrected, StringComparison.OrdinalIgnoreCase);
+
+    private static void MadeAt(AiRecordedMistakeItem mistake, DateTimeOffset at)
+    {
+        mistake.SeenAt = [at, .. (mistake.SeenAt ?? []).OrderByDescending(time => time).Take(MaxSeenTimes - 1)];
+    }
+
+    private static void KeepNewestExamples(AiRecordedMistakeItem mistake)
+    {
+        if (mistake.Examples.Count > MaxExamples)
+            mistake.Examples.RemoveRange(MaxExamples, mistake.Examples.Count - MaxExamples);
+    }
+
+    /// <summary>The last time the mistake was made or practised.</summary>
+    private static DateTimeOffset LastTouched(AiRecordedMistakeItem mistake) =>
+        mistake.LastPracticedAt is { } practised && practised > MistakeMastery.LastSeen(mistake) ? practised : MistakeMastery.LastSeen(mistake);
 }

@@ -1,23 +1,27 @@
 import { cn } from "@/shared/utils/cn";
 import { useTranslation } from "@/shared/i18n";
 import { useDailyPlan, useSetDailyGoal } from "../hooks/useDailyPlan";
-import { DAILY_GOALS } from "../types";
+import { DAILY_GOALS, type DailyPlan } from "../types";
 
 /**
  * 5, 10 or 15 minutes a day. Shows nothing while the server keeps no plan, so a screen can place it without checking first.
- * `compact` drops the label for a spot that already has a heading.
+ * `compact` drops the label for a spot that already has a heading. A screen that already holds today's plan (the learning snapshot)
+ * passes it as `plan`, and the picker reads nothing itself.
  */
 export function DailyGoalPicker({
   compact = false,
   tone = "light",
   className,
+  plan: givenPlan,
 }: {
   compact?: boolean;
   tone?: "light" | "ocean";
   className?: string;
+  plan?: DailyPlan | null;
 }) {
   const { t } = useTranslation();
-  const { plan } = useDailyPlan();
+  const { plan: readPlan } = useDailyPlan(givenPlan === undefined);
+  const plan = givenPlan === undefined ? readPlan : givenPlan;
   const setGoal = useSetDailyGoal();
   if (!plan) return null;
 

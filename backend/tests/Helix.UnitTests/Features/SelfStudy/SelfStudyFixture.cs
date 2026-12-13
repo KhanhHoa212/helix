@@ -44,6 +44,8 @@ internal sealed class SelfStudyFixture
     public List<AttemptDeliverySnapshot> Snapshots { get; } = [];
     public List<LearningProfile> Profiles { get; } = [];
     public List<DailyStudyPlan> Plans { get; } = [];
+    public List<AiPracticeSession> SpeakingSessions { get; } = [];
+    public List<ListeningQuizAttempt> ListeningAttempts { get; } = [];
     public Mock<IApplicationDbContext> Context { get; } = new();
     public int Saves { get; private set; }
 
@@ -84,6 +86,8 @@ internal sealed class SelfStudyFixture
         var plans = MockDbSetFactory.Create(Plans);
         plans.Setup(p => p.Add(It.IsAny<DailyStudyPlan>())).Callback<DailyStudyPlan>(plan => { plan.Id = ++_nextId; Plans.Add(plan); });
         Context.Setup(c => c.DailyStudyPlans).Returns(plans.Object);
+        Context.Setup(c => c.AiPracticeSessions).Returns(MockDbSetFactory.Create(SpeakingSessions).Object);
+        Context.Setup(c => c.ListeningQuizAttempts).Returns(MockDbSetFactory.Create(ListeningAttempts).Object);
         Context.Setup(c => c.HasDailyPlanSchemaAsync(It.IsAny<CancellationToken>())).ReturnsAsync(planSchema);
 
         Context.Setup(c => c.HasSelfStudySchemaAsync(It.IsAny<CancellationToken>())).ReturnsAsync(schema);
@@ -144,6 +148,41 @@ internal sealed class SelfStudyFixture
     /// <summary>Today's plan and the daily goal, as the API serves them.</summary>
     public Helix.Application.Features.LearningCompanion.DailyPlan.DailyPlanHandler DailyPlan =>
         new(Context.Object, CurrentUser(), Clock());
+
+    /// <summary>The learning snapshot the Hub, the overview and the profile read.</summary>
+    public Helix.Application.Features.LearningCompanion.Snapshot.GetLearningSnapshotQueryHandler Snapshot =>
+        new(Context.Object, CurrentUser(), Clock());
+
+    /// <summary>The learning snapshot as the API runs it: its independent reads at once, each on a context handed out by <paramref name="contexts"/>.</summary>
+    public Helix.Application.Features.LearningCompanion.Snapshot.GetLearningSnapshotQueryHandler SnapshotWith(
+        Helix.Application.Features.LearningCompanion.Snapshot.LearningSnapshotContexts contexts) =>
+        new(Context.Object, CurrentUser(), Clock(), contexts: contexts);
+
+    /// <summary>The recommendations endpoint, with the default retake wait.</summary>
+    public Helix.Application.Features.LearningCompanion.Recommendations.GetStudentRecommendationsQueryHandler Recommendations =>
+        new(Context.Object, CurrentUser(), Clock());
+
+    /// <summary>The placement availability endpoint.</summary>
+    public Helix.Application.Features.AdaptivePlacement.GetAdaptivePlacementAvailabilityHandler Availability =>
+        new(Context.Object, CurrentUser());
+
+    /// <summary>
+    /// Makes the placement tables readable: the catalog and completion schemas exist, but no live placement bank is published, so a test
+    /// cannot be started (the result rows still count).
+    /// </summary>
+    public void PlacementTablesExist()
+    {
+        Context.Setup(c => c.HasCatalogAuthoringSchemaAsync(It.IsAny<CancellationToken>())).ReturnsAsync(true);
+        Context.Setup(c => c.HasPlacementCompletionSchemaAsync(It.IsAny<CancellationToken>())).ReturnsAsync(true);
+        Context.Setup(c => c.PlacementBlueprintVersions).Returns(MockDbSetFactory.Create(new List<PlacementBlueprintVersion>()).Object);
+        Context.Setup(c => c.AssessmentDeliveryConfigs).Returns(MockDbSetFactory.Create(new List<AssessmentDeliveryConfig>()).Object);
+        Context.Setup(c => c.Assessments).Returns(MockDbSetFactory.Create(new List<Assessment>()).Object);
+        // A graded test's labelled answers are read for the topics (WeakTopicReader): none here.
+        Context.Setup(c => c.DeliveryBlocks).Returns(MockDbSetFactory.Create(new List<DeliveryBlock>()).Object);
+        Context.Setup(c => c.DeliveryItems).Returns(MockDbSetFactory.Create(new List<DeliveryItem>()).Object);
+        Context.Setup(c => c.DeliveryResponses).Returns(MockDbSetFactory.Create(new List<DeliveryResponse>()).Object);
+        Context.Setup(c => c.ResponseEvaluations).Returns(MockDbSetFactory.Create(new List<ResponseEvaluation>()).Object);
+    }
 
     /// <summary>A start handler with the placement retake wait the API was configured with.</summary>
     public StartSelfStudySessionCommandHandler StartWithRetakeWait(TimeSpan wait) =>
@@ -319,5 +358,42 @@ internal sealed class SelfStudyFixture
         };
         Store(session);
         return session;
+    }
+
+    /// <summary>An AI Speaking practice session in the database.</summary>
+    public AiPracticeSession AddSpeakingSession(string status = "Completed", int daysAgo = 0, long student = StudentId)
+    {
+        var at = Now.AddDays(-daysAgo);
+        var session = new AiPracticeSession
+        {
+            Id = ++_nextId,
+            StudentId = student,
+            ScenarioId = "daily-chat",
+            ScenarioTitle = "Daily Chat",
+            AiRole = "Partner",
+            Status = status,
+            CreatedAt = at,
+            UpdatedAt = at,
+            CompletedAt = status == "Completed" ? at : null,
+        };
+        SpeakingSessions.Add(session);
+        return session;
+    }
+
+    /// <summary>A finished listening video quiz attempt in the database.</summary>
+    public ListeningQuizAttempt AddListeningAttempt(int totalQuestions = 4, int daysAgo = 0, long student = StudentId)
+    {
+        var attempt = new ListeningQuizAttempt
+        {
+            Id = ++_nextId,
+            StudentId = student,
+            VideoId = "dQw4w9WgXcQ",
+            TotalQuestions = totalQuestions,
+            FirstTryCorrect = totalQuestions,
+            FinalCorrect = totalQuestions,
+            CreatedAt = Now.AddDays(-daysAgo),
+        };
+        ListeningAttempts.Add(attempt);
+        return attempt;
     }
 }

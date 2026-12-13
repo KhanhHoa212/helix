@@ -28,7 +28,14 @@ export function useSetDailyGoal() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (minutes: number) => selfStudyApi.setDailyGoal(minutes),
-    onSuccess: (plan) => queryClient.setQueryData(dailyPlanKey, plan),
+    onSuccess: (plan) => {
+      queryClient.setQueryData(dailyPlanKey, plan);
+      // The learning snapshot holds today's plan too (its key is spelled here, so this hook does not import the snapshot's).
+      queryClient.setQueryData<{ dailyPlan: DailyPlan }>(
+        ["learning-snapshot"],
+        (snapshot) => (snapshot ? { ...snapshot, dailyPlan: plan } : snapshot),
+      );
+    },
     onError: (error) => toast.error(getErrorMessage(error)),
   });
 }

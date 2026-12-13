@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import {
-  Sparkles,
+  MessageSquare,
   CheckCircle2,
   AlertTriangle,
   Clock,
@@ -92,7 +92,7 @@ export function QuestionAiExplanationPanel({
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
-          <Sparkles className="size-4 text-brand-600" aria-hidden="true" />
+          <MessageSquare className="size-4 text-brand-600" aria-hidden="true" />
           <h3 className="m-0 text-sm font-bold text-ink">
             {t("aiFeedback.tabAiFeedback")}
           </h3>
@@ -130,7 +130,7 @@ export function QuestionAiExplanationPanel({
                   type="button"
                   variant="secondary"
                   size="sm"
-                  icon={Sparkles}
+                  icon={MessageSquare}
                   isLoading={generatingThis}
                   disabled={
                     effectiveReadOnly ||

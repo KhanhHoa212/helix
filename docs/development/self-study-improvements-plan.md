@@ -1,7 +1,9 @@
 # Cải thiện màn tự học: số câu, giải thích, màn kết quả
 
 Viết ngày 2026-11-30, đối chiếu với code chưa commit của GĐ2 và GĐ4 (`docs/development/self-study-stage2-plan.md`) và số liệu đọc từ DB chung
-cùng ngày. Trạng thái: **chưa triển khai**. Dự kiến **không cần migration**.
+cùng ngày. Trạng thái (cập nhật 2026-12-08): **lát 0 đến 3, phần cảnh báo của lát 5, mục 6 (phương án A) và mục 7 (tốc độ) đã triển khai và commit** ngày 2026-12-02 (`84d6a44c` backend, `5a7210b8` giao diện, `b4ba48b4` công cụ), đã vào `develop`. **Lát 4** (viết giải thích tiếng Việt cho 29 câu) có công cụ `Helix.SelfStudyExplanations` nhưng chưa có ghi nhận đã chạy thật hay ghi vào kho chung. Đợt 2 của lát 5 chưa làm. Không cần migration.
+
+Từ 2026-12-08 luồng tự học có bài kiểm tra chạy thật trên API và PostgreSQL thật, cả qua trình duyệt (`backend/tools/Helix.LearningAcceptance`, `npm run test:learning:live`; xem mục 3.2 của [student-learning-flow-plan.md](student-learning-flow-plan.md)). Bài đó cho thấy quy tắc "kho hết câu đã duyệt thì thêm câu AI đúng mức" của phương án A (mục 6) có thể cho buổi 5 câu với 4 câu AI chưa duyệt khi kho đã duyệt mỏng.
 
 ## 1. Bối cảnh
 
@@ -143,7 +145,7 @@ Không đổi màn coordinator, trừ cảnh báo giải thích ở mục 2.2 n�
 | 4 | Công cụ viết giải thích tiếng Việt: chạy thử 29 câu không ghi DB, người dùng xem mẫu, rồi ghi nháp kế tiếp | Đọc 29 bản nháp; coordinator duyệt được bằng luồng hiện có; buổi mới hiện giải thích tiếng Việt | Có |
 | 5 | (Tùy chọn) Đợt 2 cho câu giải thích dưới 60 ký tự; cảnh báo trong kiểm tra của kho | Như lát 4 | Có |
 
-**Kết quả (2026-11-30): lát 0 đến 3 và phần cảnh báo của lát 5 xong; công cụ lát 4 đã viết nhưng chưa chạy. Chưa commit, không migration.**
+**Kết quả (2026-11-30): lát 0 đến 3 và phần cảnh báo của lát 5 xong; công cụ lát 4 đã viết nhưng chưa chạy. Không migration.** (Đã commit ngày 2026-12-02, xem trạng thái ở đầu tài liệu.)
 
 - **Lát 0:** chạy test dồn bắt được một lỗi: hành động audit mới chưa có tên hiển thị. Đã đổi thành `Catalog.StudentReportsResolved` (đối tượng `Question`,
   giống `Catalog.DetailLabelChanged`) và thêm tên ở backend, màn audit của admin, en/vi. Bộ `--native` đầy đủ qua, kể cả phần đếm lượt gọi DB khi duyệt.
@@ -220,7 +222,7 @@ Màn kết quả phân biệt "tính vào tiến độ lên mức và hồ sơ" 
 
 **Kiểm tra:** 4615/4615 unit test (thêm test cho từng quy tắc trên), native `--self-study` và `--self-study-ai` trên PostgreSQL 17 qua
 (số câu lệnh không đổi: tạo buổi 12); giao diện typecheck, lint, build, i18n (46), quality, routes, `test:self-study` (13 bước) qua.
-Chưa commit; chưa chạy lại với Gemini thật sau thay đổi.
+Đã commit trong `84d6a44c`; chưa chạy lại với Gemini thật sau thay đổi.
 
 ## 7. Tốc độ (2026-12-01)
 

@@ -115,6 +115,7 @@ try {
             ? {
                 creditedCoins: 0,
                 newLoginCoins: 0,
+                studiedToday: true,
                 pendingCoins: 0,
                 coinBalance: state.dolphin.coinBalance,
                 streak: 1,

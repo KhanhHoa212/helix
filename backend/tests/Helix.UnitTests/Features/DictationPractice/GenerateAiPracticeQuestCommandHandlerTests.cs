@@ -36,8 +36,6 @@ public class GenerateAiPracticeQuestCommandHandlerTests
         var sender = new Mock<ISender>();
         sender.Setup(x => x.Send(It.IsAny<GetStudentAiContextQuery>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new StudentAiContextSummaryDto(
-                EffectiveCefrLevel: "B1",
-                EffectiveCourseLevel: "Elementary",
                 LearningGoals: ["Career"],
                 DeviceAvailability: ["Laptop"],
                 StrongestSkill: null,

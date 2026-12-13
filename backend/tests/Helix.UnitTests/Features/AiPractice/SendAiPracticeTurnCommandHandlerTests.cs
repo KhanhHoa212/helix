@@ -60,7 +60,7 @@ public class SendAiPracticeTurnCommandHandlerTests
     }
 
     [Fact]
-    public async Task Handle_WhenSilenceOrInaudibleAudio_StoresNoSpeechDetectedAndDoesNotTrackWeakness()
+    public async Task Handle_WhenSilenceOrInaudibleAudio_StoresNoSpeechDetected()
     {
         // Arrange
         var session = new AiPracticeSession
@@ -82,8 +82,7 @@ public class SendAiPracticeTurnCommandHandlerTests
                 CorrectedSentence: "",
                 Words: []),
             AiReplyText: "I'm sorry, I couldn't hear you. Could you please say that again?",
-            SuggestedReplies: ["I'd like a coffee, please.", "What drinks do you have?"],
-            DetectedWeaknessToTrack: "Bogus Weakness");
+            SuggestedReplies: ["I'd like a coffee, please.", "What drinks do you have?"]);
 
         var (handler, _, contextMock) = CreateHandler([session], silenceEvaluation);
 
@@ -133,8 +132,7 @@ public class SendAiPracticeTurnCommandHandlerTests
                 CorrectedSentence: "Could I have an iced milk coffee with less sugar, please?",
                 DetectedLanguage: "vi"),
             AiReplyText: "I got you! In English, you can say: 'Could I have an iced milk coffee with less sugar, please?'. Let's try saying that together!",
-            SuggestedReplies: ["Could I have an iced milk coffee, please?", "How much is an iced milk coffee?"],
-            DetectedWeaknessToTrack: null);
+            SuggestedReplies: ["Could I have an iced milk coffee, please?", "How much is an iced milk coffee?"]);
 
         var (handler, _, _) = CreateHandler([session], bridgeEvaluation);
 
@@ -185,7 +183,6 @@ public class SendAiPracticeTurnCommandHandlerTests
         Feedback: new AiTurnFeedbackDto(Score: 85, GrammarNote: null, CorrectedSentence: null),
         AiReplyText: text,
         SuggestedReplies: ["Thanks!"],
-        DetectedWeaknessToTrack: null,
         CompletedObjectives: completed);
 
     private static SendAiPracticeTurnCommand TextTurn() => new(1, "I'd like a latte, please.", null, null, null, null);
@@ -334,7 +331,7 @@ public class SendAiPracticeTurnCommandHandlerTests
             handler.Handle(new SendAiPracticeTurnCommand(77, "Hello again", null, null, null, null), CancellationToken.None));
 
         Assert.Equal("AI_TURN_IN_PROGRESS", ex.Code);
-        gemini.SetResult(new GeminiRoleplayEvaluationResult("Hello", new AiTurnFeedbackDto(80, null, null), "Hi!", [], null));
+        gemini.SetResult(new GeminiRoleplayEvaluationResult("Hello", new AiTurnFeedbackDto(80, null, null), "Hi!", []));
         await first;
         aiService.Verify(
             s => s.EvaluateAndReplyTurnAsync(It.IsAny<AiRoleplayPromptContext>(), It.IsAny<string?>(), It.IsAny<byte[]?>(), It.IsAny<string?>(), It.IsAny<Func<AiTurnPreviewDto, CancellationToken, Task>?>(), It.IsAny<CancellationToken>()),
@@ -353,7 +350,7 @@ public class SendAiPracticeTurnCommandHandlerTests
             new GeminiRoleplayEvaluationResult(
                 "I want a y place",
                 new AiTurnFeedbackDto(0, "That part sounded unclear.", null, UnclearPhrase: "a y place"),
-                "Sorry, how many plates?", [], null),
+                "Sorry, how many plates?", []),
             scoringQueue: queue);
 
         using var audioStream = new MemoryStream(Encoding.UTF8.GetBytes("fake-audio-bytes"));
@@ -411,8 +408,7 @@ public class SendAiPracticeTurnCommandHandlerTests
             StudentTranscript: "Hello",
             Feedback: new AiTurnFeedbackDto(Score: 80, GrammarNote: null, CorrectedSentence: null),
             AiReplyText: "Hello there!",
-            SuggestedReplies: ["How are you?"],
-            DetectedWeaknessToTrack: null);
+            SuggestedReplies: ["How are you?"]);
 
         aiService.Setup(s => s.EvaluateAndReplyTurnAsync(
                 It.IsAny<AiRoleplayPromptContext>(),
@@ -448,8 +444,6 @@ public class SendAiPracticeTurnCommandHandlerTests
         var cache = new Mock<IStudentAiContextCache>();
         cache.Setup(c => c.GetAsync(It.IsAny<long>(), It.IsAny<long>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new StudentAiContextSummaryDto(
-                EffectiveCefrLevel: "B1",
-                EffectiveCourseLevel: "Intermediate",
                 LearningGoals: ["Travel English"],
                 DeviceAvailability: ["Mobile"],
                 StrongestSkill: null,
@@ -482,7 +476,7 @@ public class SendAiPracticeTurnCommandHandlerTests
             new GeminiRoleplayEvaluationResult(
                 "I'd like a coffee, please.",
                 new AiTurnFeedbackDto(78, null, null),
-                "Sure!", [], null),
+                "Sure!", []),
             scoringQueue: queue);
 
         using var audioStream = new MemoryStream(Encoding.UTF8.GetBytes("fake-audio-bytes"));
@@ -513,7 +507,7 @@ public class SendAiPracticeTurnCommandHandlerTests
             new GeminiRoleplayEvaluationResult(
                 transcript,
                 new AiTurnFeedbackDto(50, null, null, DetectedLanguage: language),
-                "Hi!", [], null),
+                "Hi!", []),
             scoringQueue: queue);
 
         using var audioStream = new MemoryStream(Encoding.UTF8.GetBytes("fake-audio-bytes"));

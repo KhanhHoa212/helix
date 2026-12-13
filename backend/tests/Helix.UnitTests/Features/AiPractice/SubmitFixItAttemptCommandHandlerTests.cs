@@ -4,8 +4,11 @@ using Helix.Application.Common.Exceptions;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
 using Helix.Application.Features.AiPractice.Commands.SubmitFixItAttempt;
+using Helix.Application.Features.AiPractice.Common;
 using Helix.Application.Features.AiPractice.DTOs;
+using Helix.Application.Features.LearningCompanion;
 using Helix.Domain.Entities;
+using Helix.UnitTests.TestSupport;
 using MockQueryable.Moq;
 using Moq;
 
@@ -25,19 +28,18 @@ public class SubmitFixItAttemptCommandHandlerTests
         StudentId = 10,
         LearningMemoryJson = JsonSerializer.Serialize(new LearningMemoryPayload
         {
-            ActiveWeaknesses = ["past_simple: use went", "pronunciation:/θ/: Âm /θ/ chưa chuẩn"],
             RecordedMistakes =
             [
                 new AiRecordedMistakeItem
                 {
                     Id = GrammarId, MistakeType = "Grammar", OriginalExcerpt = "I go to the market",
-                    CorrectedExcerpt = "I went to the market", GrammarRuleTag = "past_simple",
+                    CorrectedExcerpt = "I went to the market", GrammarRuleTag = "past_simple", Explanation = "use went",
                     MasteryStatus = mistakeStatus, ConsecutiveCorrectCount = consecutive, LastCorrectAt = lastCorrect
                 },
                 new AiRecordedMistakeItem
                 {
                     Id = SoundId, MistakeType = "Pronunciation", OriginalExcerpt = "think, three",
-                    CorrectedExcerpt = "/θ/ trong: think, three", GrammarRuleTag = "pronunciation:/θ/",
+                    CorrectedExcerpt = "/θ/ trong: think, three", GrammarRuleTag = "pronunciation:/θ/", Explanation = "Âm /θ/ chưa chuẩn",
                     MasteryStatus = mistakeStatus, ConsecutiveCorrectCount = consecutive, LastCorrectAt = lastCorrect
                 }
             ]
@@ -51,10 +53,19 @@ public class SubmitFixItAttemptCommandHandlerTests
             .ToList());
 
     private static (SubmitFixItAttemptCommandHandler Handler, Mock<IPronunciationAssessmentService> Gop, Mock<IApplicationDbContext> Context, StudentAiMemory Memory)
-        Create(StudentAiMemory memory, PronunciationAssessmentResult? result, PronunciationAssessmentResult? originalResult = null)
+        Create(StudentAiMemory memory, PronunciationAssessmentResult? result, PronunciationAssessmentResult? originalResult = null,
+            List<StudentLearningEvidence>? ledger = null, AiPracticeSession? session = null)
     {
         var context = new Mock<IApplicationDbContext>();
         context.Setup(c => c.StudentAiMemories).Returns(new List<StudentAiMemory> { memory }.BuildMockDbSet().Object);
+        if (session is not null)
+            context.Setup(c => c.AiPracticeSessions).Returns(new List<AiPracticeSession> { session }.BuildMockDbSet().Object);
+        if (ledger is not null)
+        {
+            context.Setup(c => c.LearningEvidenceLedger).Returns(MockDbSetFactory.Create(ledger).Object);
+            context.Setup(c => c.SkillAreas).Returns(MockDbSetFactory.Create(new List<SkillArea>()).Object);
+            context.Setup(c => c.HasLearningLedgerSchemaAsync(It.IsAny<CancellationToken>())).ReturnsAsync(true);
+        }
         context.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
         var user = new Mock<ICurrentUserService>();
         user.SetupGet(u => u.IsAuthenticated).Returns(true);
@@ -121,7 +132,7 @@ public class SubmitFixItAttemptCommandHandlerTests
 
         Assert.Equal("Mastered", result.MasteryStatus);
         var payload = JsonSerializer.Deserialize<LearningMemoryPayload>(memory.LearningMemoryJson!)!;
-        Assert.Equal(["past_simple: use went"], payload.ActiveWeaknesses);
+        Assert.Equal(["past_simple: use went"], MistakeMastery.ActiveWeaknesses(payload.RecordedMistakes, Now));
     }
 
     [Fact]
@@ -159,6 +170,60 @@ public class SubmitFixItAttemptCommandHandlerTests
 
         Assert.True(result.IsFinal);
         Assert.Equal(0, Stored(memory, SoundId).ConsecutiveCorrectCount);
+    }
+
+    // A sound drill is measured by the pronunciation service: its end is a right or wrong answer for Pronunciation, tagged with the sound.
+    [Fact]
+    public async Task SoundItem_PassedDrill_WritesAPronunciationRowTaggedWithTheSound()
+    {
+        var ledger = new List<StudentLearningEvidence>();
+        var (handler, _, _, memory) = Create(Memory(), Gop("think, three, thank, mouth", 90), ledger: ledger);
+
+        await handler.Handle(Attempt(SoundId, 2), CancellationToken.None);
+
+        var row = Assert.Single(ledger);
+        Assert.Equal((EvidenceSources.FixIt, $"fixit:{SoundId}:{Now.UtcTicks}", CompanionSkills.Pronunciation, "sound./θ/"),
+            (row.Source, row.SourceRef, row.Skill, row.DetailTag));
+        Assert.Equal(("Provisional", 1m, 0.4m, Now), (row.Finality, row.ScoreRatio!.Value, row.Weight, row.OccurredAt));
+        Assert.Contains("\"attempts\":2", row.DetailJson);
+        Assert.Contains("\"ledgerRows\":1", memory.SkillMasteryJson);
+    }
+
+    [Fact]
+    public async Task SoundItem_FailedLastAttempt_WritesAMiss()
+    {
+        var ledger = new List<StudentLearningEvidence>();
+        var (handler, _, _, _) = Create(Memory(), Gop("think, three, thank, mouth", 55), ledger: ledger);
+
+        await handler.Handle(Attempt(SoundId, 3), CancellationToken.None);
+
+        Assert.Equal(0m, Assert.Single(ledger).ScoreRatio);
+    }
+
+    // Retries inside one drill are not several answers: only its end is recorded.
+    [Fact]
+    public async Task SoundItem_FailedEarlyAttempt_WritesNothing()
+    {
+        var ledger = new List<StudentLearningEvidence>();
+        var (handler, _, _, _) = Create(Memory(), Gop("think, three, thank, mouth", 55), ledger: ledger);
+
+        await handler.Handle(Attempt(SoundId, 1), CancellationToken.None);
+
+        Assert.Empty(ledger);
+    }
+
+    // The acoustic check cannot hear grammar, so a sentence drill moves no score; it is still practice, and makes a study day.
+    [Fact]
+    public async Task GrammarItem_WritesAnEngagementRowOnly()
+    {
+        var ledger = new List<StudentLearningEvidence>();
+        var (handler, _, _, _) = Create(Memory(), Gop("I went to the market", 88), ledger: ledger);
+
+        await handler.Handle(Attempt(GrammarId, 1), CancellationToken.None);
+
+        var row = Assert.Single(ledger);
+        Assert.Equal((EvidenceSources.FixIt, CompanionSkills.Grammar, "Engagement"), (row.Source, row.Skill, row.Finality));
+        Assert.Equal(((decimal?)null, 0m, (string?)null), (row.ScoreRatio, row.Weight, row.DetailTag));
     }
 
     [Fact]
@@ -202,6 +267,37 @@ public class SubmitFixItAttemptCommandHandlerTests
         var ex = await Assert.ThrowsAsync<ConflictException>(() => handler.Handle(Attempt(GrammarId, 1), CancellationToken.None));
 
         Assert.Equal("PRONUNCIATION_UNAVAILABLE", ex.Code);
+    }
+
+    /// <summary>A finished call whose report found one past-tense sentence, other than the one the memory shows for the topic now.</summary>
+    private static AiPracticeSession CallWithItsOwnSentence(long owner = 10) => new()
+    {
+        Id = 5, StudentId = owner, Status = "Completed", CreatedAt = Yesterday, CompletedAt = Yesterday,
+        SummaryFeedbackJson = JsonSerializer.Serialize(new GeminiSessionSummaryResult(80, 80, 80, "Nice",
+            [new GeminiExtractedMistake("Grammar", "I eat bread yesterday", "I ate bread yesterday", "use ate", "past-simple", "grammar.past")])),
+    };
+
+    // An item of a call's report: the drill scores the sentence of that call (not the topic's latest one), and the practice goes to the
+    // topic's mistake in memory.
+    [Fact]
+    public async Task ItemOfACallsReport_IsScoredOnThatCallsSentence_AndCountsForTheTopicsMistake()
+    {
+        var itemId = $"{GrammarId}~5~0";
+        var (handler, gop, _, memory) = Create(Memory(), Gop("I ate bread yesterday", 88), session: CallWithItsOwnSentence());
+
+        var result = await handler.Handle(Attempt(itemId, 1), CancellationToken.None);
+
+        gop.Verify(g => g.AssessAsync(It.IsAny<byte[]>(), "a.webm", "audio/webm", "I ate bread yesterday", It.IsAny<CancellationToken>()));
+        gop.Verify(g => g.AssessAsync(It.IsAny<byte[]>(), "a.webm", "audio/webm", "I eat bread yesterday", It.IsAny<CancellationToken>()));
+        Assert.Equal((itemId, "I ate bread yesterday"), (result.MistakeId, result.TargetText));
+        Assert.Equal(1, Stored(memory, GrammarId).PracticeCount);
+    }
+
+    [Fact]
+    public async Task ItemOfAnotherStudentsCall_IsNotFound()
+    {
+        var (handler, _, _, _) = Create(Memory(), Gop("x", 90), session: CallWithItsOwnSentence(owner: 11));
+        await Assert.ThrowsAsync<NotFoundException>(() => handler.Handle(Attempt($"{GrammarId}~5~0", 1), CancellationToken.None));
     }
 
     [Fact]

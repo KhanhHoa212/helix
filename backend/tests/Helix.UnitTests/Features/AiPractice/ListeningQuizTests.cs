@@ -366,8 +366,9 @@ public class ListeningQuizTests
     // The real protector with throw-away keys, so a test can open the answer key the handler sent.
     private static readonly ListeningAnswerKeyProtector Keys = new(new EphemeralDataProtectionProvider());
 
-    private static StudentAiContextSummaryDto StudentAt(string cefr, string courseLevel = "Intermediate") =>
-        new(cefr, courseLevel, [], [], null, null, [], null);
+    /// <summary>A student whose overall placement level is <paramref name="level"/> (null: never measured).</summary>
+    private static StudentAiContextSummaryDto StudentAt(string? level) =>
+        new([], [], null, null, [], null, PlacementLevel: level);
 
     private static Setup Create(
         IReadOnlyList<GeneratedListeningQuestion> generated,
@@ -572,12 +573,12 @@ public class ListeningQuizTests
     }
 
     [Fact]
-    public void Level_UsesThePlacementResultThenTheStudentsLevel()
+    public void Level_UsesTheLatestTestsResultWhenNoLevelIsConfirmed()
     {
         var placement = new AdaptivePlacementResult(1, 10, DateTimeOffset.UnixEpoch, "Completed", "Done", "Estimated", "b1+",
             null, null, "v1", []);
 
-        Assert.Equal("B1", ListeningLevel.For(StudentAt("C1") with { PlacementEvidence = placement }));
+        Assert.Equal("B1", ListeningLevel.For(StudentAt(null) with { PlacementEvidence = placement }));
         Assert.Equal("C1", ListeningLevel.For(StudentAt("C1 (Advanced)")));
     }
 
@@ -593,8 +594,8 @@ public class ListeningQuizTests
     [Fact]
     public void Level_AnUnmeasuredStudentStartsAtA2()
     {
-        // A1 / Beginner is only the column default: nobody measured it.
-        Assert.Equal("A2", ListeningLevel.For(StudentAt("A1", "Beginner")));
+        // No placement and no ledger level: nobody measured the student.
+        Assert.Equal("A2", ListeningLevel.For(StudentAt(null)));
     }
 
     private static readonly IReadOnlyList<GeneratedListeningQuestion> GoodQuestions =

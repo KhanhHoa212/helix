@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 import { chromium } from "playwright-core";
+import {
+  LEARNING_SNAPSHOT_PATH,
+  replyLearningSnapshot,
+} from "./learning-snapshot-mock.mjs";
 
 // Layout-only fixtures: no real logins, writes, or production student data.
 const origin = process.env.HELIX_UI_ORIGIN || "http://127.0.0.1:5173";
@@ -43,9 +47,11 @@ try {
       totalCount: 0,
       totalPages: 0,
     };
-    await page.route("**/api/**", async (route) => {
+    await page.route("**/api/**", async function handle(route) {
       const path = new URL(route.request().url()).pathname;
       if (!path.startsWith("/api/")) return route.continue();
+      if (path === LEARNING_SNAPSHOT_PATH)
+        return replyLearningSnapshot(route, handle);
       let json;
       if (path === "/api/auth/refresh")
         json = {
@@ -72,6 +78,7 @@ try {
       else if (path === "/api/student/pond/check-in")
         json = {
           newLoginCoins: 0,
+          studiedToday: true,
           creditedCoins: 0,
           pendingCoins: 0,
           coinBalance: 20,

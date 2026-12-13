@@ -425,11 +425,14 @@ internal static partial class NativeAdaptivePlacementAcceptance
                 // The placement result already created this student's memory row (the skill state); Speaking then adds its own data to it.
                 var speaking=await db.StudentAiMemories.SingleAsync(m=>m.StudentId==learner);
                 speaking.EffectiveCefrLevel="B1";speaking.EffectiveCourseLevel=CourseLevel.Elementary;
-                speaking.LearningMemoryJson="{\"activeWeaknesses\":[\"pronunciation\"],\"speakingMarker\":\"retained\"}";speaking.UpdatedAt=DateTimeOffset.UtcNow;
+                // An open speaking mistake: the context's weakness lines are worked out from it (learning-profile plan, slice 2.3).
+                speaking.LearningMemoryJson="{\"RecordedMistakes\":[{\"Id\":\"m1\",\"MistakeType\":\"Pronunciation\",\"GrammarRuleTag\":\"pronunciation\",\"Explanation\":\"retained\",\"MasteryStatus\":\"New\"}],\"speakingMarker\":\"retained\"}";speaking.UpdatedAt=DateTimeOffset.UtcNow;
                 await db.SaveChangesAsync();
                 var aiContext=await new GetStudentAiContextQueryHandler(db,student,new Clock()).Handle(new(),default);
-                Require(aiContext.PlacementEvidence?.AttemptId==attemptId && aiContext.EffectiveCefrLevel=="B1" && aiContext.ActiveWeaknesses.Contains("pronunciation"),
-                    "The shared AI context lost evidence or overwrote an existing Speaking/global learning setting.");
+                Require(aiContext.PlacementEvidence?.AttemptId==attemptId && aiContext.ActiveWeaknesses.Contains("pronunciation: retained"),
+                    "The shared AI context lost evidence or a Speaking weakness.");
+                Require((await db.StudentAiMemories.AsNoTracking().SingleAsync(m=>m.StudentId==learner)).EffectiveCefrLevel=="B1",
+                    "Placement overwrote a column of the memory row it does not own.");
                 Require((await db.StudentAiMemories.SingleAsync(m=>m.StudentId==learner)).LearningMemoryJson.Contains("speakingMarker",StringComparison.Ordinal),"Placement erased Speaking memory.");
                 Require((await db.StudentAiMemories.AsNoTracking().SingleAsync(m=>m.StudentId==learner)).SkillMasteryJson.Contains("ledgerRows",StringComparison.Ordinal),
                     "Speaking's update erased the skill state.");

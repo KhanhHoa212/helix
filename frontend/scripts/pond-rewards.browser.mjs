@@ -9,7 +9,7 @@ const fixture = JSON.parse(await readFile(`${output}/fixture.json`, "utf8"));
 const labels = JSON.parse(
   await readFile("src/shared/i18n/locales/vi.json", "utf8"),
 ).pond;
-assert.ok(fixture.loginEmail, "Requires the web-login reward fixture");
+assert.ok(fixture.loginEmail, "Requires the study-day reward fixture");
 const browser = await chromium.launch({ channel: "chrome", headless: true });
 const checks = [];
 try {
@@ -24,7 +24,7 @@ try {
   });
   assert.equal(login.status(), 200);
   const session = await login.json();
-  const headers = { Authorization: `Bearer ${session.accessToken}` };
+  let headers = { Authorization: `Bearer ${session.accessToken}` };
   const readPond = async () => {
     const response = await context.request.get(`${origin}/api/student/pond`, {
       headers,
@@ -48,14 +48,14 @@ try {
   assert.equal(daily.pendingCoins, 15);
   assert.equal(daily.coinBalance, null);
   checks.push(
-    "A normal dashboard visit banks real login coins without opening the pond or adopting",
+    "A dashboard visit on a study day banks real study-day coins without opening the pond or adopting",
   );
 
   response = checkInResponse();
   await page.reload();
   assert.equal((await (await response).json()).newLoginCoins, 0);
   assert.equal((await readPond()).pendingLoginCoins, 15);
-  checks.push("Reloading cannot duplicate today's web-login reward");
+  checks.push("Reloading cannot duplicate today's study-day reward");
 
   const gate = page.locator("[data-pond-onboarding]");
   await gate.getByRole("heading", { name: labels.onboarding.title }).waitFor();
@@ -92,6 +92,8 @@ try {
     data: { email: fixture.loginEmail, password: fixture.password },
   });
   assert.equal(relogin.status(), 200);
+  // Signing out ends every access token issued before it.
+  headers = { Authorization: `Bearer ${(await relogin.json()).accessToken}` };
 
   await page.goto(`${origin}/student/pond`);
   await gate
@@ -161,7 +163,7 @@ try {
     state.recentEntries.filter((e) => e.sourceType === "checkin").length,
     1,
   );
-  checks.push("Adoption transfers the saved login reward exactly once");
+  checks.push("Adoption transfers the saved study-day reward exactly once");
 
   const panel = page.getByRole("tabpanel");
   await panel.getByText(labels.earn.checkin, { exact: true }).waitFor();
@@ -236,7 +238,7 @@ try {
     JSON.stringify({ checks }, null, 2),
   );
   console.log(
-    `PASS: ${checks.length} real web-login reward and earning UI checks`,
+    `PASS: ${checks.length} real study-day reward and earning UI checks`,
   );
 } finally {
   await browser.close();

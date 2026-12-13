@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Features.AdaptivePlacement;
+using Helix.Application.Features.AiPractice.Common;
 using Helix.Application.Features.AiPractice.DTOs;
 using Helix.Application.Features.LearningCompanion;
 using Helix.Application.Features.LearningCompanion.Recommendations;
@@ -45,7 +46,8 @@ public static class ProficiencyEvidenceReader
             .FirstOrDefaultAsync(ct);
         var memory = own?.Memory;
         var state = LearningStateReader.Read(memory?.SkillMasteryJson);
-        var weaknesses = Read<LearningMemoryPayload>(memory?.LearningMemoryJson)?.ActiveWeaknesses ?? [];
+        // The open mistakes' weakness lines, as the speaking partner reads them (plan, slice 2.3).
+        var weaknesses = MistakeMastery.ActiveWeaknesses(Read<LearningMemoryPayload>(memory?.LearningMemoryJson)?.RecordedMistakes ?? [], now);
 
         // Finished placement tests that saved a result, newest first. A cancelled test saves none.
         var tests = await (from estimate in db.ResultEstimates.AsNoTracking()

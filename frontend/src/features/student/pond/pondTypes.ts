@@ -36,7 +36,9 @@ export interface PondDolphin {
   stage: PondStage;
   coinBalance: number;
   coinsEarnedTotal: number;
+  /** The current study streak, the same number the overview and the Hub show. */
   checkInStreak: number;
+  /** Whether today is already a study day. */
   checkedInToday: boolean;
   adoptedAt: string;
   updatedAt?: string;
@@ -131,9 +133,11 @@ export interface PondLoginResult {
   creditedCoins: number;
   pendingCoins: number;
   coinBalance: number | null;
-  /** Current login streak and its day (1 to 7) in the streak week. */
+  /** Current study streak (the one the whole app shows) and its day (1 to 7) in the streak week. */
   streak: number;
   streakDay: number;
+  /** Whether today is a study day yet; the page keeps asking until it is. */
+  studiedToday: boolean;
   /** A-rank skin the weekly chest just gave, or coins instead once all are owned. */
   chestSkin: string | null;
   chestCoins: number;

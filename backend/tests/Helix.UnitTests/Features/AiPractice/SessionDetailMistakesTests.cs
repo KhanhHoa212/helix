@@ -10,8 +10,8 @@ using Moq;
 namespace Helix.UnitTests.Features.AiPractice;
 
 /// <summary>
-/// The report of an old call must show the mistakes with the ids saved in the student's memory,
-/// otherwise "Fix it" cannot find them again after the call.
+/// The report of an old call shows every mistake of that call, read from its stored report, with ids that lead "Fix it" back to the
+/// memory mistake of each topic (see <c>SessionMistakes</c>).
 /// </summary>
 public class SessionDetailMistakesTests
 {
@@ -56,7 +56,7 @@ public class SessionDetailMistakesTests
     }
 
     [Fact]
-    public async Task ReportMistakes_KeepTheIdsAndStateSavedInMemory()
+    public async Task ReportMistakes_PointToTheMemoryMistakeOfTheirTopic_AndShowItsState()
     {
         var saved = new AiRecordedMistakeItem
         {
@@ -69,9 +69,25 @@ public class SessionDetailMistakesTests
         var detail = await Run(Session(), Memory(saved, mastered, otherOpen));
 
         var summary = detail.Summary!;
-        Assert.Equal(["keep-me"], summary.NewMistakes.Select(m => m.Id));
+        Assert.Equal(["keep-me~5~0"], summary.NewMistakes.Select(m => m.Id));
         Assert.Equal("Reviewing", summary.NewMistakes[0].MasteryStatus);
         Assert.Equal(["keep-me", "other"], summary.AllUnmasteredMistakes.Select(m => m.Id));
+    }
+
+    // The memory keeps one mistake per topic: a later call of the same topic files it under that call. The old report still shows its own.
+    [Fact]
+    public async Task ReportOfAnOldCall_KeepsItsMistakes_AfterALaterCallFiledTheTopicAgain()
+    {
+        var refiled = new AiRecordedMistakeItem
+        {
+            Id = "past", SessionId = 99, GrammarRuleTag = "past_simple", OriginalExcerpt = "I eat", CorrectedExcerpt = "I ate",
+            MasteryStatus = "New"
+        };
+
+        var detail = await Run(Session(), Memory(refiled));
+
+        var mistake = Assert.Single(detail.Summary!.NewMistakes);
+        Assert.Equal(("past~5~0", "I went"), (mistake.Id, mistake.CorrectedExcerpt));
     }
 
     [Fact]

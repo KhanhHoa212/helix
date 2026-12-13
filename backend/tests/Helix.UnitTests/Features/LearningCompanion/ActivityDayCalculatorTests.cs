@@ -64,6 +64,17 @@ public class ActivityDayCalculatorTests
     }
 
     [Fact]
+    public void StreakStart_IsTheFirstDayTheStreakCounts()
+    {
+        Assert.Null(ActivityDayCalculator.StreakStart(new HashSet<DateOnly> { Today.AddDays(-2) }, Today));
+        Assert.Equal(Today.AddDays(-2), ActivityDayCalculator.StreakStart(
+            new HashSet<DateOnly> { Today, Today.AddDays(-1), Today.AddDays(-2), Today.AddDays(-4) }, Today));
+        // Today not studied yet: the streak runs back from yesterday.
+        Assert.Equal(Today.AddDays(-2), ActivityDayCalculator.StreakStart(
+            new HashSet<DateOnly> { Today.AddDays(-1), Today.AddDays(-2) }, Today));
+    }
+
+    [Fact]
     public void ActiveWeekdays_AreMondayBasedAndOnlyOfTheCurrentWeek()
     {
         var days = new HashSet<DateOnly>

@@ -257,7 +257,7 @@ namespace Helix.Infrastructure.Persistence.Migrations
 
                     b.ToTable("ai_usage_events", null, t =>
                         {
-                            t.HasCheckConstraint("ck_ai_usage_events_feature", "feature IN ('academic_assistant', 'exercise_extraction', 'question_explanation', 'catalog_generation', 'catalog_completion', 'catalog_review', 'placement_feedback', 'proficiency_summary', 'submission_feedback', 'practice_conversation', 'practice_summary', 'skill_workout', 'mistake_workout', 'dictation_deck', 'listening_quiz', 'pronunciation_scoring', 'speech_synthesis')");
+                            t.HasCheckConstraint("ck_ai_usage_events_feature", "feature IN ('academic_assistant', 'exercise_extraction', 'exercise_topic_tagging', 'question_explanation', 'catalog_generation', 'catalog_completion', 'catalog_review', 'placement_feedback', 'proficiency_summary', 'submission_feedback', 'practice_conversation', 'practice_summary', 'skill_workout', 'mistake_workout', 'dictation_deck', 'listening_quiz', 'pronunciation_scoring', 'speech_synthesis')");
 
                             t.HasCheckConstraint("ck_ai_usage_events_outcome", "outcome IN ('succeeded', 'failed', 'canceled')");
                         });
@@ -3548,6 +3548,57 @@ namespace Helix.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("ck_exercise_question_feedback_versions_change_type", "change_type IN ('ai_generated', 'mentor_edited', 'approved', 'rejected', 'regenerated', 'needs_review')");
 
                             t.HasCheckConstraint("ck_exercise_question_feedback_versions_version_number", "version_number >= 1");
+                        });
+                });
+
+            modelBuilder.Entity("Helix.Domain.Entities.ExerciseQuestionTopic", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityAlwaysColumn(b.Property<long>("Id"));
+
+                    b.Property<long>("AssignmentId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("assignment_id");
+
+                    b.Property<DateTimeOffset>("CheckedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("checked_at");
+
+                    b.Property<string>("Model")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("model");
+
+                    b.Property<string>("QuestionHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("question_hash");
+
+                    b.Property<string>("QuestionId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("question_id");
+
+                    b.Property<string>("TopicCode")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("topic_code");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AssignmentId", "QuestionId")
+                        .IsUnique()
+                        .HasDatabaseName("uq_exercise_question_topics_assignment_question");
+
+                    b.ToTable("exercise_question_topics", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_exercise_question_topics_topic_code", "topic_code IS NULL OR topic_code ~ '^(grammar|vocab|reading)\\.[a-z0-9.-]+$'");
                         });
                 });
 
@@ -9331,6 +9382,17 @@ namespace Helix.Infrastructure.Persistence.Migrations
                     b.Navigation("Changer");
 
                     b.Navigation("Feedback");
+                });
+
+            modelBuilder.Entity("Helix.Domain.Entities.ExerciseQuestionTopic", b =>
+                {
+                    b.HasOne("Helix.Domain.Entities.Assignment", "Assignment")
+                        .WithMany()
+                        .HasForeignKey("AssignmentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Assignment");
                 });
 
             modelBuilder.Entity("Helix.Domain.Entities.ExerciseResponseDraft", b =>

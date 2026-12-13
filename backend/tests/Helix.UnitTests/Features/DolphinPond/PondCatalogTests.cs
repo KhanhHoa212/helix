@@ -6,48 +6,17 @@ public class PondCatalogTests
 {
     private static readonly DateOnly Today = new(2026, 11, 14);
 
-    [Fact]
-    public void CheckIn_FirstVisit_PaysDayOneAndStartsStreak()
-    {
-        var result = PondCatalog.CheckIn(Today, null, 0);
-
-        Assert.NotNull(result);
-        Assert.Equal(15, result.Value.Reward.Amount);
-        Assert.Equal(1, result.Value.Streak);
-        Assert.Equal("checkin:2026-11-14", result.Value.Reward.SourceKey);
-    }
-
-    [Fact]
-    public void CheckIn_SameDayTwice_PaysNothing()
-    {
-        Assert.Null(PondCatalog.CheckIn(Today, Today, 3));
-    }
-
     [Theory]
-    [InlineData(0, 1, 15)]
-    [InlineData(3, 4, 30)]
-    [InlineData(6, 7, 50)]
-    [InlineData(7, 8, 15)]
-    [InlineData(13, 14, 50)]
-    public void CheckIn_ConsecutiveDays_FollowTheRepeatingStreakWeek(int streak, int next, int coins)
-    {
-        var result = PondCatalog.CheckIn(Today, Today.AddDays(-1), streak);
-
-        Assert.Equal(next, result!.Value.Streak);
-        Assert.Equal(coins, result.Value.Reward.Amount);
-    }
+    [InlineData(1, 15)]
+    [InlineData(4, 30)]
+    [InlineData(7, 50)]
+    [InlineData(8, 15)]
+    [InlineData(14, 50)]
+    public void StudyDayCoins_FollowTheRepeatingStreakWeek(int streak, int coins) =>
+        Assert.Equal(coins, PondCatalog.StudyDayCoins(streak));
 
     [Fact]
-    public void CheckIn_AfterAGap_RestartsTheWeek()
-    {
-        var result = PondCatalog.CheckIn(Today, Today.AddDays(-3), 9);
-
-        Assert.Equal(1, result!.Value.Streak);
-        Assert.Equal(15, result.Value.Reward.Amount);
-    }
-
-    [Fact]
-    public void CheckIn_LongStreak_StaysWithinTheWeeklyBudget()
+    public void StudyDayCoins_LongStreak_StaysWithinTheWeeklyBudget()
     {
         Assert.Equal(215, PondCatalog.CheckInWeek.Sum());
         Assert.True(PondCatalog.IsChestDay(7));

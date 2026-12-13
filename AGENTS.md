@@ -275,7 +275,8 @@ users → ai_usage_events (optional user, ON DELETE SET NULL; one content-free r
 Current implementation status:
 
 - Implemented backend flows: auth/session rotation (including lockout and
-  reset/activation), users, audit query, programs, courses, classes, mentor assignment,
+  reset/activation), users, audit query with a monthly R2 archive of rows older than 90 days
+  (`audit_log_archives`, see §7), programs, courses, classes, mentor assignment,
   session scheduling, attendance, materials/files, assignments, exercises, submissions,
   grading/history, learning profile, skill/lookups, student import approval (shared
   representative dataset; the import review is the only way to enroll in bulk), class
@@ -393,6 +394,15 @@ Known implementation gaps that require explicit attention:
   rows older than `AiUsage:RetentionDays` (default 400, never below 30) once a day, only on
   hosts with `BackgroundJobs:Enabled`, and deleting a user only clears `user_id`. The
   assistant's own `assistant_turn_metrics` are not affected.
+- Sixth decided exception (audit archive, 2026-12-12): `audit_logs` rows older than
+  `AuditArchive:HotDays` (default 90, never below 30) move to R2 one Vietnam-time month at a
+  time. `AuditLogArchiveWorker` (daily, only with `BackgroundJobs:Enabled` and
+  `AuditArchive:Enabled`) writes a zip/CSV, uploads it to `uploads/audit-archives/`,
+  re-downloads it, checks its SHA-256 and the row count, and only then deletes the month's rows
+  and records `Audit.Archived`; the manifest is `audit_log_archives`. From then on the file is
+  the record for that month: the Admin lists and downloads archives on the Audit page (each
+  download audited as `Audit.ArchiveDownloaded`), they are not searchable in the app, and the
+  app never deletes archive objects.
 
 Do not silently resolve these gaps while working on an unrelated task.
 

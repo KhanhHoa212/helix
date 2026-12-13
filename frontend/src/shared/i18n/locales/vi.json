@@ -7780,6 +7780,31 @@
       "targetExcelImport": "Tệp nhập Excel",
       "targetAuditReport": "Báo cáo nhật ký kiểm toán",
       "targetExportFile": "Tệp xuất báo cáo",
+      "hideSignIns": "Ẩn đăng nhập",
+      "hideSignInsHint": "Ẩn các lượt đăng nhập thành công và thất bại. Khóa tài khoản, tái sử dụng token và đặt lại mật khẩu vẫn hiển thị.",
+      "hideSignInsDisabled": "Đang lọc theo hành động đăng nhập nên công tắc này không áp dụng.",
+      "archiveNotice": "Các bản ghi cũ hơn được chuyển vào kho lưu trữ theo tháng ở bên dưới.",
+      "archive": {
+        "title": "Kho lưu trữ theo tháng",
+        "description": "Mỗi tháng cũ được nén thành một tệp CSV và xóa khỏi bảng nhật ký sau khi kiểm tra.",
+        "colMonth": "Tháng",
+        "colEntries": "Số bản ghi",
+        "colSize": "Dung lượng",
+        "colArchivedOn": "Ngày lưu trữ",
+        "colStatus": "Trạng thái",
+        "colDownload": "Tải xuống",
+        "download": "Tải xuống",
+        "downloadTitle": "Tải bản lưu trữ tháng {{period}}",
+        "downloadFailed": "Không tải được bản lưu trữ. Vui lòng thử lại.",
+        "emptyTitle": "Chưa có bản lưu trữ",
+        "emptyDesc": "Các tháng cũ hơn thời gian lưu trực tiếp sẽ xuất hiện ở đây sau khi được lưu trữ.",
+        "status": {
+          "Exporting": "Đang xuất",
+          "Deleting": "Đang dọn dẹp",
+          "Completed": "Hoàn tất",
+          "Failed": "Thất bại"
+        }
+      },
       "targetClassLabel": "Lớp tiếp nhận",
       "targetFile": "Tệp: {{fileName}}",
       "openClassTooltip": "Mở lớp #{{id}}",
@@ -7927,6 +7952,8 @@
         "sessionCancelled": "Hủy buổi học",
         "sessionCompleted": "Đánh dấu buổi học đã hoàn thành",
         "auditExported": "Xuất báo cáo nhật ký",
+        "auditArchived": "Lưu trữ nhật ký theo tháng",
+        "auditArchiveDownloaded": "Tải bản lưu trữ nhật ký",
         "accountProfileUpdated": "Cập nhật hồ sơ cá nhân",
         "accountAvatarUpdated": "Đổi ảnh đại diện",
         "accountAvatarRemoved": "Gỡ ảnh đại diện",
@@ -7956,6 +7983,7 @@
         "attendance": "Điểm danh",
         "session": "Buổi học",
         "auditExport": "Báo cáo",
+        "auditArchive": "Kho lưu trữ nhật ký",
         "material": "Tài liệu",
         "submission": "Bài nộp",
         "question": "Câu hỏi",
@@ -8446,6 +8474,7 @@
           "googleCalendar": "Đồng bộ Google Calendar",
           "pronunciation": "Chấm phát âm",
           "assistantRetention": "Dọn nội dung trò chuyện trợ lý AI",
+          "auditArchive": "Lưu trữ nhật ký kiểm toán theo tháng",
           "selfStudyAi": "AI soạn câu hỏi tự học",
           "selfStudyBankWarmer": "Làm nóng bộ đệm ngân hàng tự học",
           "aiUsage": "Ghi nhận mức dùng AI"
@@ -9046,6 +9075,14 @@
         "Idle": "Không chạy",
         "NotConfigured": "Chưa cấu hình"
       },
+      "recent": {
+        "title": "Lỗi trong 24 giờ qua",
+        "none": "Không có lỗi AI nào trong 24 giờ qua.",
+        "failedOf": "{{failed}} lỗi / {{operations}} lượt",
+        "lastFailure": "Lỗi gần nhất {{date}}",
+        "summaryFailed": "24 giờ qua: {{failed}} lỗi / {{operations}} lượt · lỗi gần nhất {{date}}",
+        "summaryClean": "24 giờ qua: không có lỗi"
+      },
       "stats": {
         "operations": "Lượt chạy",
         "successRate": "Tỷ lệ thành công",
@@ -9056,6 +9093,7 @@
         "averageLatency": "Độ trễ TB",
         "users": "Người dùng",
         "noValue": "—",
+        "points": "{{value}} điểm %",
         "seconds": "{{value}} giây"
       },
       "trend": {
@@ -9067,6 +9105,14 @@
         "failed": "Lượt lỗi",
         "tokens": "Token",
         "date": "Ngày",
+        "view": "Kiểu biểu đồ",
+        "errors": "Lỗi",
+        "tokensChartLabel": "Biểu đồ token vào, ra và suy luận theo ngày",
+        "errorsChartLabel": "Biểu đồ lượt lỗi theo loại lỗi mỗi ngày",
+        "noTokens": "Không có token nào trong khoảng thời gian này.",
+        "noErrors": "Không có lượt lỗi nào trong khoảng thời gian này.",
+        "totalTokens": "Tổng token",
+        "viewDayErrors": "Xem lỗi",
         "showTable": "Xem dạng bảng"
       },
       "columns": {
@@ -9076,14 +9122,6 @@
         "statusHint": "Cần chú ý khi trong 24 giờ qua có ít nhất 10% lượt lỗi trên từ 5 lượt trở lên, hoặc có từ 2 lượt lỗi mà không lượt nào thành công.",
         "operations": "Lượt chạy",
         "successRate": "Thành công",
-      "recent": {
-        "title": "Lỗi trong 24 giờ qua",
-        "none": "Không có lỗi AI nào trong 24 giờ qua.",
-        "failedOf": "{{failed}} lỗi / {{operations}} lượt",
-        "lastFailure": "Lỗi gần nhất {{date}}",
-        "summaryFailed": "24 giờ qua: {{failed}} lỗi / {{operations}} lượt · lỗi gần nhất {{date}}",
-        "summaryClean": "24 giờ qua: không có lỗi"
-      },
         "averageLatency": "Độ trễ TB",
         "tokens": "Token",
         "users": "Người dùng",
@@ -9094,7 +9132,6 @@
         "emptyGroup": "Chưa có tác vụ nào"
       },
       "groups": {
-        "points": "{{value}} điểm %",
         "academic": {
           "title": "Học vụ",
           "description": "Trợ lý AI tạo chương trình, khóa học và lớp học."
@@ -9106,14 +9143,6 @@
         "assessment": {
           "title": "Đánh giá và chấm bài",
           "description": "Nhận xét xếp lớp, tổng hợp trình độ và gợi ý nhận xét bài nộp."
-        "view": "Kiểu biểu đồ",
-        "errors": "Lỗi",
-        "tokensChartLabel": "Biểu đồ token vào, ra và suy luận theo ngày",
-        "errorsChartLabel": "Biểu đồ lượt lỗi theo loại lỗi mỗi ngày",
-        "noTokens": "Không có token nào trong khoảng thời gian này.",
-        "noErrors": "Không có lượt lỗi nào trong khoảng thời gian này.",
-        "totalTokens": "Tổng token",
-        "viewDayErrors": "Xem lỗi",
         },
         "practice": {
           "title": "Học viên luyện tập",
@@ -9128,6 +9157,9 @@
         "title": "Theo mô hình",
         "description": "Mỗi dòng là một mô hình đã xử lý yêu cầu. Cột token: vào / ra / suy luận.",
         "model": "Mô hình",
+        "overviewDescription": "Mỗi dòng là một mô hình, tính trên mọi tác vụ AI trong khoảng thời gian này. Cột token: vào / ra / suy luận.",
+        "features": "Tác vụ",
+        "moreFeatures": "+{{count}} tác vụ khác",
         "unknown": "Không xác định",
         "p95Latency": "Độ trễ P95",
         "tokens": "Token vào / ra / suy luận",
@@ -9142,6 +9174,15 @@
         "count": "Số lượt",
         "empty": "Không có lỗi",
         "emptyDescription": "Không có lượt chạy nào thất bại trong khoảng thời gian này.",
+        "byCode": "Theo mã lỗi",
+        "byModel": "Theo mô hình",
+        "share": "Tỷ lệ",
+        "lastSeen": "Gần nhất",
+        "topModel": "Mô hình lỗi nhiều nhất",
+        "periodScope": "Lỗi trong cả khoảng thời gian. Bấm vào một ngày trên biểu đồ để xem riêng ngày đó.",
+        "dayScope": "Lỗi trong ngày {{date}}.",
+        "clearDay": "Xem cả khoảng thời gian",
+        "emptyDay": "Không có lượt chạy nào thất bại trong ngày này.",
         "labels": {
           "AI_TIMEOUT": "Quá thời gian chờ",
           "AI_RATE_LIMITED": "Bị giới hạn tốc độ",
@@ -9157,9 +9198,6 @@
       },
       "users": {
         "title": "Người dùng",
-        "overviewDescription": "Mỗi dòng là một mô hình, tính trên mọi tác vụ AI trong khoảng thời gian này. Cột token: vào / ra / suy luận.",
-        "features": "Tác vụ",
-        "moreFeatures": "+{{count}} tác vụ khác",
         "description": "Người đã kích hoạt tác vụ này, nhiều nhất lên đầu.",
         "user": "Người dùng",
         "role": "Vai trò",
@@ -9174,15 +9212,6 @@
         "Coordinator": "Điều phối viên",
         "Mentor": "Giảng viên",
         "Student": "Học viên",
-        "byCode": "Theo mã lỗi",
-        "byModel": "Theo mô hình",
-        "share": "Tỷ lệ",
-        "lastSeen": "Gần nhất",
-        "topModel": "Mô hình lỗi nhiều nhất",
-        "periodScope": "Lỗi trong cả khoảng thời gian. Bấm vào một ngày trên biểu đồ để xem riêng ngày đó.",
-        "dayScope": "Lỗi trong ngày {{date}}.",
-        "clearDay": "Xem cả khoảng thời gian",
-        "emptyDay": "Không có lượt chạy nào thất bại trong ngày này.",
         "HopeSchoolRepresentative": "Đại diện Hope School"
       },
       "notFound": {

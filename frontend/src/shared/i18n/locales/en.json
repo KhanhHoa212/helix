@@ -7780,6 +7780,31 @@
       "targetExcelImport": "Excel Import",
       "targetAuditReport": "Audit Trail Report",
       "targetExportFile": "Export File",
+      "hideSignIns": "Hide sign-ins",
+      "hideSignInsHint": "Hides successful and failed sign-ins. Lockouts, token reuse and password resets stay visible.",
+      "hideSignInsDisabled": "The action filter is a sign-in action, so this switch does not apply.",
+      "archiveNotice": "Older entries are moved to the monthly archive below.",
+      "archive": {
+        "title": "Monthly archive",
+        "description": "Each old month is compressed into one CSV file and removed from the log table after verification.",
+        "colMonth": "Month",
+        "colEntries": "Entries",
+        "colSize": "Size",
+        "colArchivedOn": "Archived on",
+        "colStatus": "Status",
+        "colDownload": "Download",
+        "download": "Download",
+        "downloadTitle": "Download the archive for {{period}}",
+        "downloadFailed": "Could not download the archive. Please try again.",
+        "emptyTitle": "No archives yet",
+        "emptyDesc": "Months older than the live window appear here once they are archived.",
+        "status": {
+          "Exporting": "Exporting",
+          "Deleting": "Cleaning up",
+          "Completed": "Completed",
+          "Failed": "Failed"
+        }
+      },
       "targetClassLabel": "Target class",
       "targetFile": "File: {{fileName}}",
       "openClassTooltip": "Open class #{{id}}",
@@ -7927,6 +7952,8 @@
         "sessionCancelled": "Cancel session",
         "sessionCompleted": "Mark session completed",
         "auditExported": "Export audit report",
+        "auditArchived": "Archive audit log by month",
+        "auditArchiveDownloaded": "Download audit log archive",
         "accountProfileUpdated": "Update own profile",
         "accountAvatarUpdated": "Change profile photo",
         "accountAvatarRemoved": "Remove profile photo",
@@ -7956,6 +7983,7 @@
         "attendance": "Attendance",
         "session": "Session",
         "auditExport": "Report",
+        "auditArchive": "Audit log archive",
         "material": "Material",
         "submission": "Submission",
         "question": "Question",
@@ -8446,6 +8474,7 @@
           "googleCalendar": "Google Calendar sync",
           "pronunciation": "Pronunciation scoring",
           "assistantRetention": "Assistant chat cleanup",
+          "auditArchive": "Audit log monthly archive",
           "selfStudyAi": "Self-study AI question drafting",
           "selfStudyBankWarmer": "Self-study bank cache warmer",
           "aiUsage": "AI usage recording"
@@ -9046,6 +9075,14 @@
         "Idle": "No runs",
         "NotConfigured": "Not configured"
       },
+      "recent": {
+        "title": "Failures in the last 24 hours",
+        "none": "No AI failures in the last 24 hours.",
+        "failedOf": "{{failed}} failed / {{operations}} runs",
+        "lastFailure": "Last failure {{date}}",
+        "summaryFailed": "Last 24 h: {{failed}} failed / {{operations}} runs · last failure {{date}}",
+        "summaryClean": "Last 24 h: no failures"
+      },
       "stats": {
         "operations": "Operations",
         "successRate": "Success rate",
@@ -9056,6 +9093,7 @@
         "averageLatency": "Avg latency",
         "users": "Users",
         "noValue": "—",
+        "points": "{{value}} pts",
         "seconds": "{{value}} s"
       },
       "trend": {
@@ -9067,6 +9105,14 @@
         "failed": "Failed",
         "tokens": "Tokens",
         "date": "Date",
+        "view": "Chart view",
+        "errors": "Errors",
+        "tokensChartLabel": "Chart of daily input, output and thinking tokens",
+        "errorsChartLabel": "Chart of daily failures by error type",
+        "noTokens": "No tokens in this period.",
+        "noErrors": "No failures in this period.",
+        "totalTokens": "Total tokens",
+        "viewDayErrors": "View errors",
         "showTable": "Show as a table"
       },
       "columns": {
@@ -9076,14 +9122,6 @@
         "statusHint": "Needs attention when at least 10% of 5 or more runs failed in the last 24 hours, or when 2 or more failed and none succeeded.",
         "operations": "Operations",
         "successRate": "Success",
-      "recent": {
-        "title": "Failures in the last 24 hours",
-        "none": "No AI failures in the last 24 hours.",
-        "failedOf": "{{failed}} failed / {{operations}} runs",
-        "lastFailure": "Last failure {{date}}",
-        "summaryFailed": "Last 24 h: {{failed}} failed / {{operations}} runs · last failure {{date}}",
-        "summaryClean": "Last 24 h: no failures"
-      },
         "averageLatency": "Avg latency",
         "tokens": "Tokens",
         "users": "Users",
@@ -9094,7 +9132,6 @@
         "emptyGroup": "No tasks"
       },
       "groups": {
-        "points": "{{value}} pts",
         "academic": {
           "title": "Academic",
           "description": "The AI assistant that creates programs, courses and classes."
@@ -9106,14 +9143,6 @@
         "assessment": {
           "title": "Assessment and grading",
           "description": "Placement feedback, proficiency summaries and suggested submission feedback."
-        "view": "Chart view",
-        "errors": "Errors",
-        "tokensChartLabel": "Chart of daily input, output and thinking tokens",
-        "errorsChartLabel": "Chart of daily failures by error type",
-        "noTokens": "No tokens in this period.",
-        "noErrors": "No failures in this period.",
-        "totalTokens": "Total tokens",
-        "viewDayErrors": "View errors",
         },
         "practice": {
           "title": "Student practice",
@@ -9128,6 +9157,9 @@
         "title": "By model",
         "description": "One row per model that handled requests. Token column: input / output / thinking.",
         "model": "Model",
+        "overviewDescription": "One row per model across every AI task in this period. Token column: input / output / thinking.",
+        "features": "Tasks",
+        "moreFeatures": "+{{count}} more",
         "unknown": "Unknown",
         "p95Latency": "P95 latency",
         "tokens": "Tokens in / out / thinking",
@@ -9142,6 +9174,15 @@
         "count": "Count",
         "empty": "No errors",
         "emptyDescription": "No operation failed in this period.",
+        "byCode": "By error code",
+        "byModel": "By model",
+        "share": "Share",
+        "lastSeen": "Last seen",
+        "topModel": "Most affected model",
+        "periodScope": "Failures in the whole period. Click a day in the chart to see only that day.",
+        "dayScope": "Failures on {{date}}.",
+        "clearDay": "Show the whole period",
+        "emptyDay": "No operation failed on this day.",
         "labels": {
           "AI_TIMEOUT": "Timed out",
           "AI_RATE_LIMITED": "Rate limited",
@@ -9157,9 +9198,6 @@
       },
       "users": {
         "title": "Users",
-        "overviewDescription": "One row per model across every AI task in this period. Token column: input / output / thinking.",
-        "features": "Tasks",
-        "moreFeatures": "+{{count}} more",
         "description": "People who triggered this task, most active first.",
         "user": "User",
         "role": "Role",
@@ -9174,15 +9212,6 @@
         "Coordinator": "Coordinator",
         "Mentor": "Mentor",
         "Student": "Student",
-        "byCode": "By error code",
-        "byModel": "By model",
-        "share": "Share",
-        "lastSeen": "Last seen",
-        "topModel": "Most affected model",
-        "periodScope": "Failures in the whole period. Click a day in the chart to see only that day.",
-        "dayScope": "Failures on {{date}}.",
-        "clearDay": "Show the whole period",
-        "emptyDay": "No operation failed on this day.",
         "HopeSchoolRepresentative": "Hope School representative"
       },
       "notFound": {

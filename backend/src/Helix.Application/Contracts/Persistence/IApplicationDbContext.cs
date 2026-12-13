@@ -180,6 +180,7 @@ public interface IApplicationDbContext
 
     // Module 7: Audit
     DbSet<AuditLog> AuditLogs { get; }
+    DbSet<AuditLogArchive> AuditLogArchives { get; }
 
     Task ExecuteInTransactionAsync(
         Func<CancellationToken, Task> operation,
@@ -324,6 +325,14 @@ public interface IApplicationDbContext
     /// </summary>
     Task<int> PurgeEndedRefreshSessionsAsync(DateTimeOffset endedBefore, int batchSize,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Deletes up to <paramref name="batchSize"/> audit-log rows of the archived month
+    /// [<paramref name="periodStart"/>, <paramref name="periodEnd"/>) with id at most
+    /// <paramref name="lastAuditLogId"/>. Returns the rows deleted (fewer than the batch = done).
+    /// </summary>
+    Task<int> PurgeArchivedAuditLogsAsync(DateTimeOffset periodStart, DateTimeOffset periodEnd,
+        long lastAuditLogId, int batchSize, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Marks every unread notification of one user as read in a single set-based UPDATE

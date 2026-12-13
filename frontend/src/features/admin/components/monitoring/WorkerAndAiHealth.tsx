@@ -1,4 +1,5 @@
 import {
+  Archive,
   BrainCircuit,
   ChartColumn,
   ClipboardCheck,
@@ -37,6 +38,7 @@ const WORKER_ICONS: Record<MonitoringWorkerKey, LucideIcon> = {
   ...QUEUE_ICONS,
   attendanceFinalization: ClipboardCheck,
   assistantRetention: Eraser,
+  auditArchive: Archive,
   selfStudyAi: Sparkles,
   selfStudyBankWarmer: DatabaseZap,
   aiUsage: ChartColumn,

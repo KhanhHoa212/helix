@@ -77,6 +77,8 @@ Configure through the portal, preferably Key Vault references for secrets. Do no
 | `Assistant__Model`, `Assistant__FallbackModels` | Optional model for the class assistant; empty uses the two `Gemini__*` values. The assistant never uses `Gemini__FastModel` (speaking practice) |
 | `Assistant__ThinkingBudget` | Optional, default `0` (thinking off; only sent to `gemini-2.5-flash` models) |
 | `Assistant__RetentionDays` | Optional, default `365`: days a conversation's content is kept before `AssistantConversationRetentionWorker` deletes it |
+| `AuditArchive__Enabled` | Optional, default `true`. With `BackgroundJobs__Enabled`, `AuditLogArchiveWorker` runs once a day and moves whole Vietnam-time months of `audit_logs` older than the hot window into a verified zip in the R2 bucket (`uploads/audit-archives/`), then deletes them from PostgreSQL. `false` is the kill switch |
+| `AuditArchive__HotDays` | Optional, default `90` (values below `30` are raised to `30`): days audit rows stay in PostgreSQL; the database keeps 90 to ~120 days |
 | `Assistant__TimeoutSeconds` | Optional, default `60` (10-60 for the Function Calling agent, 5-60 for the interpreter fallback): one budget shared by every model call and tool step of one chat turn |
 | `Assistant__AttemptTimeoutSeconds` | Optional, default `30` (5-60): most time one Gemini call of the agent may take. A call that runs past it before the draft changed is cut and the next model in `Assistant__Model` + `Assistant__FallbackModels` gets the rest of the turn budget; a turn that ends this way answers "the AI is busy or responding slowly" (`ASSISTANT_AI_TIMEOUT`) |
 | `Assistant__MaxToolHops` | Optional, default `6` (2-8): most model calls (tool rounds plus the final answer) in one chat turn of the agent |

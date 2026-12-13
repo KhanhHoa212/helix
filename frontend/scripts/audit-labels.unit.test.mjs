@@ -93,6 +93,24 @@ assert.ok(
   "ExportAuditLogsQueryHandler no longer writes AuditExport; update this guard.",
 );
 
+// "Audit.Archived"/"AuditArchive" are written by hand in AuditLogArchiveWorker
+// (a background worker, not an IAuditableCommand).
+const archiveWorker = await readFile(
+  join(
+    backendApplication,
+    "../Helix.Infrastructure/Services/AuditLogArchiveWorker.cs",
+  ),
+  "utf8",
+);
+assert.ok(
+  archiveWorker.includes('Action = "Audit.Archived"'),
+  "AuditLogArchiveWorker no longer writes Audit.Archived; update this guard.",
+);
+assert.ok(
+  archiveWorker.includes('EntityType = "AuditArchive"'),
+  "AuditLogArchiveWorker no longer writes AuditArchive; update this guard.",
+);
+
 // The Auth handlers write sign-in/security rows by hand (they must not be
 // IAuditableCommand, or every successful sign-in would be logged), so verify each
 // handler still emits its action before adding it explicitly.
@@ -146,9 +164,10 @@ for (const [file, members] of authHandlers) {
 
 const emittedActions = new Set([
   "Audit.Exported",
+  "Audit.Archived",
   ...Object.values(authActions),
 ]);
-const emittedEntities = new Set(["AuditExport"]);
+const emittedEntities = new Set(["AuditExport", "AuditArchive"]);
 for (const source of sources) {
   for (const action of extractLiterals(source, "AuditAction")) {
     if (action.includes("{Kind}")) {
@@ -208,6 +227,8 @@ test("the backend source scan finds the known audit actions", () => {
     "Session.Cancelled",
     "Session.Completed",
     "Audit.Exported",
+    "Audit.Archived",
+    "Audit.ArchiveDownloaded",
     "Auth.LoginFailed",
     "Auth.AccountLocked",
     "Auth.PasswordReset",
@@ -224,6 +245,7 @@ test("the backend source scan finds the known audit actions", () => {
     "Assessment",
     "BulkImportRequest",
     "AuditExport",
+    "AuditArchive",
   ]) {
     assert.ok(emittedEntities.has(entity), `scan missed entity ${entity}`);
   }

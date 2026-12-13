@@ -10,5 +10,6 @@ public record ExportAuditLogsQuery(
     DateTimeOffset? From = null,
     DateTimeOffset? To = null,
     string? SearchTerm = null,
-    ExportFormat Format = ExportFormat.Csv
+    ExportFormat Format = ExportFormat.Csv,
+    bool ExcludeSignIns = false
 ) : IRequest<ExportAuditLogsResult>;

@@ -290,7 +290,7 @@ Current implementation status:
   while the manual Create Program form still starts Draft); the model may end a conversation
   only by answering "no" to the yes/no question that follows a standalone program or course;
   at most one program, one course and one class per conversation; history kept 12
-  months, delete button, thumbs up/down, Admin statistics), and AI usage reports (17 AI
+  months, delete button, thumbs up/down, Admin statistics), and AI usage reports (18 AI
   features tracked without content; Admin overview at `/admin/ai-reports` with status,
   operations, success rate, latency, tokens and users per feature, and one report per
   feature at `/admin/ai-reports/{feature}`, where the academic assistant keeps its detailed

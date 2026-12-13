@@ -1,10 +1,11 @@
 using System.Text.Json;
 using FluentValidation;
-using Helix.Application.Common.Exceptions;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
 using Helix.Application.Features.AiPractice.Common;
 using Helix.Application.Features.AiPractice.DTOs;
+using Helix.Application.Features.AiPractice.Queries.GetListeningQuiz;
+using Helix.Application.Features.AiPractice.Queries.GetStudentAiContext;
 using Helix.Domain.Entities;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
@@ -12,29 +13,30 @@ using Microsoft.EntityFrameworkCore;
 namespace Helix.Application.Features.AiPractice.Commands.ListeningQuizResults;
 
 /// <summary>
-/// Saves a finished dictation. The browser sends back the protected token it got with the sentences; the server opens
-/// it and grades the typing word by word itself (<see cref="ListeningDictation.Grade"/>), so the saved score does not
-/// depend on what the browser claims.
+/// Saves a finished dictation. The server builds the video's script again and grades the typing against it word by
+/// word (<see cref="ListeningDictation.Grade"/>), so the saved score does not depend on what the browser claims. Every
+/// sentence of the script counts: one the browser sent nothing for is all missed.
 /// </summary>
 public sealed record SubmitListeningDictationCommand(
     string VideoId,
-    string? Token,
+    string DictationId,
     IReadOnlyList<ListeningDictationAnswerInput>? Answers) : IRequest<ListeningDictationResultDto>;
 
 public sealed class SubmitListeningDictationCommandValidator : AbstractValidator<SubmitListeningDictationCommand>
 {
-    /// <summary>A sentence is at most about 22 words: this is room for a long one typed with mistakes.</summary>
-    private const int MaxTypedLength = 400;
-    private const int MaxAnswers = 20;
+    /// <summary>Room for a long caption sentence typed with mistakes.</summary>
+    private const int MaxTypedLength = 600;
+    /// <summary>A library video has at most about 130 sentences.</summary>
+    private const int MaxAnswers = 400;
 
     public SubmitListeningDictationCommandValidator()
     {
         RuleFor(x => x.VideoId).NotEmpty().Matches("^[A-Za-z0-9_-]{11}$");
-        RuleFor(x => x.Token).NotEmpty().MaximumLength(8000);
+        RuleFor(x => x.DictationId).NotEmpty().Matches("^[A-Za-z0-9-]{1,64}$");
         RuleFor(x => x.Answers).Must(a => a is null || a.Count <= MaxAnswers).WithMessage("Too many answers.");
         RuleForEach(x => x.Answers).ChildRules(answer =>
         {
-            answer.RuleFor(a => a.Id).NotEmpty().MaximumLength(10);
+            answer.RuleFor(a => a.Id).NotEmpty().MaximumLength(20);
             answer.RuleFor(a => a.Text).MaximumLength(MaxTypedLength);
             answer.RuleFor(a => a.Replays).InclusiveBetween(0, 100);
         });
@@ -44,59 +46,52 @@ public sealed class SubmitListeningDictationCommandValidator : AbstractValidator
 public sealed class SubmitListeningDictationCommandHandler
     : IRequestHandler<SubmitListeningDictationCommand, ListeningDictationResultDto>
 {
-    private const string Expired = "This dictation has expired. Start the video again for new sentences.";
-
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     private readonly IApplicationDbContext _context;
+    private readonly ISender _sender;
     private readonly ICurrentUserService _currentUser;
     private readonly IDateTimeService _clock;
-    private readonly IListeningAnswerKeyProtector _keys;
 
     public SubmitListeningDictationCommandHandler(
         IApplicationDbContext context,
+        ISender sender,
         ICurrentUserService currentUser,
-        IDateTimeService clock,
-        IListeningAnswerKeyProtector keys)
+        IDateTimeService clock)
     {
         _context = context;
+        _sender = sender;
         _currentUser = currentUser;
         _clock = clock;
-        _keys = keys;
     }
 
     public async Task<ListeningDictationResultDto> Handle(
         SubmitListeningDictationCommand request, CancellationToken cancellationToken)
     {
         var studentId = ListeningStudent.Id(_currentUser);
-        // A quiz token, or a key for another video or student, is treated like an expired one.
-        var key = _keys.Unprotect(request.Token ?? string.Empty);
-        if (key is null || key.Mode != ListeningAnswerKey.DictationMode || key.QuizId is null ||
-            key.VideoId != request.VideoId || key.StudentId != studentId)
-            throw new NotFoundException(Expired);
 
         // A dictation is saved once: sending it again returns what was saved the first time.
-        if (await SavedAsync(studentId, key.QuizId, cancellationToken) is { } saved)
+        if (await SavedAsync(studentId, request.DictationId, cancellationToken) is { } saved)
             return await ResultAsync(saved, cancellationToken);
+
+        var transcript = await ListeningDictation.TranscriptAsync(_sender, request.VideoId, cancellationToken);
+        var level = ListeningLevel.For(await _sender.Send(new GetStudentAiContextQuery(), cancellationToken));
 
         var typed = (request.Answers ?? [])
             .DistinctBy(a => a.Id, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(a => a.Id, StringComparer.OrdinalIgnoreCase);
-        // A sentence left empty is graded as nothing typed: every word of it is missed.
-        var sentences = key.Answers.Select(item =>
+        var sentences = ListeningDictation.Script(transcript.Sentences).Select(s =>
         {
-            typed.TryGetValue(item.QuestionId, out var answer);
-            return ListeningDictation.Grade(
-                item.QuestionId, item.Answers?.FirstOrDefault() ?? string.Empty,
-                answer?.Text, answer?.Replays ?? 0, answer?.HintUsed ?? false);
+            typed.TryGetValue(s.Id, out var answer);
+            return ListeningDictation.Grade(s.Id, s.Text, answer?.Text, answer?.Replays ?? 0, answer?.HintUsed ?? false);
         }).ToList();
 
         var attempt = new ListeningDictationAttempt
         {
             StudentId = studentId,
             VideoId = request.VideoId,
-            DictationId = key.QuizId,
-            CefrLevel = key.CefrLevel,
+            DictationId = request.DictationId,
+            CefrLevel = level,
             TotalSentences = sentences.Count,
             CorrectSentences = sentences.Count(s => s.Correct),
             TotalWords = sentences.Sum(s => s.TotalWords),
@@ -112,7 +107,7 @@ public sealed class SubmitListeningDictationCommandHandler
         catch (DbUpdateException)
         {
             // Two submits of one dictation at the same moment: the unique index kept the other one, so return it.
-            var raced = await SavedAsync(studentId, key.QuizId, cancellationToken);
+            var raced = await SavedAsync(studentId, request.DictationId, cancellationToken);
             if (raced is null) throw;
             return await ResultAsync(raced, cancellationToken);
         }

@@ -416,24 +416,23 @@ public sealed record ListeningQuizResultItemDto(
     int BestDictationTotalWords = 0);
 
 /// <summary>
-/// One sentence of a dictation: its text (for the feedback shown right after typing it; the saved grade comes from the
-/// protected token) and the clip to play, a little wider than the sentence so no sound is cut.
+/// One sentence of a dictation: its transcript id, its text (for the feedback shown right after typing it; the saved
+/// grade is worked out again on the server) and the clip to play, a little wider than the sentence so no sound is cut.
 /// </summary>
 public sealed record ListeningDictationItemDto(string Id, string Text, double StartSeconds, double EndSeconds, int WordCount);
 
 /// <summary>
-/// A dictation picked for one student when they start a video in dictation mode, at <c>CefrLevel</c>. Not saved;
-/// <c>Token</c> holds the sentences, protected, and is sent back with the typing so the server grades it.
-/// <c>MaxReplays</c> is how many times each sentence may be played again after the first time.
+/// The whole script of a video to type, sentence by sentence, at the student's <c>CefrLevel</c>. <c>DictationId</c> is
+/// sent back with the typing, so one dictation is saved at most once. A sentence may be played again as often as the
+/// student likes.
 /// </summary>
 public sealed record ListeningDictationDto(
     string VideoId,
     string Title,
     string ChannelTitle,
     string CefrLevel,
-    int MaxReplays,
     IReadOnlyList<ListeningDictationItemDto> Items,
-    string Token);
+    string DictationId);
 
 /// <summary>What the student typed for one sentence, how often they replayed it and whether they asked for the hint.</summary>
 public sealed record ListeningDictationAnswerInput(string Id, string? Text, int Replays = 0, bool HintUsed = false);

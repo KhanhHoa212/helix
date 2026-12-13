@@ -5,14 +5,11 @@ using Helix.Application.Features.AiPractice.Commands.ListeningQuizResults;
 using Helix.Application.Features.AiPractice.Common;
 using Helix.Application.Features.AiPractice.DTOs;
 using Helix.Application.Features.AiPractice.Queries.GetListeningDictation;
-using Helix.Application.Features.AiPractice.Queries.GetListeningQuiz;
 using Helix.Application.Features.AiPractice.Queries.GetListeningQuizResults;
 using Helix.Application.Features.AiPractice.Queries.GetStudentAiContext;
 using Helix.Application.Features.AiPractice.Queries.GetVideoTranscript;
 using Helix.Domain.Entities;
-using Helix.Infrastructure.Services;
 using MediatR;
-using Microsoft.AspNetCore.DataProtection;
 using MockQueryable.Moq;
 using Moq;
 using C = Helix.Application.Features.AiPractice.Common.ListeningDictation.Categories;
@@ -23,9 +20,6 @@ public class ListeningDictationTests
 {
     private const string VideoId = "2W85Dwxx218";
     private const long StudentId = 10;
-
-    // The real protector with throw-away keys: tokens open only in this test run.
-    private static readonly ListeningAnswerKeyProtector Keys = new(new EphemeralDataProtectionProvider());
 
     private static string Status(ListeningDictationSentenceResultDto result, string word) =>
         result.Words.First(w => w.Word == word).Status;
@@ -60,6 +54,20 @@ public class ListeningDictationTests
         Assert.Equal(6, result.CorrectWords);
         Assert.Equal(9, result.TotalWords);
         Assert.False(result.Correct);
+    }
+
+    [Fact]
+    public void Grade_PairsATypedWordWithItsFirstPlaceInTheSentence()
+    {
+        var result = ListeningDictation.Grade(
+            "d1", "How are you? Yeah, I'm very well as well, thank you.", "how are you yeah i'm very well");
+
+        // "well" is said twice: the typed one is the first, so what was not typed is the end of the sentence.
+        Assert.Equal(
+            ["as", "well", "thank", "you"],
+            result.Words.Where(w => w.Status != C.Correct).Select(w => w.Word));
+        Assert.Equal(C.Correct, result.Words[7].Status);
+        Assert.Empty(result.Extra);
     }
 
     [Fact]
@@ -110,7 +118,7 @@ public class ListeningDictationTests
         Assert.Equal(1, Assert.Single(summary, m => m.Category == "extra").Count);
     }
 
-    // ---- Picking sentences ----
+    // ---- The script ----
 
     private static List<TranscriptSentenceDto> Transcript(int count, Func<int, string>? text = null) =>
         Enumerable.Range(1, count)
@@ -122,57 +130,21 @@ public class ListeningDictationTests
             .ToList();
 
     [Fact]
-    public void Pick_SpreadsSentencesOverTheVideoInOrderAndDiffersBetweenTries()
+    public void Script_IsTheWholeTranscriptInOrderWithoutSoundLabels()
     {
-        var transcript = Transcript(60);
-        var profile = ListeningDictation.ProfileFor("B1");
-
-        var picked = ListeningDictation.Pick(transcript, profile, new Random(1));
-
-        Assert.Equal(profile.Sentences, picked.Count);
-        Assert.Equal(picked.OrderBy(s => s.StartSeconds), picked);
-        // One from each eighth of the video.
-        for (var part = 0; part < picked.Count; part++)
+        var transcript = Transcript(6, i => i switch
         {
-            var index = transcript.IndexOf(picked[part]);
-            Assert.InRange(index, part * 60 / picked.Count, (part + 1) * 60 / picked.Count - 1);
-        }
-        var tries = Enumerable.Range(0, 20)
-            .Select(seed => string.Join(',', ListeningDictation.Pick(transcript, profile, new Random(seed)).Select(s => s.Id)))
-            .Distinct()
-            .Count();
-        Assert.True(tries > 10);
-    }
-
-    [Fact]
-    public void Pick_KeepsSentencesOfTheLevelsLengthAndNeverSoundsOrLongOnes()
-    {
-        var transcript = Transcript(40, i => i switch
-        {
-            _ when i % 4 == 0 => "[Music]",
-            _ when i % 4 == 1 => "Hi there.",
-            _ when i % 4 == 2 => string.Join(' ', Enumerable.Repeat("word", 30)),
-            _ => "This sentence is just the right length."
+            2 => "[Music]",
+            3 => "(laughs)  Hello   there. [Applause]",
+            5 => "Xin chào các bạn, hôm nay chúng ta học tiếng Anh.",
+            _ => $"Sentence {i} is here."
         });
-        transcript[38] = transcript[38] with { EndSeconds = transcript[38].StartSeconds + 20 };
 
-        var picked = ListeningDictation.Pick(transcript, ListeningDictation.ProfileFor("A2"), new Random(4));
+        var script = ListeningDictation.Script(transcript);
 
-        Assert.NotEmpty(picked);
-        Assert.All(picked, s => Assert.Equal("This sentence is just the right length.", s.Text));
-        Assert.DoesNotContain(picked, s => s.Id == "s39");
-    }
-
-    [Fact]
-    public void Pick_LowerLevelsGetFewerShorterSentencesAndMoreReplays()
-    {
-        var a1 = ListeningDictation.ProfileFor("A1");
-        var c1 = ListeningDictation.ProfileFor("C1");
-
-        Assert.True(a1.Sentences < c1.Sentences);
-        Assert.True(a1.MaxWords < c1.MaxWords);
-        Assert.True(a1.MaxReplays > c1.MaxReplays);
-        Assert.Equal(a1, ListeningDictation.ProfileFor(null));
+        Assert.Equal(["s1", "s3", "s4", "s6"], script.Select(s => s.Id));
+        Assert.Equal("Hello there.", script[1].Text);
+        Assert.Equal(transcript[0], script[0]);
     }
 
     [Fact]
@@ -192,6 +164,16 @@ public class ListeningDictationTests
 
     // ---- Starting a dictation ----
 
+    private static ISender Sender(IReadOnlyList<TranscriptSentenceDto> sentences, bool autoCaptions = false, string level = "B1")
+    {
+        var sender = new Mock<ISender>();
+        sender.Setup(s => s.Send(It.IsAny<GetVideoTranscriptQuery>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new VideoTranscriptDto(VideoId, "Why do we dream?", "TED-Ed", autoCaptions, sentences));
+        sender.Setup(s => s.Send(It.IsAny<GetStudentAiContextQuery>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new StudentAiContextSummaryDto(level, "Intermediate", [], [], null, null, [], null));
+        return sender.Object;
+    }
+
     private static GetListeningDictationQueryHandler Starter(
         List<StudentListeningVideo>? opened = null, bool autoCaptions = false, string level = "B1",
         IReadOnlyList<TranscriptSentenceDto>? sentences = null)
@@ -203,39 +185,23 @@ public class ListeningDictationTests
         context.Setup(c => c.StudentListeningVideos).Returns(openedSet.Object);
         context.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var sender = new Mock<ISender>();
-        sender.Setup(s => s.Send(It.IsAny<GetVideoTranscriptQuery>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new VideoTranscriptDto(VideoId, "Why do we dream?", "TED-Ed", autoCaptions, sentences ?? Transcript(60)));
-        sender.Setup(s => s.Send(It.IsAny<GetStudentAiContextQuery>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new StudentAiContextSummaryDto(level, "Intermediate", [], [], null, null, [], null));
-
-        var library = new Mock<IListeningVideoLibrary>();
-        library.Setup(l => l.Find(VideoId))
-            .Returns(new ListeningLibraryVideo(VideoId, "Why do we dream?", "TED-Ed", "B2", "Science", "Dreams.", 338));
-
         return new GetListeningDictationQueryHandler(
-            context.Object, sender.Object, library.Object, Keys, Clock(), User(), new Random(7));
+            context.Object, Sender(sentences ?? Transcript(60), autoCaptions, level), Clock(), User());
     }
 
     [Fact]
-    public async Task Start_GivesClipsOfRealSentencesAndATokenThatOnlyTheServerCanRead()
+    public async Task Start_GivesEverySentenceOfTheScriptWithItsClip()
     {
         var opened = new List<StudentListeningVideo>();
 
         var dictation = await Starter(opened, level: "C1").Handle(new GetListeningDictationQuery(VideoId), CancellationToken.None);
+        var again = await Starter(level: "C1").Handle(new GetListeningDictationQuery(VideoId), CancellationToken.None);
 
-        Assert.Equal("C1", dictation.CefrLevel);
-        Assert.Equal(ListeningDictation.ProfileFor("C1").MaxReplays, dictation.MaxReplays);
-        Assert.Equal(ListeningDictation.ProfileFor("C1").Sentences, dictation.Items.Count);
-        Assert.Equal(Enumerable.Range(1, dictation.Items.Count).Select(i => $"d{i}"), dictation.Items.Select(i => i.Id));
+        Assert.Equal(("Why do we dream?", "C1"), (dictation.Title, dictation.CefrLevel));
+        Assert.Equal(Enumerable.Range(1, 60).Select(i => $"s{i}"), dictation.Items.Select(i => i.Id));
         Assert.All(dictation.Items, i => Assert.True(i.EndSeconds > i.StartSeconds));
-
-        var key = Keys.Unprotect(dictation.Token);
-        Assert.NotNull(key);
-        Assert.Equal(ListeningAnswerKey.DictationMode, key.Mode);
-        Assert.Equal(StudentId, key.StudentId);
-        Assert.NotNull(key.QuizId);
-        Assert.Equal(dictation.Items.Select(i => i.Text), key.Answers.Select(a => a.Answers![0]));
+        // Each start is its own dictation, saved at most once.
+        Assert.NotEqual(dictation.DictationId, again.DictationId);
         // The video goes on the student's "recent" list.
         Assert.Equal(VideoId, Assert.Single(opened).VideoId);
     }
@@ -288,39 +254,34 @@ public class ListeningDictationTests
         return clock.Object;
     }
 
-    private static string DictationToken(params string[] sentences) =>
-        Keys.Protect(new ListeningAnswerKey(VideoId, StudentId, "B1",
-            sentences.Select((s, i) => new ListeningAnswerKeyItem($"d{i + 1}", -1, 0, ListeningQuizRules.Dictation, [s])).ToList(),
-            Guid.NewGuid().ToString("N"),
-            ListeningAnswerKey.DictationMode));
-
-    private static SubmitListeningDictationCommandHandler Submitter(Db db, long studentId = StudentId) =>
-        new(db.Context.Object, User(studentId), Clock(), Keys);
+    private static SubmitListeningDictationCommandHandler Submitter(Db db, params string[] script) =>
+        new(db.Context.Object, Sender(script.Select((text, i) => new TranscriptSentenceDto($"s{i + 1}", text, i * 5, i * 5 + 4)).ToList()),
+            User(), Clock());
 
     [Fact]
-    public async Task Submit_GradesFromTheTokenNotFromTheBrowser()
+    public async Task Submit_GradesTheWholeScriptOnTheServer()
     {
         var db = new Db();
-        var token = DictationToken("Dolphins sleep with one eye open.", "The ocean is very deep.");
 
-        var result = await Submitter(db).Handle(new SubmitListeningDictationCommand(VideoId, token,
-        [
-            new("d1", "dolphins sleep with one eye open", Replays: 2),
-            new("d2", "the ocean deep", HintUsed: true),
-            new("d9", "not a sentence of this dictation")
-        ]), CancellationToken.None);
+        var result = await Submitter(db, "Dolphins sleep with one eye open.", "[Music]", "The ocean is very deep.", "Fish swim.")
+            .Handle(new SubmitListeningDictationCommand(VideoId, "first",
+            [
+                new("s1", "dolphins sleep with one eye open", Replays: 2),
+                new("s3", "the ocean deep", HintUsed: true),
+                new("s9", "not a sentence of this video")
+            ]), CancellationToken.None);
 
-        Assert.Equal(2, result.TotalSentences);
-        Assert.Equal(1, result.CorrectSentences);
-        Assert.Equal(11, result.TotalWords);
-        Assert.Equal(9, result.CorrectWords);
+        // The sound label is not a sentence; the sentence left out counts, every word of it missed.
+        Assert.Equal(["s1", "s3", "s4"], result.Sentences.Select(s => s.Id));
+        Assert.Equal((3, 1, 13, 9), (result.TotalSentences, result.CorrectSentences, result.TotalWords, result.CorrectWords));
         Assert.Equal(2, result.Sentences[0].Replays);
         Assert.True(result.Sentences[1].HintUsed);
         Assert.Contains(result.Mistakes, m => m.Category == C.FunctionWord && m.Count == 2);
-        Assert.Equal((9, 11, 1), (result.BestCorrectWords, result.BestTotalWords, result.Attempts));
+        Assert.Contains(result.Mistakes, m => m.Category == C.Missed && m.Count == 2);
+        Assert.Equal((9, 13, 1), (result.BestCorrectWords, result.BestTotalWords, result.Attempts));
 
         var saved = Assert.Single(db.Dictations);
-        Assert.Equal((StudentId, 9, 11, "B1"), (saved.StudentId, saved.CorrectWords, saved.TotalWords, saved.CefrLevel));
+        Assert.Equal((StudentId, "first", 9, 13, "B1"), (saved.StudentId, saved.DictationId, saved.CorrectWords, saved.TotalWords, saved.CefrLevel));
     }
 
     [Fact]
@@ -331,37 +292,16 @@ public class ListeningDictationTests
         {
             Id = 1, StudentId = StudentId, VideoId = VideoId, DictationId = "old", TotalWords = 4, CorrectWords = 4, AnswersJson = "[]"
         });
-        var token = DictationToken("The ocean is very deep.");
-        var command = new SubmitListeningDictationCommand(VideoId, token, [new("d1", "the ocean is deep")]);
+        var command = new SubmitListeningDictationCommand(VideoId, "new", [new("s1", "the ocean is deep")]);
 
-        var first = await Submitter(db).Handle(command, CancellationToken.None);
-        var again = await Submitter(db).Handle(command, CancellationToken.None);
+        var first = await Submitter(db, "The ocean is very deep.").Handle(command, CancellationToken.None);
+        var again = await Submitter(db, "The ocean is very deep.").Handle(command, CancellationToken.None);
 
         Assert.Equal(2, db.Dictations.Count);
         Assert.Equal((4, 4, 2), (first.BestCorrectWords, first.BestTotalWords, first.Attempts));
         Assert.Equal(first.CorrectWords, again.CorrectWords);
         Assert.Equal(first.Sentences.Select(s => s.Typed), again.Sentences.Select(s => s.Typed));
         Assert.Equal(2, again.Attempts);
-    }
-
-    [Fact]
-    public async Task Submit_TokensOfTheOtherModeOrAnotherStudentAreRefused()
-    {
-        var db = new Db();
-        var quizToken = Keys.Protect(new ListeningAnswerKey(
-            VideoId, StudentId, "B1", [new ListeningAnswerKeyItem("q1", 1, 4)], Guid.NewGuid().ToString("N")));
-        var dictationToken = DictationToken("The ocean is very deep.");
-
-        await Assert.ThrowsAsync<NotFoundException>(() => Submitter(db).Handle(
-            new SubmitListeningDictationCommand(VideoId, quizToken, []), CancellationToken.None));
-        await Assert.ThrowsAsync<NotFoundException>(() => Submitter(db, studentId: 99).Handle(
-            new SubmitListeningDictationCommand(VideoId, dictationToken, []), CancellationToken.None));
-        // Nor can a dictation be saved as a quiz.
-        await Assert.ThrowsAsync<NotFoundException>(() =>
-            new SubmitListeningQuizAttemptCommandHandler(db.Context.Object, User(), Clock(), Keys).Handle(
-                new SubmitListeningQuizAttemptCommand(VideoId, dictationToken, []), CancellationToken.None));
-        Assert.Empty(db.Dictations);
-        Assert.Empty(db.Quizzes);
     }
 
     [Fact]

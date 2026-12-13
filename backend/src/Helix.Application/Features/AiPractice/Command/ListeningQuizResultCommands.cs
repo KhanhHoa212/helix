@@ -88,9 +88,9 @@ public sealed class SubmitListeningQuizAttemptCommandHandler
         SubmitListeningQuizAttemptCommand request, CancellationToken cancellationToken)
     {
         var studentId = ListeningStudent.Id(_currentUser);
-        // A key for another video or another student, or a dictation's, is treated like an expired one.
+        // A key for another video or another student is treated like an expired one.
         var key = _keys.Unprotect(request.QuizToken ?? string.Empty);
-        if (key is null || key.Mode is not null || key.VideoId != request.VideoId || key.StudentId != studentId)
+        if (key is null || key.VideoId != request.VideoId || key.StudentId != studentId)
             throw new NotFoundException(Expired);
 
         // A database without the quiz id column (its migration not applied yet, as on a shared database waiting for a

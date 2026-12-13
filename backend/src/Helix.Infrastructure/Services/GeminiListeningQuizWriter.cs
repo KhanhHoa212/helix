@@ -5,6 +5,7 @@ using Helix.Application.Common.Exceptions;
 using Helix.Application.Contracts.Services;
 using Helix.Application.Features.AiPractice.Common;
 using Helix.Application.Features.AiPractice.DTOs;
+using Helix.Application.Features.AiPractice.Queries.GetListeningQuiz;
 using Helix.Domain.Enums;
 using Helix.Infrastructure.Options;
 using Helix.Infrastructure.Services.AiUsage;
@@ -14,7 +15,7 @@ using Microsoft.Extensions.Options;
 namespace Helix.Infrastructure.Services;
 
 /// <summary>
-/// Writes and reviews listening comprehension questions with Gemini, pitched at the student's CEFR level. Both calls are
+/// Writes and reviews listening questions (several kinds, see ListeningQuizRules) with Gemini, pitched at the student's CEFR level. Both calls are
 /// text in, JSON out; the caller checks every question against the transcript before a student sees it.
 /// </summary>
 public sealed class GeminiListeningQuizWriter : IListeningQuizWriter
@@ -41,10 +42,11 @@ public sealed class GeminiListeningQuizWriter : IListeningQuizWriter
         int questionCount,
         string cefrLevel,
         ListeningDifficultyMix mix,
+        ListeningKindMix kinds,
         IReadOnlyList<string> avoidQuestions,
         CancellationToken cancellationToken = default) =>
         _usage.TrackAsync(AiFeature.ListeningQuiz, cancellationToken,
-            () => GenerateCoreAsync(videoTitle, sentences, questionCount, cefrLevel, mix, avoidQuestions, cancellationToken));
+            () => GenerateCoreAsync(videoTitle, sentences, questionCount, cefrLevel, mix, kinds, avoidQuestions, cancellationToken));
 
     private async Task<IReadOnlyList<GeneratedListeningQuestion>> GenerateCoreAsync(
         string videoTitle,
@@ -52,6 +54,7 @@ public sealed class GeminiListeningQuizWriter : IListeningQuizWriter
         int questionCount,
         string cefrLevel,
         ListeningDifficultyMix mix,
+        ListeningKindMix kinds,
         IReadOnlyList<string> avoidQuestions,
         CancellationToken cancellationToken)
     {
@@ -66,6 +69,7 @@ public sealed class GeminiListeningQuizWriter : IListeningQuizWriter
             Video title: {videoTitle}
             Write exactly {questionCount} questions.
             {ListeningQuizPrompts.DifficultySection(mix)}
+            {ListeningQuizPrompts.KindSection(kinds)}
             {ListeningQuizPrompts.AvoidSection(avoidQuestions)}
             Transcript:
             {transcript}
@@ -94,9 +98,11 @@ public sealed class GeminiListeningQuizWriter : IListeningQuizWriter
         var items = questions.Select(q => new
         {
             questionId = q.Id,
+            kind = q.Kind,
             question = q.Question,
+            gapText = q.GapText,
             options = q.Options,
-            markedAnswer = q.Options[q.CorrectIndex],
+            markedAnswer = MarkedAnswer(q),
             evidence = q.EvidenceText
         });
         var prompt = $"""
@@ -116,6 +122,15 @@ public sealed class GeminiListeningQuizWriter : IListeningQuizWriter
         var reply = await SendAsync<QuestionReviews>(prompt, 0.0, ReviewSchema, "review", cancellationToken);
         return reply.Reviews ?? [];
     }
+
+    /// <summary>What the reviewer checks as the answer: the right option, the missing words, the sentence, or the order.</summary>
+    private static string MarkedAnswer(ListeningQuizQuestionDto q) => q.Kind switch
+    {
+        ListeningQuizRules.GapFill => string.Join(", ", q.Answers ?? []),
+        ListeningQuizRules.Dictation => q.Answers is { Count: > 0 } answers ? answers[0] : string.Empty,
+        ListeningQuizRules.Order => string.Join(" -> ", (q.CorrectOrder ?? []).Select(i => q.Options[i])),
+        _ => q.CorrectIndex >= 0 && q.CorrectIndex < q.Options.Count ? q.Options[q.CorrectIndex] : string.Empty
+    };
 
     // A reply that breaks the schema is asked for once more before the student sees an error.
     private async Task<T> SendAsync<T>(string prompt, double temperature, object schema, string step, CancellationToken cancellationToken)
@@ -201,15 +216,29 @@ public sealed class GeminiListeningQuizWriter : IListeningQuizWriter
                     type = "OBJECT",
                     properties = new
                     {
-                        kind = new { type = "STRING", @enum = new[] { "multiple_choice", "true_false" } },
+                        kind = new
+                        {
+                            type = "STRING",
+                            @enum = new[]
+                            {
+                                ListeningQuizRules.MultipleChoice, ListeningQuizRules.WordChoice, ListeningQuizRules.GapFill,
+                                ListeningQuizRules.Dictation, ListeningQuizRules.Order
+                            }
+                        },
                         question = new { type = "STRING" },
                         options = new { type = "ARRAY", items = new { type = "STRING" } },
                         correctIndex = new { type = "INTEGER" },
                         evidenceSentenceIds = new { type = "ARRAY", items = new { type = "STRING" } },
+                        answerWords = new { type = "ARRAY", items = new { type = "STRING" } },
+                        optionSentenceIds = new { type = "ARRAY", items = new { type = "STRING" } },
                         explanation = new { type = "STRING" }
                     },
                     required = new[] { "kind", "question", "options", "correctIndex", "evidenceSentenceIds", "explanation" },
-                    propertyOrdering = new[] { "kind", "question", "options", "correctIndex", "evidenceSentenceIds", "explanation" }
+                    propertyOrdering = new[]
+                    {
+                        "kind", "question", "options", "correctIndex", "evidenceSentenceIds", "answerWords",
+                        "optionSentenceIds", "explanation"
+                    }
                 }
             }
         },

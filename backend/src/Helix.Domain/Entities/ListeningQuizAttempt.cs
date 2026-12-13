@@ -13,6 +13,12 @@ public class ListeningQuizAttempt
     /// <summary>YouTube 11-character video id.</summary>
     public string VideoId { get; set; } = string.Empty;
 
+    /// <summary>
+    /// The quiz this attempt grades (from its answer key). Unique per student, so the same quiz cannot be saved twice
+    /// to raise the best score or the number of attempts. Null for attempts saved before it was kept.
+    /// </summary>
+    public string? QuizId { get; set; }
+
     public int TotalQuestions { get; set; }
     /// <summary>Answered right on the first try.</summary>
     public int FirstTryCorrect { get; set; }

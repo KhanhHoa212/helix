@@ -29,7 +29,25 @@ public sealed record AiUsageTotalsDto(
     int DistinctUsers);
 
 /// <summary>One Vietnam-local day; <c>Tokens</c> is input + output + thinking.</summary>
-public sealed record AiUsageDailyPointDto(DateOnly Date, int Operations, int Failed, long Tokens);
+public sealed record AiUsageDailyPointDto(
+    DateOnly Date, int Operations, int Failed, long Tokens, long InputTokens, long OutputTokens, long ThinkingTokens);
+
+/// <summary>One feature over the last 24 hours (rolling, by OccurredAt).</summary>
+public sealed record AiRecentActivityDto(
+    int Operations, int Succeeded, int Failed, int Canceled, DateTimeOffset? LastFailedAt, string? TopErrorCode);
+
+/// <summary>One model over every feature in the period.</summary>
+public sealed record AiOverviewModelRowDto(
+    string? Model,
+    IReadOnlyList<AiFeature> Features,
+    int Operations,
+    double? SuccessRate,
+    double? AverageLatencySeconds,
+    long Requests,
+    long InputTokens,
+    long OutputTokens,
+    long ThinkingTokens,
+    int FallbackOperations);
 
 public sealed record AiFeatureSummaryDto(
     AiFeature Feature,
@@ -38,7 +56,8 @@ public sealed record AiFeatureSummaryDto(
     IReadOnlyList<string> Models,
     AiFeatureStatus Status,
     AiUsageTotalsDto Totals,
-    DateTimeOffset? LastUsedAt);
+    DateTimeOffset? LastUsedAt,
+    AiRecentActivityDto Recent);
 
 public sealed record AiReportOverviewDto(
     int Days,
@@ -48,7 +67,8 @@ public sealed record AiReportOverviewDto(
     AiUsageTotalsDto Totals,
     AiUsageTotalsDto? Previous,
     IReadOnlyList<AiUsageDailyPointDto> Daily,
-    IReadOnlyList<AiFeatureSummaryDto> Features);
+    IReadOnlyList<AiFeatureSummaryDto> Features,
+    IReadOnlyList<AiOverviewModelRowDto> ByModel);
 
 public sealed record AiUsageModelRowDto(
     string? Model,
@@ -62,7 +82,12 @@ public sealed record AiUsageModelRowDto(
     long ThinkingTokens,
     int FallbackOperations);
 
-public sealed record AiUsageErrorRowDto(string ErrorCode, int Count);
+public sealed record AiUsageErrorRowDto(string ErrorCode, int Count, DateTimeOffset LastOccurredAt, string? TopModel);
+
+public sealed record AiUsageErrorModelRowDto(string? Model, int Count);
+
+public sealed record AiUsageErrorDayDto(
+    DateOnly Date, IReadOnlyList<AiUsageErrorRowDto> ByCode, IReadOnlyList<AiUsageErrorModelRowDto> ByModel);
 
 public sealed record AiFeatureReportDto(
     AiFeature Feature,
@@ -80,7 +105,10 @@ public sealed record AiFeatureReportDto(
     int SystemOperations,
     IReadOnlyList<AiUsageDailyPointDto> Daily,
     IReadOnlyList<AiUsageModelRowDto> ByModel,
-    IReadOnlyList<AiUsageErrorRowDto> Errors);
+    IReadOnlyList<AiUsageErrorRowDto> Errors,
+    AiRecentActivityDto Recent,
+    IReadOnlyList<AiUsageErrorModelRowDto> ErrorsByModel,
+    IReadOnlyList<AiUsageErrorDayDto> ErrorDays);
 
 public sealed record AiFeatureUserUsageDto(
     long UserId,

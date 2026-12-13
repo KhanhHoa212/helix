@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { ChevronLeft } from "lucide-react";
 import { Link, useParams } from "react-router-dom";
@@ -15,6 +16,7 @@ import {
   type DataTableColumn,
 } from "@/components/ui";
 import { aiReportKeys, aiReportsApi } from "@/features/admin/api/aiReportsApi";
+import AiErrorBreakdown from "@/features/admin/components/ai-reports/AiErrorBreakdown";
 import AiFeatureStatusBadge from "@/features/admin/components/ai-reports/AiFeatureStatusBadge";
 import AiUsageTrendChart from "@/features/admin/components/ai-reports/AiUsageTrendChart";
 import { buildAiUsageKpis } from "@/features/admin/components/ai-reports/aiUsageKpis";
@@ -32,7 +34,6 @@ import type {
   AiFeature,
   AiFeatureReport,
   AiFeatureUserUsage,
-  AiUsageErrorRow,
   AiUsageModelRow,
 } from "@/features/admin/types/aiReports";
 import {
@@ -126,44 +127,6 @@ function ModelTable({ rows }: { rows: AiUsageModelRow[] }) {
       rowKey="model"
       emptyTitle={tr("aiReports.models.empty")}
       emptyText={tr("aiReports.models.emptyDescription")}
-    />
-  );
-}
-
-type ErrorTableRow = AiUsageErrorRow & { label: string };
-
-function ErrorTable({ rows }: { rows: AiUsageErrorRow[] }) {
-  const { t, i18n } = useTranslation("admin");
-  const tr = t as unknown as LooseT;
-  const tableRows: ErrorTableRow[] = rows.map((row) => ({
-    ...row,
-    label: i18n.exists(`admin:aiReports.errors.labels.${row.errorCode}`)
-      ? tr(`aiReports.errors.labels.${row.errorCode}`)
-      : row.errorCode,
-  }));
-  const columns: DataTableColumn<ErrorTableRow>[] = [
-    { key: "label", label: tr("aiReports.errors.label") },
-    {
-      key: "errorCode",
-      label: tr("aiReports.errors.code"),
-      render: (row) => (
-        <span className="font-mono text-xs">{row.errorCode}</span>
-      ),
-    },
-    {
-      key: "count",
-      label: tr("aiReports.errors.count"),
-      align: "right",
-      render: (row) => formatNumber(row.count),
-    },
-  ];
-  return (
-    <DataTable
-      columns={columns}
-      rows={tableRows}
-      rowKey="errorCode"
-      emptyTitle={tr("aiReports.errors.empty")}
-      emptyText={tr("aiReports.errors.emptyDescription")}
     />
   );
 }
@@ -307,6 +270,18 @@ function FeatureSummaryLine({ report }: { report: AiFeatureReport }) {
       </span>
       <AiFeatureStatusBadge status={report.status} />
       <span>
+        {report.recent.failed > 0 && report.recent.lastFailedAt
+          ? tr("aiReports.recent.summaryFailed", {
+              failed: report.recent.failed,
+              operations: report.recent.operations,
+              date: formatDateTime(
+                report.recent.lastFailedAt,
+                "HH:mm - DD/MM/YYYY",
+              ),
+            })
+          : tr("aiReports.recent.summaryClean")}
+      </span>
+      <span>
         {report.lastUsedAt
           ? tr("aiReports.lastUsedAt", {
               date: formatDateTime(report.lastUsedAt, "HH:mm - DD/MM/YYYY"),
@@ -319,6 +294,12 @@ function FeatureSummaryLine({ report }: { report: AiFeatureReport }) {
 
 function ReportBody({ report }: { report: AiFeatureReport }) {
   const tr = useLooseT();
+  const scope = `${report.feature}:${report.days}`;
+  const [selection, setSelection] = useState<{
+    scope: string;
+    day: string;
+  } | null>(null);
+  const selectedDay = selection?.scope === scope ? selection.day : null;
   const kpis = buildAiUsageKpis(report.totals, report.previous, tr);
   return (
     <>
@@ -346,7 +327,15 @@ function ReportBody({ report }: { report: AiFeatureReport }) {
         title={tr("aiReports.trend.title")}
         description={tr("aiReports.trend.description")}
       >
-        <AiUsageTrendChart daily={report.daily} />
+        <AiUsageTrendChart
+          daily={report.daily}
+          errors={{
+            codes: report.errors.map((e) => e.errorCode),
+            days: report.errorDays,
+          }}
+          selectedDay={selectedDay}
+          onSelectDay={(day) => setSelection({ scope, day })}
+        />
       </Section>
 
       <Section
@@ -356,9 +345,11 @@ function ReportBody({ report }: { report: AiFeatureReport }) {
         <ModelTable rows={report.byModel} />
       </Section>
 
-      <Section title={tr("aiReports.errors.title")}>
-        <ErrorTable rows={report.errors} />
-      </Section>
+      <AiErrorBreakdown
+        report={report}
+        selectedDay={selectedDay}
+        onClearDay={() => setSelection(null)}
+      />
     </>
   );
 }
@@ -416,15 +407,17 @@ function FeatureReport({ feature }: { feature: AiFeature }) {
         </div>
       )}
 
-      <UsersSection
-        feature={feature}
-        days={days}
-        pageNumber={list.pageNumber}
-        pageSize={list.pageSize}
-        systemOperations={report.data?.systemOperations ?? null}
-        onPageChange={list.setPageNumber}
-        onPageSizeChange={list.setPageSize}
-      />
+      {report.isSuccess ? (
+        <UsersSection
+          feature={feature}
+          days={days}
+          pageNumber={list.pageNumber}
+          pageSize={list.pageSize}
+          systemOperations={report.data.systemOperations}
+          onPageChange={list.setPageNumber}
+          onPageSizeChange={list.setPageSize}
+        />
+      ) : null}
     </>
   );
 }

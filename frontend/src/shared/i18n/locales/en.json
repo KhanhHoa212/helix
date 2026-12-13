@@ -9025,7 +9025,7 @@
     "aiReports": {
       "eyebrow": "AI",
       "title": "AI reports",
-      "description": "Usage, tokens and failures of every AI task in the system. Aggregate numbers only, never any prompt or answer content.",
+      "description": "Usage, tokens and failures of every AI task. Totals only, no prompt or answer content.",
       "backToOverview": "AI reports",
       "periodLabel": "Period",
       "periodOption": "{{days}} days",
@@ -9043,7 +9043,7 @@
       "status": {
         "Healthy": "Healthy",
         "Attention": "Needs attention",
-        "Idle": "Not used",
+        "Idle": "No runs",
         "NotConfigured": "Not configured"
       },
       "stats": {
@@ -9059,8 +9059,8 @@
         "seconds": "{{value}} s"
       },
       "trend": {
-        "title": "Operations per day",
-        "description": "Operations and failed operations each day, on the Vietnam-local calendar.",
+        "title": "Daily trend",
+        "description": "Operations, tokens and failures each day, on the Vietnam-local calendar.",
         "chartLabel": "Chart of daily operations and failed operations",
         "noActivity": "No operations in this period.",
         "operations": "Operations",
@@ -9072,9 +9072,18 @@
       "columns": {
         "feature": "Task",
         "provider": "Provider and models",
-        "status": "Status",
+        "status": "Status (24\u00a0h)",
+        "statusHint": "Needs attention when at least 10% of 5 or more runs failed in the last 24 hours, or when 2 or more failed and none succeeded.",
         "operations": "Operations",
         "successRate": "Success",
+      "recent": {
+        "title": "Failures in the last 24 hours",
+        "none": "No AI failures in the last 24 hours.",
+        "failedOf": "{{failed}} failed / {{operations}} runs",
+        "lastFailure": "Last failure {{date}}",
+        "summaryFailed": "Last 24 h: {{failed}} failed / {{operations}} runs · last failure {{date}}",
+        "summaryClean": "Last 24 h: no failures"
+      },
         "averageLatency": "Avg latency",
         "tokens": "Tokens",
         "users": "Users",
@@ -9085,6 +9094,7 @@
         "emptyGroup": "No tasks"
       },
       "groups": {
+        "points": "{{value}} pts",
         "academic": {
           "title": "Academic",
           "description": "The AI assistant that creates programs, courses and classes."
@@ -9096,6 +9106,14 @@
         "assessment": {
           "title": "Assessment and grading",
           "description": "Placement feedback, proficiency summaries and suggested submission feedback."
+        "view": "Chart view",
+        "errors": "Errors",
+        "tokensChartLabel": "Chart of daily input, output and thinking tokens",
+        "errorsChartLabel": "Chart of daily failures by error type",
+        "noTokens": "No tokens in this period.",
+        "noErrors": "No failures in this period.",
+        "totalTokens": "Total tokens",
+        "viewDayErrors": "View errors",
         },
         "practice": {
           "title": "Student practice",
@@ -9139,6 +9157,9 @@
       },
       "users": {
         "title": "Users",
+        "overviewDescription": "One row per model across every AI task in this period. Token column: input / output / thinking.",
+        "features": "Tasks",
+        "moreFeatures": "+{{count}} more",
         "description": "People who triggered this task, most active first.",
         "user": "User",
         "role": "Role",
@@ -9153,6 +9174,15 @@
         "Coordinator": "Coordinator",
         "Mentor": "Mentor",
         "Student": "Student",
+        "byCode": "By error code",
+        "byModel": "By model",
+        "share": "Share",
+        "lastSeen": "Last seen",
+        "topModel": "Most affected model",
+        "periodScope": "Failures in the whole period. Click a day in the chart to see only that day.",
+        "dayScope": "Failures on {{date}}.",
+        "clearDay": "Show the whole period",
+        "emptyDay": "No operation failed on this day.",
         "HopeSchoolRepresentative": "Hope School representative"
       },
       "notFound": {

@@ -57,7 +57,7 @@ public sealed class AdoptDolphinCommandHandler : IRequestHandler<AdoptDolphinCom
             };
             _context.StudentDolphins.Add(dolphin);
             await _context.SaveChangesAsync(token);
-            await PondLoginRewards.RecordAsync(_context, studentId, PondCatalog.VietnamDate(_clock.UtcNow), token);
+            await PondLoginRewards.RecordAsync(_context, studentId, new DateTimeOffset(_clock.UtcNow, TimeSpan.Zero), token);
             await PondLoginRewards.PayAsync(_context, dolphin, [], token);
             await Helix.Application.Features.Vocabulary.VocabRewards.PayAsync(_context, dolphin, [], token);
             await ArcadeRewards.PayAsync(_context, dolphin, [], token);

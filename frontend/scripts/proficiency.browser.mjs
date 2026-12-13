@@ -392,6 +392,7 @@ try {
       if (url.pathname === "/api/student/pond/check-in")
         return reply(route, {
           newLoginCoins: 0,
+          studiedToday: true,
           creditedCoins: 0,
           pendingCoins: 0,
           coinBalance: 20,

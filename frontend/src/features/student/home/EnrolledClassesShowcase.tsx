@@ -415,16 +415,6 @@ export const EnrolledClassesShowcase = memo(function EnrolledClassesShowcase({
                   <Coins size={12} aria-hidden="true" />
                   {dolphin.coinBalance.toLocaleString()}
                 </span>
-                {dolphin.checkInStreak > 0 && (
-                  <>
-                    <span>·</span>
-                    <span className="font-semibold text-emerald-700 tabular-nums">
-                      {t("dailyQuest.pondStreakShort", {
-                        count: dolphin.checkInStreak,
-                      })}
-                    </span>
-                  </>
-                )}
               </p>
             </div>
           ) : (

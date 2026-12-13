@@ -40,6 +40,15 @@ public static class ActivityDayCalculator
         return streak;
     }
 
+    /// <summary>The first day of the streak <see cref="CurrentStreak"/> counts, or null when there is none.</summary>
+    public static DateOnly? StreakStart(IReadOnlySet<DateOnly> activeDays, DateOnly today)
+    {
+        var streak = CurrentStreak(activeDays, today);
+        if (streak == 0) return null;
+        var last = activeDays.Contains(today) ? today : today.AddDays(-1);
+        return last.AddDays(-(streak - 1));
+    }
+
     /// <summary>The days of the week that contains <paramref name="today"/> with activity: 0 = Monday ... 6 = Sunday.</summary>
     public static List<int> ActiveWeekdays(IReadOnlySet<DateOnly> activeDays, DateOnly today)
     {

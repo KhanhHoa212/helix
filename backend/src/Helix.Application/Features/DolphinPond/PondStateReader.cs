@@ -2,6 +2,7 @@ using Helix.Application.Common.Exceptions;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
 using Helix.Application.Features.DolphinPond.DTOs;
+using Helix.Application.Features.LearningCompanion;
 using Helix.Domain.Entities;
 using Microsoft.EntityFrameworkCore;
 
@@ -207,9 +208,10 @@ public static class PondStateReader
 
         var (rank, pondCount) = await RankAndCountAsync(context, dolphin, today, cancellationToken);
         var weight = CurrentWeight(dolphin, today);
+        var studyDays = await StudyStreakReader.DaysAsync(context, studentId, today, cancellationToken);
 
         return new PondStateDto(
-            ToDolphin(dolphin, today),
+            ToDolphin(dolphin, today, studyDays),
             PondCatalog.Species,
             PondCatalog.Items.Select(i => ToItem(i, PondCatalog.FreeItems.Contains(i.Key) ? 1 : inventory.GetValueOrDefault(i.Key), deals, dolphin, weight)).ToList(),
             recent,
@@ -219,7 +221,9 @@ public static class PondStateReader
             PondCatalog.DecorSlots(PondCatalog.Stage(dolphin)), PondCatalog.NextUpgrade(dolphin), PondCatalog.SpeciesProfiles);
     }
 
-    public static DolphinDto ToDolphin(StudentDolphin d, DateOnly today)
+    /// <param name="studyDays">The student's study days (<see cref="StudyStreakReader"/>): the streak shown is the study streak the
+    /// whole app shows, and "checked in today" means today is a study day.</param>
+    public static DolphinDto ToDolphin(StudentDolphin d, DateOnly today, IReadOnlySet<DateOnly> studyDays)
     {
         var weight = CurrentWeight(d, today);
         var stored = PondCatalog.SettledMass(d, today).Stored;
@@ -227,7 +231,7 @@ public static class PondStateReader
         var fedToday = d.LastFedOn == today;
         return new DolphinDto(
             d.Id, d.Name, d.Species, weight, PondCatalog.Stage(d), d.CoinBalance,
-            d.CoinsEarnedTotal, d.CheckInStreak, d.LastCheckInDate == today, d.CreatedAt, Equipment(d),
+            d.CoinsEarnedTotal, ActivityDayCalculator.CurrentStreak(studyDays, today), studyDays.Contains(today), d.CreatedAt, Equipment(d),
             PondCatalog.IsHungry(d.LastFedOn, today), PondCatalog.DailyBurnGrams(total, fedToday),
             PondCatalog.FoodEfficiencyPercent(total), PondCatalog.Level(d), 100, d.UpgradeAttempts,
             stored, d.FeedingCycle, d.DietHistory, d.UpdatedAt, fedToday);

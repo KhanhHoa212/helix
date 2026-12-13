@@ -1,33 +1,52 @@
 using Helix.Application.Contracts.Persistence;
+using Helix.Application.Features.LearningCompanion;
 using Helix.Domain.Entities;
 using Microsoft.EntityFrameworkCore;
 
 namespace Helix.Application.Features.DolphinPond;
 
-/// <summary>Call only inside the student's pond transaction/lock.</summary>
+/// <summary>
+/// The pond's daily reward is paid for study days, not for visits: a Vietnam day the student studied (a day the study streak counts,
+/// <see cref="StudyStreakReader"/>) gets one <see cref="DolphinLoginDay"/> row with the streak that day reached, and coins by its day in
+/// the streak week. A study day the pond has not seen yet (the page was closed before its next check) is still recorded later when it is
+/// after the latest recorded day and within the last <see cref="BackfillDays"/> days. Rows written by the old rule (one per web visit)
+/// stay as they are, and the table's key never lets a day be paid twice.
+/// </summary>
 internal static class PondLoginRewards
 {
-    public static async Task<int> RecordAsync(IApplicationDbContext context, long studentId,
-        DateOnly today, CancellationToken token)
+    /// <summary>How far back a study day the pond has not seen yet is still recorded, today included.</summary>
+    public const int BackfillDays = 7;
+
+    /// <summary>What <see cref="RecordAsync"/> did: the coins of the days it recorded, and the student's study days it read.</summary>
+    public sealed record Recorded(int NewCoins, IReadOnlySet<DateOnly> StudyDays);
+
+    /// <summary>The first day that may still be recorded: the day after the latest recorded one, and never before the back-fill window.</summary>
+    public static DateOnly FirstOpenDay(DateOnly today, DateOnly? latestRecorded)
     {
-        if (await context.DolphinLoginDays.AnyAsync(d => d.StudentId == studentId && d.Date == today, token)) return 0;
-        var previous = await context.DolphinLoginDays.AsNoTracking()
-            .Where(d => d.StudentId == studentId && d.Date < today)
-            .OrderByDescending(d => d.Date).FirstOrDefaultAsync(token);
-        // Keep existing students' streaks when moving from pond visits to web logins.
-        var dolphin = await context.StudentDolphins.AsNoTracking()
-            .FirstOrDefaultAsync(d => d.StudentId == studentId, token);
-        var lastDate = previous?.Date ?? dolphin?.LastCheckInDate;
-        var streak = previous?.Streak ?? dolphin?.CheckInStreak ?? 0;
-        var daily = PondCatalog.CheckIn(today, lastDate, streak);
-        if (daily is null) return 0; // A legacy ledger already paid today's visit.
-        context.DolphinLoginDays.Add(new DolphinLoginDay
+        var first = today.AddDays(-(BackfillDays - 1));
+        return latestRecorded is { } latest && latest >= first ? latest.AddDays(1) : first;
+    }
+
+    /// <summary>Records the study days not recorded yet. Call only inside the student's pond transaction/lock.</summary>
+    public static async Task<Recorded> RecordAsync(IApplicationDbContext context, long studentId,
+        DateTimeOffset now, CancellationToken token)
+    {
+        var today = ActivityDayCalculator.DayOf(now);
+        var days = await StudyStreakReader.DaysAsync(context, studentId, now, token);
+        var latest = await context.DolphinLoginDays.AsNoTracking()
+            .Where(d => d.StudentId == studentId)
+            .OrderByDescending(d => d.Date).Select(d => (DateOnly?)d.Date).FirstOrDefaultAsync(token);
+        var coins = 0;
+        for (var day = FirstOpenDay(today, latest); day <= today; day = day.AddDays(1))
         {
-            StudentId = studentId, Date = today, Streak = daily.Value.Streak,
-            Coins = daily.Value.Reward.Amount,
-        });
-        await context.SaveChangesAsync(token);
-        return daily.Value.Reward.Amount;
+            if (!days.Contains(day)) continue;
+            var streak = ActivityDayCalculator.CurrentStreak(days, day);
+            var amount = PondCatalog.StudyDayCoins(streak);
+            context.DolphinLoginDays.Add(new DolphinLoginDay { StudentId = studentId, Date = day, Streak = streak, Coins = amount });
+            coins += amount;
+        }
+        if (coins > 0) await context.SaveChangesAsync(token);
+        return new Recorded(coins, days);
     }
 
     public const string ChestSource = "checkin-chest";

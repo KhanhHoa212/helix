@@ -38,7 +38,7 @@ public static partial class PondCatalog
 {
     public const int StartWeightGrams = 5_000;
     /// <summary>
-    /// Daily login coins for each day of a repeating 7-day streak week. Day 7 also opens the
+    /// Coins for each study day of a repeating 7-day streak week (the study streak the whole app shows). Day 7 also opens the
     /// weekly chest. A long streak pays about 215 coins a week instead of growing forever.
     /// </summary>
     public static readonly IReadOnlyList<int> CheckInWeek = [15, 20, 25, 30, 35, 40, 50];
@@ -200,7 +200,7 @@ public static partial class PondCatalog
     public static readonly IReadOnlyDictionary<string, int> StageMilestones =
         new Dictionary<string, int> { ["juvenile"] = 100, ["adult"] = 300, ["legend"] = 800, ["ancient"] = 2000 };
 
-    /// <summary>One-time coins for daily check-in streaks.</summary>
+    /// <summary>One-time coins for study streaks (paid by the streak of the latest rewarded study day).</summary>
     public static readonly IReadOnlyDictionary<int, int> StreakMilestones =
         new Dictionary<int, int> { [3] = 50, [7] = 150, [14] = 300, [30] = 800 };
 
@@ -300,18 +300,10 @@ public static partial class PondCatalog
     public static int PriceOn(PondItem item, IReadOnlySet<string> deals) => item.Price;
 
     /// <summary>
-    /// Coins for today's first visit, by the day of the 7-day streak week.
-    /// Missing a day starts the week again from day 1.
-    /// Returns null when the student has already checked in today.
+    /// Coins for a study day, by its day in the 7-day streak week: <paramref name="streak"/> is the study streak that day reached
+    /// (study days in a row ending on it), so a missed day starts the week again from day 1.
     /// </summary>
-    public static (PondReward Reward, int Streak)? CheckIn(DateOnly today, DateOnly? lastCheckIn, int streak)
-    {
-        if (lastCheckIn == today) return null;
-        var nextStreak = lastCheckIn == today.AddDays(-1) ? streak + 1 : 1;
-        var amount = CheckInWeek[StreakWeekDay(nextStreak) - 1];
-        var key = FormattableString.Invariant($"checkin:{today:yyyy-MM-dd}");
-        return (new PondReward(key, "checkin", amount, FormattableString.Invariant($"{nextStreak}")), nextStreak);
-    }
+    public static int StudyDayCoins(int streak) => CheckInWeek[StreakWeekDay(streak) - 1];
 
     /// <summary>Reward actual, distinct exchanges, never elapsed time or client-supplied scores.</summary>
     public static int PracticeCoins(IEnumerable<Helix.Domain.Entities.AiPracticeTurn> turns)

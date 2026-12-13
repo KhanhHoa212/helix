@@ -17,11 +17,12 @@ import type {
   AiConversationTurn,
   AiPracticeSession,
   AiSessionSummary,
-  AiWorkoutQuestion,
+  AiMistakeWorkout,
   StudentAiContextSummary,
   StudentAiPracticeSessionDetail,
   StudentAiPracticeSessionSummary,
-  WorkoutAnswerResultItem,
+  WorkoutAnswerCheck,
+  WorkoutAnswerInput,
   WorkoutMasteryUpdateSummary,
   WorkoutMode,
 } from "../types";
@@ -72,14 +73,22 @@ export const aiPracticeApi = {
   getContextSummary: async (
     config: ApiRequestConfig = {},
   ): Promise<StudentAiContextSummary> =>
-    (await client.get<StudentAiContextSummary>("/student/ai-practice/context", config))
-      .data,
+    (
+      await client.get<StudentAiContextSummary>(
+        "/student/ai-practice/context",
+        config,
+      )
+    ).data,
 
   startSession: async (
     input: StartAiPracticeSessionInput,
   ): Promise<AiPracticeSession> =>
-    (await client.post<AiPracticeSession>("/student/ai-practice/sessions", input))
-      .data,
+    (
+      await client.post<AiPracticeSession>(
+        "/student/ai-practice/sessions",
+        input,
+      )
+    ).data,
 
   sendTurn: async (
     sessionId: number,
@@ -139,9 +148,8 @@ export const aiPracticeApi = {
           responseType: "text",
           transformResponse: [(data: unknown) => data],
           onDownloadProgress: (progress) => {
-            const xhr = (progress.event as ProgressEvent | undefined)?.target as
-              | XMLHttpRequest
-              | undefined;
+            const xhr = (progress.event as ProgressEvent | undefined)
+              ?.target as XMLHttpRequest | undefined;
             if (xhr && typeof xhr.responseText === "string") {
               handle(readEvents(xhr.responseText));
             }
@@ -192,7 +200,11 @@ export const aiPracticeApi = {
   },
 
   getFixItItems: async (sessionId: number): Promise<FixItItem[]> =>
-    (await client.get<FixItItem[]>(`/student/ai-practice/sessions/${sessionId}/fix-it`)).data,
+    (
+      await client.get<FixItItem[]>(
+        `/student/ai-practice/sessions/${sessionId}/fix-it`,
+      )
+    ).data,
 
   submitFixItAttempt: async (input: {
     mistakeId: string;
@@ -206,15 +218,24 @@ export const aiPracticeApi = {
     form.append(
       "Audio",
       input.audioBlob,
-      input.fileName || (input.audioBlob.type.includes("mp4") ? "speech.m4a" : "speech.webm"),
+      input.fileName ||
+        (input.audioBlob.type.includes("mp4") ? "speech.m4a" : "speech.webm"),
     );
-    return (await client.post<FixItAttemptResult>("/student/ai-practice/fix-it/attempts", form)).data;
+    return (
+      await client.post<FixItAttemptResult>(
+        "/student/ai-practice/fix-it/attempts",
+        form,
+      )
+    ).data;
   },
 
   /** The listening library: curated 5-6 minute videos whose transcripts are saved with the app. */
   getListeningVideos: async (): Promise<ListeningVideo[]> =>
-    (await client.get<ListeningVideo[]>("/student/ai-practice/listening-videos"))
-      .data,
+    (
+      await client.get<ListeningVideo[]>(
+        "/student/ai-practice/listening-videos",
+      )
+    ).data,
 
   /** Saves a finished quiz; the server grades the choices itself. */
   submitListeningQuizAttempt: async (input: {
@@ -312,24 +333,42 @@ export const aiPracticeApi = {
   generateMistakeWorkout: async (options?: {
     mode?: WorkoutMode;
     fromSessionId?: number;
-  }): Promise<AiWorkoutQuestion[]> =>
+    /** A topic whose mistakes come first. */
+    topic?: string;
+  }): Promise<AiMistakeWorkout> =>
     (
-      await client.post<AiWorkoutQuestion[]>(
+      await client.post<AiMistakeWorkout>(
         "/student/ai-practice/workout/mistakes",
         {
           mode: options?.mode ?? "adaptive_mix",
           fromSessionId: options?.fromSessionId,
+          topic: options?.topic,
         },
       )
     ).data,
 
+  /** Checks one question of a review set. The first option checked is the one that counts, also in the results. */
+  checkWorkoutAnswer: async (
+    workoutToken: string,
+    questionId: string,
+    optionId: string,
+  ): Promise<WorkoutAnswerCheck> =>
+    (
+      await client.post<WorkoutAnswerCheck>(
+        "/student/ai-practice/workout/mistakes/check",
+        { workoutToken, questionId, optionId },
+      )
+    ).data,
+
+  /** The chosen options go back with the set's answer key: the server grades them, the browser never says what was right. */
   submitWorkoutResults: async (
-    results: WorkoutAnswerResultItem[],
+    workoutToken: string,
+    answers: WorkoutAnswerInput[],
   ): Promise<WorkoutMasteryUpdateSummary> =>
     (
       await client.post<WorkoutMasteryUpdateSummary>(
         "/student/ai-practice/workout/submit-results",
-        { results },
+        { workoutToken, answers },
       )
     ).data,
 

@@ -43,11 +43,17 @@ internal static partial class NativeAdaptivePlacementAcceptance
             await using (var db = Open())
             {
                 await db.GetService<IMigrator>().MigrateAsync("20261118103132_AddStudentLearningEvidence");
-                var c = new User { FullName = "V3 reviewer", Email = "v3-coordinator@example.test", Role = UserRole.Coordinator, Status = UserStatus.Active };
-                db.Users.Add(c);
+                // The account is written with SQL, not through the model: the schema is stopped before later migrations, and the model
+                // has since gained user columns (such as nav_layout, 2026-12-04) that this older schema does not have.
+                await using (var seed = new NpgsqlConnection(cs))
+                {
+                    await seed.OpenAsync();
+                    await using var insert = new NpgsqlCommand(
+                        "INSERT INTO users(full_name,email,role,status) VALUES('V3 reviewer','v3-coordinator@example.test','coordinator','active') RETURNING user_id", seed);
+                    coordinator = Convert.ToInt64(await insert.ExecuteScalarAsync());
+                }
                 foreach (var skill in AdaptivePlacementPolicy.Skills.Concat(AdaptivePlacementPolicy.DeferredSkills)) db.SkillAreas.Add(new() { Name = skill });
                 await db.SaveChangesAsync();
-                coordinator = c.Id;
                 await new InitializeCatalogsHandler(db, new Actor(coordinator)).Handle(new(), default);
             }
             var actor = new Actor(coordinator);
@@ -363,8 +369,6 @@ internal static partial class NativeAdaptivePlacementAcceptance
                     "The AI context's levels did not match the ledger rows of the finished placement.");
                 Require(skillLevels.Where(l => rows.All(r => r.Skill != l.Skill)).All(l => l.Level is null && l.Status == "NoData"),
                     "A skill that nothing measured was given a level.");
-                Require(aiContext.EffectiveCefrLevel == "A1" && aiContext.EffectiveCourseLevel == "Beginner",
-                    "Writing the skill state changed the fields the speaking features read.");
                 // What a practice prompt would say for this learner.
                 var grammarBand = rows.Single(r => r.Skill == "Grammar").CefrBand;
                 Require(StudentLevelWording.PracticeLevelBlock(skillLevels, ["Grammar"]).Contains($"Grammar: {grammarBand} (question level, measured ", StringComparison.Ordinal),

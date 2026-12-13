@@ -15,6 +15,7 @@ namespace Helix.UnitTests.Features.AiPractice;
 /// A finished call's report is frozen: a pronunciation score that lands after the call ended (the 15 s wait ran out)
 /// must not put a pronunciation block next to an overall score that was computed without it.
 /// </summary>
+[Collection(Helix.UnitTests.TestSupport.AiCallCompletionCollection.Name)]
 public class ReportFrozenAtCompletionTests
 {
     private const long SessionId = 7;

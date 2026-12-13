@@ -41,57 +41,14 @@ public sealed class GetPlacementHistoryHandler(IApplicationDbContext db,ICurrent
 }
 
 public sealed class GetAdaptivePlacementAvailabilityHandler(IApplicationDbContext db,ICurrentUserService user,ILogger<GetAdaptivePlacementAvailabilityHandler>? logger=null,
-    RuntimeCooldown? runtimeCooldown=null)
+    RuntimeCooldown? runtimeCooldown=null,PlacementLiveSetupCache? setupCache=null)
     : IRequestHandler<GetAdaptivePlacementAvailabilityQuery,AdaptivePlacementAvailability>
 {
     public async Task<AdaptivePlacementAvailability> Handle(GetAdaptivePlacementAvailabilityQuery r,CancellationToken ct)
     {
         var actor=await CurrentActorResolver.GetRequiredAsync(db,user,ct);
         if(actor.Role!=UserRole.Student) throw new ForbiddenAccessException();
-        if(!await db.HasCatalogAuthoringSchemaAsync(ct)) return new(false,"CATALOG_SCHEMA_REQUIRED",null,null,null);
-        if (!await db.HasPlacementCompletionSchemaAsync(ct)) return new(false,"ADAPTIVE_SCHEMA_REQUIRED",null,null,null);
-        var open=await (from s in db.AttemptDeliverySnapshots.AsNoTracking() join a in db.AssessmentAttempts.AsNoTracking() on s.AttemptId equals a.Id
-            where a.StudentId==actor.Id && a.Status==AttemptStatus.InProgress && SupportedAlgorithms.Contains(s.AlgorithmVersion)
-            orderby a.StartedAt descending,a.Id descending select new{a.Id,a.StartedAt,s.PolicySnapshotJson}).ToArrayAsync(ct);
-        // A test whose time ran out is not offered for resuming. Settle it now, so the student sees what came of it (a
-        // result, or nothing if too little was answered) rather than a test that cannot be continued.
-        var now=DateTimeOffset.UtcNow;
-        var lapsed=open.Where(x=>now>=ExpiresAt(x.StartedAt,FromSnapshot(x.PolicySnapshotJson))).Select(x=>x.Id).ToArray();
-        if(lapsed.Length>0)
-        {
-            var engine=new AdaptivePlacementSession(db,logger);
-            try
-            {
-                await db.ExecutePlacementSessionAsync(actor.Id,async token=>
-                {
-                    foreach(var id in lapsed)
-                    {
-                        var context=await engine.OwnedAsync(id,actor.Id,token);
-                        if(AdaptivePlacementSession.Expired(context)) await engine.FinishAsync(context,"TimeExpired",token);
-                    }
-                },ct);
-                await engine.RecordLearningAsync(ct);
-            }
-            catch(ConflictException){/* the test or bank changed under it; the next read settles it */}
-        }
-        var resume=open.FirstOrDefault(x=>!lapsed.Contains(x.Id));
-        // The latest result and the current level from the same rows, read once.
-        var results=await CurrentLevels.ResultsOfAsync(db,actor.Id,false,ct);
-        var last=CurrentLevels.Latest(results) is { } newest?new AdaptivePlacementViews.LatestResult(newest.AttemptId,newest.CreatedAt):null;
-        var current=CurrentLevels.Of(results);
-        // The wait after a saved result. It does not hold back a test already running, and it says nothing about a test that
-        // is not open at all (that reason comes first).
-        var retakeAt=last is null?(DateTimeOffset?)null:RetakeAvailableAt(last.SavedAt,runtimeCooldown?.RetakeCooldown);
-        var cooling=retakeAt>DateTimeOffset.UtcNow;
-        // The shared placement bank, its published policy and whether a published assessment delivers it: one statement.
-        var setup=await PlacementConfigurationReader.LiveSetupAsync(db,ct);
-        var policy=setup?.Policy;
-        var live=setup is { Retired: true, Policy: not null, Delivered: true };
-        var resumePolicy=resume is null?null:FromSnapshot(resume.PolicySnapshotJson);
-        return new(live && !cooling, !live ? "ADAPTIVE_NOT_AVAILABLE" : cooling ? "ADAPTIVE_RETAKE_COOLDOWN" : null, resume?.Id, last?.AttemptId,
-            resumePolicy is not null?Summary(resumePolicy):policy is null?null:Summary(PlacementConfigurationReader.Policy(policy)),live,
-            resumePolicy is null?null:ExpiresAt(resume!.StartedAt,resumePolicy),cooling?retakeAt:null,
-            current.Confirmed,current.Latest,current.Holding);
+        return (await PlacementAvailabilityReader.ReadAsync(db,actor.Id,logger,runtimeCooldown?.RetakeCooldown,false,ct,setupCache)).Availability;
     }
 }
 public sealed class StartAdaptivePlacementHandler(IApplicationDbContext db,ICurrentUserService user,ILogger<StartAdaptivePlacementHandler>? logger=null,

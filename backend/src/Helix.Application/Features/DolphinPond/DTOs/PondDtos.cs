@@ -10,6 +10,9 @@ public sealed record PondEquipmentDto(
     string? Effect,
     IReadOnlyList<string> Decor);
 
+/// <param name="CheckInStreak">The student's current study streak, the same number the overview and the Hub show (the name is kept for the
+/// screens that read it).</param>
+/// <param name="CheckedInToday">Whether today is already a study day.</param>
 public sealed record DolphinDto(
     long Id,
     string Name,

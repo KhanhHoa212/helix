@@ -52,15 +52,32 @@ public sealed class DailyPlanHandler : IRequestHandler<GetDailyPlanQuery, DailyP
     private async Task<DailyPlanDto> ReadAsync(int? chosenGoal, CancellationToken cancellationToken)
     {
         var studentId = await CurrentActorResolver.ActiveStudentIdAsync(_context, _currentUser, cancellationToken);
-        var rules = DailyPlanPolicy.Default;
         var now = new DateTimeOffset(_clock.UtcNow, TimeSpan.Zero);
+        return await DailyPlanReader.ReadAsync(_context, studentId, now, chosenGoal,
+            token => RecommendationInputReader.ReadSnapshotAsync(
+                _context, studentId, now, RecommendationPolicy.Default, token, _bankCache, _retakeCooldown?.RetakeCooldown),
+            cancellationToken);
+    }
+}
+
+/// <summary>
+/// Reads today's plan, making and saving it on the first read of a day or when the goal changes. The daily-plan endpoint and the learning
+/// snapshot both read it here; the snapshot hands in the planner snapshot it has already read, so the planner runs once.
+/// </summary>
+internal static class DailyPlanReader
+{
+    /// <param name="planner">The planner's snapshot, asked for only when the plan has to be made or resized.</param>
+    public static async Task<DailyPlanDto> ReadAsync(IApplicationDbContext db, long studentId, DateTimeOffset now, int? chosenGoal,
+        Func<CancellationToken, Task<RecommendationSnapshot>> planner, CancellationToken cancellationToken)
+    {
+        var rules = DailyPlanPolicy.Default;
         var day = ActivityDayCalculator.DayOf(now);
 
-        if (!await _context.HasDailyPlanSchemaAsync(cancellationToken))
+        if (!await db.HasDailyPlanSchemaAsync(cancellationToken))
             return DailyPlanDto.NotReady(day, chosenGoal ?? rules.DefaultGoalMinutes);
 
         // The newest plan: today's, or an earlier day's that only lends its goal. Tracked, so a change of goal updates it in place.
-        var latest = await _context.DailyStudyPlans
+        var latest = await db.DailyStudyPlans
             .Where(p => p.StudentId == studentId && p.PlanDate <= day)
             .OrderByDescending(p => p.PlanDate)
             .FirstOrDefaultAsync(cancellationToken);
@@ -71,8 +88,7 @@ public sealed class DailyPlanHandler : IRequestHandler<GetDailyPlanQuery, DailyP
         // Only a new day, or a new goal, needs the planner; an ordinary read of a plan already made is one statement plus the sets.
         if (today is null || today.GoalMinutes != goal)
         {
-            var snapshot = await RecommendationInputReader.ReadSnapshotAsync(
-                _context, studentId, now, RecommendationPolicy.Default, cancellationToken, _bankCache, _retakeCooldown?.RetakeCooldown);
+            var snapshot = await planner(cancellationToken);
             if (!snapshot.SessionsReady) return DailyPlanDto.NotReady(day, goal);
             var fresh = DailyPlanner.Build(snapshot.Items, snapshot.Input.StudiableSkills, snapshot.Input.CeilingReadySkills, goal, rules);
 
@@ -83,25 +99,25 @@ public sealed class DailyPlanHandler : IRequestHandler<GetDailyPlanQuery, DailyP
                 today.GoalMinutes = goal;
                 today.StepsJson = DailyPlanner.Serialize(steps);
                 today.UpdatedAt = now;
-                await _context.SaveChangesAsync(cancellationToken);
+                await db.SaveChangesAsync(cancellationToken);
             }
             else
             {
                 // One INSERT, no transaction and no lock: the unique index allows one plan a day, so a second tab that got there first
                 // makes this insert fail and that plan stands. That keeps the first read of a day to a single write.
-                _context.DailyStudyPlans.Add(new DailyStudyPlan
+                db.DailyStudyPlans.Add(new DailyStudyPlan
                 {
                     StudentId = studentId, PlanDate = day, GoalMinutes = goal, StepsJson = DailyPlanner.Serialize(fresh),
                     CreatedAt = now, UpdatedAt = now,
                 });
                 try
                 {
-                    await _context.SaveChangesAsync(cancellationToken);
+                    await db.SaveChangesAsync(cancellationToken);
                     steps = fresh;
                 }
                 catch (DbUpdateException)
                 {
-                    var other = await _context.DailyStudyPlans.AsNoTracking()
+                    var other = await db.DailyStudyPlans.AsNoTracking()
                         .FirstOrDefaultAsync(p => p.StudentId == studentId && p.PlanDate == day, cancellationToken);
                     if (other is null) throw;
                     goal = other.GoalMinutes;
@@ -111,11 +127,47 @@ public sealed class DailyPlanHandler : IRequestHandler<GetDailyPlanQuery, DailyP
         }
 
         // The start of the Vietnam day, as an instant in UTC: the database accepts no other offset.
+        // Read self-study, speaking, and listening completions in one round trip (UNION ALL) to stay within the DB latency budget.
         var dayStart = new DateTimeOffset(day.ToDateTime(TimeOnly.MinValue), TimeSpan.FromHours(7)).ToUniversalTime();
-        var finished = await _context.SelfStudySessions.AsNoTracking()
+        var selfStudySets = db.SelfStudySessions.AsNoTracking()
             .Where(s => s.StudentId == studentId && s.Status == SelfStudyStatuses.Completed && s.EndedAt >= dayStart)
-            .Select(s => new FinishedSet(s.Skill, s.Items.Count(i => i.AnsweredAt != null), s.QuestionCount))
-            .ToListAsync(cancellationToken);
+            .Select(s => new
+            {
+                s.Skill, Topic = (string?)null, Answered = s.Items.Count(i => i.AnsweredAt != null), s.QuestionCount, IsReview = false,
+            });
+        // A review step that opens the mistake review is paid by today's review of its topic: the topic rows of the reviews
+        // (LearningEvidence.IsTopicDetail). This part goes first in the one statement, so its topic column gives the others' nulls
+        // their database type.
+        var finishedQuery = steps!.Any(s => s.Kind == nameof(RecommendationKind.Review) && s.Target == ReviewTargets.MistakeReview)
+                            && await db.HasLearningLedgerSchemaAsync(cancellationToken)
+            ? db.LearningEvidenceLedger.AsNoTracking()
+                .Where(e => e.StudentId == studentId && e.Source == EvidenceSources.Workout && e.DetailTag != null
+                            && e.Finality == nameof(EvidenceFinality.Engagement) && e.OccurredAt >= dayStart)
+                .Select(e => new { e.Skill, Topic = e.DetailTag, Answered = 1, QuestionCount = 1, IsReview = true })
+                .Concat(selfStudySets)
+            : selfStudySets;
+
+        // Speaking and listening are read even when the goal leaves them out of the plan (same statement, no extra round trip): the
+        // overview still shows them, and "practised today" must mean a finished call or quiz, not any activity of the day.
+        if (db.AiPracticeSessions is not null)
+        {
+            finishedQuery = finishedQuery.Concat(
+                db.AiPracticeSessions.AsNoTracking()
+                    .Where(s => s.StudentId == studentId && s.Status == "Completed" && s.CompletedAt >= dayStart)
+                    .Select(_ => new { Skill = CompanionSkills.Speaking, Topic = (string?)null, Answered = 1, QuestionCount = 1, IsReview = false }));
+        }
+
+        if (db.ListeningQuizAttempts is not null)
+        {
+            finishedQuery = finishedQuery.Concat(
+                db.ListeningQuizAttempts.AsNoTracking()
+                    .Where(a => a.StudentId == studentId && a.CreatedAt >= dayStart && a.TotalQuestions > 0)
+                    .Select(_ => new { Skill = CompanionSkills.Listening, Topic = (string?)null, Answered = 1, QuestionCount = 1, IsReview = false }));
+        }
+
+        var finished = (await finishedQuery.ToListAsync(cancellationToken))
+            .Select(x => new FinishedSet(x.Skill, x.Answered, x.QuestionCount, x.IsReview, x.Topic))
+            .ToList();
 
         return DailyPlanner.ToDto(day, goal, steps!, finished);
     }

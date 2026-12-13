@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { CheckCheck, Sparkles } from "lucide-react";
+import { CheckCheck, MessageSquare } from "lucide-react";
 import { Button } from "@/components/ui";
 import ConfirmDialog from "@/components/common/ConfirmDialog";
 import { useTranslation } from "@/shared/i18n";
@@ -90,7 +90,7 @@ export function AiExplanationBulkBar({
             variant="secondary"
             size="sm"
             className="w-full sm:w-auto"
-            icon={Sparkles}
+            icon={MessageSquare}
             disabled={disabled || isLoading || bulkRunning || generatable === 0}
             isLoading={isGeneratingAll}
             onClick={() => setConfirmGenerateAllOpen(true)}

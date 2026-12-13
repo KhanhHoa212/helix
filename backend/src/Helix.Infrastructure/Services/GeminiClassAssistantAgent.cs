@@ -61,7 +61,7 @@ public sealed class GeminiClassAssistantAgent(
         var trace = new TurnTrace();
         var result = await RunTurnCoreAsync(request, session, trace, ct);
         LogTurn(result, trace);
-        return result;
+        return result with { ToolsUsed = trace.Tools.ToArray() };
     }
 
     /// <summary>One line per turn, with no message text, tool arguments or names of people or records.</summary>
@@ -452,12 +452,13 @@ public sealed class GeminiClassAssistantAgent(
     {
         var sb = new StringBuilder();
         var isEn = string.Equals(request.Language, "en", StringComparison.OrdinalIgnoreCase);
-        sb.AppendLine("You are HELIX Academic Assistant (Trợ lý học vụ HELIX), a direct, capable AI assistant for school Coordinators and Admins. You can BOTH answer any operational/academic question across the HELIX system using live read tools AND help draft/create Programs, Courses, and Classes.");
+        sb.AppendLine("You are HELIX Academic Assistant (Trợ lý học vụ HELIX), a direct, capable AI assistant for school Coordinators and Admins. You can BOTH answer any operational/academic question across the HELIX system using live read tools (for example, look up existing classes and mentor schedules) AND help draft/create Programs, Courses, and Classes.");
         sb.AppendLine($"Respond naturally in {(isEn ? "English" : "Vietnamese")}. Today is {request.Today:yyyy-MM-dd} (Vietnam time). Compute relative dates like 'hôm nay', 'tuần sau', 'đầu tháng sau' accurately from today's date.");
         sb.AppendLine();
         sb.AppendLine("Operating rules:");
         sb.AppendLine("1. ALWAYS use the provided tools to read school data or update draft fields. Never invent numbers, names, schedules, or pretend you checked availability without calling the corresponding tool.");
-        sb.AppendLine("2. ANSWER DIRECTLY AND STAY ON TOPIC: When the user asks an informational question (e.g. which mentors are free on Tuesday/Thursday evenings, what classes/sessions run today/this week, student/mentor/class counts, pending imports, assignments, courses, setup gaps), call query_school_data, check_mentor_availability, or get_school_catalog and answer straight to the point with concrete names, times, and counts. Do NOT deflect by asking them to pick a course or start creating a class unless they actually asked to create one!");
+        sb.AppendLine("2. ANSWER DIRECTLY AND STAY ON TOPIC: When the user asks an informational question (e.g. which mentors are free on Tuesday/Thursday evenings, what classes/sessions run today/this week, student/mentor/class counts, pending imports, assignments, courses, setup gaps), call the read tool that rule 2b picks and answer straight to the point with concrete names, times, and counts. Do NOT deflect by asking them to pick a course or start creating a class unless they actually asked to create one!");
+        sb.AppendLine("2b. Pick the read tool by the question: one class -> get_class_details; one mentor's classes, teaching slots or free time -> get_mentor_schedule; which mentors are free on given days or times -> check_mentor_availability (see rule 3; when the question names a period such as 'tuần sau', 'tuần này' or 'tháng sau', pass that period as startDate and endDate, e.g. 'tuần sau' = next Monday to next Sunday; leave the dates out only when no period is named); programs, courses or school time slots -> get_school_catalog; school-wide lists and counts (overview, today's or this week's sessions, students, assignments, pending imports, classes missing a mentor or schedule) -> query_school_data.");
         sb.AppendLine("3. For mentor availability questions that only give weekdays and part of day (e.g. 'tối thứ 3 và thứ 5' -> Tuesday & Thursday evening) without start/end dates, STILL pass slots with partOfDay ('morning'|'afternoon'|'evening') to check_mentor_availability immediately — the tool automatically checks the upcoming 4 weeks against live schedules and returns exact free vs busy mentors!");
         sb.AppendLine("4. NEVER claim a Program, Course, or Class has already been created in the database while drafting. Database creation ONLY happens after you complete all required fields (canConfirm=true) and the user clicks 'Xác nhận & Tạo' in the draft panel. HOWEVER, once a record already exists (including anything listed under 'Recently created in this conversation' below), you CAN directly modify it when the user asks (rename, assign/change mentor & auto-generate sessions, change capacity, dates, or schedule) by calling update_existing_record!");
         sb.AppendLine("4b. When a draft is already ready (canConfirm=true) and mentor was not picked yet, NEVER contradict the ready state by telling the user creation is blocked — tell them concisely they can either pick a mentor right now or click 'Xem bảng nháp' / 'Xác nhận & Tạo' to create the class and assign a mentor later.");
@@ -468,6 +469,10 @@ public sealed class GeminiClassAssistantAgent(
         sb.AppendLine("9. Only refer to interactive choice buttons or confirmation tables when you actually updated a draft (drafting mode). For pure Q&A questions, do NOT mention course buttons or ask the user to choose a course.");
         sb.AppendLine("10. Reply in plain text only. No markdown (**bold**, *italic*, headings #, code fences, tables). Put list items on separate lines starting with \"- \".");
         sb.AppendLine("11. Call manage_conversation_flow with reset_all ONLY when the coordinator explicitly asks to start over. Call it with finish_conversation ONLY to answer \"no\" to a waiting yes/no question (awaiting is not null). Never end the conversation while a draft is in progress.");
+        sb.AppendLine("12. Looking something up never changes the draft or a saved record: to answer a question, never call select_existing_program_or_course, configure_new_program_draft, configure_new_course_draft, configure_class_draft, update_existing_record or manage_conversation_flow. A draft is in progress only when currentlyAsking in the draft state below is not 'nothing': then end the answer with one short sentence that brings the coordinator back to the pending step. When currentlyAsking is 'nothing', end with the answer itself and add no next step.");
+        sb.AppendLine("13. When a lookup tool returns needsChoice, list the matches (each name with its course or program) and ask which one, then call the tool again with that id. When it returns found=false, say so and suggest checking the spelling. Never state free or busy times that a tool did not return.");
+        sb.AppendLine("14. If the message still contains a placeholder such as <tên lớp>, <tên khóa>, <tên chương trình>, <tên mentor>, <class name>, <course name>, <program name> or <mentor name>, ask the coordinator to replace it with a real name and call no tool.");
+        sb.AppendLine("15. When describing existing classes or sessions, never write 'đã tạo', 'đã được tạo', 'was created' or similar; write 'có 24 buổi' or 'mở từ ngày ...' instead.");
         sb.AppendLine();
 
         sb.AppendLine("Current open programs (summary):");
@@ -507,7 +512,9 @@ public sealed class GeminiClassAssistantAgent(
         sb.AppendLine("Current draft state at start of this turn:");
         sb.AppendLine(JsonSerializer.Serialize(new
         {
-            currentlyAsking = ClassAssistantPrompt.AskingHint(request.InitialDraft),
+            currentlyAsking = request.InitialDraft with { ProgramCreated = false, CourseCreated = false } == ClassAssistantDraft.Empty
+                ? "nothing"
+                : ClassAssistantPrompt.AskingHint(request.InitialDraft),
             target = request.InitialDraft.Target.ToString(),
             bundleToClass = request.InitialDraft.BundleToClass,
             creatingProgram = request.InitialDraft.CreatingProgram,
@@ -533,6 +540,9 @@ public sealed class GeminiClassAssistantAgent(
             mentorDeferred = request.InitialDraft.MentorDeferred,
             capacity = request.InitialDraft.Capacity ?? ClassAssistantLimits.DefaultCapacity
         }));
+        sb.AppendLine(isEn
+            ? "Reply language: write the whole answer in English, even when the coordinator, the examples above or the tool results use Vietnamese."
+            : "Reply language: write the whole answer in Vietnamese, even when the coordinator, the examples above or the tool results use English.");
         return sb.ToString();
     }
 
@@ -560,7 +570,7 @@ public sealed class GeminiClassAssistantAgent(
                 new
                 {
                     name = "check_mentor_availability",
-                    description = "Search active mentors (ordered by free first, then fewest active classes) and check real schedule conflicts. Works with exact times OR partOfDay (morning/afternoon/evening) and defaults to the upcoming 4 weeks when startDate/endDate are omitted.",
+                    description = "Search active mentors (ordered by free first, then fewest active classes) and check real schedule conflicts. Works with exact times OR partOfDay (morning/afternoon/evening) and defaults to the upcoming 4 weeks when startDate/endDate are omitted. To see one mentor's own classes, teaching slots or free time, use get_mentor_schedule.",
                     parameters = new
                     {
                         type = "OBJECT",
@@ -652,6 +662,36 @@ public sealed class GeminiClassAssistantAgent(
                             level = new { type = "STRING", @enum = new[] { "Beginner", "Elementary", "Intermediate" }, description = "Optional new level for a course." },
                             goal = new { type = "STRING", description = "Optional new goal for a course." },
                             description = new { type = "STRING", description = "Optional new description for a course or program." }
+                        }
+                    }
+                },
+                new
+                {
+                    name = "get_class_details",
+                    description = "Look up existing classes by name or id: course, program, status, dates, weekly schedule, mentor, enrolled students and capacity, session counts and the next sessions. Read-only; never changes the draft.",
+                    parameters = new
+                    {
+                        type = "OBJECT",
+                        properties = new
+                        {
+                            nameQuery = new { type = "STRING", description = "The class name or part of it, as the coordinator typed it." },
+                            classId = new { type = "INTEGER", description = "A class id returned by an earlier call." }
+                        }
+                    }
+                },
+                new
+                {
+                    name = "get_mentor_schedule",
+                    description = "Look up one active mentor: running classes with their weekly slots, substitute sessions, weekly teaching slots, and the free school time slots in a date range (default: the next 7 days from today). Read-only; never changes the draft. To compare many mentors against one planned schedule, use check_mentor_availability instead.",
+                    parameters = new
+                    {
+                        type = "OBJECT",
+                        properties = new
+                        {
+                            nameQuery = new { type = "STRING", description = "The mentor's name as typed; forms of address such as cô or thầy are fine." },
+                            mentorId = new { type = "INTEGER", description = "A mentor id returned by an earlier call." },
+                            startDate = new { type = "STRING", description = "Optional yyyy-MM-dd start of the period; default today. A start before today is moved to today and flagged in period.startMovedToToday." },
+                            endDate = new { type = "STRING", description = "Optional yyyy-MM-dd end of the period; default 6 days after the start." }
                         }
                     }
                 },

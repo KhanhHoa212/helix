@@ -866,8 +866,12 @@ public static class ClassAssistantReplyComposer
     }
 
     public static string OffTopic(string language) =>
-        Pick(language, "Hiện mình chỉ hỗ trợ tạo chương trình, khóa học và lớp học.",
-            "I can only help you create programs, courses and classes for now.");
+        Pick(language, "Mình hỗ trợ tạo chương trình, khóa học, lớp học và tra cứu thông tin lớp, lịch dạy của mentor. Câu này mình chưa xử lý được, bạn thử lại hoặc diễn đạt khác nhé.",
+            "I can create programs, courses and classes, and look up classes and mentor schedules. I could not handle this message; please try again or rephrase it.");
+
+    public static string LookupUnanswered(string language) =>
+        Pick(language, "Mình chưa trả lời được câu này, bạn hỏi lại giúp mình nhé.",
+            "I could not answer that; please ask again.");
 
     public static string AiUnavailable(string language) =>
         Pick(language, "AI chưa trả lời được. Bạn thử lại, hoặc tạo thủ công.",

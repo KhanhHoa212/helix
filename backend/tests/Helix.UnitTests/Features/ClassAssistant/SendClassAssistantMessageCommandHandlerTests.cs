@@ -502,7 +502,7 @@ public class SendClassAssistantMessageCommandHandlerTests
 
         var turn = await f.Build().Handle(Command(conversation.Id, text: "thời tiết hôm nay?"), default);
 
-        Assert.Equal("Hiện mình chỉ hỗ trợ tạo chương trình, khóa học và lớp học.", turn.AssistantMessage.Content);
+        Assert.Equal("Mình hỗ trợ tạo chương trình, khóa học, lớp học và tra cứu thông tin lớp, lịch dạy của mentor. Câu này mình chưa xử lý được, bạn thử lại hoặc diễn đạt khác nhé.", turn.AssistantMessage.Content);
         Assert.Equal(stored, conversation.CurrentDraftJson);
     }
 

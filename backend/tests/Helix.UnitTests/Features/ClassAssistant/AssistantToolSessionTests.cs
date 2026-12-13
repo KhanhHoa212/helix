@@ -398,7 +398,7 @@ public sealed class AssistantToolSessionTests
         Assert.Equal("Fa26", turn1.AssistantMessage.Payload.Program!.Name);
         Assert.Equal(210, conversations[0].InputTokensTotal);
         Assert.Equal(55, conversations[0].OutputTokensTotal);
-        Assert.Equal("class-assistant-agent-v2", messages.Last().PromptVersion);
+        Assert.Equal("class-assistant-agent-v4", messages.Last().PromptVersion);
 
         // Turn 2: the coordinator answered "no" to the waiting yes/no question, so finish_conversation is allowed.
         conversations[0].CurrentDraftJson = Helix.Application.Features.ClassAssistant.Common.ClassAssistantConversations.WriteDraft(
@@ -432,6 +432,20 @@ public sealed class AssistantToolSessionTests
         Assert.Equal(AssistantConversationStatus.Completed, turn2.Status);
         Assert.Equal(AssistantConversationStatus.Completed, conversations[0].Status);
         Assert.Equal(300, conversations[0].InputTokensTotal);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_EveryKnownToolHasAHandler()
+    {
+        foreach (var name in Helix.Application.Contracts.Services.AssistantToolNames.Known)
+        {
+            var session = EmptySession(ClassAssistantDraft.Empty);
+
+            var output = await session.ExecuteAsync(name, Args("{}"), default);
+
+            if (output.TryGetProperty("error", out var error))
+                Assert.False(error.GetString()!.StartsWith("Unknown tool", StringComparison.Ordinal), name);
+        }
     }
 
     private static AssistantToolSession EmptySession(ClassAssistantDraft draft)

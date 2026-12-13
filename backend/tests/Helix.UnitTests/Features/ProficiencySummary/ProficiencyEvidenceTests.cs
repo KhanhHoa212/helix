@@ -231,6 +231,7 @@ public class ProficiencyEvidenceTests
         db.Setup(c => c.AiPracticeSessions).Returns(new List<AiPracticeSession>
             { new() { StudentId = 10, CreatedAt = Now.AddDays(-3) }, new() { StudentId = 10, CreatedAt = Now.AddDays(-40) } }.BuildMockDbSet().Object);
         db.Setup(c => c.ListeningQuizAttempts).Returns(new List<ListeningQuizAttempt>().BuildMockDbSet().Object);
+        db.Setup(c => c.ListeningDictationAttempts).Returns(new List<ListeningDictationAttempt>().BuildMockDbSet().Object);
         db.Setup(c => c.DictationGameAttempts).Returns(new List<DictationGameAttempt>().BuildMockDbSet().Object);
         db.Setup(c => c.LearningProfiles).Returns(new List<LearningProfile>
             { new() { StudentId = 10, LearningGoals = "Pass the exam", TargetSkills = "[3]" } }.BuildMockDbSet().Object);

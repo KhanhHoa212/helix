@@ -398,10 +398,12 @@ public class GetStudentAiContextQueryHandlerTests
         using var context = new ApplicationDbContext(new DbContextOptionsBuilder<ApplicationDbContext>()
             .UseNpgsql("Host=localhost;Database=unused").Options);
 
-        var sql = GetStudentAiContextQueryHandler.StudyMoments(context, 10, new DateTimeOffset(StudyNow).AddDays(-31), selfStudy: true, ledger: true)!
+        var sql = GetStudentAiContextQueryHandler.StudyMoments(context, 10, new DateTimeOffset(StudyNow).AddDays(-31), selfStudy: true, ledger: true,
+            listeningDictation: true)!
             .ToQueryString();
 
-        foreach (var table in new[] { "self_study_sessions", "student_learning_evidence", "vocab_test_attempts", "vocab_study_sessions", "submissions" })
+        foreach (var table in new[] { "self_study_sessions", "student_learning_evidence", "vocab_test_attempts", "vocab_study_sessions", "submissions",
+                     "listening_dictation_attempts" })
             Assert.Contains(table, sql);
         Assert.Contains("UNION ALL", sql);
     }

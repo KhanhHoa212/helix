@@ -4478,6 +4478,75 @@ namespace Helix.Infrastructure.Persistence.Migrations
                     b.ToTable("learning_profiles", (string)null);
                 });
 
+            modelBuilder.Entity("Helix.Domain.Entities.ListeningDictationAttempt", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("AnswersJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("answers_json");
+
+                    b.Property<string>("CefrLevel")
+                        .IsRequired()
+                        .HasMaxLength(4)
+                        .HasColumnType("character varying(4)")
+                        .HasColumnName("cefr_level");
+
+                    b.Property<int>("CorrectSentences")
+                        .HasColumnType("integer")
+                        .HasColumnName("correct_sentences");
+
+                    b.Property<int>("CorrectWords")
+                        .HasColumnType("integer")
+                        .HasColumnName("correct_words");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("DictationId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("dictation_id");
+
+                    b.Property<long>("StudentId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("student_id");
+
+                    b.Property<int>("TotalSentences")
+                        .HasColumnType("integer")
+                        .HasColumnName("total_sentences");
+
+                    b.Property<int>("TotalWords")
+                        .HasColumnType("integer")
+                        .HasColumnName("total_words");
+
+                    b.Property<string>("VideoId")
+                        .IsRequired()
+                        .HasMaxLength(11)
+                        .HasColumnType("character varying(11)")
+                        .HasColumnName("video_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("StudentId", "DictationId")
+                        .IsUnique();
+
+                    b.HasIndex("StudentId", "VideoId");
+
+                    b.ToTable("listening_dictation_attempts", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_listening_dictation_attempts_counts", "correct_sentences >= 0 AND correct_sentences <= total_sentences AND correct_words >= 0 AND correct_words <= total_words");
+                        });
+                });
+
             modelBuilder.Entity("Helix.Domain.Entities.ListeningQuizAttempt", b =>
                 {
                     b.Property<long>("Id")
@@ -4504,6 +4573,11 @@ namespace Helix.Infrastructure.Persistence.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("first_try_correct");
 
+                    b.Property<string>("QuizId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("quiz_id");
+
                     b.Property<long>("StudentId")
                         .HasColumnType("bigint")
                         .HasColumnName("student_id");
@@ -4519,6 +4593,10 @@ namespace Helix.Infrastructure.Persistence.Migrations
                         .HasColumnName("video_id");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("StudentId", "QuizId")
+                        .IsUnique()
+                        .HasFilter("quiz_id IS NOT NULL");
 
                     b.HasIndex("StudentId", "VideoId");
 
@@ -9538,6 +9616,17 @@ namespace Helix.Infrastructure.Persistence.Migrations
                     b.HasOne("Helix.Domain.Entities.User", "Student")
                         .WithOne("LearningProfile")
                         .HasForeignKey("Helix.Domain.Entities.LearningProfile", "StudentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Student");
+                });
+
+            modelBuilder.Entity("Helix.Domain.Entities.ListeningDictationAttempt", b =>
+                {
+                    b.HasOne("Helix.Domain.Entities.User", "Student")
+                        .WithMany()
+                        .HasForeignKey("StudentId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 

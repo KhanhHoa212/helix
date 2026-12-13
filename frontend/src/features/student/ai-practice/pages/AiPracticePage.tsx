@@ -1,13 +1,13 @@
 import { useMemo, useState } from "react";
 import { Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft } from "lucide-react";
-import { Button } from "@/components/ui";
 import { useTranslation } from "@/shared/i18n";
 import { aiPracticeApi } from "../api/aiPracticeApi";
 import { AiPracticeHubView } from "../components/AiPracticeHubView";
 import { AiRoleplayWorkspace } from "../components/AiRoleplayWorkspace";
+import type { LobbyTab } from "../components/AiTopicLobby";
 import { ListeningQuizWorkspace } from "../components/listening/ListeningQuizWorkspace";
+import { ListeningDictationWorkspace } from "../components/listening/ListeningDictationWorkspace";
 import { ListeningLobbyView } from "../components/listening/ListeningLobbyView";
 import type { ListeningAnswer } from "../components/listening/listeningProgress";
 import { useAiRoleplaySession } from "../hooks/useAiRoleplaySession";
@@ -18,6 +18,7 @@ import type {
   ListeningVideo,
   PracticeCategory,
   StudentAiContextSummary,
+  ListeningDictation,
 } from "../types";
 
 /** Written practice has one page of its own. The old addresses of it still work. */
@@ -35,15 +36,25 @@ export default function AiPracticePage() {
     "category",
   ) as PracticeCategory | null;
   const requestedCategory = searchParams.get("category");
-  // The speaking lobby opens on the free speaking tab when asked (leaving a free speaking conversation returns there).
-  const lobbyTab = searchParams.get("tab") === "free" ? "free" : undefined;
+  // The speaking lobby's tab lives in the address, so Back and a reload come back to it (leaving a free speaking
+  // conversation returns to the free tab).
+  const tabParam = searchParams.get("tab");
+  const lobbyTab: LobbyTab =
+    tabParam === "free" || tabParam === "history" ? tabParam : "topics";
+  const handleLobbyTabChange = (tab: LobbyTab) => {
+    const next = new URLSearchParams({ category: "roleplay" });
+    if (tab !== "topics") next.set("tab", tab);
+    setSearchParams(next, { replace: true });
+  };
 
   // The listening quiz the student opened, and where they stopped last time when they continue one.
   const [listeningQuiz, setListeningQuiz] = useState<{
     quiz: ListeningQuiz;
     resume: { answers: Record<string, ListeningAnswer>; index: number } | null;
   } | null>(null);
-
+  // The dictation the student opened (listening in dictation mode).
+  const [listeningDictation, setListeningDictation] =
+    useState<ListeningDictation | null>(null);
   // Roleplay Session Hook
   const {
     currentSession,
@@ -101,14 +112,6 @@ export default function AiPracticePage() {
     );
   };
 
-  const autoStartVideoId = searchParams.get("video");
-  const handleAutoStartConsumed = () => {
-    if (!searchParams.has("video")) return;
-    const next = new URLSearchParams(searchParams);
-    next.delete("video");
-    setSearchParams(next, { replace: true });
-  };
-
   const handleBackToHub = () => {
     clearSession();
     setSearchParams({});
@@ -139,6 +142,7 @@ export default function AiPracticePage() {
         onStartSession={startSession}
         onSendTurn={sendTurn}
         lobbyTab={lobbyTab}
+        onLobbyTabChange={handleLobbyTabChange}
         onResetSession={resetSession}
         onCompleteSession={completeSession}
         onClearSummary={clearSessionSummary}
@@ -160,6 +164,16 @@ export default function AiPracticePage() {
 
   // Category: Listening (AI quiz on YouTube videos)
   if (activeCategory === "listening") {
+    if (listeningDictation) {
+      return (
+        <ListeningDictationWorkspace
+          key={listeningDictation.dictationId}
+          dictation={listeningDictation}
+          onBackToLobby={() => setListeningDictation(null)}
+          onNewDictation={setListeningDictation}
+        />
+      );
+    }
     if (listeningQuiz) {
       return (
         <ListeningQuizWorkspace
@@ -172,25 +186,13 @@ export default function AiPracticePage() {
     }
 
     return (
-      <div className="flex h-full flex-col overflow-hidden bg-canvas">
-        <header className="flex h-14 shrink-0 items-center justify-between border-b border-line bg-white px-4 sm:px-6 shadow-2xs">
-          <Button
-            variant="ghost"
-            size="sm"
-            icon={ArrowLeft}
-            onClick={handleBackToHub}
-            className="font-bold text-ink hover:text-brand-900 cursor-pointer"
-          >
-            {t("studentHome:practice.backToHub")}
-          </Button>
-        </header>
-        <main className="flex-1 min-h-0 overflow-hidden">
-          <ListeningLobbyView
-            autoStartVideoId={autoStartVideoId}
-            onAutoStartConsumed={handleAutoStartConsumed}
-            onOpen={(quiz, resume) => setListeningQuiz({ quiz, resume })}
-          />
-        </main>
+      <div className="h-full bg-canvas">
+        <ListeningLobbyView
+          onOpen={(quiz, resume) => setListeningQuiz({ quiz, resume })}
+          onOpenDictation={setListeningDictation}
+          onBackToHub={handleBackToHub}
+          backToHubLabel={t("studentHome:practice.backToHub")}
+        />
       </div>
     );
   }
@@ -217,7 +219,9 @@ export default function AiPracticePage() {
       onRetryContext={() => void contextQuery.refetch()}
       onSelectCategory={handleSelectCategory}
       onOpenFreeChat={() =>
-        setSearchParams(new URLSearchParams({ category: "roleplay", tab: "free" }))
+        setSearchParams(
+          new URLSearchParams({ category: "roleplay", tab: "free" }),
+        )
       }
       onQuickStartScenario={handleQuickStartScenario}
       onQuickOpenVideo={handleQuickOpenVideo}

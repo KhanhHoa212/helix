@@ -104,7 +104,12 @@ public static class ProficiencyEvidenceReader
         }
 
         var feedback = own?.Feedback;
-        var activity = new ActivityEvidence(own?.Practice ?? 0, own?.Listening ?? 0, own?.Dictation ?? 0);
+        // Both listening modes count: a quiz and a dictation of a video. Dictations are read apart, only once their table is there
+        // (a database that does not have it yet would fail the whole statement above).
+        var dictated = await db.HasListeningDictationSchemaAsync(ct)
+            ? await db.ListeningDictationAttempts.CountAsync(a => a.StudentId == studentId && a.CreatedAt >= since, ct)
+            : 0;
+        var activity = new ActivityEvidence(own?.Practice ?? 0, (own?.Listening ?? 0) + dictated, own?.Dictation ?? 0);
         var profile = own?.Profile;
         var targetSkills = LearningProfileText.TargetSkills(profile?.TargetSkills, areas.Select(a => (a.Id, a.Name)));
 

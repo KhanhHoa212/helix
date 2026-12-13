@@ -26,9 +26,10 @@ public static class StudyStreakReader
         now = now.ToUniversalTime();
         var selfStudy = await db.HasSelfStudySchemaAsync(cancellationToken);
         var ledger = await db.HasLearningLedgerSchemaAsync(cancellationToken);
-        var moments = GetStudentAiContextQueryHandler.StudyMoments(db, studentId, now.AddDays(-WindowDays), selfStudy, ledger);
+        var dictation = await db.HasListeningDictationSchemaAsync(cancellationToken);
+        var moments = GetStudentAiContextQueryHandler.StudyMoments(db, studentId, now.AddDays(-WindowDays), selfStudy, ledger, dictation);
         var days = moments is null ? [] : ActivityDayCalculator.ActiveDays(await moments.ToListAsync(cancellationToken));
-        return await CompleteAsync(db, studentId, now, WindowDays, days, selfStudy, ledger, cancellationToken);
+        return await CompleteAsync(db, studentId, now, WindowDays, days, selfStudy, ledger, dictation, cancellationToken);
     }
 
     /// <summary>
@@ -49,14 +50,15 @@ public static class StudyStreakReader
     /// Returns <paramref name="days"/> itself when the streak ends inside the window, which is one read in all but the longest streaks.
     /// </summary>
     public static async Task<HashSet<DateOnly>> CompleteAsync(IApplicationDbContext db, long studentId, DateTimeOffset now, int windowDays,
-        HashSet<DateOnly> days, bool selfStudy, bool ledger, CancellationToken cancellationToken)
+        HashSet<DateOnly> days, bool selfStudy, bool ledger, bool listeningDictation, CancellationToken cancellationToken)
     {
         now = now.ToUniversalTime();
         var today = ActivityDayCalculator.DayOf(now);
         while (windowDays < LongestWindowDays && ReachesWindowStart(days, today, now.AddDays(-windowDays)))
         {
             windowDays = Math.Min(windowDays * 4, LongestWindowDays);
-            var moments = GetStudentAiContextQueryHandler.StudyMoments(db, studentId, now.AddDays(-windowDays), selfStudy, ledger);
+            var moments = GetStudentAiContextQueryHandler.StudyMoments(db, studentId, now.AddDays(-windowDays), selfStudy, ledger,
+                listeningDictation);
             if (moments is null) break;
             days = ActivityDayCalculator.ActiveDays(await moments.ToListAsync(cancellationToken));
         }

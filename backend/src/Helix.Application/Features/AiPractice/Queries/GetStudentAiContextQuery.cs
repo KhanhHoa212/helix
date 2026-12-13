@@ -145,12 +145,6 @@ public sealed class GetStudentAiContextQueryHandler
             SpeakingLevel: await SpeakingProgression.LevelAsync(_context, studentId, cancellationToken));
     }
 
-    /// <summary>
-    /// When the student practised in the window, one instant per activity, as one query (a single round trip): finished speaking calls (when
-    /// they finished), finished dictations, finished listening quizzes, finished self-study sessions, mistake reviews and "Fix it" drills (from the
-    /// learning ledger), class homework handed in, finished vocabulary quizzes and flashcard sittings with at least a minute of active time. Null when there is nothing
-    /// to read. <paramref name="selfStudy"/> and <paramref name="ledger"/> say whether those tables exist yet.
-    /// </summary>
     /// <summary>What is known about each skill, from the skill state kept in the memory row; null when the student has none yet.</summary>
     internal static List<StudentSkillLevelDto>? SkillLevelsOf(string? skillMasteryJson) =>
         LearningStateReader.Read(skillMasteryJson)?.Skills
@@ -158,8 +152,15 @@ public sealed class GetStudentAiContextQueryHandler
                 s.Measured?.Source, s.Measured?.At))
             .ToList();
 
+    /// <summary>
+    /// When the student practised in the window, one instant per activity, as one query (a single round trip): finished speaking calls (when
+    /// they finished), finished dictations, finished listening quizzes and listening dictations, finished self-study sessions, mistake reviews
+    /// and "Fix it" drills (from the learning ledger), class homework handed in, finished vocabulary quizzes and flashcard sittings with at
+    /// least a minute of active time. Null when there is nothing to read. <paramref name="selfStudy"/>, <paramref name="ledger"/> and
+    /// <paramref name="listeningDictation"/> say whether those tables exist yet.
+    /// </summary>
     internal static IQueryable<DateTimeOffset>? StudyMoments(IApplicationDbContext db, long studentId, DateTimeOffset windowStart,
-        bool selfStudy, bool ledger)
+        bool selfStudy, bool ledger, bool listeningDictation)
     {
         IQueryable<DateTimeOffset>? studyMoments = null;
         // A call makes a study day once it was finished, on the day it was finished: opening one and hanging up is not studying.
@@ -181,6 +182,14 @@ public sealed class GetStudentAiContextQueryHandler
                 .Where(a => a.StudentId == studentId && a.CreatedAt >= windowStart)
                 .Select(a => a.CreatedAt);
             studyMoments = studyMoments is null ? listening : studyMoments.Concat(listening);
+        }
+        // And a finished listening dictation (its table may not be there yet).
+        if (listeningDictation)
+        {
+            var dictated = db.ListeningDictationAttempts.AsNoTracking()
+                .Where(a => a.StudentId == studentId && a.CreatedAt >= windowStart)
+                .Select(a => a.CreatedAt);
+            studyMoments = studyMoments is null ? dictated : studyMoments.Concat(dictated);
         }
         // So is a finished self-study session (its table may not be there yet), read in the same statement.
         if (selfStudy)

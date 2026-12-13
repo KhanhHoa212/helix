@@ -327,6 +327,27 @@ public class GetStudentAiContextQueryHandlerTests
         Assert.Equal([2, 3], result.WeeklyActiveDays);
     }
 
+    // Class homework handed in is study too (slice 4.3), on the day it was handed in, whatever its kind; a submission withdrawn again is not,
+    // and another student's homework is not this student's.
+    [Fact]
+    public async Task Handle_ClassHomeworkHandedIn_MakesAStudyDay()
+    {
+        var now = new DateTimeOffset(StudyNow);
+        var homework = new List<Submission>
+        {
+            new() { StudentId = 10, Status = SubmissionStatus.Submitted, SubmittedAt = now.AddHours(-1) },
+            new() { StudentId = 10, Status = SubmissionStatus.Returned, SubmittedAt = now.AddDays(-1) },
+            new() { StudentId = 10, Status = SubmissionStatus.NotSubmitted, SubmittedAt = now.AddDays(-2) },
+            new() { StudentId = 99, Status = SubmissionStatus.Submitted, SubmittedAt = now.AddDays(-2) },
+        };
+        var handler = Create([], fixedClock: StudyNow, homework: homework).Handler;
+
+        var result = await handler.Handle(new GetStudentAiContextQuery(), CancellationToken.None);
+
+        Assert.Equal(2, result.StreakDays);
+        Assert.Equal([2, 3], result.WeeklyActiveDays);
+    }
+
     // MockQueryable runs LINQ in memory; rendering the query with the real provider proves PostgreSQL gets one statement for every kind of practice.
     [Fact]
     public void StudyMoments_TranslatesToOneStatementOverEveryKindOfPractice()
@@ -337,7 +358,7 @@ public class GetStudentAiContextQueryHandlerTests
         var sql = GetStudentAiContextQueryHandler.StudyMoments(context, 10, new DateTimeOffset(StudyNow).AddDays(-31), selfStudy: true, ledger: true)!
             .ToQueryString();
 
-        foreach (var table in new[] { "self_study_sessions", "student_learning_evidence", "vocab_test_attempts", "vocab_study_sessions" })
+        foreach (var table in new[] { "self_study_sessions", "student_learning_evidence", "vocab_test_attempts", "vocab_study_sessions", "submissions" })
             Assert.Contains(table, sql);
         Assert.Contains("UNION ALL", sql);
     }
@@ -352,7 +373,8 @@ public class GetStudentAiContextQueryHandlerTests
         List<LearningProfile>? profiles = null,
         List<StudentLearningEvidence>? ledger = null,
         List<VocabTestAttempt>? vocabQuizzes = null,
-        List<VocabStudySession>? vocabCards = null)
+        List<VocabStudySession>? vocabCards = null,
+        List<Submission>? homework = null)
     {
         var contextMock = new Mock<IApplicationDbContext>();
         if (ledger is not null)
@@ -382,7 +404,7 @@ public class GetStudentAiContextQueryHandlerTests
         contextMock.Setup(c => c.SkillAreas).Returns((skillAreas ?? []).BuildMockDbSet().Object);
         contextMock
             .Setup(c => c.Submissions)
-            .Returns(new List<Submission>().BuildMockDbSet().Object);
+            .Returns((homework ?? []).BuildMockDbSet().Object);
         contextMock.Setup(c => c.Grades).Returns((grades ?? []).BuildMockDbSet().Object);
         contextMock.Setup(c => c.LearningProfiles).Returns((profiles ?? []).BuildMockDbSet().Object);
         contextMock

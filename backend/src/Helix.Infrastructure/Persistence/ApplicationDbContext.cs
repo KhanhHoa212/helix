@@ -108,6 +108,7 @@ public partial class ApplicationDbContext : DbContext, IApplicationDbContext
     public DbSet<Grade> Grades => Set<Grade>();
     public DbSet<GradeComment> GradeComments => Set<GradeComment>();
     public DbSet<ExerciseQuestionFeedback> ExerciseQuestionFeedbacks => Set<ExerciseQuestionFeedback>();
+    public DbSet<ExerciseQuestionTopic> ExerciseQuestionTopics => Set<ExerciseQuestionTopic>();
     public DbSet<ExerciseQuestionFeedbackVersion> ExerciseQuestionFeedbackVersions => Set<ExerciseQuestionFeedbackVersion>();
     public DbSet<SubmissionAiFeedback> SubmissionAiFeedbacks => Set<SubmissionAiFeedback>();
 
@@ -381,6 +382,18 @@ public partial class ApplicationDbContext : DbContext, IApplicationDbContext
             WHERE id = {itemId} AND EXISTS (SELECT 1 FROM ok)
             """, cancellationToken);
         return written == 1;
+    }
+
+    private static volatile bool exerciseTopicSchemaConfirmed;
+
+    public async Task<bool> HasExerciseTopicSchemaAsync(CancellationToken cancellationToken = default)
+    {
+        // The table is only ever added, so a positive answer holds until restart; a negative one is never cached.
+        if (exerciseTopicSchemaConfirmed) return true;
+        var present = await Database.SqlQueryRaw<bool>(
+            "SELECT to_regclass('public.exercise_question_topics') IS NOT NULL AS \"Value\"").SingleAsync(cancellationToken);
+        if (present) exerciseTopicSchemaConfirmed = true;
+        return present;
     }
 
     private static volatile bool catalogSchemaConfirmed;

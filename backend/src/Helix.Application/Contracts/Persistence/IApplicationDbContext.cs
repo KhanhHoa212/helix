@@ -44,6 +44,7 @@ public interface IApplicationDbContext
     DbSet<Grade> Grades { get; }
     DbSet<GradeComment> GradeComments { get; }
     DbSet<ExerciseQuestionFeedback> ExerciseQuestionFeedbacks { get; }
+    DbSet<ExerciseQuestionTopic> ExerciseQuestionTopics { get; }
     DbSet<ExerciseQuestionFeedbackVersion> ExerciseQuestionFeedbackVersions { get; }
     DbSet<SubmissionAiFeedback> SubmissionAiFeedbacks { get; }
     DbSet<Notification> Notifications { get; }
@@ -96,6 +97,8 @@ public interface IApplicationDbContext
     Task ExecuteSelfStudyAsync(long studentId, Func<CancellationToken, Task> operation,
         CancellationToken cancellationToken = default);
     Task<bool> HasCatalogAuthoringSchemaAsync(CancellationToken cancellationToken = default);
+    /// <summary>False until the <c>exercise_question_topics</c> table exists, so a server that has not been upgraded yet tags nothing.</summary>
+    Task<bool> HasExerciseTopicSchemaAsync(CancellationToken cancellationToken = default);
     Task ExecuteCatalogAuthoringAsync(Func<CancellationToken, Task> operation,
         CancellationToken cancellationToken = default);
     /// <summary>Refreshes the tracked sets and their questions after the database sealed them (sealed_at, content_hash),

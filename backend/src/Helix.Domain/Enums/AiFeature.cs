@@ -8,6 +8,8 @@ public enum AiFeature
 {
     AcademicAssistant = 0,
     ExerciseExtraction,
+    /// <summary>The learning topic of each question of a published class exercise (learning-profile slice 4.3).</summary>
+    ExerciseTopicTagging,
     QuestionExplanation,
     CatalogGeneration,
     CatalogCompletion,

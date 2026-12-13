@@ -263,6 +263,7 @@ public static class DependencyInjection
             services.AddHostedService<ScheduledAssignmentWorker>();
             services.AddHostedService<AttendanceExportWorker>();
             services.AddHostedService<SubmissionAiFeedbackWorker>();
+            services.AddHostedService<ExerciseTopicTaggingWorker>();
         }
 
         // Pronunciation (GOP) scoring runs off the speaking-turn request path. It is part of AI

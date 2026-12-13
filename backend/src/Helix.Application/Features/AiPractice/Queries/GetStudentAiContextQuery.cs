@@ -153,7 +153,7 @@ public sealed class GetStudentAiContextQueryHandler
     /// <summary>
     /// When the student practised in the window, one instant per activity, as one query (a single round trip): speaking calls (from the moment
     /// they start), finished dictations, finished listening quizzes, finished self-study sessions, mistake reviews and "Fix it" drills (from the
-    /// learning ledger), finished vocabulary quizzes and flashcard sittings with at least a minute of active time. Null when there is nothing
+    /// learning ledger), class homework handed in, finished vocabulary quizzes and flashcard sittings with at least a minute of active time. Null when there is nothing
     /// to read. <paramref name="selfStudy"/> and <paramref name="ledger"/> say whether those tables exist yet.
     /// </summary>
     /// <summary>What is known about each skill, from the skill state kept in the memory row; null when the student has none yet.</summary>
@@ -203,6 +203,14 @@ public sealed class GetStudentAiContextQueryHandler
                 .Where(e => e.StudentId == studentId && e.OccurredAt >= windowStart && ledgerSources.Contains(e.Source))
                 .Select(e => e.OccurredAt);
             studyMoments = studyMoments is null ? practised : studyMoments.Concat(practised);
+        }
+        // So is class homework the student handed in (any kind: a quiz, an essay, a file), on the day it was handed in (slice 4.3).
+        if (db.Submissions is not null)
+        {
+            var homework = db.Submissions.AsNoTracking()
+                .Where(s => s.StudentId == studentId && s.Status != SubmissionStatus.NotSubmitted && s.SubmittedAt >= windowStart)
+                .Select(s => s.SubmittedAt!.Value);
+            studyMoments = studyMoments is null ? homework : studyMoments.Concat(homework);
         }
         // And a vocabulary lesson: a finished quiz, or flashcards studied with at least a minute of active time.
         if (db.VocabTestAttempts is not null)

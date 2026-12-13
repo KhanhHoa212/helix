@@ -8453,7 +8453,8 @@
           "assistantRetention": "Dọn nội dung trò chuyện trợ lý AI",
           "selfStudyAi": "AI soạn câu hỏi tự học",
           "selfStudyBankWarmer": "Làm nóng bộ đệm ngân hàng tự học",
-          "aiUsage": "Ghi nhận mức dùng AI"
+          "aiUsage": "Ghi nhận mức dùng AI",
+          "exerciseTopics": "Gắn chủ điểm cho bài tập lớp"
         },
         "reasons": {
           "stopped": "Đã dừng hẳn, cần khởi động lại máy chủ",
@@ -9172,6 +9173,10 @@
         "ExerciseExtraction": {
           "name": "Trích xuất bài tập",
           "description": "Giảng viên tải đề lên và AI tách thành các câu hỏi."
+        },
+        "ExerciseTopicTagging": {
+          "name": "Gắn chủ điểm bài tập",
+          "description": "AI gắn chủ điểm ngữ pháp, từ vựng hoặc đọc hiểu cho từng câu của bài tập lớp vừa xuất bản."
         },
         "QuestionExplanation": {
           "name": "Giải thích đáp án",

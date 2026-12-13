@@ -17,7 +17,9 @@ internal static partial class NumberedExerciseSource
     private static partial Regex Explanation();
     [GeneratedRegex(@"[^\p{L}\p{N}]+")]
     private static partial Regex Separators();
-    [GeneratedRegex(@"^(?:(?:Level\s+(?:Pre-?A1|[ABC][12]))|(?:\d+\s+questions?\..*)|(?:(?:Explanation|Detail label|Context topic)\s*:.*))$", RegexOptions.IgnoreCase)]
+    // Title lines that hold no question: a level heading, with or without its skill ("Level A1", "Grammar: Level A1"), the
+    // question count and focus, and the note lines under a key.
+    [GeneratedRegex(@"^(?:(?:(?:(?:Grammar|Vocabulary|Reading|Listening|Speaking|Writing|Pronunciation)\s*[:\-–]\s*)?Level\s+(?:Pre-?A1|[ABC][12]))|(?:\d+\s+questions?\..*)|(?:(?:Explanation|Detail label|Context topic)\s*:.*))$", RegexOptions.IgnoreCase)]
     private static partial Regex Metadata();
     internal static string Normalize(string value) => Separators().Replace(value.ToLowerInvariant()
         .Replace("<u>", "").Replace("</u>", "").Replace("<answer-mark>", "").Replace("</answer-mark>", ""), " ").Trim();

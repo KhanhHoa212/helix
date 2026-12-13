@@ -50,6 +50,11 @@ import {
   type ClassMessageInboxClass,
 } from "@/features/class-messages/api/classMessagesApi";
 import { ClassQaPanel } from "@/features/class-messages/components/ClassQaPanel";
+import {
+  chatPreviewText,
+  subscribeChatAlerts,
+  type ClassMessageRealtimePayload,
+} from "@/features/class-messages/realtime/classMessageRealtime";
 import { useTranslation } from "@/shared/i18n";
 import { saveGuideSeen } from "@/shared/i18n/preferences";
 import { cn } from "@/shared/utils/cn";
@@ -282,6 +287,30 @@ export default function GlobalPhinDock() {
   );
   const totalUnread = inboxQuery.data?.totalUnreadCount ?? 0;
 
+  // Incoming chat shows as a bubble above Phin instead of a corner toast.
+  const [chatBubble, setChatBubble] =
+    useState<ClassMessageRealtimePayload | null>(null);
+  useEffect(
+    () =>
+      subscribeChatAlerts((payload) => {
+        setChatBubble(payload);
+        setLeapTick((n) => n + 1);
+      }),
+    [],
+  );
+  useEffect(() => {
+    if (!chatBubble) return;
+    const timer = window.setTimeout(() => setChatBubble(null), 8000);
+    return () => window.clearTimeout(timer);
+  }, [chatBubble]);
+
+  // A new chat message raises the count: Phin leaps to catch the eye, like a chat head bouncing.
+  const [seenUnread, setSeenUnread] = useState(totalUnread);
+  if (totalUnread !== seenUnread) {
+    setSeenUnread(totalUnread);
+    if (totalUnread > seenUnread && !open) setLeapTick((n) => n + 1);
+  }
+
   // Resolve the active class for embedded Messenger chat.
   const activeClassId =
     selectedClassId ??
@@ -431,6 +460,7 @@ export default function GlobalPhinDock() {
   };
 
   const handleToggleDolphin = () => {
+    setChatBubble(null);
     triggerSwimSurge();
     toggleOpen();
   };
@@ -446,6 +476,15 @@ export default function GlobalPhinDock() {
       setSelectedClassId(null);
     }
     setView("chat");
+  };
+
+  const openChatFromBubble = (payload: ClassMessageRealtimePayload) => {
+    setChatBubble(null);
+    setStudentSearch("");
+    setSelectedClassId(payload.message.classId);
+    setSelectedStudentId(role === "Mentor" ? payload.message.studentId : null);
+    setView("chat");
+    setOpen(true);
   };
 
   const openGuideFlow = () => {
@@ -662,11 +701,70 @@ export default function GlobalPhinDock() {
             75%{transform:translateY(1px) rotate(2deg) scale(.99)}
             100%{transform:translateY(0px) rotate(0deg) scale(1)}
           }
+          @media (prefers-reduced-motion:no-preference){
+            .global-phin-dock .phin-bubble-in{animation:phin-bubble-in .28s cubic-bezier(.22,1,.36,1)}
+          }
+          @keyframes phin-bubble-in{
+            0%{opacity:0;transform:translateY(8px) scale(.96)}
+            100%{opacity:1;transform:translateY(0) scale(1)}
+          }
           @keyframes phin-global-ripple{
             0%{opacity:.65;transform:scale(.55)}
             100%{opacity:0;transform:scale(1.45)}
           }
         `}</style>
+
+        {/* Incoming chat bubble (Messenger chat-head style) above Phin */}
+        {!open && chatBubble && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="phin-bubble-in pointer-events-auto relative mb-2 mr-1 w-[18rem] max-w-[calc(100vw-1.5rem)] rounded-2xl border border-line bg-surface shadow-lg"
+          >
+            <button
+              type="button"
+              onClick={() => openChatFromBubble(chatBubble)}
+              aria-label={t("chatBubbleOpen", {
+                name: chatBubble.message.senderName,
+              })}
+              className="flex w-full cursor-pointer items-start gap-2.5 rounded-2xl p-3 pr-8 text-left transition-colors hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600"
+            >
+              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-brand-600 text-xs font-bold text-white">
+                {nameInitials(chatBubble.message.senderName)}
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-sm font-semibold text-ink">
+                  {chatBubble.message.senderName}
+                </span>
+                {chatBubble.className ? (
+                  <span className="block truncate text-[11px] text-ink-subtle">
+                    {chatBubble.className}
+                  </span>
+                ) : null}
+                <span className="mt-0.5 line-clamp-2 text-xs text-ink-muted">
+                  {chatPreviewText(chatBubble.message) ?? (
+                    <span className="inline-flex items-center gap-1">
+                      <Paperclip aria-hidden="true" className="h-3 w-3" />
+                      {t("attachmentPreview")}
+                    </span>
+                  )}
+                </span>
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setChatBubble(null)}
+              aria-label={t("chatBubbleDismiss")}
+              className="absolute right-1.5 top-1.5 grid h-7 w-7 cursor-pointer place-items-center rounded-full text-ink-subtle transition-colors hover:bg-surface-hover hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600"
+            >
+              <X aria-hidden="true" className="h-3.5 w-3.5" />
+            </button>
+            <span
+              aria-hidden="true"
+              className="absolute -bottom-1.5 right-9 h-3 w-3 rotate-45 border-b border-r border-line bg-surface"
+            />
+          </div>
+        )}
 
         {/* Swimming Phin Mascot — stays on TOP so clicking makes Phin glide UP while the panel unfurls DOWN */}
         <div

@@ -11844,6 +11844,8 @@
       "hopeHistory": "Submission history",
       "hopeMonitoring": "Progress monitoring"
     },
-    "attachmentPreview": "Sent an attachment"
+    "attachmentPreview": "Sent an attachment",
+    "chatBubbleOpen": "Open conversation with {{name}}",
+    "chatBubbleDismiss": "Dismiss message alert"
   }
 }

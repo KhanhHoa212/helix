@@ -11844,6 +11844,8 @@
       "hopeHistory": "Lịch sử gửi danh sách",
       "hopeMonitoring": "Giám sát tiến độ"
     },
-    "attachmentPreview": "Đã gửi tệp đính kèm"
+    "attachmentPreview": "Đã gửi tệp đính kèm",
+    "chatBubbleOpen": "Mở cuộc trò chuyện với {{name}}",
+    "chatBubbleDismiss": "Ẩn thông báo tin nhắn"
   }
 }

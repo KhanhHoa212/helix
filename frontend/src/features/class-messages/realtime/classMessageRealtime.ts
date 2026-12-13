@@ -138,3 +138,30 @@ export function refetchClassMessages(queryClient: QueryClient) {
     void queryClient.invalidateQueries({ queryKey: [prefix] });
   }
 }
+
+// Phin's dock shows incoming chat as a bubble above the dolphin (Messenger chat-head style).
+type ChatAlertListener = (payload: ClassMessageRealtimePayload) => void;
+const alertListeners = new Set<ChatAlertListener>();
+
+export function subscribeChatAlerts(listener: ChatAlertListener): () => void {
+  alertListeners.add(listener);
+  return () => {
+    alertListeners.delete(listener);
+  };
+}
+
+/** Hands the alert to the dock; false when no dock is mounted to show it. */
+export function emitChatAlert(payload: ClassMessageRealtimePayload): boolean {
+  if (alertListeners.size === 0) return false;
+  for (const listener of alertListeners) listener(payload);
+  return true;
+}
+
+const PREVIEW_MAX = 120;
+
+/** One-line preview of a message; null when it only has attachments. */
+export function chatPreviewText(message: ClassMessage): string | null {
+  const text = message.content.trim().replace(/\s+/g, " ");
+  if (!text) return null;
+  return text.length > PREVIEW_MAX ? `${text.slice(0, PREVIEW_MAX)}…` : text;
+}

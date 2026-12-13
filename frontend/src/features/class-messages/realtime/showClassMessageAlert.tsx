@@ -1,20 +1,18 @@
 import { toast } from "@/shared/utils/toast";
 import { i18n } from "@/shared/i18n/config";
 import { isSafeInternalRoute } from "@/features/notifications/utils/notificationHelpers";
-import type { ClassMessageRealtimePayload } from "./classMessageRealtime";
-
-const PREVIEW_MAX = 120;
+import {
+  chatPreviewText,
+  emitChatAlert,
+  type ClassMessageRealtimePayload,
+} from "./classMessageRealtime";
 
 // Bundled resources; the shared `translate` helper does not list classQa.
 const tq = (key: "realtimeReply" | "realtimeAttachment") =>
   i18n.getFixedT(null, "classQa")(key);
 
 function previewOf(payload: ClassMessageRealtimePayload): string {
-  const text = payload.message.content.trim().replace(/\s+/g, " ");
-  if (text) {
-    return text.length > PREVIEW_MAX ? `${text.slice(0, PREVIEW_MAX)}…` : text;
-  }
-  return tq("realtimeAttachment");
+  return chatPreviewText(payload.message) ?? tq("realtimeAttachment");
 }
 
 function initialOf(name: string): string {
@@ -22,7 +20,7 @@ function initialOf(name: string): string {
 }
 
 /**
- * Messenger-style chat alert: an in-app popup while the tab is visible, a
+ * Messenger-style chat alert: a bubble above Phin while the tab is visible, a
  * desktop notification while it is hidden. Chat never goes to the bell.
  */
 export function showClassMessageAlert(
@@ -58,6 +56,10 @@ export function showClassMessageAlert(
     }
   }
 
+  // Visible tab: Phin's dock shows a bubble above the dolphin. The toast is only a
+  // fallback for layouts without the dock.
+  if (emitChatAlert(payload)) return;
+
   toast.message(message.senderName, {
     id: `class-msg-${message.classId}-${message.studentId}`,
     icon: (
@@ -79,6 +81,8 @@ export function showClassMessageAlert(
     action: canOpen
       ? { label: tq("realtimeReply"), onClick: open }
       : undefined,
+    // Sonner's icon slot is 16px; widen it for the avatar so it does not overlap the name.
+    classNames: { icon: "!mr-2 !h-8 !w-8 !shrink-0" },
     duration: 6000,
   });
 }

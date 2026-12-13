@@ -9746,7 +9746,9 @@
           "history": "Lịch sử",
           "friends": "Bạn bè"
         }
-      }
+      },
+      "fixMistakesTitle": "Sửa lỗi của bạn",
+      "fixMistakesSubtitle": "Những chủ điểm bạn hay sai, quan trọng nhất ở trên cùng."
     },
     "aiContext": {
       "regionLabel": "Ngữ cảnh AI cá nhân hoá",

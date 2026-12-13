@@ -4,7 +4,6 @@ import { useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { ErrorState } from "@/components/common/AsyncStates";
 import type { PhinMood } from "@/components/common/DolphinMascot";
 import { useAuth } from "@/features/auth/AuthContext";
-import { adaptivePlacementApi } from "@/features/assessments/api/adaptivePlacementApi";
 import { classesApi } from "@/features/classes/api/classesApi";
 import type { ClassRecord } from "@/features/classes/types";
 import { sessionsApi } from "@/features/sessions/api/sessionsApi";
@@ -12,8 +11,8 @@ import { assignmentsApi } from "@/features/assignments/api/assignmentsApi";
 import { aiPracticeApi } from "@/features/student/ai-practice/api/aiPracticeApi";
 import { dictationPracticeApi } from "@/features/student/dictation-practice/api/dictationPracticeApi";
 import { useMinutesLeft } from "@/features/student/placement/useMinutesLeft";
-import { selfStudyApi } from "@/features/student/self-study/api/selfStudyApi";
 import { useStartSelfStudy } from "@/features/student/self-study/hooks/useStartSelfStudy";
+import { useLearningSnapshot } from "@/features/student/learning-snapshot/useLearningSnapshot";
 import {
   mistakeReviewPath,
   opensMistakeReview,
@@ -178,34 +177,13 @@ export default function StudentDashboardPage() {
     ? (dolphin.fedToday ?? (!dolphin.hungry && dolphin.dailyBurnGrams <= 0))
     : false;
 
-  // Lightweight cached queries for real CEFR level + live daily quest completion
-  const aiResource = useQuery({
-    queryKey: ["ai-practice", "context"],
-    queryFn: () => aiPracticeApi.getContextSummary(),
-  });
+  // Where the student stands (level, streak, today's plan, recommendations, placement), in one read shared with the Learning Hub
+  // and the profile, so the three screens never disagree.
+  const snapshotResource = useLearningSnapshot(user?.role === "Student");
   const vocabResource = useQuery({
     queryKey: VOCAB_KEY,
     queryFn: () => vocabApi.overview(),
     staleTime: 60_000,
-    retry: false,
-  });
-  const dailyPlanResource = useQuery({
-    queryKey: ["self-study", "daily-plan"],
-    queryFn: () => selfStudyApi.getDailyPlan(),
-    staleTime: 60_000,
-    retry: false,
-  });
-  const selfStudyOverviewResource = useQuery({
-    queryKey: ["self-study", "overview"],
-    queryFn: () => selfStudyApi.getOverview(),
-    staleTime: 30_000,
-    retry: false,
-  });
-  const placementAvailabilityResource = useQuery({
-    queryKey: ["adaptive-placement", "availability"],
-    queryFn: adaptivePlacementApi.availability,
-    enabled: user?.role === "Student",
-    staleTime: 30_000,
     retry: false,
   });
   const selfStudy = useStartSelfStudy();
@@ -228,13 +206,13 @@ export default function StudentDashboardPage() {
     sessions = [],
     assignments: loadedAssignments = [],
   } = resource.data ?? {};
-  const aiContext = aiResource.data ?? null;
+  const snapshot = snapshotResource.data ?? null;
   const vocabOverview = vocabResource.data ?? null;
-  const dailyPlan = dailyPlanResource.data ?? null;
-  const selfStudyOverview = selfStudyOverviewResource.data?.sessionsReady
-    ? selfStudyOverviewResource.data
+  const dailyPlan = snapshot?.dailyPlan ?? null;
+  const selfStudyOverview = snapshot?.recommendations.sessionsReady
+    ? snapshot.recommendations
     : null;
-  const placementAvailability = placementAvailabilityResource.data ?? null;
+  const placementAvailability = snapshot?.placement ?? null;
   const minutesToResumePlacement = useMinutesLeft(
     placementAvailability?.resumeExpiresAt,
   );
@@ -244,11 +222,10 @@ export default function StudentDashboardPage() {
 
   const currentLevel =
     placementAvailability?.currentLevel ??
-    aiContext?.placementLevel ??
-    aiContext?.placementEvidence?.estimatedCefr ??
+    snapshot?.placementEvidence?.estimatedCefr ??
     null;
-  const speakingLevel = aiContext?.speakingLevel ?? currentLevel;
-  const studyStreak = aiContext?.streakDays ?? 0;
+  const speakingLevel = snapshot?.speakingLevel ?? currentLevel;
+  const studyStreak = snapshot?.streakDays ?? 0;
 
   const assignments = loadedAssignments.map((a) =>
     !a.isPastDue && Date.parse(a.deadline) <= now
@@ -359,7 +336,7 @@ export default function StudentDashboardPage() {
 
     const aiDoneToday = speakingStep
       ? speakingStep.done
-      : Boolean(aiContext?.weeklyActiveDays?.includes(todayWeekdayIdx));
+      : Boolean(snapshot?.weeklyActiveDays?.includes(todayWeekdayIdx));
     const listeningDoneToday =
       Boolean(listeningStep?.done) ||
       Boolean(
@@ -463,7 +440,7 @@ export default function StudentDashboardPage() {
     navigate,
     currentLevel,
     speakingLevel,
-    aiContext,
+    snapshot,
     listeningResults,
     dictationHistory,
     recentPondEntries,

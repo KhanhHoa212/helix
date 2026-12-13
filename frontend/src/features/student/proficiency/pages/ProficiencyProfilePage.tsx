@@ -20,13 +20,11 @@ import {
   shouldRetryDatabaseBusy,
 } from "@/shared/api/apiError";
 import { adaptivePlacementApi } from "@/features/assessments/api/adaptivePlacementApi";
-import { aiPracticeApi } from "@/features/student/ai-practice/api/aiPracticeApi";
-import { selfStudyApi } from "@/features/student/self-study/api/selfStudyApi";
 import { SELF_STUDY_SKILL_THEMES } from "@/features/student/self-study/levelProgressVisual";
 import { SELF_STUDY_SKILL_ICONS } from "@/features/student/self-study/components/PracticeStage";
 import { ProgressRing } from "@/features/student/self-study/components/ProgressRing";
 import { DailyGoalPicker } from "@/features/student/self-study/components/DailyGoalPicker";
-import { useDailyPlan } from "@/features/student/self-study/hooks/useDailyPlan";
+import { useLearningSnapshot } from "@/features/student/learning-snapshot/useLearningSnapshot";
 import { useStartSelfStudy } from "@/features/student/self-study/hooks/useStartSelfStudy";
 import { reviewTopicName } from "@/features/student/self-study/reviewTopic";
 import type {
@@ -63,7 +61,10 @@ export default function ProficiencyProfilePage() {
   const [trustOpen, setTrustOpen] = useState(false);
   const [inspectedSkill, setInspectedSkill] = useState<string>("");
   const student = user?.role === "Student";
-  const { plan } = useDailyPlan();
+  // Where the student stands, in one read shared with the Learning Hub and the overview, so the three screens never disagree.
+  const snapshotQuery = useLearningSnapshot(student);
+  const snapshot = snapshotQuery.data;
+  const plan = snapshot?.dailyPlan.ready ? snapshot.dailyPlan : null;
 
   useEffect(() => {
     if (!goalsOpen) return;
@@ -79,14 +80,6 @@ export default function ProficiencyProfilePage() {
   const reviewSkills = review.view?.content?.skills ?? [];
   const reviewBasis = review.view?.skillBasis ?? [];
 
-  const selfStudyQuery = useQuery({
-    queryKey: ["self-study", "overview"],
-    queryFn: () => selfStudyApi.getOverview(),
-    enabled: student,
-    staleTime: 30000,
-    retry: false,
-  });
-
   // The same one-tap start as the Learning Hub: the practice screen opens at once and waits there for the session, and a
   // new session's notice is shown the same way.
   const {
@@ -95,22 +88,6 @@ export default function ProficiencyProfilePage() {
     startingSkill,
   } = useStartSelfStudy();
 
-  const contextQuery = useQuery({
-    queryKey: ["ai-practice", "context"],
-    queryFn: () => aiPracticeApi.getContextSummary(),
-    enabled: student,
-    staleTime: 30000,
-    retry: shouldRetryDatabaseBusy,
-    retryDelay: DATABASE_BUSY_RETRY_DELAY,
-  });
-  const availabilityQuery = useQuery({
-    queryKey: ["adaptive-placement", "availability"],
-    queryFn: adaptivePlacementApi.availability,
-    enabled: student,
-    staleTime: 30000,
-    retry: shouldRetryDatabaseBusy,
-    retryDelay: DATABASE_BUSY_RETRY_DELAY,
-  });
   const historyQuery = useQuery({
     queryKey: ["placement-history", user?.id, page],
     queryFn: () => adaptivePlacementApi.history(user!.id, undefined, page),
@@ -121,34 +98,29 @@ export default function ProficiencyProfilePage() {
     retryDelay: DATABASE_BUSY_RETRY_DELAY,
   });
 
-  const context = contextQuery.data;
-  const availability = availabilityQuery.data;
-  const evidence = context?.placementEvidence ?? null;
-  const level =
-    availability?.currentLevel ??
-    context?.placementLevel ??
-    evidence?.estimatedCefr ??
-    null;
-  const holding =
-    availability?.levelHolding ?? context?.placementLevelHolding ?? false;
+  const availability = snapshot?.placement;
+  const evidence = snapshot?.placementEvidence ?? null;
+  const skillLevels = snapshot?.skills;
+  const level = availability?.currentLevel ?? evidence?.estimatedCefr ?? null;
+  const holding = availability?.levelHolding ?? false;
   const totalTests = historyQuery.data?.totalCount ?? 0;
   // A first test is started from the Learning Hub; "retake" only makes sense once a test exists.
   const hasTest = Boolean(
     level || availability?.latestResultAttemptId || totalTests > 0,
   );
-  const loading = contextQuery.isLoading || availabilityQuery.isLoading;
+  const loading = snapshotQuery.isLoading;
+  // The placement is what this page is about: without it (the snapshot failed, or came without it) the page says so and offers a retry.
   const failed =
-    (contextQuery.isError && !context) ||
-    (availabilityQuery.isError && !availability);
+    (snapshotQuery.isError && !snapshot) || (!!snapshot && !availability);
 
   // The skills the test covers: the running policy's, else those of the last result, else the placement skills.
   const covered =
     availability?.policy?.skills ??
     evidence?.skills.map((skill) => skill.skillCode) ??
     null;
-  const split = splitSkills(covered, context?.skillLevels);
-  const measuredRows = skillRows(context?.skillLevels, split.measured);
-  const otherRows = skillRows(context?.skillLevels, split.other);
+  const split = splitSkills(covered, skillLevels);
+  const measuredRows = skillRows(skillLevels, split.measured);
+  const otherRows = skillRows(skillLevels, split.other);
   const assessedCount = [...measuredRows, ...otherRows].filter(
     (r) => r.state === "measured" || r.state === "holding",
   ).length;
@@ -166,7 +138,7 @@ export default function ProficiencyProfilePage() {
     setHistoryExpanded(false);
   };
 
-  const overview = selfStudyQuery.data;
+  const overview = snapshot?.recommendations;
   const topRecommendation = overview?.items[0] ?? null;
   const recommendedPractice =
     overview?.items.find(
@@ -268,8 +240,7 @@ export default function ProficiencyProfilePage() {
             variant="outline"
             className="bg-white"
             onClick={() => {
-              void contextQuery.refetch();
-              void availabilityQuery.refetch();
+              void snapshotQuery.refetch();
             }}
           >
             {t("assessments:adaptive.retry")}
@@ -530,7 +501,7 @@ export default function ProficiencyProfilePage() {
                                   )}
                                 </span>
                               </span>
-                              {plan && <DailyGoalPicker compact />}
+                              {plan && <DailyGoalPicker compact plan={plan} />}
                             </div>
 
                             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -608,7 +579,7 @@ export default function ProficiencyProfilePage() {
                     ) &&
                       plan && (
                         <div className="flex items-center justify-end">
-                          <DailyGoalPicker compact />
+                          <DailyGoalPicker compact plan={plan} />
                         </div>
                       )}
 

@@ -4,6 +4,10 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createServer } from "vite";
 import { chromium } from "playwright-core";
+import {
+  LEARNING_SNAPSHOT_PATH,
+  replyLearningSnapshot,
+} from "./learning-snapshot-mock.mjs";
 
 // Self-study against a mocked API: what the page shows, what it sends, and that a right answer is never on the
 // screen before the student checks theirs.
@@ -431,10 +435,12 @@ try {
   await context.addInitScript(() =>
     localStorage.setItem("helix.ui.language.v1", "en"),
   );
-  await context.route("**/*", async (route) => {
+  await context.route("**/*", async function handle(route) {
     const url = new URL(route.request().url());
     if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/hubs/")) {
       requests.push(url.pathname);
+      if (url.pathname === LEARNING_SNAPSHOT_PATH)
+        return replyLearningSnapshot(route, handle, requests);
       if (url.pathname.startsWith("/hubs/")) {
         return reply(route, { message: "Realtime disabled" }, 503);
       }

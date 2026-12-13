@@ -54,7 +54,8 @@ public class LearningEvidenceRecorderTests
     [InlineData(EvidenceSources.Placement, EvidenceFinality.Provisional, 0.5)]
     [InlineData(EvidenceSources.SelfStudy, EvidenceFinality.Provisional, 0.4)]
     [InlineData(EvidenceSources.ListeningQuiz, EvidenceFinality.Provisional, 0.4)]
-    [InlineData(EvidenceSources.MentorGrade, EvidenceFinality.Final, 1.0)]
+    [InlineData(EvidenceSources.Placement, EvidenceFinality.Final, 1.0)]
+    [InlineData(EvidenceSources.ClassExercise, EvidenceFinality.Provisional, 0.6)]
     public async Task AddAsync_UsesTheWeightTheSourceIsGiven(string source, EvidenceFinality finality, double weight)
     {
         var (context, ledger) = Fixture();

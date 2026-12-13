@@ -101,6 +101,11 @@
         "sidebar": "Sidebar"
       }
     },
+    "crash": {
+      "title": "Something went wrong on this page",
+      "body": "Reload the page to continue. What you have already saved is kept.",
+      "reload": "Reload the page"
+    },
     "actions": {
       "cancel": "Cancel",
       "more": "More actions",
@@ -3905,7 +3910,8 @@
       "tabs": {
         "questions": "Questions",
         "coverage": "Coverage & Health",
-        "deliverySettings": "Placement settings"
+        "deliverySettings": "Placement settings",
+        "overview": "Overview"
       },
       "navCount": "{{approved}}/{{total}} approved",
       "backToNavigator": "Bank categories",
@@ -3925,6 +3931,16 @@
         "resolve": "Close reports",
         "resolved": "Reports closed",
         "noNote": "No note"
+      },
+      "overview": {
+        "empty": "No questions yet",
+        "openSkill": "Open {{skill}} questions",
+        "cefrSpread": "Questions per CEFR level",
+        "drafts_one": "{{count}} draft",
+        "drafts_other": "{{count}} drafts",
+        "allApproved": "All approved",
+        "browseAll": "All questions ({{count}})",
+        "reviewDrafts": "Review drafts ({{count}})"
       }
     },
     "authoring": {
@@ -8448,7 +8464,8 @@
           "assistantRetention": "Assistant chat cleanup",
           "selfStudyAi": "Self-study AI question drafting",
           "selfStudyBankWarmer": "Self-study bank cache warmer",
-          "aiUsage": "AI usage recording"
+          "aiUsage": "AI usage recording",
+          "exerciseTopics": "Class exercise topic tagging"
         },
         "reasons": {
           "stopped": "Stopped for good; restart the server",
@@ -9168,6 +9185,10 @@
           "name": "Exercise extraction",
           "description": "Mentors upload a worksheet and the AI splits it into questions."
         },
+        "ExerciseTopicTagging": {
+          "name": "Exercise topic tagging",
+          "description": "The AI labels each question of a newly published class exercise with the grammar, vocabulary or reading topic it practises."
+        },
         "QuestionExplanation": {
           "name": "Answer explanations",
           "description": "The AI drafts an explanation for a question while a Mentor writes exercise feedback."
@@ -9305,9 +9326,20 @@
       "stepDone": "Done",
       "lockedHint": "Locked",
       "unlockPrompt": "Finish \"{{step}}\" first to unlock!",
-      "vocabTitle": "Vocabulary",
+      "vocabTitle": "Word Quest",
       "vocabLessonHint": "Lesson {{lesson}} · +coins",
       "vocabDefaultHint": "5 min · +coins",
+      "openHubDeep": "Deep practice",
+      "openHubLink": "Learning Hub",
+      "placementNeededTitle": "Take your placement check",
+      "placementNeededBody": "Find your real level so your daily path matches you.",
+      "placementResumeTitle": "Continue your placement check",
+      "placementResumeBody": "About {{count}} min left to finish.",
+      "placementCtaStart": "Start check",
+      "placementCtaResume": "Continue",
+      "tasksDueTitle": "Class tasks to submit",
+      "studyStreakKeep": "Practise one step a day to keep your flame glowing.",
+      "studyStreakStart": "Finish one step today to start your study streak.",
       "skillFallback": "{{level}} practice",
       "skillDefault": "Self-study",
       "skillGrammar": "{{level}} grammar",
@@ -9322,8 +9354,7 @@
       "listeningTitle": "Listening",
       "listeningHint": "{{level}} video",
       "pondTitle": "Feed dolphin",
-      "pondStreakHint": "{{count}}-day streak",
-      "pondDefaultHint": "Keep streak",
+      "pondDefaultHint": "Daily care",
       "myClassesTitle": "Your classes",
       "nextClassSlot": "Lesson {{number}} · {{day}}, {{time}}",
       "visitPond": "Visit pond",
@@ -9632,7 +9663,101 @@
       "contextErrorTitle": "We couldn't load your progress",
       "contextErrorBody": "The practice options below still work. Try again to see your suggested next step, your streak and your notes.",
       "levelUnavailable": "Level unavailable",
-      "placementUnavailable": "We couldn't check the status of your placement test."
+      "placementUnavailable": "We couldn't check the status of your placement test.",
+      "greetingLead": "Hi",
+      "greetingTail": ", ready to practise?",
+      "greetingSubGoal": "One short step a day with Phin to reach {{level}}.",
+      "greetingSubDefault": "One short step a day with Phin across skills.",
+      "streakUnit_one": "day",
+      "streakUnit_other": "days",
+      "studyStreakTitle": "Study streak",
+      "weeklyShort": "{{active}}/{{target}} days",
+      "streakPopoverHint": "Finish any single step today to keep your flame glowing.",
+      "profileLinkShort": "Proficiency profile",
+      "quickStudyHeading": "Quick {{count}}-question drill (starts right away)",
+      "skillProgressHeading": "Skill level-up progress",
+      "deepFocusLabel": "Today's focus",
+      "comboShort": "Grammar + Vocab",
+      "measuredToPractice": "Measured {{measured}} → {{practice}}",
+      "startSkillCount": "Start {{count}} Qs",
+      "continueSkill": "Continue",
+      "coachFixNow": "Practise this",
+      "coachFixSpeaking": "Practise aloud",
+      "priorityBadge": "Priority",
+      "notesSectionLabel": "Notes from your AI coach and mentor",
+      "voyage": {
+        "settingsButton": "Daily pace and drill settings",
+        "settingsTitle": "Daily learning settings",
+        "pacePill": "~{{minutes}} min/day",
+        "paceHeading": "Daily study pace",
+        "paceDesc": {
+          "5": "Light day · 1 focused self-study step",
+          "10": "Balanced · Self-study + AI Speaking",
+          "15": "Complete · Self-study, Speaking & Listening"
+        },
+        "sizeHeading": "Self-study drill length",
+        "sizeDefaultHint": "Default 5 Qs",
+        "goalNode": "Daily goal",
+        "goalRemainingTitle_one": "Finish {{count}} more step to reach today's goal",
+        "goalRemainingTitle_other": "Finish {{count}} more steps to reach today's goal",
+        "goalRemainingBody": "Every step counts toward your daily streak and next level.",
+        "backToActiveStep": "Back to active step",
+        "stepPill": "Step {{index}} · {{kind}}",
+        "kindSelfStudy": "Self-study",
+        "kindReview": "Review",
+        "kindSpeaking": "AI Speaking",
+        "kindListening": "Listening Video",
+        "swappedSelfStudyReason": "Swapped in for variety — a quick {{skill}} set at your current level.",
+        "ctaSelfStudy": "Start {{count}} Qs now",
+        "speakingStepTitle": "Chat with {{character}} · {{topic}}",
+        "speakingStepReason": "Switch gears with a short real-life voice chat and instant feedback.",
+        "ctaSpeaking": "Call {{character}} now",
+        "listeningStepTitle": "Video: {{title}}",
+        "listeningStepReason": "Watch a short clip and answer guided listening checks as you go.",
+        "listeningStepReasonWithLevel": "Short {{level}} video clip with interactive listening questions.",
+        "ctaListening": "Watch & listen",
+        "swapLesson": "Swap lesson",
+        "practiceAgain": "Practise again"
+      },
+      "media": {
+        "speakingBadgeLevel": "AI Speaking · {{level}}",
+        "speakingCardTitle": "Chat with {{character}} · {{topic}}",
+        "allScenarios": "All topics →",
+        "freeChat": "Free chat",
+        "swapScenario": "Another topic",
+        "callCharacter": "Call {{character}}",
+        "listeningBadgeLevel": "Listening · {{level}}",
+        "videoLibraryLevel": "{{level}} video library →",
+        "videoLibrary": "Video library →",
+        "swapVideo": "Another video",
+        "watchAndAnswer": "Watch & answer",
+        "topics": {
+          "daily life": "Daily life",
+          "nature": "Nature",
+          "family": "Family",
+          "home": "Home",
+          "food": "Food",
+          "feelings": "Feelings",
+          "work": "Work",
+          "travel": "Travel",
+          "society": "Society",
+          "learning": "Learning",
+          "health": "Health",
+          "environment": "Environment",
+          "technology": "Technology",
+          "money": "Money",
+          "science": "Science",
+          "sport": "Sport",
+          "psychology": "Psychology",
+          "communication": "Communication",
+          "life": "Life",
+          "philosophy": "Philosophy",
+          "history": "History",
+          "friends": "Friends"
+        }
+      },
+      "fixMistakesTitle": "Fix your mistakes",
+      "fixMistakesSubtitle": "Topics you keep getting wrong, the most important first."
     },
     "aiContext": {
       "regionLabel": "Personalized AI Context",
@@ -10225,9 +10350,9 @@
     "boardTotal_other": "{{count}} dolphins in the pond",
     "earn": {
       "intro": "No daily coin limit for AI practice or the TOEIC vocabulary game. Tap a card to start earning. Class attendance, lateness, submissions and grades do not earn coins.",
-      "checkin": "Daily login streak",
+      "checkin": "Daily study streak",
       "checkinBody": "Collected automatically on your first web visit each Vietnam day. A 7-day streak pays {{first}} to {{last}} coins, and day 7 opens a chest with an A-rank skin ({{fallback}} coins once you own them all). Missing a day starts the week again.",
-      "checkinBodyShort": "Visit every day for coins, and open a Day 7 A-rank skin chest!",
+      "checkinBodyShort": "Study every day for coins, and open a Day 7 A-rank skin chest!",
       "practice": "Practise with AI",
       "practiceBody": "{{base}} coins for a completed session with at least {{minimum}} distinct exchanges, plus {{perTurn}} per valid turn. Each message needs at least 3 words and saved AI feedback. Idle time earns nothing; each session pays once.",
       "practiceBodyShort": "Chat in English with AI to earn bonus coins.",
@@ -10253,9 +10378,9 @@
       "arcadeBodyShort": "Spelling Bee, Meaning Rain & Meteor Quiz — fun & fast coins!",
       "arcadeCta": "Play 3 Core Games",
       "arcadeCtaShort": "Play",
-      "streakTitle": "Login streak week",
+      "streakTitle": "Study streak week",
       "streakNow": "{{count}}-day streak · today is day {{day}}",
-      "streakStart": "Log in tomorrow to start your streak",
+      "streakStart": "Study today to start your streak",
       "streakDayShort": "Day {{day}}",
       "chestBadge": "Skin A",
       "streakToday": "Today",
@@ -10268,7 +10393,7 @@
     "streakDay_one": "Day {{count}} in a row",
     "streakDay_other": "Day {{count}} in a row",
     "sources": {
-      "checkin": "Daily web login",
+      "checkin": "Study streak",
       "attendance": "Class attendance",
       "submission": "Assignment submitted",
       "score": "Grade returned",
@@ -10442,8 +10567,8 @@
       "locked": "Collect every item to earn the bonus",
       "milestonesTitle": "Milestones",
       "reachStage": "Reach {{stage}}",
-      "streak_one": "{{count}}-day check-in streak",
-      "streak_other": "{{count}}-day check-in streak",
+      "streak_one": "{{count}}-day study streak",
+      "streak_other": "{{count}}-day study streak",
       "claimedShort": "Collected",
       "readyShort": "Ready",
       "lockedShort": "Not yet"
@@ -11168,40 +11293,21 @@
     "hasNote": "Phin has a note"
   },
   "selfStudy": {
-    "title": "Self-study",
     "companion": {
-      "home": "Pick a skill and we will practise together!",
-      "homeNotReady": "Self-study sets are not open yet. See you soon!",
       "streak": "{{count}}d",
       "streakLabel": "Study streak: {{count}} days",
-      "snapshotTitle": "Self-study progress",
-      "sessionsDone": "Completed sets",
-      "recentAccuracy": "Recent accuracy",
       "scored": "Scored questions",
-      "levelsTitle": "Practice levels",
-      "notEnough": "Not open",
       "scoredHint": "Counts from {{min}} questions",
       "reviewOnlyHint": "Every new question at {{level}} is done for now, so this short set is review and does not count. New questions will be added for your next sets."
     },
     "tips": {
       "Grammar": "Read the whole sentence first: the subject and the time words often show which form is right.",
       "Vocabulary": "Guess the meaning from the sentence around the word before you look at the choices.",
-      "Reading": "For each answer, find the sentence in the passage that supports it.",
-      "home": "A short practice set on most days helps you remember more than one long one."
-    },
-    "subtitle": "Short grammar, vocabulary and reading practice from the school's question bank. Your answers shape your skill profile and what is suggested next.",
-    "card": {
-      "tag": "Question bank",
-      "title": "Self-study",
-      "description": "Practise grammar, vocabulary and reading, and review your mistakes."
+      "Reading": "For each answer, find the sentence in the passage that supports it."
     },
     "hub": {
-      "description": "Pick a skill and the first question opens right away.",
-      "suggested": "Suggested",
-      "continue": "Continue set",
-      "more": "History and more",
+      "more": "History",
       "mistakes": "Review {{count}} mistakes",
-      "measuredShort": "Assessed {{level}}",
       "minutesShort": "~{{count}} min",
       "progressCollecting": "{{answered}}/{{window}} Qs · {{level}}",
       "progressNeedCorrect": "{{correct}}/{{needed}} right · to {{next}}",
@@ -11237,29 +11343,24 @@
     },
     "starting": {
       "title": "Getting your {{skill}} set ready",
-      "hint": "Choosing questions at your level.",
-      "failedTitle": "The set did not start",
-      "retry": "Try again"
+      "hint": "Choosing questions at your level."
     },
     "backToHub": "Back to Learning Hub",
-    "backToSelfStudy": "Back to self-study",
     "backToSpeaking": "Back to speaking",
     "skills": {
       "Grammar": "Grammar",
       "Vocabulary": "Vocabulary",
-      "Reading": "Reading"
+      "Reading": "Reading",
+      "Speaking": "AI Speaking",
+      "Listening": "Listening Video"
     },
     "skillHints": {
       "Grammar": "Sentence patterns and verb forms.",
       "Vocabulary": "Word meanings and how words are used.",
       "Reading": "One passage with its questions."
     },
-    "today": "Suggested today",
     "suggestTitle": "Practise {{skill}}",
     "suggestTitleDetail": "Practise {{skill}}: {{label}}",
-    "minutes": "About {{count}} minutes",
-    "start": "Start",
-    "continue": "Continue",
     "reasons": {
       "PlacementInProgress": "You have a placement test that is not finished.",
       "PlacementNeeded": "Take the placement test so that practice starts at your level.",
@@ -11270,34 +11371,28 @@
       "PlacementRecheck": "The last test did not measure every skill. You can take it again.",
       "PlacementStale": "Your level was measured a while ago. Take the test again to update it.",
       "FirstSteps": "A short first practice set to get started.",
-      "KeepSharp": "A short practice set keeps your {{skill}} fresh."
+      "KeepSharp": "A short practice set keeps your {{skill}} fresh.",
+      "RecurringMistake": "You keep tripping on {{topic}}, so a short review comes first."
+    },
+    "reviewCounts": {
+      "speaking_one": "Said wrong {{count}} time in your calls this month",
+      "speaking_other": "Said wrong {{count}} times in your calls this month",
+      "quiz": "{{wrong}} of your last {{answered}} answers on it were wrong"
     },
     "placement": {
       "title": "Take the placement test",
       "inProgressTitle": "Finish your placement test",
-      "ceilingTitle": "Retake placement to unlock higher levels",
-      "action": "Go to the test",
-      "link": "Go to the placement test"
+      "ceilingTitle": "Retake placement to unlock higher levels"
     },
-    "chooseTitle": "Choose a skill",
-    "level": "Level {{level}}",
     "practisingLevel": "Practising {{level}}",
-    "assessedAndPractising": "Assessed {{measured}} · Practising {{practice}}",
     "notEnough": "Not enough questions yet.",
-    "open": "In progress",
-    "mistakesTitle_one": "{{count}} speaking mistake to review",
-    "mistakesTitle_other": "{{count}} speaking mistakes to review",
-    "mistakesBody": "AI writes a short quiz from the mistakes noted while you practised speaking.",
     "reviewMistakes": "Review mistakes",
     "historyTitle": "Past practice",
     "historyEmpty": "Practice sets you finish show up here.",
     "historyScore": "{{correct}}/{{answered}} correct",
-    "historyShowAll": "Show all ({{count}} sets)",
     "historyShowFewer": "Show fewer",
     "notReadyTitle": "Self-study is not available yet",
     "notReadyBody": "The server cannot save practice sets yet. Please come back later.",
-    "nothingTitle": "Nothing to suggest yet",
-    "nothingBody": "There are not enough questions for a practice set yet.",
     "player": {
       "progress": "Question {{current}} of {{total}}",
       "focus": "Focus: {{label}}",
@@ -11330,7 +11425,6 @@
       "report": "Report this question",
       "reported": "You reported this question.",
       "resultScore": "You got {{correct}} of {{answered}} right",
-      "resultCounted": "Saved. A practice set counts toward your skill profile when you answer at least 3 questions you had not seen before.",
       "resultSkipped_one": "{{count}} question was left unanswered.",
       "resultSkipped_other": "{{count}} questions were left unanswered.",
       "closedTitle": "This practice set was closed",
@@ -11364,7 +11458,8 @@
       "score": "{{correct}}/{{total}} correct",
       "mastered": "Mistakes you have now mastered",
       "lookAgain": "Look at the questions again",
-      "mistakeTag": "Your mistake: {{rule}}"
+      "mistakeTag": "Your mistake: {{rule}}",
+      "topicFirst": "Mistakes about {{topic}} come first."
     },
     "errors": {
       "unavailable": "Self-study is not available yet.",
@@ -11384,20 +11479,9 @@
     },
     "size": {
       "label": "Questions per set",
-      "shortLabel": "Questions:",
-      "hint": "Applies to Grammar and Vocabulary · Reading is always 1 passage.",
-      "option": "{{count}} questions",
-      "optionLabel": "{{count}} questions",
-      "readingMeta": "1 passage"
-    },
-    "combo": {
-      "title": "Grammar + Vocabulary combo",
-      "description": "2 sets back-to-back · {{count}} questions each.",
-      "action": "Start combo"
+      "optionLabel": "{{count}} questions"
     },
     "result": {
-      "summaryTitle": "Set summary",
-      "mistakesLabel": "Missed",
       "counted": "This set counts toward your practice level and your skill profile.",
       "countedLevelOnly": "This set counts toward your practice level. AI questions not yet reviewed stay out of your skill profile.",
       "notCounted": "This set does not count yet: it needs at least {{min}} new questions at your level and had {{scored}}.",
@@ -11417,6 +11501,9 @@
       "retakeForHigher": "Retake placement test",
       "retakeWaiting": "You have practised past your current level. You can retake the placement test from {{date}}.",
       "labelsTitle": "By knowledge point",
+      "labelsToReviewTitle": "To review from this set",
+      "labelsAllGoodMore": "+{{count}} topics all correct",
+      "moreOptionsLabel": "More:",
       "questionsTitle": "Questions in this set",
       "filterAll": "All ({{count}})",
       "filterIncorrect": "Missed ({{count}})",

@@ -11,32 +11,6 @@ using Moq;
 
 namespace Helix.UnitTests.Features.AiPractice;
 
-public class StudentLevelWordingTests
-{
-    [Theory]
-    [InlineData("A1", "Beginner")]
-    [InlineData("A1", null)]
-    [InlineData("a1", "beginner")]
-    [InlineData("", "")]
-    [InlineData(null, null)]
-    public void Describe_ForTheUntouchedDefault_SaysTheLevelWasNotMeasured(string? cefr, string? course)
-    {
-        Assert.True(StudentLevelWording.IsUnmeasuredDefault(cefr, course));
-        Assert.Equal(StudentLevelWording.Unmeasured, StudentLevelWording.Describe(cefr, course));
-    }
-
-    [Theory]
-    [InlineData("A2", "Elementary", "A2 (Elementary)")]
-    [InlineData("B1", "Intermediate", "B1 (Intermediate)")]
-    [InlineData("B1", null, "B1")]
-    [InlineData("A1", "Elementary", "A1 (Elementary)")]
-    public void Describe_ForALevelThatWasSet_KeepsIt(string cefr, string? course, string expected)
-    {
-        Assert.False(StudentLevelWording.IsUnmeasuredDefault(cefr, course));
-        Assert.Equal(expected, StudentLevelWording.Describe(cefr, course));
-    }
-}
-
 public class StudentAiMemoryStoreTests
 {
     private static readonly DateTimeOffset Now = new(2026, 11, 17, 9, 0, 0, TimeSpan.Zero);

@@ -239,32 +239,10 @@ public sealed class SendAiPracticeTurnCommandHandler
             session.ObjectivesJson = AiCallPlan.SerializeObjectives(objectives);
         var callState = AiCallPlan.BuildState(session, objectives, userTurnsAfter);
 
-        // Track newly detected weakness in student memory. (The mentor's feedback is no longer copied here: the
-        // context reads it from the current grade each time.)
-        StudentAiMemory? trackedMemory = null;
-        void TrackWeakness(StudentAiMemory row)
-        {
-            var learningPayload = AiPracticeJson.Memory(row.LearningMemoryJson);
-            learningPayload.ActiveWeaknesses = learningPayload.ActiveWeaknesses
-                .Prepend(evaluation.DetectedWeaknessToTrack!.Trim())
-                .Distinct(StringComparer.OrdinalIgnoreCase)
-                .Take(MistakeMastery.MaxActiveWeaknesses)
-                .ToList();
-            row.LearningMemoryJson = JsonSerializer.Serialize(learningPayload);
-            row.UpdatedAt = now;
-        }
-
-        if (!isNoSpeech && !string.IsNullOrWhiteSpace(evaluation.DetectedWeaknessToTrack))
-        {
-            trackedMemory = await StudentAiMemoryStore.GetOrCreateAsync(_context, studentId, now, cancellationToken);
-            TrackWeakness(trackedMemory);
-        }
-
+        // A turn no longer writes the student's memory: the call report records the mistakes, one per topic, when the call ends
+        // (learning-profile plan, slice 2.3), and the context reads the mentor's feedback from the current grade each time.
         var saveWatch = Stopwatch.StartNew();
-        if (trackedMemory is not null)
-            await StudentAiMemoryStore.SaveAsync(_context, trackedMemory, TrackWeakness, cancellationToken);
-        else
-            await _context.SaveChangesAsync(cancellationToken);
+        await _context.SaveChangesAsync(cancellationToken);
         var saveMs = saveWatch.ElapsedMilliseconds;
 
         // 6. Chấm phát âm GOP chạy nền; kết quả được ghi vào FeedbackJson của lượt này.

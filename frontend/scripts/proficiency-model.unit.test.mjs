@@ -100,7 +100,7 @@ test("confidence is low, medium or high at the backend's own lines", () => {
 test("skills the test covers are listed first, the rest wait as not measured", () => {
   assert.deepEqual(splitSkills(["Grammar", "Vocabulary", "Reading"], null), {
     measured: ["Grammar", "Vocabulary", "Reading"],
-    other: ["Listening", "Speaking", "Writing", "Pronunciation"],
+    other: ["Listening", "Speaking", "Pronunciation"],
   });
   // Nothing says what the test covers: the four placement skills are assumed.
   assert.deepEqual(splitSkills(null, null).measured, [
@@ -109,9 +109,9 @@ test("skills the test covers are listed first, the rest wait as not measured", (
     "Reading",
     "Listening",
   ]);
+  // Writing is not listed: nothing records Writing evidence yet.
   assert.deepEqual(splitSkills([], undefined).other, [
     "Speaking",
-    "Writing",
     "Pronunciation",
   ]);
 });

@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using FluentValidation;
 using Helix.Application.Common.Exceptions;
@@ -6,16 +8,18 @@ using Helix.Application.Contracts.Services;
 using Helix.Application.Features.AiPractice.Common;
 using Helix.Application.Features.AiPractice.DTOs;
 using Helix.Application.Features.AiPractice.Queries.GetListeningQuiz;
+using Helix.Application.Features.LearningCompanion;
 using Helix.Domain.Entities;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 
 namespace Helix.Application.Features.AiPractice.Commands.ListeningQuizResults;
 
 /// <summary>
 /// Saves a finished listening quiz. Quizzes are not stored, so the browser sends back the protected answer key it got
 /// with the quiz (<c>QuizToken</c>); the server opens it and grades the choices itself, so the stored score does not
-/// depend on what the browser claims.
+/// depend on what the browser claims. The first-try score also goes to the learning ledger as Listening evidence, in the same save.
 /// </summary>
 public sealed record SubmitListeningQuizAttemptCommand(
     string VideoId,
@@ -71,17 +75,20 @@ public sealed class SubmitListeningQuizAttemptCommandHandler
     private readonly ICurrentUserService _currentUser;
     private readonly IDateTimeService _clock;
     private readonly IListeningAnswerKeyProtector _keys;
+    private readonly ILogger<SubmitListeningQuizAttemptCommandHandler>? _logger;
 
     public SubmitListeningQuizAttemptCommandHandler(
         IApplicationDbContext context,
         ICurrentUserService currentUser,
         IDateTimeService clock,
-        IListeningAnswerKeyProtector keys)
+        IListeningAnswerKeyProtector keys,
+        ILogger<SubmitListeningQuizAttemptCommandHandler>? logger = null)
     {
         _context = context;
         _currentUser = currentUser;
         _clock = clock;
         _keys = keys;
+        _logger = logger;
     }
 
     public async Task<ListeningQuizAttemptResultDto> Handle(
@@ -118,13 +125,17 @@ public sealed class SubmitListeningQuizAttemptCommandHandler
         {
             attempt.QuizId = null;
             attempt.Id = await _context.InsertListeningQuizAttemptWithoutQuizIdAsync(attempt, cancellationToken);
+            await RecordEvidenceAsync(studentId, request.QuizToken!, key, attempt, token => _context.SaveChangesAsync(token),
+                cancellationToken);
             return await ResultAsync(attempt, cancellationToken);
         }
 
         _context.ListeningQuizAttempts.Add(attempt);
         try
         {
-            await _context.SaveChangesAsync(cancellationToken);
+            // The attempt and its ledger row are saved together.
+            await RecordEvidenceAsync(studentId, request.QuizToken!, key, attempt, token => _context.SaveChangesAsync(token),
+                cancellationToken);
         }
         catch (DbUpdateException) when (key.QuizId is not null)
         {
@@ -136,6 +147,11 @@ public sealed class SubmitListeningQuizAttemptCommandHandler
 
         return await ResultAsync(attempt, cancellationToken);
     }
+
+    private Task RecordEvidenceAsync(long studentId, string quizToken, ListeningAnswerKey key, ListeningQuizAttempt attempt,
+        Func<CancellationToken, Task> save, CancellationToken cancellationToken) =>
+        LearningActivity.RecordAsync(_context, studentId, Evidence(studentId, quizToken, key, attempt), save, attempt.CreatedAt,
+            cancellationToken, _logger);
 
     private async Task<ListeningQuizAttempt?> SavedAttemptAsync(
         long studentId, string? quizId, CancellationToken cancellationToken) =>
@@ -164,6 +180,38 @@ public sealed class SubmitListeningQuizAttemptCommandHandler
             best.FirstTryCorrect,
             others.Count + 1,
             best.TotalQuestions);
+    }
+
+    /// <summary>
+    /// The quiz's ledger row: Listening, right at the first try over questions (a second try was helped by the first). Its token names
+    /// it, as in the rows written before quizzes had an id: the same quiz sent again adds no second row, while a new quiz on the same
+    /// video (new questions) is new evidence.
+    /// </summary>
+    internal static IReadOnlyCollection<LearningEvidenceDraft> Evidence(long studentId, string quizToken, ListeningAnswerKey key,
+        ListeningQuizAttempt attempt)
+    {
+        if (attempt.TotalQuestions < 1) return [];
+        var quiz = "listening-quiz:" + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(quizToken)))[..32];
+        return
+        [
+            LearningActivity.Practice(
+                studentId,
+                EvidenceSources.ListeningQuiz,
+                quiz,
+                CompanionSkills.Listening,
+                answered: attempt.TotalQuestions,
+                correct: attempt.FirstTryCorrect,
+                attempt.CreatedAt,
+                quiz,
+                new
+                {
+                    videoId = attempt.VideoId,
+                    level = key.CefrLevel,
+                    total = attempt.TotalQuestions,
+                    firstTryCorrect = attempt.FirstTryCorrect,
+                    finalCorrect = attempt.FinalCorrect,
+                }),
+        ];
     }
 }
 

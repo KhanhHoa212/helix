@@ -52,7 +52,9 @@ public sealed record CatalogSkillDto(int SkillAreaId, string SkillCode, string S
     string ItemFormat);
 public sealed record CatalogLookupDto(IReadOnlyList<CatalogSkillDto> Skills);
 
-public sealed record CatalogDetailLabelCountDto(string Label, int Count);
+/// <param name="TopicCode">The label's learning topic (<see cref="LearningCompanion.LearningTopics"/>). A code ending in ".other" means the
+/// topic table does not know the label yet; null for a skill without topics.</param>
+public sealed record CatalogDetailLabelCountDto(string Label, int Count, string? TopicCode = null);
 public sealed class CatalogQuestionDto
 {
     public long Id { get; init; }

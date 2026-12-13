@@ -24,7 +24,7 @@ public class LearningStateRebuilderTests
         foreach (var student in studentsWithEvidence)
             ledger.Add(new StudentLearningEvidence
             {
-                Id = ledger.Count + 1, StudentId = student, Source = EvidenceSources.MentorGrade, SourceRef = "r", Skill = CompanionSkills.Grammar,
+                Id = ledger.Count + 1, StudentId = student, Source = EvidenceSources.Placement, SourceRef = "r", Skill = CompanionSkills.Grammar,
                 Finality = "Final", ScoreRatio = 0.8m, Weight = 1.0m, CefrBand = "B1", OccurredAt = Now.AddDays(-1), IdempotencyKey = "k" + ledger.Count,
             });
         var memories = new List<StudentAiMemory>();

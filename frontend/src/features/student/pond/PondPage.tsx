@@ -906,7 +906,10 @@ function PondHome({
             <CollectionPanel state={state} dolphin={dolphin} />
           )}
           {tab === "earn" && (
-            <EarnPanel streak={pond.state?.dolphin?.checkInStreak ?? 0} />
+            <EarnPanel
+              streak={pond.state?.dolphin?.checkInStreak ?? 0}
+              studiedToday={pond.state?.dolphin?.checkedInToday ?? false}
+            />
           )}
         </div>
       </section>

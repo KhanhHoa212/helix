@@ -1269,11 +1269,22 @@ export const LeaderboardPanel = memo(function LeaderboardPanel({
 
 /* ------------------------------------------------------------ earning */
 
-/** Clean 7-day login streak tracker (semantic 4-theme tokens, kid-readable). */
-function StreakWeek({ streak }: { streak: number }) {
+/**
+ * Clean 7-day study streak tracker (semantic 4-theme tokens, kid-readable). Before the student studies today, the streak still counts up
+ * to yesterday, so today is the day after it in the week.
+ */
+function StreakWeek({
+  streak,
+  studiedToday,
+}: {
+  streak: number;
+  studiedToday: boolean;
+}) {
   const { t } = useTranslation("pond");
   const week = POND_RULES.checkInWeek;
-  const today = streak > 0 ? ((streak - 1) % week.length) + 1 : 0;
+  const reached = studiedToday ? streak : streak + 1;
+  const today = ((Math.max(1, reached) - 1) % week.length) + 1;
+  const doneThisWeek = studiedToday ? today : today - 1;
   return (
     <section
       aria-label={t("earn.streakTitle")}
@@ -1297,7 +1308,7 @@ function StreakWeek({ streak }: { streak: number }) {
         </div>
         <span className="inline-flex items-center gap-1 rounded-full border border-line bg-surface px-2.5 py-0.5 text-xs font-extrabold tabular-nums text-ink">
           <StreakFlame size={15} active={streak > 0} />
-          {today}/{week.length}
+          {doneThisWeek}/{week.length}
         </span>
       </div>
 
@@ -1357,7 +1368,13 @@ function StreakWeek({ streak }: { streak: number }) {
 }
 
 /** Kid-friendly action quests for earning coins — short 1-line text, zero economics lectures. */
-export function EarnPanel({ streak = 0 }: { streak?: number }) {
+export function EarnPanel({
+  streak = 0,
+  studiedToday = false,
+}: {
+  streak?: number;
+  studiedToday?: boolean;
+}) {
   const { t } = useTranslation("pond");
   const [tipsOpen, setTipsOpen] = useState(false);
   const r = POND_RULES;
@@ -1423,7 +1440,7 @@ export function EarnPanel({ streak = 0 }: { streak?: number }) {
 
   return (
     <div className="space-y-3">
-      <StreakWeek streak={streak} />
+      <StreakWeek streak={streak} studiedToday={studiedToday} />
 
       <ul className="m-0 grid list-none grid-cols-1 gap-3 p-0 md:grid-cols-2">
         {quests.map(({ icon: Icon, tone, title, coins, body, to, cta }) => {

@@ -41,7 +41,8 @@ public sealed class AiFeatureCatalog(
             AiFeature.QuestionExplanation or AiFeature.SubmissionFeedback => Gemini(feature, feedbackKey,
                 Clean([Or(g.FeedbackModel, g.Model)])),
             AiFeature.CatalogGeneration => Gemini(feature, mainKey, Clean([g.Model, .. Split(g.FallbackModels)])),
-            AiFeature.CatalogCompletion or AiFeature.CatalogReview or AiFeature.PlacementFeedback or AiFeature.ListeningQuiz =>
+            AiFeature.CatalogCompletion or AiFeature.CatalogReview or AiFeature.PlacementFeedback or AiFeature.ListeningQuiz
+                or AiFeature.ExerciseTopicTagging =>
                 Gemini(feature, mainKey, Clean([g.Model])),
             AiFeature.ProficiencySummary => Gemini(feature, mainKey, Clean([g.ProficiencyModel, g.ProficiencyFallbackModel])),
             AiFeature.PracticeConversation => Gemini(feature, mainKey, Clean([g.FastModel, g.TurnFallbackModel])),

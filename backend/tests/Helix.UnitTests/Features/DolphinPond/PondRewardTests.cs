@@ -36,27 +36,47 @@ public class PondRewardTests
         Assert.Equal(0, PondCatalog.PracticeCoins(turns));
     }
 
+    // The daily reward is for studying, not for opening the web: a visit without study records nothing, and it takes no pond lock.
     [Fact]
-    public async Task CheckIn_BeforeAdoption_SavesLoginCoinsAndNeverPaysTwice()
+    public async Task CheckIn_WithoutStudyToday_RecordsNothingAndTakesNoLock()
     {
         var f = new Fixture();
+        f.Adopt();
+
+        var result = await f.CheckIn();
+
+        Assert.Equal((0, 0, false, 0), (result.NewLoginCoins, result.CreditedCoins, result.StudiedToday, result.Streak));
+        Assert.Empty(f.Days);
+        f.Db.Verify(d => d.ExecuteDolphinPondAsync(It.IsAny<long>(), It.IsAny<Func<CancellationToken, Task>>(),
+            It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task CheckIn_BeforeAdoption_SavesStudyDayCoinsAndNeverPaysTwice()
+    {
+        var f = new Fixture();
+        f.Study();
         var first = await f.CheckIn();
         var repeat = await f.CheckIn();
         Assert.Equal(15, first.NewLoginCoins);
         Assert.Equal(15, first.PendingCoins);
         Assert.Null(first.CoinBalance);
+        Assert.Equal((1, 1, true), (first.Streak, first.StreakDay, first.StudiedToday));
         Assert.Equal(0, repeat.NewLoginCoins);
         Assert.Equal(15, repeat.PendingCoins);
+        Assert.True(repeat.StudiedToday);
         Assert.Single(f.Days);
         Assert.Empty(f.Entries);
     }
 
     [Fact]
-    public async Task CheckIn_SeveralWebVisitsBeforeAdoption_PaysAccumulatedDaysOnceToOwner()
+    public async Task CheckIn_SeveralStudyDaysBeforeAdoption_PaysAccumulatedDaysOnceToOwner()
     {
         var f = new Fixture();
+        f.Study();
         await f.CheckIn();
         f.Now = f.Now.AddDays(1);
+        f.Study();
         await f.CheckIn();
         f.Days.Add(new() { StudentId = 8, Date = new(2026, 11, 15), Streak = 1, Coins = 999 });
         f.Adopt();
@@ -74,30 +94,59 @@ public class PondRewardTests
     {
         var f = new Fixture { Now = new(2026, 11, 15, 16, 59, 59, DateTimeKind.Utc) };
         f.Adopt();
+        f.Study();
         await f.CheckIn();
         f.Now = f.Now.AddSeconds(1);
+        f.Study();
         var next = await f.CheckIn();
         Assert.Equal(20, next.NewLoginCoins);
         Assert.Equal(new DateOnly(2026, 11, 16), f.Dolphins.Single().LastCheckInDate);
         f.Now = f.Now.AddDays(2);
+        f.Study();
         Assert.Equal(15, (await f.CheckIn()).NewLoginCoins);
     }
 
+    // A study day the page did not see (it was closed before its next check) is still paid later, with the streak that day reached; today,
+    // not studied yet, does not break the streak.
     [Fact]
-    public async Task CheckIn_ExistingLegacyReward_DoesNotDuplicateAndKeepsStreak()
+    public async Task CheckIn_AStudyDayThePageMissed_IsRecordedLaterWithItsStreak()
     {
         var f = new Fixture();
         f.Adopt();
-        f.Dolphins[0].LastCheckInDate = new(2026, 11, 15);
-        f.Dolphins[0].CheckInStreak = 7;
-        Assert.Equal(0, (await f.CheckIn()).NewLoginCoins);
+        f.Study();
+        await f.CheckIn();
         f.Now = f.Now.AddDays(1);
-        Assert.Equal(15, (await f.CheckIn()).NewLoginCoins);
-        Assert.Equal(8, f.Dolphins[0].CheckInStreak);
+        f.Study(); // the 16th: studied, never checked
+        f.Now = f.Now.AddDays(1);
+
+        var missed = await f.CheckIn();
+
+        Assert.Equal((20, false, 2, 2), (missed.NewLoginCoins, missed.StudiedToday, missed.Streak, missed.StreakDay));
+        Assert.Equal(new DateOnly(2026, 11, 16), f.Days.Max(d => d.Date));
+        f.Study();
+        Assert.Equal(25, (await f.CheckIn()).NewLoginCoins);
     }
 
+    // Back-filling stops at a week, and never reaches before a day already recorded (a day of the old one-row-per-visit rule included).
     [Fact]
-    public async Task Claim_CompletedAiSessionsOnly_PaysEveryEligibleSessionOnceWithoutReadingSchoolwork()
+    public async Task CheckIn_BackFill_StaysWithinAWeekAndAfterTheLatestRecordedDay()
+    {
+        var f = new Fixture();
+        f.Adopt();
+        f.Study(daysAgo: 9);
+        f.Study(daysAgo: 4);
+        f.Days.Add(new() { StudentId = 7, Date = new(2026, 11, 12), Streak = 3, Coins = 25, Paid = true });
+        f.Study(daysAgo: 1);
+
+        var result = await f.CheckIn();
+
+        Assert.Equal(15, result.NewLoginCoins);
+        Assert.Equal([new DateOnly(2026, 11, 12), new DateOnly(2026, 11, 14)], f.Days.Select(d => d.Date).Order());
+    }
+
+    // Homework handed in makes a study day like any practice (its hand-in time is read), but grades and attendance are never read.
+    [Fact]
+    public async Task Claim_CompletedAiSessionsOnly_PaysEveryEligibleSessionOnceWithoutReadingGradesOrAttendance()
     {
         var f = new Fixture();
         f.Adopt();
@@ -112,7 +161,6 @@ public class PondRewardTests
         Assert.Equal(8, f.Entries.Count(e => e.SourceType == "practice"));
         Assert.Equal(0, (await f.Claim()).TotalAdded);
         f.Db.VerifyGet(d => d.AttendanceRecords, Times.Never);
-        f.Db.VerifyGet(d => d.Submissions, Times.Never);
         f.Db.VerifyGet(d => d.Grades, Times.Never);
     }
 
@@ -134,6 +182,7 @@ public class PondRewardTests
         PondLoginResult last = null!;
         for (var day = 0; day < 7; day++)
         {
+            f.Study();
             last = await f.CheckIn();
             f.Now = f.Now.AddDays(1);
         }
@@ -221,6 +270,9 @@ public class PondRewardTests
                 .Returns((long _, Func<CancellationToken, Task> op, CancellationToken ct) => op(ct));
             Db.Setup(d => d.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
         }
+        private long _nextSession = 1000;
+        /// <summary>A finished AI practice call <paramref name="daysAgo"/> days before now: a study day.</summary>
+        public void Study(int daysAgo = 0) => Practice.Add(Session(++_nextSession, Now.AddDays(-daysAgo)));
         public void Adopt() => Dolphins.Add(new() { Id = 1, StudentId = 7, Name = "Phin", Species = "orca",
             WeightGrams = 5000, GrowthLevel = 1, WeightUpdatedOn = new(2026, 11, 15), CreatedAt = new(Now.AddHours(-2), TimeSpan.Zero) });
         public Task<PondLoginResult> CheckIn() => new CheckInPondCommandHandler(Db.Object, User.Object, Clock.Object).Handle(new(), default);

@@ -10,6 +10,9 @@ public enum RecommendationKind
 
     /// <summary>An easy first session for a student with no history yet.</summary>
     Warmup,
+
+    /// <summary>Work on one topic that keeps going wrong (<see cref="Recommendation.Topic"/> says which, and where it opens).</summary>
+    Review,
 }
 
 /// <summary>Why a recommendation was made. The screens translate these codes; the planner never writes prose.</summary>
@@ -25,11 +28,38 @@ public enum RecommendationReason
     PlacementStale,
     FirstSteps,
     KeepSharp,
+
+    /// <summary>A topic the student keeps getting wrong, in speaking or in questions (plan 3.7, slice 3.1).</summary>
+    RecurringMistake,
 }
 
+/// <summary>Where a <see cref="RecommendationKind.Review"/> opens.</summary>
+public static class ReviewTargets
+{
+    /// <summary>The written review of the student's own speaking mistakes, the topic's first.</summary>
+    public const string MistakeReview = "mistake-review";
+
+    /// <summary>A self-study session of the topic's skill that puts the topic's questions first.</summary>
+    public const string SelfStudy = "self-study";
+}
+
+/// <summary>The topic a review is about, with the numbers a screen can quote ("you said it wrong 3 times lately").</summary>
+/// <param name="SpeakingTimes">Times its open speaking mistakes were made in the last <see cref="WeakTopicReader.RecentSpeakingDays"/> days.</param>
+/// <param name="Answered">Questions on it the student answered (self-study, the latest placement test, mistake reviews).</param>
+/// <param name="Wrong">How many of them were wrong.</param>
+/// <param name="LastAt">The latest time it was said or answered.</param>
+/// <param name="Opens">One of <see cref="ReviewTargets"/>.</param>
+public sealed record RecommendationTopic(
+    string Code, string NameEn, string NameVi, int SpeakingTimes, int Answered, int Wrong, DateTimeOffset? LastAt, string Opens);
+
 /// <param name="Skill">The companion skill to work on. Null for a placement, which measures several.</param>
-/// <param name="DetailTag">A specific point inside the skill (a grammar rule) when the evidence names one that is weak.</param>
-public sealed record Recommendation(RecommendationKind Kind, RecommendationReason Reason, string? Skill, string? DetailTag, int Minutes);
+/// <param name="DetailTag">A specific point inside the skill (a grammar rule) when the evidence names one that is weak; for a review, the
+/// topic's code.</param>
+public sealed record Recommendation(RecommendationKind Kind, RecommendationReason Reason, string? Skill, string? DetailTag, int Minutes)
+{
+    /// <summary>Set for a <see cref="RecommendationKind.Review"/> only.</summary>
+    public RecommendationTopic? Topic { get; init; }
+}
 
 /// <summary>A point inside a skill (a grammar rule, a sound) the student answered, with how well.</summary>
 public sealed record WeakDetail(string Skill, string Tag, decimal Ratio, int Answers);
@@ -59,6 +89,9 @@ public sealed record RecommendationInput(
 
     /// <summary>When the placement retake wait ends, or null when nothing is holding a new placement back.</summary>
     public DateTimeOffset? RetakeAvailableAt { get; init; }
+
+    /// <summary>How the student does on each topic (<see cref="WeakTopicReader"/>), for the review rule.</summary>
+    public IReadOnlyList<WeakTopic> WeakTopics { get; init; } = [];
 }
 
 /// <summary>What <see cref="RecommendationInputReader.ReadSnapshotAsync"/> read and decided, so a caller does not read any of it again.</summary>
@@ -100,6 +133,9 @@ public sealed record RecommendationPolicy
 
     public int PracticeMinutes { get; init; } = 10;
     public int WarmupMinutes { get; init; } = 5;
+
+    /// <summary>A mistake review is five questions; a topic's self-study set is short too.</summary>
+    public int ReviewMinutes { get; init; } = 5;
 
     /// <summary>A guess: the first real test took about seven minutes, the time limit is thirty.</summary>
     public int PlacementMinutes { get; init; } = 20;

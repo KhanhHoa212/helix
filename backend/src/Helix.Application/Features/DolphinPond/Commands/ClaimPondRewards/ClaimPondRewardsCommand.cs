@@ -8,9 +8,9 @@ using Microsoft.EntityFrameworkCore;
 namespace Helix.Application.Features.DolphinPond.Commands.ClaimPondRewards;
 
 /// <summary>
-/// Pays web-login rewards and completed AI practice since adoption. There is no
+/// Pays study-day rewards and completed AI practice since adoption. There is no
 /// daily practice cap: more study means more coins. Each activity is paid once, as are
-/// the bonuses for full item sets, growing up and check-in streaks.
+/// the bonuses for full item sets, growing up and study streaks.
 /// </summary>
 public sealed record ClaimPondRewardsCommand : IRequest<PondClaimResultDto>;
 
@@ -40,7 +40,7 @@ public sealed class ClaimPondRewardsCommandHandler : IRequestHandler<ClaimPondRe
             var since = dolphin.CreatedAt;
             var rewards = new List<PondReward>();
 
-            await PondLoginRewards.RecordAsync(_context, studentId, today, token);
+            await PondLoginRewards.RecordAsync(_context, studentId, new DateTimeOffset(_clock.UtcNow, TimeSpan.Zero), token);
             await PondLoginRewards.PayAsync(_context, dolphin, added, token);
             await Helix.Application.Features.Vocabulary.VocabRewards.PayAsync(_context, dolphin, added, token);
             await ArcadeRewards.PayAsync(_context, dolphin, added, token);

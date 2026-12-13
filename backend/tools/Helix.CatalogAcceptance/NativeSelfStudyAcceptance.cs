@@ -2,10 +2,12 @@ using System.Data.Common;
 using System.Text.Json;
 using Helix.Application.Common.Exceptions;
 using Helix.Application.Contracts.Services;
+using Helix.Application.Features.AdaptivePlacement;
 using Helix.Application.Features.AiPractice.Queries.GetStudentAiContext;
 using Helix.Application.Features.LearningCompanion;
 using Helix.Application.Features.LearningCompanion.DailyPlan;
 using Helix.Application.Features.LearningCompanion.Recommendations;
+using Helix.Application.Features.LearningCompanion.Snapshot;
 using Helix.Application.Features.SelfStudy;
 using Helix.Application.Features.SelfStudy.Commands;
 using Helix.Application.Features.SelfStudy.Queries;
@@ -31,8 +33,13 @@ internal static class NativeSelfStudyAcceptance
 
     private sealed class Counter
     {
-        public int Statements { get; set; }
-        public int Transactions { get; set; }
+        // Fields counted with Interlocked: the learning snapshot runs statements on several connections at once.
+        private int _statements;
+        private int _transactions;
+        public int Statements { get => _statements; set => _statements = value; }
+        public int Transactions { get => _transactions; set => _transactions = value; }
+        public void CountStatement() => Interlocked.Increment(ref _statements);
+        public void CountTransaction() => Interlocked.Increment(ref _transactions);
         /// <summary>Wait before every statement, BEGIN and COMMIT: the round trip to the remote database, which a local one does not have.</summary>
         public int DelayMs { get; set; }
         public Task Wait() => DelayMs > 0 ? Task.Delay(DelayMs) : Task.CompletedTask;
@@ -45,7 +52,7 @@ internal static class NativeSelfStudyAcceptance
     private sealed class TransactionCounter(Counter counter) : DbTransactionInterceptor
     {
         public override async ValueTask<InterceptionResult<DbTransaction>> TransactionStartingAsync(DbConnection c, TransactionStartingEventData e, InterceptionResult<DbTransaction> r, CancellationToken ct = default)
-        { counter.Transactions++; await counter.Wait(); return r; }
+        { counter.CountTransaction(); await counter.Wait(); return r; }
         public override async ValueTask<InterceptionResult> TransactionCommittingAsync(DbTransaction t, TransactionEventData e, InterceptionResult r, CancellationToken ct = default)
         { await counter.Wait(); return r; }
     }
@@ -53,9 +60,15 @@ internal static class NativeSelfStudyAcceptance
     private sealed class StatementCounter(Counter counter) : DbCommandInterceptor
     {
         public override async ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand c, CommandEventData e, InterceptionResult<DbDataReader> r, CancellationToken ct = default)
-        { counter.Statements++; counter.Log?.Add(c.CommandText); await counter.Wait(); return r; }
+        { counter.CountStatement(); counter.Log?.Add(c.CommandText); await counter.Wait(); return r; }
         public override async ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(DbCommand c, CommandEventData e, InterceptionResult<int> r, CancellationToken ct = default)
-        { counter.Statements++; counter.Log?.Add(c.CommandText); await counter.Wait(); return r; }
+        { counter.CountStatement(); counter.Log?.Add(c.CommandText); await counter.Wait(); return r; }
+        // How long the database took to answer, next to the statement it belongs to (the simulated trip is not in it).
+        public override ValueTask<DbDataReader> ReaderExecutedAsync(DbCommand c, CommandExecutedEventData e, DbDataReader result, CancellationToken ct = default)
+        {
+            if (counter.Log is { Count: > 0 } log) log[^1] = $"[{e.Duration.TotalMilliseconds:F0} ms] " + log[^1];
+            return ValueTask.FromResult(result);
+        }
     }
 
     private static string Short(string sql)
@@ -264,13 +277,57 @@ internal static class NativeSelfStudyAcceptance
             }
             var firstPlan = await Plan("plan, first read", (db, user) => new DailyPlanHandler(db, user, new Clock()).Handle(new GetDailyPlanQuery(), default));
             var laterPlan = await Plan("plan, later read", (db, user) => new DailyPlanHandler(db, user, new Clock()).Handle(new GetDailyPlanQuery(), default));
-            var goalPlan = await Plan("plan, goal change", (db, user) => new DailyPlanHandler(db, user, new Clock()).Handle(new SetDailyGoalCommand(15), default));
-            Require(firstPlan.Plan is { Ready: true } && firstPlan.Plan.Steps.Count == 2, "The first read of the day must make a two-step plan.");
+            var goalPlan = await Plan("plan, goal change", (db, user) => new DailyPlanHandler(db, user, new Clock()).Handle(new SetDailyGoalCommand(10), default));
+            Require(firstPlan.Plan is { Ready: true, GoalMinutes: 15 } && firstPlan.Plan.Steps.Count == 3, "The first read of the day must make a three-step 15-minute plan.");
             Require(laterPlan.Plan.Steps.Select(x => x.Skill).SequenceEqual(firstPlan.Plan.Steps.Select(x => x.Skill)), "A later read changed the day's plan.");
-            Require(goalPlan.Plan is { GoalMinutes: 15 } && goalPlan.Plan.Steps.Count == 3, "A goal of 15 minutes must give three steps.");
+            Require(goalPlan.Plan is { GoalMinutes: 10 } && goalPlan.Plan.Steps.Count == 2, "A goal of 10 minutes must give two steps.");
             Require(Convert.ToInt64(await Scalar(cn, $"SELECT count(*) FROM daily_study_plans WHERE student_id={studentId}")) == 1, "A day must have one stored plan.");
             Require(laterPlan.Statements <= 3, $"Reading a plan already made costs {laterPlan.Statements} statements; the budget is 3.");
             Require(laterPlan.Trips <= 3, $"Reading a plan already made costs {laterPlan.Trips} round trips; the budget is 3.");
+
+            // The learning snapshot (plan, slice 4.1) against the four reads it replaces on the overview, the Hub and the profile.
+            async Task<(int Statements, int Trips, T Value)> Measure<T>(string name, Func<ApplicationDbContext, ICurrentUserService, Task<T>> request,
+                bool log = false)
+            {
+                counter.Statements = 0;
+                counter.Transactions = 0;
+                counter.Log = log ? [] : null;
+                var value = await Timed(name, () => Ask(studentId, request));
+                if (log) foreach (var sql in counter.Log!) Console.WriteLine($"  {name}: " + Short(sql));
+                counter.Log = null;
+                return (counter.Statements, counter.RoundTrips, value);
+            }
+            // As the API runs them: the bank (skill areas, set counts) and the placement setup kept in this process for a minute.
+            var bankCache = new SelfStudyBankCache();
+            var setupCache = new PlacementLiveSetupCache();
+            // As the API runs it: the planner, today's plan and the placement with the study days at once, each on its own context.
+            var contexts = new LearningSnapshotContexts(() => { var own = Open(); return (own, own); });
+            GetLearningSnapshotQueryHandler Snapshot(ApplicationDbContext db, ICurrentUserService user) =>
+                new(db, user, new Clock(), bankCache, setupCache: setupCache, contexts: contexts);
+            await Ask(studentId, (db, user) => Snapshot(db, user).Handle(new(), default));
+            var oldRecommendations = await Measure("old: recommendations", (db, user) => new GetStudentRecommendationsQueryHandler(db, user, new Clock(), bankCache).Handle(new(), default));
+            var oldContext = await Measure("old: AI context", (db, user) => new GetStudentAiContextQueryHandler(db, user, new Clock()).Handle(new(), default));
+            var oldPlacement = await Measure("old: placement availability", (db, user) => new GetAdaptivePlacementAvailabilityHandler(db, user, null, null, setupCache).Handle(new(), default));
+            var oldTrips = oldRecommendations.Trips + laterPlan.Trips + oldContext.Trips + oldPlacement.Trips;
+            // The browser sends those four at once: their wall-clock time is that of the slowest.
+            await Timed("old: the four at once", async () =>
+            {
+                await Task.WhenAll(
+                    Ask(studentId, (db, user) => new GetStudentRecommendationsQueryHandler(db, user, new Clock(), bankCache).Handle(new(), default)),
+                    Ask(studentId, (db, user) => new DailyPlanHandler(db, user, new Clock()).Handle(new GetDailyPlanQuery(), default)),
+                    Ask(studentId, (db, user) => new GetStudentAiContextQueryHandler(db, user, new Clock()).Handle(new(), default)),
+                    Ask(studentId, (db, user) => new GetAdaptivePlacementAvailabilityHandler(db, user, null, null, setupCache).Handle(new(), default)));
+                return 0;
+            });
+            var laterSnapshot = await Measure("snapshot, plan made", (db, user) => Snapshot(db, user).Handle(new(), default));
+            await Scalar(cn, $"DELETE FROM daily_study_plans WHERE student_id={studentId}");
+            var firstSnapshot = await Measure("snapshot, first of the day", (db, user) => Snapshot(db, user).Handle(new(), default));
+            Require(Convert.ToInt64(await Scalar(cn, $"SELECT count(*) FROM daily_study_plans WHERE student_id={studentId}")) == 1, "The snapshot must save today's plan once.");
+            Require(laterSnapshot.Value.DailyPlan.Ready && firstSnapshot.Value.DailyPlan.Steps.Count == 3, "The snapshot must carry today's plan.");
+            Require(laterSnapshot.Value.StreakDays == 1 && laterSnapshot.Value.Skills.Count == 7, "The snapshot must carry the streak and the seven skills.");
+            Require(laterSnapshot.Trips <= 8, $"The learning snapshot costs {laterSnapshot.Trips} round trips; the budget is 8.");
+            Require(firstSnapshot.Trips <= 9, $"The first learning snapshot of a day costs {firstSnapshot.Trips} round trips; the budget is 9.");
+            Console.WriteLine($"MEASURE: learning snapshot round trips (bank and placement setup cached): plan made {laterSnapshot.Trips} ({laterSnapshot.Statements} statements), first of the day {firstSnapshot.Trips} ({firstSnapshot.Statements}); the four reads it replaces {oldTrips} (recommendations {oldRecommendations.Trips}, plan {laterPlan.Trips}, AI context {oldContext.Trips}, placement {oldPlacement.Trips})");
             Require(recommendations.SessionsReady && recommendations.Skills.Single(s => s.Skill == "Grammar").OpenSessionId == second.Id
                     && recommendations.Skills.Single(s => s.Skill == "Reading").OpenSessionId == race[0].Id, "The open sessions were not offered to continue.");
             await using (var db = Open())

@@ -256,6 +256,10 @@ export function ListeningQuizWorkspace({
       void queryClient.invalidateQueries({
         queryKey: ["ai-practice", "context"],
       });
+      // Listening done today also ticks Listening in today's plan.
+      void queryClient.invalidateQueries({
+        queryKey: ["self-study", "daily-plan"],
+      });
       // The video's screen shows the best score, from the results read again here.
       void queryClient.invalidateQueries({
         queryKey: ["ai-practice", "listening-quiz-results"],

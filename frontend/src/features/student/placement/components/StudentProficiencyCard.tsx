@@ -32,7 +32,6 @@ import {
 import { useTranslation } from "@/shared/i18n";
 import { cn } from "@/shared/utils/cn";
 import type { StudentAiContextSummary } from "@/features/student/ai-practice/types";
-import { statedLevel } from "@/features/student/ai-practice/utils/studentLevel";
 import { shouldExplainSkippedResult } from "../placementAttemptLabels";
 import { AttemptStatusChip } from "./AttemptStatusChip";
 import { useMinutesLeft } from "../useMinutesLeft";
@@ -170,8 +169,7 @@ export function StudentProficiencyCard({
   const evidence = context.placementEvidence ?? null;
   const latestResultId =
     availability?.latestResultAttemptId ?? evidence?.attemptId;
-  // Only a measured level is shown. effectiveCefrLevel is the level the AI works at; it starts as an untouched
-  // default ("A1" / "Beginner") that nobody measured, so it is never shown as the student's level.
+  // Only a measured level is shown.
   // The level across all tests, not just the newest: a lower newest result is held until a second one confirms it.
   const newestLevel = evidence?.estimatedCefr ?? null;
   const holding =
@@ -179,9 +177,6 @@ export function StudentProficiencyCard({
   const measuredLevel =
     availability?.currentLevel ?? context.placementLevel ?? newestLevel;
   const levelIsNewest = !measuredLevel || measuredLevel === newestLevel;
-  const courseLevel = statedLevel(context)
-    ? context.effectiveCourseLevel
-    : null;
   const hasAttempt = Boolean(measuredLevel || latestResultId);
   // A level is only called provisional while some skill the test measured has no level from Final evidence.
   const levelConfirmed = isLevelConfirmed(
@@ -302,13 +297,6 @@ export function StudentProficiencyCard({
                       })}
                     </p>
                   )}
-                  {courseLevel && (
-                    <p className="text-[11px] text-brand-800 font-medium">
-                      {t("assessments:adaptive.courseLevelLine", {
-                        level: courseLevel,
-                      })}
-                    </p>
-                  )}
                 </div>
               </div>
             );
@@ -325,13 +313,6 @@ export function StudentProficiencyCard({
                 </span>
               )}
             </div>
-            {courseLevel && (
-              <p className="text-xs text-brand-800 font-medium">
-                {t("assessments:adaptive.courseLevelLine", {
-                  level: courseLevel,
-                })}
-              </p>
-            )}
           </div>
         )}
       </div>

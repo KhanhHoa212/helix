@@ -20,12 +20,35 @@ export interface ListeningLesson {
   sentences: ListeningSentence[];
 }
 
-/** One comprehension question the AI wrote, already checked by the server. */
+/**
+ * What a question asks the student to do:
+ * - `multiple_choice`: choose what the speaker means (4 options);
+ * - `word_choice`: choose the word heard in the gap, among words that sound alike (4 options);
+ * - `gap_fill`: type the one or two words missing from the sentence;
+ * - `dictation`: type the whole short sentence;
+ * - `order`: put three statements in the order the speaker says them;
+ * - `true_false`: only in a quiz started before it was dropped (two options, one try).
+ */
+export type ListeningQuestionKind =
+  | "multiple_choice"
+  | "word_choice"
+  | "gap_fill"
+  | "dictation"
+  | "order"
+  | "true_false";
+
+/**
+ * One listening question the AI wrote, already checked by the server. The answer comes with it on purpose, so the
+ * page can say right or wrong at once; the saved score is graded by the server from the quiz token, never from this.
+ */
 export interface ListeningQuizQuestion {
   id: string;
-  kind: "multiple_choice" | "true_false";
+  kind: ListeningQuestionKind;
+  /** For the kinds about exact words the server writes a fixed instruction ("Type the sentence you heard."). */
   question: string;
+  /** The choices (multiple_choice, word_choice) or the statements to put in order (order); empty when typing. */
   options: string[];
+  /** The right option of a choice; -1 for the other kinds. */
   correctIndex: number;
   /** Why the answer is right, in Vietnamese. */
   explanation: string;
@@ -35,6 +58,12 @@ export interface ListeningQuizQuestion {
   endSeconds: number;
   /** How many sentences the evidence has (quizzes written before this existed are written again). */
   evidenceSentenceCount?: number;
+  /** word_choice and gap_fill: the evidence sentence with "_____" where the words go. */
+  gapText?: string | null;
+  /** gap_fill: the missing words as the transcript writes them; dictation: the whole sentence. */
+  answers?: string[] | null;
+  /** order: the positions in `options` of the statements, in the order they are said. */
+  correctOrder?: number[] | null;
 }
 
 /** A video of the listening library (the lobby). Its transcript is saved with the app. */
@@ -63,19 +92,28 @@ export interface ListeningQuiz {
   questions: ListeningQuizQuestion[];
 }
 
-/** What the student chose for one question: a first try and, if it was wrong, a second. */
-export interface ListeningQuizAnswer {
-  questionId: string;
-  firstChoice: number;
-  secondChoice?: number | null;
+/** One try at a question, as the server takes it: an option, an order of the options, or typed words. */
+export interface ListeningResponseInput {
+  choice?: number | null;
+  order?: number[] | null;
+  texts?: string[] | null;
 }
 
-/** A finished quiz as the server graded and saved it. */
+/** What the student answered for one question: a first try and, if it was wrong, a second. */
+export interface ListeningQuizAnswer {
+  questionId: string;
+  first: ListeningResponseInput;
+  second?: ListeningResponseInput | null;
+}
+
+/** A finished quiz as the server graded and saved it (a quiz sent twice is saved once). */
 export interface ListeningQuizAttemptResult {
   totalQuestions: number;
   firstTryCorrect: number;
   finalCorrect: number;
+  /** The best attempt at this video, picked by share: `bestFirstTryCorrect` of `bestTotalQuestions`, from that one attempt. */
   bestFirstTryCorrect: number;
+  bestTotalQuestions: number;
   attempts: number;
 }
 
@@ -84,6 +122,7 @@ export interface ListeningQuizResultItem {
   videoId: string;
   /** 0 for a video the student opened but has not finished (no score yet). */
   attempts: number;
+  /** The best attempt (by share): its first-try count and its own number of questions. */
   bestFirstTryCorrect: number;
   totalQuestions: number;
   /** Null until the first finished attempt. */
@@ -93,4 +132,96 @@ export interface ListeningQuizResultItem {
   /** From the listening library; empty for a video no longer in it. */
   title: string;
   channelTitle: string;
+  /** Finished dictations of the video (0: none yet). */
+  dictationAttempts: number;
+  /** The best dictation (by share of words): its right words and its own number of words. */
+  bestDictationCorrectWords: number;
+  bestDictationTotalWords: number;
+}
+
+/** One sentence of a dictation and the clip of the video it is said in (a little wider, so no sound is cut). */
+export interface ListeningDictationItem {
+  id: string;
+  /** The transcript sentence id. Shown after the student typed it; the saved grade comes from the server. */
+  text: string;
+  startSeconds: number;
+  endSeconds: number;
+  wordCount: number;
+}
+
+/** The whole script of a video, to hear and type one sentence at a time. */
+export interface ListeningDictation {
+  videoId: string;
+  title: string;
+  channelTitle: string;
+  cefrLevel: string;
+  items: ListeningDictationItem[];
+  /** Sent back with the typing, so one dictation is saved at most once. */
+  dictationId: string;
+}
+
+export interface ListeningDictationAnswer {
+  id: string;
+  text: string;
+  replays: number;
+  hintUsed: boolean;
+}
+
+/**
+ * What a word of the sentence came out as: right, or the kind of mistake. `extra` (a typed word that matches nothing)
+ * only appears in the summary.
+ */
+export type ListeningDictationStatus =
+  | "correct"
+  | "ending"
+  | "function_word"
+  | "number"
+  | "spelling"
+  | "missed"
+  | "wrong_word"
+  | "extra";
+
+/** One word of the sentence as compared (lower case, contractions written out, numbers in figures). */
+export interface ListeningDictationWord {
+  word: string;
+  /** What was typed in its place; null when nothing was. */
+  typed: string | null;
+  status: ListeningDictationStatus;
+}
+
+export interface ListeningDictationSentenceResult {
+  id: string;
+  text: string;
+  typed: string;
+  /** At most one mistake in six words. */
+  correct: boolean;
+  correctWords: number;
+  totalWords: number;
+  words: ListeningDictationWord[];
+  /** Typed words that match nothing in the sentence. */
+  extra: string[];
+  replays: number;
+  hintUsed: boolean;
+}
+
+export interface ListeningDictationMistakeCount {
+  category: ListeningDictationStatus;
+  count: number;
+  /** "walks → walk", "the → —" (left out), "+ really" (extra). */
+  examples: string[];
+}
+
+/** A dictation as the server graded and saved it (one sent twice is saved once). */
+export interface ListeningDictationResult {
+  totalSentences: number;
+  correctSentences: number;
+  totalWords: number;
+  correctWords: number;
+  sentences: ListeningDictationSentenceResult[];
+  /** Most first. */
+  mistakes: ListeningDictationMistakeCount[];
+  /** The best dictation of this video, by share of words: both numbers from that one attempt. */
+  bestCorrectWords: number;
+  bestTotalWords: number;
+  attempts: number;
 }

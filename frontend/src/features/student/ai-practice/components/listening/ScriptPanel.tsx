@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { EyeOff, FileText } from "lucide-react";
+import { Eye, EyeOff } from "lucide-react";
 import { cn } from "@/shared/utils/cn";
 import {
   activeRowKey,
@@ -12,27 +12,29 @@ import {
 } from "./listeningScript";
 import { useClipClock, type YoutubeClip } from "./YoutubeClipPlayer";
 
-const LABEL =
-  "text-[12px] font-bold uppercase tracking-[0.08em] text-ink-muted";
-
 /** After the student scrolls the script by hand, it stops following the video for this long. */
 const MANUAL_SCROLL_PAUSE_MS = 3500;
 
 const MODES: {
   mode: ScriptMode;
+  /** On screen: the heading beside it already says "Script". */
   label: string;
+  /** Said to screen readers, where the button is read on its own. */
+  name: string;
   hint: string;
-  icon: typeof FileText;
+  icon: typeof Eye;
 }[] = [
   {
     mode: "follow",
-    label: "Follow script",
+    label: "Show",
+    name: "Show script",
     hint: "The script runs along with the video. The part that answers a question stays hidden until you answer it.",
-    icon: FileText,
+    icon: Eye,
   },
   {
     mode: "hide",
-    label: "Hide script",
+    label: "Hide",
+    name: "Hide script",
     hint: "No script while you listen. What the speaker says appears after you answer.",
     icon: EyeOff,
   },
@@ -59,10 +61,11 @@ function ModeToggle({
             key={m.mode}
             type="button"
             aria-pressed={on}
+            aria-label={m.name}
             title={m.hint}
             onClick={() => onChange(m.mode)}
             className={cn(
-              "flex min-h-8 cursor-pointer items-center gap-1.5 rounded-full px-3 text-[13px] font-semibold transition-colors",
+              "flex min-h-11 cursor-pointer items-center gap-1.5 rounded-full px-3 text-[13px] md:min-h-8 font-semibold transition-colors",
               on
                 ? "bg-brand-50 text-brand-800"
                 : "text-ink-muted hover:text-ink",
@@ -161,14 +164,14 @@ interface ScriptPanelProps {
   started: boolean;
   /** A line was pressed: the page plays it again. */
   onLine: (sentence: ScriptSentence) => void;
-  /** What "Hide script" shows under the video on a wide screen (the locked sentence place). */
+  /** What "Hide" shows under the video on a wide screen (the locked sentence place). */
   hiddenModeBody: ReactNode;
   className?: string;
 }
 
 /**
- * Under the video. "Follow script" runs the script along with the video, line by line, and keeps the part that answers
- * a question hidden until the student has answered it, so reading never replaces listening. "Hide script" is the
+ * Under the video. "Show" (follow mode) runs the script along with the video, line by line, and keeps the part that answers
+ * a question hidden until the student has answered it, so reading never replaces listening. "Hide" is the
  * stricter way: nothing is shown while listening and the sentence opens after the answer.
  */
 export function ScriptPanel({
@@ -230,7 +233,7 @@ export function ScriptPanel({
   return (
     <div className={cn("flex min-h-0 flex-col gap-2", className)}>
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
-        <h3 className={LABEL}>Script</h3>
+        <h3 className="text-base font-semibold text-ink">Script</h3>
         <ModeToggle mode={mode} onChange={onModeChange} />
       </div>
 
@@ -240,7 +243,7 @@ export function ScriptPanel({
           aria-label="Script"
           onWheel={() => (lastManualScroll.current = Date.now())}
           onTouchMove={() => (lastManualScroll.current = Date.now())}
-          className="relative h-28 shrink-0 overflow-y-auto rounded-2xl border border-line bg-white p-1.5 md:h-40"
+          className="relative h-28 shrink-0 overflow-y-auto rounded-lg border border-line bg-white p-1.5 md:h-40"
         >
           {message ? (
             <p className="grid h-full place-items-center px-4 text-center text-[15px] text-ink-muted">

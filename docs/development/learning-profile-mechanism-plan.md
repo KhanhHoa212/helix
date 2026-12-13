@@ -492,13 +492,29 @@ và qua toàn bộ trên một PostgreSQL 16 tạm, không đụng DB chung. Tr�
 |---|---|---|
 | 4.1 | Endpoint ảnh chụp, đo số lần đi về DB | Bạn |
 | 4.2 | Hub ("Sửa lỗi của bạn"), Hồ sơ, Tổng quan chuyển sang ảnh chụp | Bạn |
-| 4.3 | `MentorGrade` ghi sổ (nếu D1 chốt có) | Chốt ở D1 |
+| 4.3 | Bài lớp có câu hỏi ghi sổ theo chủ điểm từng câu (D1 đổi 2026-12-13, xem ghi chú 4.3) | Bạn |
 | 4.4 | Dọn cột không ai ghi (migration, theo quy trình `RetainedMigrationHistory`) | Bạn |
+| 4.5 | Planner chọn cả bước giao tiếp của kế hoạch ngày (H6); hỏi Đại trước | Bạn và Đại |
 
 **Ghi chú cho GĐ4 (2026-12-12, sau khi bỏ trang `SelfStudyHome`):**
 - Hub là nơi duy nhất chọn bài tự học.
 - Lịch sử bài đã làm là ngăn kéo trên Hub, tải riêng khi mở (`GET sessions`): không đưa vào ảnh chụp.
 - `POST sessions/leave-open?keepRecent=true` là lệnh ghi Hub gửi một lần khi mở. Giữ riêng, không gộp vào lệnh GET của ảnh chụp.
+
+**Kế hoạch GĐ4 hoàn chỉnh (2026-12-13):** [learning-profile-gd4-plan.md](learning-profile-gd4-plan.md). Lát 4.3 theo kế hoạch đó:
+nhãn chủ điểm gắn tự động bằng một việc nền khi bài lớp được xuất bản (không sửa prompt tách câu, mentor không phải làm gì), lưu ở bảng
+riêng; bài đã xuất bản trước đó giữ nguyên, không gắn lại. Lát 4.5 (planner chọn bước giao tiếp, H6) được thêm.
+
+**Làm trước một phần của 4.4 (2026-12-13, chưa commit, người dùng yêu cầu):**
+- D8 "ngừng đọc ngay": `StudentAiContextSummaryDto` (API ngữ cảnh AI) bỏ `EffectiveCefrLevel`, `EffectiveCourseLevel`; không handler nào
+  đọc ba cột `EffectiveCefrLevel`, `EffectiveCourseLevel`, `CoreProfileJson` nữa. Cột và thuộc tính entity giữ tới khi xóa bằng migration.
+  Hành vi không đổi vì ba cột luôn là giá trị mặc định: prompt luyện câu của học sinh chưa có trạng thái kỹ năng vẫn ghi "not measured
+  yet"; mức câu nghe bỏ bước dự phòng theo bộ nhớ (bước đó luôn bị bỏ qua); màn mentor xem năng lực bỏ mục tiêu dự phòng từ
+  `CoreProfileJson`; prompt bộ chính tả AI bỏ câu "Student current setting: A1, Beginner" (câu này nói sai mức cho mô hình; phần của
+  người làm trò chơi, cần báo). Frontend bỏ `utils/studentLevel.ts`, dòng cấp khóa học ở thẻ mức Tổng quan và thẻ placement (luôn ẩn);
+  ô "Mức hiện tại" trong bảng ngữ cảnh AI hiện mức placement đã đo thay cho "chưa đo" cố định.
+- H8: Writing tạm ẩn khỏi hồ sơ (không có nguồn bằng chứng): bỏ khỏi danh sách kỹ năng "khác" của Hồ sơ và khỏi các kỹ năng học sinh chọn
+  làm mục tiêu. Backend vẫn giữ Writing trong `CompanionSkills.All` (ràng buộc CHECK của sổ có nó); nhận xét AI chỉ nêu kỹ năng có dữ liệu.
 
 ---
 
@@ -506,7 +522,7 @@ và qua toàn bộ trên một PostgreSQL 16 tạm, không đụng DB chung. Tr�
 
 | # | Câu hỏi | Đã chốt |
 |---|---|---|
-| D1 | Điểm mentor có vào sổ không, và ở loại nào | Có: `Final` 1,0, không đặt mức CEFR, kỹ năng theo `SkillArea` của bài |
+| D1 | Điểm mentor có vào sổ không, và ở loại nào | **Đổi 2026-12-13 (người dùng chốt):** không ghi điểm tổng của mentor (một con số không nói sai ở đâu, mỗi mentor chấm một kiểu). Chỉ ghi câu do máy chấm của bài lớp có câu hỏi, theo chủ điểm của từng câu (xem lát 4.3). Bài tự luận chưa ghi. Trước đó: `Final` 1,0 theo `SkillArea` |
 | D2 | Điểm con của buổi nói vào Ngữ pháp và Phát âm, trọng số bao nhiêu | Ngữ pháp 0,3 (kiểm ngữ pháp khi nói chỉ là một phần); Phát âm 0,6 (đo bằng dịch vụ phát âm). Đại chốt |
 | D3 | Câu AI chưa duyệt có tính cho mức luyện không | Tính cho mức luyện, không tính cho hồ sơ (đổi 2026-12-12, người dùng chốt; trước đó: không tính). Câu AI phải qua cổng 4 bước và chưa bị báo sai |
 | D4 | Kế hoạch ngày: 3 trụ cố định hay theo planner | Theo planner, luôn có một bài viết và một bài giao tiếp |

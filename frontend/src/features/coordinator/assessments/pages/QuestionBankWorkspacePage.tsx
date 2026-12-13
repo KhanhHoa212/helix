@@ -26,11 +26,9 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "@/shared/utils/toast";
 import {
   BarChart3,
-  Check,
   CheckCircle2,
   ChevronDown,
   ChevronLeft,
-  ChevronsUpDown,
   ClipboardCheck,
   Clock,
   FileUp,
@@ -61,6 +59,7 @@ import ActionMenu, {
 } from "@/components/common/ActionMenu";
 import { CatalogEntryRow } from "../components/CatalogEntryRow";
 import { CatalogBankOverview } from "../components/CatalogBankOverview";
+import { BankTabs } from "../components/BankTabs";
 import { CatalogEntryPreview } from "../components/CatalogEntryPreview";
 import {
   CATALOG_REVIEW_STATES,
@@ -445,28 +444,7 @@ export function QuestionBankWorkspacePage() {
       ? window.matchMedia("(min-width: 900px)").matches
       : true,
   );
-  const [bankSwitcherOpen, setBankSwitcherOpen] = useState(false);
   const [moreFiltersOpen, setMoreFiltersOpen] = useState(false);
-  const bankSwitcherRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!bankSwitcherOpen) return;
-    const onPointerDown = (event: MouseEvent) => {
-      if (
-        bankSwitcherRef.current &&
-        !bankSwitcherRef.current.contains(event.target as Node)
-      )
-        setBankSwitcherOpen(false);
-    };
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setBankSwitcherOpen(false);
-    };
-    document.addEventListener("mousedown", onPointerDown);
-    window.addEventListener("keydown", onKeyDown);
-    return () => {
-      document.removeEventListener("mousedown", onPointerDown);
-      window.removeEventListener("keydown", onKeyDown);
-    };
-  }, [bankSwitcherOpen]);
   // Land on the skill overview, not a long question list. A link that already
   // names a list (skill, search, filter) or a return from the editor opens the
   // list directly. Preview mode is the fixture bank, which starts on the list.
@@ -503,23 +481,6 @@ export function QuestionBankWorkspacePage() {
     taxonomy.approvedCount,
     taxonomy.totalItems,
   );
-
-  const activeSkillBranch =
-    selection.mode === "skill" && selection.skillCode
-      ? (taxonomy.skills.find((s) => s.skillCode === selection.skillCode) ??
-        null)
-      : null;
-  const scopeApprovedCount = activeSkillBranch
-    ? activeSkillBranch.approvedCount
-    : taxonomy.approvedCount;
-  const scopeTotalCount = activeSkillBranch
-    ? activeSkillBranch.totalCount
-    : taxonomy.totalItems;
-  const scopeDraftCount = Math.max(0, scopeTotalCount - scopeApprovedCount);
-  const scopeStimulusSetCount =
-    (activeSkillBranch
-      ? activeSkillBranch.stimulusSetCount
-      : taxonomy.stimulusSetCount) ?? 0;
 
   const practiceApproved =
     bankType === "Practice"
@@ -1193,7 +1154,6 @@ export function QuestionBankWorkspacePage() {
       label: t("assessments:catalog.tabs.questions"),
       icon: List,
       tone: "brand",
-      count: entriesQuery.isPending ? null : totalCount,
     },
     {
       key: "coverage",
@@ -1219,71 +1179,18 @@ export function QuestionBankWorkspacePage() {
         {/* ─── 1. Page header: one title, one count, actions on the right (Classes page pattern) ─── */}
         <div className="relative z-30 mx-auto w-full max-w-[1480px] shrink-0 pb-4 pt-5">
           <WorkspacePageHeader
-            title={
-              // The title itself switches banks, so the control never wraps away from it.
-              <span className="relative inline-block" ref={bankSwitcherRef}>
-                <button
-                  type="button"
-                  onClick={() => setBankSwitcherOpen((prev) => !prev)}
-                  aria-haspopup="menu"
-                  aria-expanded={bankSwitcherOpen}
-                  title={t("assessments:catalog.bankSwitchLabel")}
-                  className="group inline-flex items-center gap-1.5 rounded-lg text-left transition-colors hover:text-brand-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600"
-                >
-                  <span>{bankTitle}</span>
-                  <ChevronsUpDown
-                    className="size-4 shrink-0 text-ink-muted transition-colors group-hover:text-brand-700"
-                    aria-hidden="true"
-                  />
-                </button>
-                {bankSwitcherOpen && (
-                  <div
-                    role="menu"
-                    className="absolute left-0 top-full z-50 mt-1.5 w-72 max-w-[calc(100vw-32px)] rounded-xl border border-line bg-surface p-1.5 shadow-xl"
-                  >
-                    {(["Placement", "Practice"] as const).map((tabBank) => {
-                      const isSelected = bankType === tabBank;
-                      const count =
-                        tabBank === "Placement"
-                          ? placementApproved
-                          : practiceApproved;
-                      return (
-                        <button
-                          key={tabBank}
-                          type="button"
-                          role="menuitemradio"
-                          aria-checked={isSelected}
-                          onClick={() => {
-                            handleSwitchBank(tabBank);
-                            setBankSwitcherOpen(false);
-                          }}
-                          className={cn(
-                            "flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-sm transition-colors",
-                            isSelected
-                              ? "bg-brand-50 font-semibold text-brand-900"
-                              : "text-ink-muted hover:bg-surface-hover hover:text-ink",
-                          )}
-                        >
-                          <span className="truncate">
-                            {t(
-                              tabBank === "Placement"
-                                ? "assessments:catalog.bankPlacementTitle"
-                                : "assessments:catalog.bankPracticeTitle",
-                            )}
-                          </span>
-                          <span className="flex shrink-0 items-center gap-1.5 text-xs tabular-nums text-ink-muted">
-                            {count}
-                            {isSelected && (
-                              <Check className="size-3.5 text-brand-700" />
-                            )}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-              </span>
+            // Visible two-way switch instead of a hidden menu, so the second bank is discoverable.
+            eyebrow={
+              <BankTabs
+                bankType={bankType}
+                approved={{
+                  Placement: placementApproved,
+                  Practice: practiceApproved,
+                }}
+                onSwitch={handleSwitchBank}
+              />
             }
+            title={bankTitle}
             count={taxonomy.totalItems}
             subtitle={
               <span className="inline-flex flex-wrap items-center gap-x-3 gap-y-1 tabular-nums">
@@ -1293,32 +1200,17 @@ export function QuestionBankWorkspacePage() {
                     aria-hidden="true"
                   />
                   {t("assessments:catalog.tabApprovedBadge", {
-                    count: scopeApprovedCount,
+                    count: taxonomy.approvedCount,
                   })}
                 </span>
-                {activeSkillBranch && scopeStimulusSetCount > 0 && (
-                  <span className="inline-flex items-center gap-1">
-                    <Layers
-                      className="size-3.5 text-brand-500"
-                      aria-hidden="true"
-                    />
-                    {t("assessments:catalog.coverageBanner.stimulusSetsCount", {
-                      count: scopeStimulusSetCount,
-                    })}
-                  </span>
-                )}
-                {scopeDraftCount > 0 && (
+                {pendingReviewCount > 0 && (
                   <button
                     type="button"
                     onClick={() => {
-                      if (activeSkillBranch) {
-                        setStatusFilter("Draft");
-                      } else {
-                        handleSelectTaxonomyView(
-                          { mode: "needsReview", skillCode: null },
-                          "All",
-                        );
-                      }
+                      handleSelectTaxonomyView(
+                        { mode: "needsReview", skillCode: null },
+                        "All",
+                      );
                       setWorkspaceTab("questions");
                     }}
                     className="inline-flex items-center gap-1 transition-colors hover:text-brand-700"
@@ -1327,7 +1219,9 @@ export function QuestionBankWorkspacePage() {
                       className="size-3.5 text-amber-500"
                       aria-hidden="true"
                     />
-                    {scopeDraftCount} {t("assessments:catalog.viewNeedsReview")}
+                    {t("assessments:catalog.overview.drafts", {
+                      count: pendingReviewCount,
+                    })}
                   </button>
                 )}
               </span>
@@ -1405,11 +1299,6 @@ export function QuestionBankWorkspacePage() {
                   />
                   {t("assessments:catalog.showPanel")}
                 </button>
-              )}
-              {!panelOpen && (
-                <span className="inline-flex h-9 items-center rounded-xl border border-line bg-surface px-3 text-sm font-semibold text-ink">
-                  {activeScopeLabel}
-                </span>
               )}
               {cefrFilter !== "All" && (
                 <button
@@ -1638,6 +1527,20 @@ export function QuestionBankWorkspacePage() {
                       </p>
                     </section>
                   )}
+
+                  {/* What this list shows, counted in results (a set is one result) */}
+                  <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+                    <h2 className="text-base font-semibold text-ink">
+                      {activeScopeLabel}
+                    </h2>
+                    {!entriesQuery.isPending && (
+                      <span className="text-sm tabular-nums text-ink-muted">
+                        {t("assessments:directory.resultsCount", {
+                          count: totalCount,
+                        })}
+                      </span>
+                    )}
+                  </div>
 
                   {/* Search + two key filters; the rest sits behind "Filters" */}
                   <div className="space-y-2">

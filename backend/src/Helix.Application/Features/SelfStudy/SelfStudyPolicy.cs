@@ -120,6 +120,12 @@ public sealed record SelfStudyPolicy
     /// </summary>
     public int ReviewOnlyQuestions { get; init; } = 5;
 
+    /// <summary>
+    /// A set left open is kept for "Continue" until nobody has touched it (started it or answered in it) for this long; then the
+    /// Learning Hub ends it (<see cref="Commands.LeaveOpenSelfStudySessionsCommand"/>).
+    /// </summary>
+    public TimeSpan OpenSetIdleTime { get; init; } = TimeSpan.FromHours(6);
+
     /// <summary>Where a skill with no measured level starts.</summary>
     public string StartLevel { get; init; } = "A1";
 

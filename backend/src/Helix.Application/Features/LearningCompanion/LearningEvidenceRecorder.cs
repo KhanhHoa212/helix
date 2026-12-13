@@ -94,7 +94,7 @@ public static class LearningEvidenceRecorder
         Require(CompanionSkills.All.Contains(d.Skill), $"'{d.Skill}' is not a companion skill.");
         Require(d.DetailTag is null || d.DetailTag.Length <= 120, "The detail tag is at most 120 characters.");
 
-        var weight = policy.WeightFor(d.Source, d.Finality)
+        var weight = policy.WeightFor(d.Source, d.Finality, d.Skill)
             ?? throw new InvalidOperationException($"Evidence from {d.Source} may not be recorded as {d.Finality}.");
 
         if (d.Finality == EvidenceFinality.Engagement)

@@ -17,6 +17,10 @@ internal static class AiTextProviderRegistration
         services.AddHttpClient<IExerciseQuestionExtractor, GeminiExerciseQuestionExtractor>((sp, client) =>
             client.Timeout = GenerationTimeout(sp.GetRequiredService<IOptions<GeminiOptions>>().Value))
             .AddAiUsageHandler(AiFeature.ExerciseExtraction, readGeminiUsage: true);
+        // The topic of each question of a published class exercise, chosen by a background job (learning-profile slice 4.3).
+        services.AddHttpClient<IExerciseTopicTagger, GeminiExerciseTopicTagger>((sp, client) =>
+            client.Timeout = RequestTimeout(sp.GetRequiredService<IOptions<GeminiOptions>>().Value))
+            .AddAiUsageHandler(AiFeature.ExerciseTopicTagging, readGeminiUsage: true);
         services.AddHttpClient<ICatalogQuestionGenerator, GeminiCatalogQuestionGenerator>((sp, client) =>
             // Generating several questions takes longer than a quality check, so it has its own budget.
             client.Timeout = GenerationTimeout(sp.GetRequiredService<IOptions<GeminiOptions>>().Value))

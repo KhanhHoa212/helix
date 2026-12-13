@@ -5,9 +5,11 @@ using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
 using Helix.Application.Features.AiPractice.Common;
 using Helix.Application.Features.AiPractice.DTOs;
+using Helix.Application.Features.LearningCompanion;
 using Helix.Domain.Entities;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 
 namespace Helix.Application.Features.AiPractice.Commands.SubmitFixItAttempt;
 
@@ -15,7 +17,8 @@ namespace Helix.Application.Features.AiPractice.Commands.SubmitFixItAttempt;
 /// "Fix it" after the report: the learner says the corrected sentence from memory (the app hides it
 /// until the first try) or the example words of a weak sound, and pronunciation-service scores it
 /// against that exact text. A sentence is also scored against the old wording to catch a repeated
-/// mistake. Only sound drills change mastery. No LLM is involved.
+/// mistake. Only sound drills change mastery. Every finished drill goes to the learning ledger: a sound drill as Pronunciation (pass or
+/// fail), a sentence drill as engagement only (it makes a study day and moves no score). No LLM is involved.
 /// </summary>
 public sealed record SubmitFixItAttemptCommand(
     string MistakeId,
@@ -67,17 +70,20 @@ public sealed class SubmitFixItAttemptCommandHandler
     private readonly ICurrentUserService _currentUser;
     private readonly IDateTimeService _clock;
     private readonly IPronunciationAssessmentService _pronunciation;
+    private readonly ILogger<SubmitFixItAttemptCommandHandler>? _logger;
 
     public SubmitFixItAttemptCommandHandler(
         IApplicationDbContext context,
         ICurrentUserService currentUser,
         IDateTimeService clock,
-        IPronunciationAssessmentService pronunciation)
+        IPronunciationAssessmentService pronunciation,
+        ILogger<SubmitFixItAttemptCommandHandler>? logger = null)
     {
         _context = context;
         _currentUser = currentUser;
         _clock = clock;
         _pronunciation = pronunciation;
+        _logger = logger;
     }
 
     public async Task<FixItAttemptResultDto> Handle(SubmitFixItAttemptCommand request, CancellationToken cancellationToken)
@@ -91,9 +97,10 @@ public sealed class SubmitFixItAttemptCommandHandler
 
         var payload = AiPracticeJson.Memory(memory.LearningMemoryJson);
 
-        var mistake = payload.RecordedMistakes
-            .FirstOrDefault(m => string.Equals(m.Id, request.MistakeId, StringComparison.OrdinalIgnoreCase))
-            ?? throw new NotFoundException("Practice item not found.");
+        // What the drill showed: a line of a call's report, whose practice goes to its topic's mistake in memory (SessionMistakes), or, from
+        // a screen opened before the lines had ids of their own, the memory mistake itself.
+        var mistakeId = SessionMistakes.Parse(request.MistakeId)?.MistakeId ?? request.MistakeId;
+        var mistake = await PractisedAsync(request.MistakeId, studentId, payload, cancellationToken);
 
         var target = MistakeMastery.FixItTarget(mistake);
         if (string.IsNullOrWhiteSpace(target))
@@ -148,22 +155,24 @@ public sealed class SubmitFixItAttemptCommandHandler
             {
                 payload = AiPracticeJson.Memory(row.LearningMemoryJson);
                 mistake = payload.RecordedMistakes
-                    .FirstOrDefault(m => string.Equals(m.Id, request.MistakeId, StringComparison.OrdinalIgnoreCase))
+                    .FirstOrDefault(m => string.Equals(m.Id, mistakeId, StringComparison.OrdinalIgnoreCase))
                     ?? throw new NotFoundException("Practice item not found.");
                 if (!isSound)
                     MistakeMastery.RecordPractice(mistake, now);
-                else if (MistakeMastery.Apply(mistake, passed, now))
-                    MistakeMastery.ForgetWeaknesses(payload.ActiveWeaknesses, [mistake.GrammarRuleTag]);
+                else
+                    MistakeMastery.Apply(mistake, passed, now);
 
                 row.LearningMemoryJson = JsonSerializer.Serialize(payload);
                 row.UpdatedAt = now;
             }
             RecordResult(memory);
-            await StudentAiMemoryStore.SaveAsync(_context, memory, RecordResult, cancellationToken);
+            await LearningActivity.RecordAsync(_context, studentId,
+                Evidence(studentId, mistake, passed, request.AttemptNumber, scores, now),
+                token => StudentAiMemoryStore.SaveAsync(_context, memory, RecordResult, token), now, cancellationToken, _logger);
         }
 
         return new FixItAttemptResultDto(
-            mistake.Id,
+            request.MistakeId,
             target,
             request.AttemptNumber,
             passed,
@@ -172,6 +181,68 @@ public sealed class SubmitFixItAttemptCommandHandler
             scores,
             mistake.MasteryStatus,
             SaidOriginal: saidOriginal);
+    }
+
+    /// <summary>
+    /// The drill's ledger row. A sound drill says something about a skill: the pronunciation service measures the sound, so passing is a right
+    /// answer for Pronunciation and failing the last attempt a wrong one, tagged with the sound. A sentence drill cannot hear grammar (see
+    /// <see cref="FixItRules.SaidOriginalMargin"/>): its row is engagement only, on the mistake's skill, so the practice still makes a study day.
+    /// </summary>
+    internal static IReadOnlyCollection<LearningEvidenceDraft> Evidence(long studentId, AiRecordedMistakeItem mistake, bool passed,
+        int attempts, AiPronunciationScoresDto scores, DateTimeOffset now)
+    {
+        var isSound = MistakeMastery.IsSound(mistake);
+        var phone = isSound ? MinimalPairBank.PhoneFromTag(mistake.GrammarRuleTag) : null;
+        var skill = isSound ? CompanionSkills.Pronunciation
+            : string.Equals(mistake.MistakeType, "Vocabulary", StringComparison.OrdinalIgnoreCase) ? CompanionSkills.Vocabulary
+            : CompanionSkills.Grammar;
+        return
+        [
+            new LearningEvidenceDraft(
+                studentId,
+                EvidenceSources.FixIt,
+                // Each drill is a record of its own: a later drill of the same mistake is new evidence, not a correction of this one.
+                $"fixit:{(mistake.Id.Length > 48 ? mistake.Id[..48] : mistake.Id)}:{now.UtcTicks}",
+                skill,
+                isSound ? EvidenceFinality.Provisional : EvidenceFinality.Engagement,
+                isSound ? (passed ? 1m : 0m) : null,
+                now,
+                $"fixit:{studentId}:{mistake.Id}:{now.UtcTicks}",
+                // The sound's topic code from the agreed topic list (D6).
+                DetailTag: phone is null ? null : $"sound./{phone}/",
+                DetailJson: JsonSerializer.Serialize(new
+                {
+                    mistakeId = mistake.Id,
+                    attempts,
+                    passed,
+                    overall = scores.OverallScore,
+                    completeness = scores.CompletenessScore,
+                })),
+        ];
+    }
+
+    /// <summary>
+    /// The item the drill showed. A line of a call's report is read from that call's stored report, so the sentence scored is the one the
+    /// student saw, even when a later call has filed its topic again with another sentence. Any other id is a memory mistake's own.
+    /// </summary>
+    private async Task<AiRecordedMistakeItem> PractisedAsync(string itemId, long studentId, LearningMemoryPayload payload, CancellationToken ct)
+    {
+        if (SessionMistakes.Parse(itemId) is not { } line)
+            return payload.RecordedMistakes
+                .FirstOrDefault(m => string.Equals(m.Id, itemId, StringComparison.OrdinalIgnoreCase))
+                ?? throw new NotFoundException("Practice item not found.");
+
+        var session = await _context.AiPracticeSessions
+            .AsNoTracking()
+            .Where(s => s.Id == line.SessionId && s.StudentId == studentId)
+            .Select(s => new { s.SummaryFeedbackJson, s.CompletedAt, s.CreatedAt })
+            .FirstOrDefaultAsync(ct);
+        var summary = AiPracticeJson.Read<GeminiSessionSummaryResult>(session?.SummaryFeedbackJson);
+        return summary is null
+            ? throw new NotFoundException("Practice item not found.")
+            : SessionMistakes.Of(line.SessionId, summary.ExtractedMistakes, payload.RecordedMistakes, session!.CompletedAt ?? session.CreatedAt)
+                  .FirstOrDefault(item => string.Equals(item.Id, itemId, StringComparison.OrdinalIgnoreCase))
+              ?? throw new NotFoundException("Practice item not found.");
     }
 
     private static bool SameWords(string a, string b) =>

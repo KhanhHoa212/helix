@@ -96,6 +96,11 @@ export function useNotificationHub() {
           queryKey: notificationKeys.forUser(userId),
         });
       }
+      // A returned class exercise can change the student's topics and skills (learning profile, slice 4.3): the learning
+      // snapshot (key owned by features/student/learning-snapshot) is read again by whichever screen shows it.
+      if (notification.type === "GradeReturned") {
+        void queryClient.invalidateQueries({ queryKey: ["learning-snapshot"] });
+      }
       // Only HELIX pages are offered as a destination (the server keeps only internal routes too).
       const linkUrl = notification.linkUrl;
       toast.info(notification.title, {

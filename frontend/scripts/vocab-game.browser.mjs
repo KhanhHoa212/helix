@@ -186,6 +186,7 @@ async function open(width) {
       return route.fulfill({
         json: {
           newLoginCoins: 0,
+          studiedToday: true,
           creditedCoins: 0,
           pendingCoins: 0,
           coinBalance: 120,

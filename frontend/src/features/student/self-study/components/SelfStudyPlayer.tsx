@@ -55,7 +55,7 @@ export function SelfStudyPlayer({
     return (
       <div className="space-y-2.5">
         <Button variant="ghost" size="sm" icon={ArrowLeft} onClick={onExit}>
-          {t("selfStudy:backToSelfStudy")}
+          {t("selfStudy:backToHub")}
         </Button>
         <LoadingState />
       </div>
@@ -65,7 +65,7 @@ export function SelfStudyPlayer({
     return (
       <div className="space-y-2.5">
         <Button variant="ghost" size="sm" icon={ArrowLeft} onClick={onExit}>
-          {t("selfStudy:backToSelfStudy")}
+          {t("selfStudy:backToHub")}
         </Button>
         <ErrorState
           error={session.error}
@@ -212,7 +212,7 @@ function SessionView({
     return (
       <div className="space-y-2.5">
         <Button variant="ghost" size="sm" icon={ArrowLeft} onClick={onExit}>
-          {t("selfStudy:backToSelfStudy")}
+          {t("selfStudy:backToHub")}
         </Button>
         <SessionResult
           session={session}
@@ -261,7 +261,7 @@ function SessionView({
       <div className="flex flex-wrap items-center justify-between gap-2.5">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           <Button variant="ghost" size="sm" icon={ArrowLeft} onClick={onExit}>
-            {t("selfStudy:backToSelfStudy")}
+            {t("selfStudy:backToHub")}
           </Button>
           <span className="hidden h-4 w-px bg-slate-200 sm:block" aria-hidden />
           <h1 className="inline-flex items-center gap-1.5 rounded-full border border-sky-200 bg-sky-50 px-3 py-1 text-sm font-extrabold text-sky-900">

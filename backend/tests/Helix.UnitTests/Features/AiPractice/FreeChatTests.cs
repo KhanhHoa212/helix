@@ -17,6 +17,7 @@ namespace Helix.UnitTests.Features.AiPractice;
 /// Free chat: the learner talks about anything. No goals, no turn limit, no score and no change to the speaking level;
 /// the partner is a friend who never ends the chat.
 /// </summary>
+[Collection(Helix.UnitTests.TestSupport.AiCallCompletionCollection.Name)]
 public class FreeChatTests
 {
     private static AiRoleplayPromptContext Context(bool freeChat) => new(
@@ -89,7 +90,7 @@ public class FreeChatTests
         clock.SetupGet(c => c.UtcNow).Returns(new DateTime(2026, 12, 4, 12, 0, 0, DateTimeKind.Utc));
         var sender = new Mock<ISender>();
         sender.Setup(s => s.Send(It.IsAny<GetStudentAiContextQuery>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new StudentAiContextSummaryDto("B1", "Intermediate", [], [], null, null, [], null));
+            .ReturnsAsync(new StudentAiContextSummaryDto([], [], null, null, [], null));
 
         var handler = new CompleteAiPracticeSessionCommandHandler(
             context.Object, currentUser.Object, clock.Object, ai.Object, sender.Object, new Mock<IPronunciationScoringQueue>().Object);

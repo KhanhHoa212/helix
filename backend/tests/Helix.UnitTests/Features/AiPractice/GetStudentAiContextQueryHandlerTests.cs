@@ -5,6 +5,9 @@ using Helix.Application.Features.AiPractice.Queries.GetStudentAiContext;
 using Helix.Application.Features.LearningCompanion;
 using Helix.Domain.Entities;
 using Helix.Domain.Enums;
+using Helix.Infrastructure.Persistence;
+using Helix.UnitTests.TestSupport;
+using Microsoft.EntityFrameworkCore;
 using MockQueryable.Moq;
 using Moq;
 
@@ -23,8 +26,6 @@ public class GetStudentAiContextQueryHandlerTests
         var result = await handler.Handle(new GetStudentAiContextQuery(), CancellationToken.None);
 
         // Assert
-        Assert.Equal("A1", result.EffectiveCefrLevel);
-        Assert.Equal("Beginner", result.EffectiveCourseLevel);
         Assert.Null(result.StrongestSkill);
         Assert.Null(result.WeakestSkill);
         Assert.Empty(result.ActiveWeaknesses);
@@ -39,7 +40,7 @@ public class GetStudentAiContextQueryHandlerTests
     }
 
     [Fact]
-    public async Task Handle_WhenMemoryHasPersonalization_ReturnsStoredValuesOnly()
+    public async Task Handle_WhenMemoryHasPersonalization_ReturnsStoredValuesAndTheOpenMistakes()
     {
         // Arrange
         var memory = new StudentAiMemory
@@ -49,7 +50,14 @@ public class GetStudentAiContextQueryHandlerTests
             EffectiveCourseLevel = CourseLevel.Elementary,
             CoreProfileJson = """{"Goals":["Travel"],"Devices":["Phone"]}""",
             SkillMasteryJson = """{"StrongestSkill":{"Id":2,"Name":"Reading","Percent":82},"WeakestSkill":{"Id":4,"Name":"Grammar","Percent":41}}""",
-            LearningMemoryJson = """{"ActiveWeaknesses":["Past tense"],"LastMentorFeedback":"{\"answers\":[1,2]}"}""",
+            // A free-text list stored before topics is left over in old rows: the lines now come from the open mistakes.
+            LearningMemoryJson = """
+                {"ActiveWeaknesses":["Past tense"],"LastMentorFeedback":"{\"answers\":[1,2]}","RecordedMistakes":[
+                  {"Id":"m1","GrammarRuleTag":"past-simple","Explanation":"Dùng quá khứ đơn","MasteryStatus":"Reviewing","OccurrenceCount":2,
+                   "LastSeenAt":"2026-11-10T09:00:00+00:00"},
+                  {"Id":"m2","GrammarRuleTag":"articles","Explanation":"a/an","MasteryStatus":"Mastered","OccurrenceCount":5,
+                   "LastSeenAt":"2026-11-10T09:00:00+00:00"}]}
+                """,
             CreatedAt = DateTimeOffset.UtcNow.AddDays(-3),
             UpdatedAt = DateTimeOffset.UtcNow.AddDays(-1)
         };
@@ -59,8 +67,6 @@ public class GetStudentAiContextQueryHandlerTests
         var result = await handler.Handle(new GetStudentAiContextQuery(), CancellationToken.None);
 
         // Assert
-        Assert.Equal("B1", result.EffectiveCefrLevel);
-        Assert.Equal("Elementary", result.EffectiveCourseLevel);
         Assert.Equal("Reading", result.StrongestSkill!.Name);
         Assert.Equal(82, result.StrongestSkill.Percent);
         Assert.Equal("Grammar", result.WeakestSkill!.Name);
@@ -68,7 +74,7 @@ public class GetStudentAiContextQueryHandlerTests
         // The memory's core profile is no longer read: goals come from the learning profile, and nothing records devices.
         Assert.Empty(result.LearningGoals);
         Assert.Empty(result.DeviceAvailability);
-        Assert.Equal(["Past tense"], result.ActiveWeaknesses);
+        Assert.Equal(["past-simple: Dùng quá khứ đơn"], result.ActiveWeaknesses);
         // An old copy frozen in memory (it held the student's answers) is ignored.
         Assert.Null(result.LastMentorFeedback);
     }
@@ -109,7 +115,11 @@ public class GetStudentAiContextQueryHandlerTests
         var now = new DateTime(2026, 10, 22, 3, 0, 0, DateTimeKind.Utc);
         var sessions = new List<AiPracticeSession>
         {
-            new() { StudentId = 10, CreatedAt = new DateTimeOffset(2026, 10, 21, 17, 30, 0, TimeSpan.Zero) }
+            new()
+            {
+                StudentId = 10, Status = "Completed", CreatedAt = new DateTimeOffset(2026, 10, 21, 17, 20, 0, TimeSpan.Zero),
+                CompletedAt = new DateTimeOffset(2026, 10, 21, 17, 30, 0, TimeSpan.Zero),
+            },
         };
         var handler = Create([], sessions: sessions, fixedClock: now).Handler;
 
@@ -141,8 +151,6 @@ public class GetStudentAiContextQueryHandlerTests
         var result = await handler.Handle(new GetStudentAiContextQuery(), CancellationToken.None);
 
         // Assert
-        Assert.Equal("A1", result.EffectiveCefrLevel);
-        Assert.Equal("Beginner", result.EffectiveCourseLevel);
         Assert.Null(result.StrongestSkill);
         Assert.Null(result.WeakestSkill);
         context.VerifyGet(c => c.AssessmentResults, Times.Never);
@@ -155,8 +163,12 @@ public class GetStudentAiContextQueryHandlerTests
         var fixedDate = new DateTime(2026, 10, 22, 12, 0, 0, DateTimeKind.Utc); // Thursday
         var sessions = new List<AiPracticeSession>
         {
-            new() { StudentId = 10, CreatedAt = new DateTimeOffset(fixedDate) },
-            new() { StudentId = 10, CreatedAt = new DateTimeOffset(fixedDate.AddDays(-1)) }
+            new() { StudentId = 10, Status = "Completed", CreatedAt = new DateTimeOffset(fixedDate), CompletedAt = new DateTimeOffset(fixedDate) },
+            new()
+            {
+                StudentId = 10, Status = "Completed", CreatedAt = new DateTimeOffset(fixedDate.AddDays(-1)),
+                CompletedAt = new DateTimeOffset(fixedDate.AddDays(-1)),
+            },
         };
 
         var handler = Create([], sessions: sessions, fixedClock: fixedDate).Handler;
@@ -240,9 +252,6 @@ public class GetStudentAiContextQueryHandlerTests
         // Nothing measured Speaking, so it stays unknown. Nothing is inferred from the other skills.
         Assert.Equal(("NoData", (string?)null, (decimal?)null), (levels["Speaking"].Status, levels["Speaking"].Level, levels["Speaking"].Score));
         Assert.Null(levels["Pronunciation"].Level);
-        // The fields the speaking features read are untouched.
-        Assert.Equal("A1", result.EffectiveCefrLevel);
-        Assert.Equal("Beginner", result.EffectiveCourseLevel);
     }
 
     [Fact]
@@ -270,7 +279,133 @@ public class GetStudentAiContextQueryHandlerTests
         var result = await Create(memories).Handler.Handle(new GetStudentAiContextQuery(), CancellationToken.None);
 
         Assert.Null(result.SkillLevels);
-        Assert.Equal("A1", result.EffectiveCefrLevel);
+    }
+
+    // Thursday 22 Oct 2026, 10:00 in Vietnam.
+    private static readonly DateTime StudyNow = new(2026, 10, 22, 3, 0, 0, DateTimeKind.Utc);
+
+    private static StudentLearningEvidence Practised(string source, int daysAgo, long student = 10) => new()
+    {
+        StudentId = student, Source = source, SourceRef = $"{source}:{daysAgo}", Skill = CompanionSkills.Grammar, Finality = "Engagement",
+        Weight = 0m, OccurredAt = new DateTimeOffset(StudyNow).AddDays(-daysAgo), IdempotencyKey = $"{source}:{daysAgo}:{student}",
+    };
+
+    // A mistake review and a "Fix it" drill are only remembered by the ledger, and they are practice like any other. A placement is a test, not
+    // practice, and another student's practice is not this student's.
+    // Opening a call and hanging up without a word is not studying: only a finished call makes a study day.
+    [Fact]
+    public async Task Handle_ACallOpenedButNeverFinished_MakesNoStudyDay()
+    {
+        var fixedDate = new DateTime(2026, 10, 22, 12, 0, 0, DateTimeKind.Utc);
+        var sessions = new List<AiPracticeSession>
+        {
+            new() { StudentId = 10, Status = "Abandoned", CreatedAt = new DateTimeOffset(fixedDate) },
+            new() { StudentId = 10, Status = "Active", CreatedAt = new DateTimeOffset(fixedDate.AddDays(-1)) },
+        };
+
+        var result = await Create([], sessions: sessions, fixedClock: fixedDate).Handler.Handle(new GetStudentAiContextQuery(), CancellationToken.None);
+
+        Assert.Equal(0, result.StreakDays);
+        Assert.Empty(result.WeeklyActiveDays);
+    }
+
+    [Fact]
+    public async Task Handle_AMistakeReviewOrAFixItDrill_MakesAStudyDay()
+    {
+        var ledger = new List<StudentLearningEvidence>
+        {
+            Practised(EvidenceSources.FixIt, 0),
+            Practised(EvidenceSources.Workout, 1),
+            Practised(EvidenceSources.Placement, 2),
+            Practised(EvidenceSources.Workout, 2, student: 99),
+        };
+        var handler = Create([], fixedClock: StudyNow, ledger: ledger).Handler;
+
+        var result = await handler.Handle(new GetStudentAiContextQuery(), CancellationToken.None);
+
+        Assert.Equal(2, result.StreakDays);
+        Assert.Equal([2, 3], result.WeeklyActiveDays);
+    }
+
+    // A vocabulary lesson counts once its quiz is finished, or once its flashcards were really studied (a minute of active time): a lesson only
+    // opened, or a quiz left half done, is not a study day.
+    [Fact]
+    public async Task Handle_AVocabularyLesson_MakesAStudyDayOnlyWhenItWasStudied()
+    {
+        var now = new DateTimeOffset(StudyNow);
+        var quizzes = new List<VocabTestAttempt>
+        {
+            new() { StudentId = 10, Finished = true, StartedAt = now.AddMinutes(-5), FinishedAt = now },
+            new() { StudentId = 10, Finished = false, StartedAt = now.AddDays(-3) },
+        };
+        var cards = new List<VocabStudySession>
+        {
+            new() { StudentId = 10, ActiveSeconds = 120, StartedAt = now.AddDays(-1), LastActivityAt = now.AddDays(-1) },
+            new() { StudentId = 10, ActiveSeconds = 30, StartedAt = now.AddDays(-2), LastActivityAt = now.AddDays(-2) },
+            new() { StudentId = 99, ActiveSeconds = 600, StartedAt = now.AddDays(-2), LastActivityAt = now.AddDays(-2) },
+        };
+        var handler = Create([], fixedClock: StudyNow, vocabQuizzes: quizzes, vocabCards: cards).Handler;
+
+        var result = await handler.Handle(new GetStudentAiContextQuery(), CancellationToken.None);
+
+        Assert.Equal(2, result.StreakDays);
+        Assert.Equal([2, 3], result.WeeklyActiveDays);
+    }
+
+    // Class homework handed in is study too (slice 4.3), on the day it was handed in, whatever its kind; a submission withdrawn again is not,
+    // and another student's homework is not this student's.
+    [Fact]
+    public async Task Handle_ClassHomeworkHandedIn_MakesAStudyDay()
+    {
+        var now = new DateTimeOffset(StudyNow);
+        var homework = new List<Submission>
+        {
+            new() { StudentId = 10, Status = SubmissionStatus.Submitted, SubmittedAt = now.AddHours(-1) },
+            new() { StudentId = 10, Status = SubmissionStatus.Returned, SubmittedAt = now.AddDays(-1) },
+            new() { StudentId = 10, Status = SubmissionStatus.NotSubmitted, SubmittedAt = now.AddDays(-2) },
+            new() { StudentId = 99, Status = SubmissionStatus.Submitted, SubmittedAt = now.AddDays(-2) },
+        };
+        var handler = Create([], fixedClock: StudyNow, homework: homework).Handler;
+
+        var result = await handler.Handle(new GetStudentAiContextQuery(), CancellationToken.None);
+
+        Assert.Equal(2, result.StreakDays);
+        Assert.Equal([2, 3], result.WeeklyActiveDays);
+    }
+
+    // The first read covers a month; a streak that reaches its start goes on reading further back, so a long streak is never cut at about 32 days.
+    [Theory]
+    [InlineData(40, 40)]
+    [InlineData(700, 700)]
+    [InlineData(1200, StudyStreakReader.LongestWindowDays + 1)]
+    public async Task Handle_AStreakLongerThanTheFirstWindow_IsCountedInFull(int studiedDays, int expected)
+    {
+        var now = new DateTimeOffset(StudyNow);
+        var homework = Enumerable.Range(0, studiedDays)
+            .Select(d => new Submission { StudentId = 10, Status = SubmissionStatus.Submitted, SubmittedAt = now.AddDays(-d) })
+            .Append(new Submission { StudentId = 10, Status = SubmissionStatus.Submitted, SubmittedAt = now.AddDays(-studiedDays - 5) })
+            .ToList();
+
+        var result = await Create([], fixedClock: StudyNow, homework: homework).Handler.Handle(new GetStudentAiContextQuery(), CancellationToken.None);
+
+        Assert.Equal(expected, result.StreakDays);
+    }
+
+    // MockQueryable runs LINQ in memory; rendering the query with the real provider proves PostgreSQL gets one statement for every kind of practice.
+    [Fact]
+    public void StudyMoments_TranslatesToOneStatementOverEveryKindOfPractice()
+    {
+        using var context = new ApplicationDbContext(new DbContextOptionsBuilder<ApplicationDbContext>()
+            .UseNpgsql("Host=localhost;Database=unused").Options);
+
+        var sql = GetStudentAiContextQueryHandler.StudyMoments(context, 10, new DateTimeOffset(StudyNow).AddDays(-31), selfStudy: true, ledger: true,
+            listeningDictation: true)!
+            .ToQueryString();
+
+        foreach (var table in new[] { "self_study_sessions", "student_learning_evidence", "vocab_test_attempts", "vocab_study_sessions", "submissions",
+                     "listening_dictation_attempts" })
+            Assert.Contains(table, sql);
+        Assert.Contains("UNION ALL", sql);
     }
 
     private static (GetStudentAiContextQueryHandler Handler, Mock<IApplicationDbContext> Context) Create(
@@ -280,9 +415,20 @@ public class GetStudentAiContextQueryHandlerTests
         List<AssessmentResult>? legacyResults = null,
         DateTime? fixedClock = null,
         List<Grade>? grades = null,
-        List<LearningProfile>? profiles = null)
+        List<LearningProfile>? profiles = null,
+        List<StudentLearningEvidence>? ledger = null,
+        List<VocabTestAttempt>? vocabQuizzes = null,
+        List<VocabStudySession>? vocabCards = null,
+        List<Submission>? homework = null)
     {
         var contextMock = new Mock<IApplicationDbContext>();
+        if (ledger is not null)
+        {
+            contextMock.Setup(c => c.LearningEvidenceLedger).Returns(MockDbSetFactory.Create(ledger).Object);
+            contextMock.Setup(c => c.HasLearningLedgerSchemaAsync(It.IsAny<CancellationToken>())).ReturnsAsync(true);
+        }
+        if (vocabQuizzes is not null) contextMock.Setup(c => c.VocabTestAttempts).Returns(vocabQuizzes.BuildMockDbSet().Object);
+        if (vocabCards is not null) contextMock.Setup(c => c.VocabStudySessions).Returns(vocabCards.BuildMockDbSet().Object);
 
         var users = new List<User>
         {
@@ -303,7 +449,7 @@ public class GetStudentAiContextQueryHandlerTests
         contextMock.Setup(c => c.SkillAreas).Returns((skillAreas ?? []).BuildMockDbSet().Object);
         contextMock
             .Setup(c => c.Submissions)
-            .Returns(new List<Submission>().BuildMockDbSet().Object);
+            .Returns((homework ?? []).BuildMockDbSet().Object);
         contextMock.Setup(c => c.Grades).Returns((grades ?? []).BuildMockDbSet().Object);
         contextMock.Setup(c => c.LearningProfiles).Returns((profiles ?? []).BuildMockDbSet().Object);
         contextMock

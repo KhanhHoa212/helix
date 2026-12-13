@@ -18,7 +18,7 @@ public sealed class GeminiSelfStudyQuestionWriter(HttpClient client, IOptions<Ge
         if (!SelfStudyAiContent.HasGuide(request.Skill, request.Level)) return Failed("SELF_STUDY_AI_NOT_WRITTEN");
 
         var reply = await SelfStudyGemini.AskAsync(client, gemini.Value, model, SelfStudyAiContent.WriterSystemPrompt(request),
-            SelfStudyAiContent.WriterUserPrompt(request), SelfStudyAiContent.WriterSchema, temperature: 0.4, thinkingBudget: 0,
+            SelfStudyAiContent.WriterUserPrompt(request), SelfStudyAiContent.WriterSchema(request.Labels), temperature: 0.4, thinkingBudget: 0,
             "writer", logger, cancellationToken);
         if (reply.ErrorCode is { } error) return Failed(error);
         try
@@ -86,7 +86,8 @@ internal static class SelfStudyGemini
                 ["responseMimeType"] = "application/json",
                 ["responseSchema"] = schema,
             };
-            if (thinkingBudget is { } budget) config["thinkingConfig"] = new { thinkingBudget = budget };
+            if (thinkingBudget is { } budget)
+                config["thinkingConfig"] = budget == 0 ? GeminiThinking.Off(model) : new { thinkingBudget = budget };
             request.Content = JsonContent.Create(new
             {
                 system_instruction = new { parts = new[] { new { text = system } } },

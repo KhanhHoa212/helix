@@ -8,6 +8,15 @@ namespace Helix.Application.Features.LearningCompanion;
 /// </summary>
 public static class ActivityDayCalculator
 {
+    /// <summary>
+    /// Practice that only the learning ledger remembers, because its sets and drills are not stored anywhere else: a mistake review and a
+    /// "Fix it" drill. Every other kind of practice is read from its own table.
+    /// </summary>
+    public static readonly string[] LedgerStudySources = [EvidenceSources.Workout, EvidenceSources.FixIt];
+
+    /// <summary>Flashcards studied for less active time than this do not make a study day: the lesson was only opened.</summary>
+    public const int MinVocabularyActiveSeconds = 60;
+
     /// <summary>The Vietnam calendar day an instant falls on.</summary>
     public static DateOnly DayOf(DateTimeOffset instant) => PondCatalog.VietnamDate(instant.UtcDateTime);
 
@@ -29,6 +38,15 @@ public static class ActivityDayCalculator
             day = day.AddDays(-1);
         }
         return streak;
+    }
+
+    /// <summary>The first day of the streak <see cref="CurrentStreak"/> counts, or null when there is none.</summary>
+    public static DateOnly? StreakStart(IReadOnlySet<DateOnly> activeDays, DateOnly today)
+    {
+        var streak = CurrentStreak(activeDays, today);
+        if (streak == 0) return null;
+        var last = activeDays.Contains(today) ? today : today.AddDays(-1);
+        return last.AddDays(-(streak - 1));
     }
 
     /// <summary>The days of the week that contains <paramref name="today"/> with activity: 0 = Monday ... 6 = Sunday.</summary>

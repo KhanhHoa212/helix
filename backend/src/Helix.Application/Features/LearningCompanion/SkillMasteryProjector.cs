@@ -22,7 +22,8 @@ public sealed record MeasuredLevel(string Band, string Source, DateTimeOffset At
 
 /// <param name="Score">Weighted average of the scored evidence after ageing, 0 to 1. Null when nothing was scored.</param>
 /// <param name="Confidence">0 to 1: grows with the total (aged) weight behind the score.</param>
-/// <param name="EvidenceCount">Every row for the skill, including engagement rows that carry no score.</param>
+/// <param name="EvidenceCount">Every row for the skill, including engagement rows that carry no score, except the rows that only detail
+/// another one (<see cref="LearningEvidence.IsTopicDetail"/>): a review that touched three topics is one piece of evidence.</param>
 /// <param name="Measured">The level the Final rows support for this skill: the newest, except that a lower newest one is held until a second
 /// confirms it. Never inferred from Provisional rows.</param>
 public sealed record SkillMastery(
@@ -52,15 +53,14 @@ public sealed record CompanionState(IReadOnlyList<SkillMastery> Skills, string? 
 /// <summary>
 /// Turns the evidence ledger into a state per skill. A pure function: the same rows and the same moment always give the
 /// same state, and there is no total level, because a mentor grade, a placement and a speaking session do not measure the
-/// same thing.
+/// same thing. Only each record's current row counts (<see cref="Current"/>).
 /// </summary>
 public static class SkillMasteryProjector
 {
     public static CompanionState Project(IEnumerable<LearningEvidence> evidence, DateTimeOffset now, CompanionEvidencePolicy? policy = null)
     {
         var rules = policy ?? CompanionEvidencePolicy.Default;
-        var bySkill = evidence
-            .Where(e => CompanionSkills.All.Contains(e.Skill))
+        var bySkill = Current(evidence)
             .GroupBy(e => e.Skill)
             .ToDictionary(g => g.Key, g => g.ToList());
         var skills = CompanionSkills.All
@@ -69,6 +69,21 @@ public static class SkillMasteryProjector
         var (weakest, strongest) = Rank(skills, rules);
         return new CompanionState(skills, weakest, strongest);
     }
+
+    /// <summary>
+    /// The ledger only grows, so a record measured again (a mentor regrading a submission, a corrected result) adds a new row for it. Only the
+    /// newest row of each record and skill (<c>Source</c>, <c>SourceRef</c>, <c>Skill</c>) is its current measurement; the older ones stay in the
+    /// ledger as history. Of rows dated alike, the one listed last (recorded last) wins. The rows keep their order; rows for an unknown skill are
+    /// left out.
+    /// </summary>
+    internal static IEnumerable<LearningEvidence> Current(IEnumerable<LearningEvidence> evidence) =>
+        evidence
+            .Where(e => CompanionSkills.All.Contains(e.Skill))
+            .Select((row, order) => (Row: row, Order: order))
+            .GroupBy(x => (x.Row.Source, x.Row.SourceRef, x.Row.Skill))
+            .Select(record => record.OrderBy(x => x.Row.OccurredAt).ThenBy(x => x.Order).Last())
+            .OrderBy(x => x.Order)
+            .Select(x => x.Row);
 
     private static SkillMastery ProjectSkill(string skill, List<LearningEvidence> rows, DateTimeOffset now, CompanionEvidencePolicy rules)
     {
@@ -105,7 +120,7 @@ public static class SkillMasteryProjector
             measured = new MeasuredLevel(confirmed.CefrBand!.Trim(), confirmed.Source, confirmed.OccurredAt, level.Holding ? level.HeldLevel : null);
         }
 
-        return new SkillMastery(skill, status, score, confidence, rows.Count,
+        return new SkillMastery(skill, status, score, confidence, rows.Count(r => !r.IsTopicDetail),
             rows.Count == 0 ? null : rows.Max(r => r.OccurredAt), measured);
     }
 

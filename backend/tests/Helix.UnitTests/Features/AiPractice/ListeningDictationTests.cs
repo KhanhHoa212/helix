@@ -170,7 +170,7 @@ public class ListeningDictationTests
         sender.Setup(s => s.Send(It.IsAny<GetVideoTranscriptQuery>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new VideoTranscriptDto(VideoId, "Why do we dream?", "TED-Ed", autoCaptions, sentences));
         sender.Setup(s => s.Send(It.IsAny<GetStudentAiContextQuery>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new StudentAiContextSummaryDto(level, "Intermediate", [], [], null, null, [], null));
+            .ReturnsAsync(new StudentAiContextSummaryDto([], [], null, null, [], null, PlacementLevel: level));
         return sender.Object;
     }
 

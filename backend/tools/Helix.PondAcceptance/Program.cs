@@ -66,10 +66,26 @@ try
         .Where(s => !string.IsNullOrWhiteSpace(s))
         .Where(s => !Regex.IsMatch(s.TrimStart(), @"^CREATE EXTENSION", RegexOptions.IgnoreCase))
         .Where(s => !Regex.IsMatch(s.TrimStart(), @"^CREATE TABLE (student_dolphins|dolphin_coin_entries|dolphin_inventory_items|dolphin_login_days|vocab_study_sessions|vocab_test_attempts|vocab_word_progress)\b"))
-        .Where(s => !Regex.IsMatch(s, @"\bON (student_dolphins|dolphin_coin_entries|dolphin_inventory_items|dolphin_login_days|vocab_study_sessions|vocab_test_attempts|vocab_word_progress)\s*\("));
+        .Where(s => !Regex.IsMatch(s, @"\bON (student_dolphins|dolphin_coin_entries|dolphin_inventory_items|dolphin_login_days|vocab_study_sessions|vocab_test_attempts|vocab_word_progress)\s*\("))
+        // The owned schema is new and empty, and is built in one transaction, where CREATE INDEX CONCURRENTLY is not allowed.
+        .Select(s => Regex.Replace(s, @"^(\s*CREATE (?:UNIQUE )?INDEX) CONCURRENTLY\b", "$1", RegexOptions.IgnoreCase));
     var baseSql = string.Join(";\n", statements) + ";\n";
-    var pondSql = model.GetService<IMigrator>().GenerateScript("20261113120000_AddSubmissionAiFeedbackRetries",
-        "20261115124615_RefreshDolphinUpkeepRanks", MigrationsSqlGenerationOptions.NoTransactions);
+    // Only the seven pond/vocabulary migrations, each on its own: other branches' migrations dated between them (AI practice missions,
+    // shadowing) are already in the model's tables above.
+    string[] pondMigrations =
+    [
+        "20261114121945_AddDolphinPondEvolution", "20261114132415_AddDolphinFeedingStyles", "20261114170213_AddDolphinRankScore",
+        "20261115061618_SecureDolphinPondAccess", "20261115070727_AddPondWebLoginRewards", "20261115085953_AddToeicVocabularyGame",
+        "20261115124615_RefreshDolphinUpkeepRanks",
+    ];
+    var migrations = model.Database.GetMigrations().ToList();
+    var migrator = model.GetService<IMigrator>();
+    var pondSql = string.Concat(pondMigrations.Select(id =>
+    {
+        var index = migrations.IndexOf(id);
+        if (index < 1) throw new InvalidOperationException($"Pond migration {id} not found.");
+        return migrator.GenerateScript(migrations[index - 1], id, MigrationsSqlGenerationOptions.NoTransactions);
+    }));
     Check(!Regex.IsMatch(baseSql + pondSql, @"\b(public\.|DROP SCHEMA|ALTER DATABASE|CREATE EXTENSION)"), "DDL remains unqualified inside the owned search_path");
     await File.WriteAllTextAsync(Path.Combine(output, "schema.sql"), baseSql + "\n" + pondSql);
     if (args.Contains("--script")) { Console.WriteLine("Prepared DDL at frontend/artifacts/pond-live/schema.sql; no database connection or writes."); return; }
@@ -137,6 +153,15 @@ try
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
         db.Users.AddRange(student, other, mentor);
         await db.SaveChangesAsync();
+        // Today is a study day for the student (a finished call, without a summary so it pays no practice coins): the pond's daily
+        // reward is for studying, not for opening the web.
+        var studied = DateTimeOffset.UtcNow;
+        db.AiPracticeSessions.Add(new AiPracticeSession
+        {
+            StudentId = student.Id, ScenarioId = "pond-acceptance", ScenarioTitle = "Study day", AiRole = "Tutor", Status = "Completed",
+            CreatedAt = studied.AddMinutes(-5), CompletedAt = studied, UpdatedAt = studied,
+        });
+        await db.SaveChangesAsync();
     }
     await app.StartAsync();
     using var http = new HttpClient { BaseAddress = new("http://127.0.0.1:5258"), Timeout = TimeSpan.FromSeconds(60) };
@@ -165,8 +190,12 @@ try
     await Status(HttpMethod.Get, "/api/student/pond", HttpStatusCode.Forbidden, token: Token(mentor));
     Check((await Ok<PondStateDto>(HttpMethod.Get, "/api/student/pond")).Dolphin is null, "A new account has no dolphin");
     var logins = await Task.WhenAll(Enumerable.Range(0, 6).Select(_ => Ok<PondLoginResult>(HttpMethod.Post, "/api/student/pond/check-in")));
-    Check(logins.Sum(r => r.NewLoginCoins) == PondCatalog.CheckInWeek[0] && logins.All(r => r.PendingCoins == PondCatalog.CheckInWeek[0] && r.CoinBalance is null),
-        "Concurrent web check-ins before adoption bank exactly one daily reward");
+    Check(logins.Sum(r => r.NewLoginCoins) == PondCatalog.CheckInWeek[0] && logins.All(r => r.PendingCoins == PondCatalog.CheckInWeek[0] && r.CoinBalance is null
+            && r.StudiedToday && r.Streak == 1),
+        "Concurrent check-ins on a study day before adoption bank exactly one daily reward");
+    using (var notStudied = await Send(HttpMethod.Post, "/api/student/pond/check-in", token: Token(other)))
+        Check(await notStudied.Content.ReadFromJsonAsync<PondLoginResult>() is { NewLoginCoins: 0, PendingCoins: 0, StudiedToday: false },
+            "Opening the web without studying pays no daily reward");
     await Status(HttpMethod.Post, "/api/student/pond/adopt", HttpStatusCode.BadRequest,
         new { species = "bottlenose", name = "Forged balance", coinBalance = 999999, growthLevel = 5, studentId = other.Id });
     await Status(HttpMethod.Post, "/api/student/pond/adopt", HttpStatusCode.BadRequest, new AdoptDolphinCommand("invalid", "Phin"));
@@ -349,6 +378,18 @@ try
     Check(ledger.Total > 8 && ledger.Items.Count <= 8 && ledger.Page == 2, "Real coin ledger paginates in PostgreSQL");
     var board = await Ok<PondLeaderboardDto>(HttpMethod.Get, "/api/student/pond/leaderboard");
     Check(board.Me?.IsMe == true && board.Me.Rank == 1, "Database-ranked leaderboard returns the current student");
+    // The browser checks sign in as the other student, who has studied today by now: a dashboard visit banks that study day's coins.
+    using (var scope = app.Services.CreateScope())
+    {
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var studied = DateTimeOffset.UtcNow;
+        db.AiPracticeSessions.Add(new AiPracticeSession
+        {
+            StudentId = other.Id, ScenarioId = "pond-acceptance", ScenarioTitle = "Study day", AiRole = "Tutor", Status = "Completed",
+            CreatedAt = studied.AddMinutes(-5), CompletedAt = studied, UpdatedAt = studied,
+        });
+        await db.SaveChangesAsync();
+    }
     await File.WriteAllTextAsync(Path.Combine(output, "fixture.json"), JsonSerializer.Serialize(new { email = student.Email, loginEmail = other.Email, password, finishKey, schema, api = "http://127.0.0.1:5258" }));
     await File.WriteAllTextAsync(Path.Combine(output, "api-report.json"), JsonSerializer.Serialize(new { checks, isolatedSchema = schema, realPostgreSql = true, sharedSchemaMigrated = false }, new JsonSerializerOptions { WriteIndented = true }));
     Console.WriteLine($"PASS: {checks.Count} API/database assertions. Disposable browser fixture is ready on port 5258.");

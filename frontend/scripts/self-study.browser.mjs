@@ -4,6 +4,10 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createServer } from "vite";
 import { chromium } from "playwright-core";
+import {
+  LEARNING_SNAPSHOT_PATH,
+  replyLearningSnapshot,
+} from "./learning-snapshot-mock.mjs";
 
 // Self-study against a mocked API: what the page shows, what it sends, and that a right answer is never on the
 // screen before the student checks theirs.
@@ -273,7 +277,7 @@ const history = Array.from({ length: 12 }, (_, index) => ({
 }));
 
 const posts = []; // every request that changes something: { path, body }
-let leaveOpenCalls = 0; // the home ends sessions left open each time it is shown
+const leaveOpenCalls = []; // the Learning Hub ends sets left open for hours each time it opens: the keepRecent it sent
 const historyPages = [];
 let answeredElsewhere = false;
 let nextSessionId = 501;
@@ -298,7 +302,7 @@ function selfStudy(route, url) {
   const rest = url.pathname.replace("/api/student/self-study/", "");
   const body = method === "POST" ? route.request().postDataJSON() : null;
   if (method === "POST" && rest === "sessions/leave-open") {
-    leaveOpenCalls++;
+    leaveOpenCalls.push(url.searchParams.get("keepRecent"));
     return reply(route, { closed: 0 });
   }
   if (method === "POST") posts.push({ path: rest, body });
@@ -431,10 +435,12 @@ try {
   await context.addInitScript(() =>
     localStorage.setItem("helix.ui.language.v1", "en"),
   );
-  await context.route("**/*", async (route) => {
+  await context.route("**/*", async function handle(route) {
     const url = new URL(route.request().url());
     if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/hubs/")) {
       requests.push(url.pathname);
+      if (url.pathname === LEARNING_SNAPSHOT_PATH)
+        return replyLearningSnapshot(route, handle, requests);
       if (url.pathname.startsWith("/hubs/")) {
         return reply(route, { message: "Realtime disabled" }, 503);
       }
@@ -531,104 +537,58 @@ try {
     `http://127.0.0.1:${vite.httpServer.address().port}/__self-study-test`,
   );
 
-  // 1. The home is history and choice: the three skills, mistakes and past sets. What to do today is said on the Learning
-  // Hub, so no suggestion, placement line or week strip is repeated here.
-  await page.locator('button[data-skill="Grammar"]').waitFor();
+  // 1. There is no self-study home: the address without a screen opens the Learning Hub, the one place a set is chosen. The
+  // Hub ends only the sets nobody has touched for hours, once, and loads no history until it is asked for.
+  const atAddress = (expected) =>
+    page.waitForFunction(
+      (value) =>
+        window.studyTest.router.state.location.pathname +
+          window.studyTest.router.state.location.search ===
+        value,
+      expected,
+    );
+  const row = (name) => page.locator(`[data-hub-skill="${name}"]`);
+  await atAddress("/student/learning");
+  await row("Grammar").waitFor();
+  assert.equal(await row("Reading").isDisabled(), true);
+  assert.deepEqual(leaveOpenCalls, ["true"]);
+  assert.equal(historyPages.length, 0, "the Hub loaded the history unasked");
   assert.equal(
-    await page.locator("#self-study-today").count(),
+    await page.locator('button[data-skill="Grammar"]').count(),
     0,
-    "the home repeats the suggestion of the Learning Hub",
+    "the old home is still shown",
   );
-  const tile = (name) => page.locator(`button[data-skill="${name}"]`);
-  assert.equal(await tile("Reading").isDisabled(), true);
-  assert.match(
-    await tile("Reading").innerText(),
-    new RegExp(await tr("selfStudy:notEnough")),
-  );
-  // The server still names an open Vocabulary session, but walking away ended it: the card offers a fresh start only.
-  assert.doesNotMatch(
-    await tile("Vocabulary").innerText(),
-    new RegExp(await tr("selfStudy:open")),
-  );
-  assert.match(
-    await tile("Vocabulary").innerText(),
-    new RegExp(await tr("selfStudy:start")),
-  );
-  assert.ok(leaveOpenCalls >= 1, "the home did not end the sessions left open");
-  const leaveOpenBeforeStart = leaveOpenCalls;
-  assert.match(
-    await tile("Vocabulary").innerText(),
-    new RegExp(await tr("selfStudy:practisingLevel", { level: "A1" })),
-  );
-  await (await heading("selfStudy:mistakesTitle", { count: 2 })).waitFor();
-  const rows = page.locator(
-    'section[aria-labelledby="self-study-history"] ul > li',
-  );
-  await rows.first().waitFor();
-  assert.equal(await rows.count(), 4);
-  await phinSays("selfStudy:companion.home");
-  await (await text("selfStudy:companion.streak", { count: 3 })).waitFor();
-  assert.equal(
-    await page
-      .getByText(await tr("studentHome:hub.daysOfSeven", { active: 3 }), {
-        exact: true,
-      })
-      .count(),
-    0,
-    "the home repeats the week strip of the Learning Hub",
-  );
-  await shot("home-en");
-  await (await button("selfStudy:historyShowAll", { count: 12 })).click();
-  await page.waitForFunction(
-    () =>
-      document.querySelectorAll(
-        'section[aria-labelledby="self-study-history"] ul > li',
-      ).length === 10,
-  );
-  await page
-    .getByRole("button", { name: await tr("common:pagination.nextPage") })
-    .click();
-  await page.waitForFunction(
-    () =>
-      document.querySelectorAll(
-        'section[aria-labelledby="self-study-history"] ul > li',
-      ).length === 2,
-  );
-  assert.deepEqual(historyPages.at(-1), [2, 10]);
-  await (await button("selfStudy:historyShowFewer")).click();
-  await page.waitForFunction(
-    () =>
-      document.querySelectorAll(
-        'section[aria-labelledby="self-study-history"] ul > li',
-      ).length === 4,
-  );
-  assert.equal(posts.length, 0, "looking at the home changed something");
+  assert.equal(posts.length, 0, "opening the Hub changed something");
   note(
-    "the home shows the skills, the mistakes and the history one page at a time, without the Hub's suggestion or week",
+    "the old self-study address opens the Learning Hub, which ends only sets left for hours and loads no history",
   );
 
-  // 2. A skill named in the address is highlighted, and nothing starts by itself.
+  // 2. A skill named in an old link is picked out on the Hub, the address is cleaned, and nothing starts by itself.
   await go("/student/self-study?skill=Grammar");
-  await page
-    .locator('button[data-skill="Grammar"][data-preselected]')
-    .waitFor();
+  await page.locator('[data-hub-skill="Grammar"][data-preselected]').waitFor();
+  await atAddress("/student/learning");
   await page.waitForTimeout(600);
   assert.equal(posts.length, 0, "a link started a session");
-  note("a skill in the address is highlighted without starting a session");
+  const leaveOpenBeforeStart = leaveOpenCalls.length;
+  note(
+    "a skill in an old link is picked out on the Hub without starting a set",
+  );
 
-  // 3. The student chooses ten questions; the Grammar card starts the session. No answer, and no hint, is
-  // on the screen yet.
-  await page.locator('[data-session-size="10"]').click();
+  // 3. The student chooses ten questions on the Hub; the Grammar row starts the session. No answer, and no hint, is on the
+  // screen yet.
+  await page.locator('[data-hub-session-size="10"]').click();
   assert.equal(
-    await page.locator('[data-session-size="10"]').getAttribute("aria-checked"),
+    await page
+      .locator('[data-hub-session-size="10"]')
+      .getAttribute("aria-checked"),
     "true",
   );
   assert.match(
-    await tile("Grammar").innerText(),
-    new RegExp(await tr("selfStudy:size.optionLabel", { count: 10 })),
+    await row("Grammar").innerText(),
+    new RegExp(await tr("studentHome:hub.startSkillCount", { count: 10 })),
   );
-  await (await button("selfStudy:combo.action")).waitFor();
-  await tile("Grammar").click();
+  await page.locator("[data-hub-combo]").waitFor();
+  await row("Grammar").click();
   await page.getByRole("heading", { name: "Grammar question 1" }).waitFor();
   assert.equal(await search(), "?session=501");
   assert.deepEqual(sent(/^sessions$/).at(-1).body, {
@@ -657,13 +617,13 @@ try {
   await noSideScroll("a question on a small laptop");
   await shot("question-en-1024");
   await page.setViewportSize({ width: 1440, height: 1000 });
-  // Starting refetches the overview while the home is still shown; that must not end the session just started.
+  // Starting refetches the overview; that must not end the session just started.
   assert.equal(
-    leaveOpenCalls,
+    leaveOpenCalls.length,
     leaveOpenBeforeStart,
     "starting a session asked the server to end open sessions again",
   );
-  note("a skill card starts the session and shows the question with no hint");
+  note("a skill row starts the session and shows the question with no hint");
 
   // 4. A checked answer says whether it was right, why, and which point it practised. It cannot be changed.
   await radio("A").click();
@@ -869,10 +829,44 @@ try {
   });
   note("the combo starts Grammar and keeps Vocabulary as the next part");
 
-  // 10. A past reading session opens on its result, and each question can be looked at beside the passage.
-  await (await button("selfStudy:backToSelfStudy")).first().click();
-  await page.locator('button[data-skill="Grammar"]').waitFor();
-  await rows.first().getByRole("button").click();
+  // 10. Going back from a set leads to the Hub. Its history drawer loads only when opened, one page at a time; a past reading
+  // session opens from it on its result, and each question can be looked at beside the passage.
+  await (await button("selfStudy:backToHub")).first().click();
+  await atAddress("/student/learning");
+  await row("Grammar").waitFor();
+  assert.equal(historyPages.length, 0, "the Hub loaded the history unasked");
+  // The notices of earlier steps are left to fade, so that they do not cover the drawer.
+  await page.waitForFunction(
+    () => !document.querySelector("[data-sonner-toast]"),
+  );
+  await page.locator("[data-hub-self-study-more]").click();
+  await atAddress("/student/learning?history=1");
+  const drawer = page.getByRole("dialog", {
+    name: await tr("selfStudy:historyTitle"),
+  });
+  const rows = drawer.locator("[data-history-session]");
+  await rows.first().waitFor();
+  assert.equal(await rows.count(), 10);
+  assert.deepEqual(historyPages, [[1, 10]]);
+  await drawer
+    .getByRole("button", { name: await tr("common:pagination.nextPage") })
+    .click();
+  await page.waitForFunction(
+    () => document.querySelectorAll("[data-history-session]").length === 2,
+  );
+  assert.deepEqual(historyPages.at(-1), [2, 10]);
+  await shot("history-drawer-en");
+  await page.keyboard.press("Escape");
+  await atAddress("/student/learning");
+  await drawer.waitFor({ state: "detached" });
+  await page.locator("[data-hub-self-study-more]").click();
+  await rows.first().waitFor();
+  await page.setViewportSize({ width: 390, height: 900 });
+  await noSideScroll("the history drawer on a phone");
+  await shot("history-drawer-en-mobile");
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await rows.first().click();
+  await atAddress("/student/self-study?session=88&from=history");
   await (
     await heading("selfStudy:player.resultScore", { correct: 1, answered: 1 })
   ).waitFor();
@@ -924,20 +918,23 @@ try {
     "the passage is not above the question on a phone",
   );
   await shot("reading-en-mobile");
-  await go("/student/self-study");
-  await page.locator('button[data-skill="Grammar"]').waitFor();
-  await rows.first().waitFor();
-  await noSideScroll("home on a phone");
-  await shot("home-en-mobile");
   await page.setViewportSize({ width: 1440, height: 1000 });
-  note("a past reading session shows the passage beside its questions");
+  // Going back from a set opened in the drawer opens the drawer again.
+  await (await button("selfStudy:backToHub")).first().click();
+  await atAddress("/student/learning?history=1");
+  await rows.first().waitFor();
+  await page.keyboard.press("Escape");
+  await atAddress("/student/learning");
+  note(
+    "the history drawer pages the past sets, a past reading set shows the passage beside its questions, and going back reopens the drawer",
+  );
 
   // 10b. Ready for a higher level while the wait after the last placement test runs: the result says when the test opens
   // again and offers no retake; once the wait is over it offers the retake and says nothing about waiting.
   const waitNote = page.locator('[data-result-retake-wait="yes"]');
   const openResult = async () => {
     await page.reload();
-    await page.locator('button[data-skill="Grammar"]').waitFor();
+    await row("Grammar").waitFor();
     await go("/student/self-study?session=89");
     await (
       await heading("selfStudy:player.resultScore", { correct: 1, answered: 1 })
@@ -1028,18 +1025,23 @@ try {
 
   // Leaving the result and coming back reads the plan again.
   dailyPlan = planOf(2);
-  await go("/student/self-study");
-  await (await heading("selfStudy:chooseTitle")).waitFor();
+  await go("/student/learning");
+  await row("Grammar").waitFor();
   await openSession(91);
   await page.locator('[data-plan-station="done"]').waitFor();
   await (await heading("selfStudy:plan.station.allDoneTitle")).waitFor();
-  await (await button("selfStudy:plan.station.backToHub")).waitFor();
+  await station
+    .getByRole("button", {
+      name: await tr("selfStudy:plan.station.backToHub"),
+      exact: true,
+    })
+    .waitFor();
   await shot("result-plan-done-en");
 
   // The plan is of another day than the one the session ended on (the mock session ended on the 27th).
   dailyPlan = { ...planOf(2), planDate: "2026-11-28" };
-  await go("/student/self-study");
-  await (await heading("selfStudy:chooseTitle")).waitFor();
+  await go("/student/learning");
+  await row("Grammar").waitFor();
   await go("/student/self-study?session=89");
   await (
     await heading("selfStudy:player.resultScore", { correct: 1, answered: 1 })
@@ -1068,14 +1070,23 @@ try {
   note("a missing session shows an error with a way to try again");
 
   // 12. The same screens in Vietnamese come from the locale file.
-  await go("/student/self-study");
-  const englishTitle = await tr("selfStudy:chooseTitle");
+  await go("/student/learning");
+  await row("Grammar").waitFor();
+  const englishName = await skill("Grammar");
   await page.evaluate(() => window.studyTest.changeLanguage("vi"));
-  const vietnameseTitle = await tr("selfStudy:chooseTitle");
-  assert.notEqual(vietnameseTitle, englishTitle);
-  await page.getByText(vietnameseTitle, { exact: true }).waitFor();
-  await shot("home-vi");
-  await page.locator('button[data-skill="Grammar"]').click();
+  const vietnameseName = await skill("Grammar");
+  assert.notEqual(vietnameseName, englishName);
+  await row("Grammar").getByText(vietnameseName, { exact: true }).waitFor();
+  await page.locator("[data-hub-self-study-more]").click();
+  await page
+    .getByRole("dialog", { name: await tr("selfStudy:historyTitle") })
+    .locator("[data-history-session]")
+    .first()
+    .waitFor();
+  await shot("history-drawer-vi");
+  await page.keyboard.press("Escape");
+  await atAddress("/student/learning");
+  await row("Grammar").click();
   await page.getByRole("heading", { name: "Grammar question 1" }).waitFor();
   await phinSays("studentHome:practice.companionDefault");
   await (

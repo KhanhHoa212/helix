@@ -1,3 +1,4 @@
+using Helix.Application.Features.AiPractice.Commands.CheckWorkoutAnswer;
 using Helix.Application.Features.AiPractice.Commands.CompleteAiPracticeSession;
 using Helix.Application.Features.AiPractice.Commands.ExtendAiPracticeSession;
 using Helix.Application.Features.AiPractice.Commands.GenerateMistakeWorkout;
@@ -307,10 +308,22 @@ public sealed class StudentAiPracticeController : ControllerBase
     {
         var command = new GenerateMistakeWorkoutCommand(
             Mode: request?.Mode ?? "adaptive_mix",
-            FromSessionId: request?.FromSessionId);
+            FromSessionId: request?.FromSessionId,
+            Topic: request?.Topic);
 
         var result = await _sender.Send(command, cancellationToken);
         return Ok(result);
+    }
+
+    /// <summary>Checks one answer of a mistake-review set as soon as it is given; the first choice for a question is the one that counts.</summary>
+    [HttpPost("workout/mistakes/check")]
+    public async Task<IActionResult> CheckWorkoutAnswer(
+        [FromBody] CheckWorkoutAnswerRequest request,
+        CancellationToken cancellationToken)
+    {
+        var command = new CheckWorkoutAnswerCommand(request.WorkoutToken ?? string.Empty, request.QuestionId ?? string.Empty,
+            request.OptionId ?? string.Empty);
+        return Ok(await _sender.Send(command, cancellationToken));
     }
 
     [HttpPost("workout/submit-results")]
@@ -318,7 +331,7 @@ public sealed class StudentAiPracticeController : ControllerBase
         [FromBody] SubmitWorkoutResultsRequest request,
         CancellationToken cancellationToken)
     {
-        var command = new SubmitWorkoutResultsCommand(request.Results ?? []);
+        var command = new SubmitWorkoutResultsCommand(request.WorkoutToken ?? string.Empty, request.Answers ?? []);
         var result = await _sender.Send(command, cancellationToken);
         return Ok(result);
     }
@@ -339,6 +352,9 @@ public sealed class FixItAttemptFormRequest
     public IFormFile? Audio { get; set; }
 }
 
-public sealed record GenerateMistakeWorkoutRequest(string? Mode, long? FromSessionId);
+public sealed record GenerateMistakeWorkoutRequest(string? Mode, long? FromSessionId, string? Topic = null);
 
-public sealed record SubmitWorkoutResultsRequest(IReadOnlyList<WorkoutAnswerResultItem>? Results);
+/// <summary>The set's protected answer key, as the set came, and the option chosen for each question.</summary>
+public sealed record CheckWorkoutAnswerRequest(string? WorkoutToken, string? QuestionId, string? OptionId);
+
+public sealed record SubmitWorkoutResultsRequest(string? WorkoutToken, IReadOnlyList<WorkoutAnswerInput>? Answers);

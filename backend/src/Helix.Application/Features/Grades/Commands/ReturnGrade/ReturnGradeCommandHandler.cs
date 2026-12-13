@@ -3,10 +3,13 @@ using Helix.Application.Common.Security;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Contracts.Services;
 using Helix.Application.Features.Grades.DTOs;
+using Helix.Application.Features.LearningCompanion;
+using Helix.Application.Features.LearningCompanion.ClassExercises;
 using Helix.Domain.Entities;
 using Helix.Domain.Enums;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 
 namespace Helix.Application.Features.Grades.Commands.ReturnGrade;
 
@@ -17,19 +20,22 @@ public class ReturnGradeCommandHandler : IRequestHandler<ReturnGradeCommand, Gra
     private readonly ICurrentUserService _currentUser;
     private readonly IDateTimeService _clock;
     private readonly IAppNotificationPublisher _publisher;
+    private readonly ILogger<ReturnGradeCommandHandler>? _logger;
 
     public ReturnGradeCommandHandler(
         IApplicationDbContext context,
         ICurrentUserService currentUser,
         IDateTimeService clock,
         IAppNotificationPublisher publisher,
-        IAuditScope? auditScope = null)
+        IAuditScope? auditScope = null,
+        ILogger<ReturnGradeCommandHandler>? logger = null)
     {
         _context = context;
         _auditScope = auditScope;
         _currentUser = currentUser;
         _clock = clock;
         _publisher = publisher;
+        _logger = logger;
     }
 
     public async Task<GradeDto> Handle(ReturnGradeCommand request, CancellationToken cancellationToken)
@@ -73,9 +79,14 @@ public class ReturnGradeCommandHandler : IRequestHandler<ReturnGradeCommand, Gra
             submission.Assignment.Title,
             $"/student/assignments/{submission.AssignmentId}");
 
+        // The graded questions that carry a topic go to the learning ledger with the return itself (slice 4.3), never the total.
+        var now = new DateTimeOffset(DateTime.SpecifyKind(_clock.UtcNow, DateTimeKind.Utc));
+        var evidence = await ClassExerciseEvidence.ForAsync(_context, submission, now, cancellationToken);
+
         try
         {
-            await _context.SaveChangesAsync(cancellationToken);
+            await LearningActivity.RecordAsync(_context, submission.StudentId, evidence,
+                token => _context.SaveChangesAsync(token), now, cancellationToken, _logger);
         }
         catch (DbUpdateConcurrencyException exception)
         {

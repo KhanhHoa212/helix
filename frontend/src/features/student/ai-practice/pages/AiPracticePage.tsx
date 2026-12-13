@@ -5,6 +5,7 @@ import { useTranslation } from "@/shared/i18n";
 import { aiPracticeApi } from "../api/aiPracticeApi";
 import { AiPracticeHubView } from "../components/AiPracticeHubView";
 import { AiRoleplayWorkspace } from "../components/AiRoleplayWorkspace";
+import type { LobbyTab } from "../components/AiTopicLobby";
 import { ListeningQuizWorkspace } from "../components/listening/ListeningQuizWorkspace";
 import { ListeningDictationWorkspace } from "../components/listening/ListeningDictationWorkspace";
 import { ListeningLobbyView } from "../components/listening/ListeningLobbyView";
@@ -33,8 +34,16 @@ export default function AiPracticePage() {
     "category",
   ) as PracticeCategory | null;
   const requestedCategory = searchParams.get("category");
-  // The speaking lobby opens on the free speaking tab when asked (leaving a free speaking conversation returns there).
-  const lobbyTab = searchParams.get("tab") === "free" ? "free" : undefined;
+  // The speaking lobby's tab lives in the address, so Back and a reload come back to it (leaving a free speaking
+  // conversation returns to the free tab).
+  const tabParam = searchParams.get("tab");
+  const lobbyTab: LobbyTab =
+    tabParam === "free" || tabParam === "history" ? tabParam : "topics";
+  const handleLobbyTabChange = (tab: LobbyTab) => {
+    const next = new URLSearchParams({ category: "roleplay" });
+    if (tab !== "topics") next.set("tab", tab);
+    setSearchParams(next, { replace: true });
+  };
 
   // The listening quiz the student opened, and where they stopped last time when they continue one.
   const [listeningQuiz, setListeningQuiz] = useState<{
@@ -122,6 +131,7 @@ export default function AiPracticePage() {
         onStartSession={startSession}
         onSendTurn={sendTurn}
         lobbyTab={lobbyTab}
+        onLobbyTabChange={handleLobbyTabChange}
         onResetSession={resetSession}
         onCompleteSession={completeSession}
         onClearSummary={clearSessionSummary}

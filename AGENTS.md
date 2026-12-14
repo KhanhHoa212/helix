@@ -270,10 +270,18 @@ users → assistant_conversations → assistant_messages
                   ├→ created_course_id → courses (ON DELETE SET NULL)
                   └→ created_class_id → classes (ON DELETE SET NULL)
 users → ai_usage_events (optional user, ON DELETE SET NULL; one content-free row per AI operation)
+maintenance_schedules (singleton id = 1: one planned maintenance window; updated_by_user_id → users ON DELETE SET NULL)
 ```
 
 Current implementation status:
 
+- Maintenance mode: the on/off switch is only the App Setting `Maintenance__Enabled` (503
+  `MAINTENANCE` for `/api` and `/hubs`, the static `frontend/public/maintenance.html` page, also
+  served at `/maintenance`, for everything else except `/health/*`). An Admin plans one window
+  (start, end, message) at `/admin/maintenance`. Everyone sees a notice card from 48 hours
+  before the start. When the switch is on, the page reads the window once at startup and falls
+  back to App Settings. The switch is never stored in the database. Design:
+  `docs/development/maintenance-mode-design.md` and `maintenance-schedule-design.md`.
 - Implemented backend flows: auth/session rotation (including lockout and
   reset/activation), users, audit query with a monthly R2 archive of rows older than 90 days
   (`audit_log_archives`, see §7), programs, courses, classes, mentor assignment,

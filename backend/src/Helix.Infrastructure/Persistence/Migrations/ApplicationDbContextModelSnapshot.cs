@@ -4568,6 +4568,51 @@ namespace Helix.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Helix.Domain.Entities.MaintenanceSchedule", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    b.Property<DateTime?>("EndsAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("ends_at");
+
+                    b.Property<string>("Message")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("message");
+
+                    b.Property<DateTime?>("StartsAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("starts_at");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<long?>("UpdatedByUserId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("updated_by_user_id");
+
+                    b.Property<Guid>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("uuid")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UpdatedByUserId")
+                        .HasDatabaseName("idx_maintenance_schedules_updated_by");
+
+                    b.ToTable("maintenance_schedules", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_maintenance_schedules_singleton", "id = 1");
+
+                            t.HasCheckConstraint("ck_maintenance_schedules_window", "(starts_at IS NULL AND ends_at IS NULL) OR (starts_at IS NOT NULL AND ends_at IS NOT NULL AND ends_at > starts_at)");
+                        });
+                });
+
             modelBuilder.Entity("Helix.Domain.Entities.Material", b =>
                 {
                     b.Property<long>("Id")
@@ -9582,6 +9627,16 @@ namespace Helix.Infrastructure.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("Student");
+                });
+
+            modelBuilder.Entity("Helix.Domain.Entities.MaintenanceSchedule", b =>
+                {
+                    b.HasOne("Helix.Domain.Entities.User", "UpdatedByUser")
+                        .WithMany()
+                        .HasForeignKey("UpdatedByUserId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("UpdatedByUser");
                 });
 
             modelBuilder.Entity("Helix.Domain.Entities.Material", b =>

@@ -110,6 +110,7 @@ if (!app.Configuration.GetValue("BackgroundJobs:Enabled", true))
 
 // Must be FIRST: resolves the real client IP before any middleware/handler reads it.
 app.UseForwardedHeaders();
+app.UseMaintenanceMode();
 
 // Local startup is convenient during development; deployment applies migrations explicitly.
 if (app.Environment.IsDevelopment() && app.Configuration.GetValue("Database:InitializeOnStartup", true))
@@ -188,6 +189,7 @@ app.MapControllers();
 // the client reconnects with a refreshed token, which runs the account checks again.
 app.MapHub<Helix.API.Hubs.NotificationHub>("/hubs/notifications",
     options => options.CloseOnAuthenticationExpiration = true);
+app.MapMaintenanceStatus();
 app.MapDeploymentHealthChecks();
 app.UseFrontendFallback();
 

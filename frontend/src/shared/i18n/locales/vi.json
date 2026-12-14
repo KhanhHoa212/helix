@@ -52,6 +52,39 @@
     "accountInUse": "Tài khoản Google này đang được kết nối với một tài khoản HELIX khác. Hãy ngắt kết nối ở tài khoản kia trước hoặc chọn tài khoản Google khác."
   },
   "common": {
+    "maintenanceWindow": {
+      "moment": "{{time}}, {{weekday}} {{date}}",
+      "weekdays": {
+        "0": "Chủ nhật",
+        "1": "thứ Hai",
+        "2": "thứ Ba",
+        "3": "thứ Tư",
+        "4": "thứ Năm",
+        "5": "thứ Sáu",
+        "6": "thứ Bảy"
+      }
+    },
+    "maintenanceNotice": {
+      "titleBefore": "Sắp bảo trì hệ thống",
+      "titleDuring": "Đang bảo trì hệ thống",
+      "untilEnd": "Đến {{end}}",
+      "rangeSameDay": "{{startTime}} – {{endTime}}, {{startWeekday}} {{startDate}}",
+      "rangeMultiDay": "{{startTime}} {{startWeekday}} {{startDate}} – {{endTime}} {{endWeekday}} {{endDate}}",
+      "vietnamTime": "(giờ Việt Nam)",
+      "hintBefore": "Hãy lưu bài làm trước giờ bắt đầu.",
+      "hintDuring": "Bạn có thể bị gián đoạn bất cứ lúc nào.",
+      "chipBefore": "Còn {{time}}",
+      "chipDuring": "Còn {{time}}",
+      "relHours": "{{h}} giờ {{m}} phút",
+      "relHoursOnly": "{{h}} giờ",
+      "relMinutes": "{{m}} phút",
+      "relUnderMinute": "dưới 1 phút",
+      "close": "Đóng thông báo bảo trì"
+    },
+    "connection": {
+      "updating": "HELIX đang cập nhật hoặc tạm thời không kết nối được. Đang kết nối lại…",
+      "offline": "Bạn đang offline. Hãy kiểm tra kết nối mạng."
+    },
     "selectNoOptions": "Không có lựa chọn phù hợp",
     "discussion": {
       "title": "Trao đổi về bài nộp",
@@ -841,7 +874,9 @@
     "hopeClasses": "Lớp học",
     "systemMonitoring": "Giám sát hệ thống",
     "monitoringDescription": "Tình trạng máy chủ, hàng đợi và bảo mật",
-    "taskMonitoring": "Giám sát tác vụ"
+    "taskMonitoring": "Giám sát tác vụ",
+    "systemMaintenance": "Bảo trì hệ thống",
+    "maintenanceNavDescription": "Lên lịch một khung giờ bảo trì"
   },
   "auth": {
     "signIn": "Đăng nhập",
@@ -8051,6 +8086,59 @@
       "activationRecentlySent": "Email kích hoạt vừa được gửi. Vui lòng chờ khoảng một phút rồi gửi lại.",
       "userChanged": "Tài khoản này vừa được người khác thay đổi. Danh sách đã được làm mới; hãy xem lại thông tin mới nhất rồi thử lại.",
       "activationImportUnreviewed": "Tài khoản này đến từ danh sách học viên Hope School mà điều phối viên chưa chấp nhận. Hãy chấp nhận danh sách trong phần duyệt nhập trước."
+    },
+    "maintenance": {
+      "eyebrow": "QUẢN TRỊ",
+      "title": "Bảo trì hệ thống",
+      "description": "Lên lịch một khung giờ bảo trì. Mọi người thấy thông báo trước và trong lúc bảo trì.",
+      "formTitle": "Khung giờ bảo trì",
+      "formDescription": "Giờ theo múi giờ Việt Nam (UTC+07:00).",
+      "startDate": "Ngày bắt đầu (giờ Việt Nam)",
+      "endDate": "Ngày kết thúc (giờ Việt Nam)",
+      "message": "Nội dung trên trang bảo trì",
+      "messageHint": "Hiển thị trên trang bảo trì. Chỉ văn bản thuần.",
+      "defaultMessage": "Chúng tôi đang nâng cấp hệ thống để phục vụ bạn tốt hơn. Dữ liệu của bạn vẫn an toàn. Trang sẽ tự mở lại khi bảo trì xong.",
+      "startLabel": "Bắt đầu",
+      "endLabel": "Kết thúc",
+      "startHour": "Giờ bắt đầu",
+      "endHour": "Giờ kết thúc",
+      "quick": {
+        "in30": "Sau 30 phút",
+        "tonight22": "22:00 tối nay",
+        "tomorrow06": "06:00 sáng mai"
+      },
+      "duration": {
+        "m30": "+30 phút",
+        "h1": "+1 giờ",
+        "h2": "+2 giờ",
+        "h4": "+4 giờ"
+      },
+      "preview": "Xem trước thông báo",
+      "previewDescription": "Hiện cho mọi người từ 48 giờ trước giờ bắt đầu.",
+      "save": "Lưu lịch",
+      "saved": "Đã lưu lịch bảo trì.",
+      "cancel": "Hủy lịch",
+      "cancelTitle": "Hủy lịch bảo trì?",
+      "cancelDescription": "Thông báo sẽ biến mất với mọi người. Thao tác này không thay đổi công tắc bảo trì trên Azure.",
+      "cancelConfirm": "Hủy lịch",
+      "cancelled": "Đã hủy lịch bảo trì.",
+      "conflict": "Lịch bảo trì đã thay đổi. Hãy tải lại trước khi lưu tiếp.",
+      "reload": "Tải lại",
+      "loadFailed": "Không thể tải lịch bảo trì.",
+      "howTitle": "Cách bật bảo trì",
+      "howDescription": "Lưu lịch chỉ hiển thị thông báo, không tự bắt đầu bảo trì.",
+      "howStep1": "Đến giờ bắt đầu, đặt Maintenance__Enabled = true trong Azure App Settings rồi lưu. Xong việc thì đặt lại thành false.",
+      "howStep2": "Khi cần migrate cơ sở dữ liệu, đặt thêm BackgroundJobs__Enabled = false.",
+      "howStep3": "Ứng dụng khởi động lại sau mỗi lần lưu.",
+      "viewPage": "Xem trang bảo trì",
+      "validation": {
+        "required": "Hãy nhập ngày giờ bắt đầu và kết thúc.",
+        "endBeforeStart": "Giờ kết thúc phải sau giờ bắt đầu.",
+        "endInPast": "Giờ kết thúc phải ở tương lai.",
+        "startTooFar": "Giờ bắt đầu phải trong vòng 90 ngày tới.",
+        "tooLong": "Một khung giờ kéo dài tối đa 7 ngày.",
+        "messageTooLong": "Lời nhắn tối đa 500 ký tự."
+      }
     },
     "systemConfig": {
       "eyebrow": "QUẢN TRỊ",

@@ -134,6 +134,7 @@ public interface IApplicationDbContext
     DbSet<AssistantMessage> AssistantMessages { get; }
     DbSet<AssistantTurnMetric> AssistantTurnMetrics { get; }
     DbSet<AiUsageEvent> AiUsageEvents { get; }
+    DbSet<MaintenanceSchedule> MaintenanceSchedules { get; }
     DbSet<PracticeDeck> PracticeDecks { get; }
     DbSet<PracticeItem> PracticeItems { get; }
     DbSet<DictationGameAttempt> DictationGameAttempts { get; }

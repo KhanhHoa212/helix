@@ -52,6 +52,39 @@
     "accountInUse": "This Google account is already connected to another HELIX account. Disconnect it there first or choose a different Google account."
   },
   "common": {
+    "maintenanceWindow": {
+      "moment": "{{time}} on {{weekday}} {{date}}",
+      "weekdays": {
+        "0": "Sunday",
+        "1": "Monday",
+        "2": "Tuesday",
+        "3": "Wednesday",
+        "4": "Thursday",
+        "5": "Friday",
+        "6": "Saturday"
+      }
+    },
+    "maintenanceNotice": {
+      "titleBefore": "Maintenance coming up",
+      "titleDuring": "Maintenance in progress",
+      "untilEnd": "Until {{end}}",
+      "rangeSameDay": "{{startTime}} – {{endTime}}, {{startWeekday}} {{startDate}}",
+      "rangeMultiDay": "{{startTime}} {{startWeekday}} {{startDate}} – {{endTime}} {{endWeekday}} {{endDate}}",
+      "vietnamTime": "(Vietnam time)",
+      "hintBefore": "Save your work before it starts.",
+      "hintDuring": "You may be interrupted at any time.",
+      "chipBefore": "In {{time}}",
+      "chipDuring": "{{time}} left",
+      "relHours": "{{h}} h {{m}} min",
+      "relHoursOnly": "{{h}} h",
+      "relMinutes": "{{m}} min",
+      "relUnderMinute": "under 1 min",
+      "close": "Dismiss maintenance notice"
+    },
+    "connection": {
+      "updating": "HELIX is updating or briefly unreachable. Reconnecting…",
+      "offline": "You are offline. Check your internet connection."
+    },
     "selectNoOptions": "No matching options",
     "discussion": {
       "title": "Submission discussion",
@@ -841,7 +874,9 @@
     "hopeClasses": "Classes",
     "systemMonitoring": "System monitoring",
     "monitoringDescription": "Server health, queues and security",
-    "taskMonitoring": "Task monitoring"
+    "taskMonitoring": "Task monitoring",
+    "systemMaintenance": "System maintenance",
+    "maintenanceNavDescription": "Plan a maintenance window"
   },
   "auth": {
     "signIn": "Sign in",
@@ -8051,6 +8086,59 @@
       "activationRecentlySent": "An activation email was sent moments ago. Wait a minute before sending another one.",
       "userChanged": "This account was changed by someone else. The list has been refreshed; review the latest details and try again.",
       "activationImportUnreviewed": "This account comes from a Hope School student list that a coordinator has not accepted. Accept it in import review first."
+    },
+    "maintenance": {
+      "eyebrow": "ADMIN",
+      "title": "System maintenance",
+      "description": "Plan one maintenance window. Everyone sees a notice before and during it.",
+      "formTitle": "Maintenance window",
+      "formDescription": "Times are Vietnam time (UTC+07:00).",
+      "startDate": "Start date (Vietnam time)",
+      "endDate": "End date (Vietnam time)",
+      "message": "Text on the maintenance page",
+      "messageHint": "Shown on the maintenance page. Plain text only.",
+      "defaultMessage": "We are upgrading the system to serve you better. Your data is safe. This page will reload by itself when maintenance is over.",
+      "startLabel": "Start",
+      "endLabel": "End",
+      "startHour": "Start hour",
+      "endHour": "End hour",
+      "quick": {
+        "in30": "In 30 min",
+        "tonight22": "Tonight 22:00",
+        "tomorrow06": "Tomorrow 06:00"
+      },
+      "duration": {
+        "m30": "+30 min",
+        "h1": "+1 h",
+        "h2": "+2 h",
+        "h4": "+4 h"
+      },
+      "preview": "Notice preview",
+      "previewDescription": "Shown to everyone from 48 hours before the start.",
+      "save": "Save schedule",
+      "saved": "Maintenance schedule saved.",
+      "cancel": "Cancel schedule",
+      "cancelTitle": "Cancel the maintenance schedule?",
+      "cancelDescription": "The notice disappears for everyone. This does not change the Azure maintenance switch.",
+      "cancelConfirm": "Cancel schedule",
+      "cancelled": "Maintenance schedule cancelled.",
+      "conflict": "The maintenance schedule changed. Reload it before saving again.",
+      "reload": "Reload",
+      "loadFailed": "Could not load the maintenance schedule.",
+      "howTitle": "How to turn it on",
+      "howDescription": "Saving a schedule only shows the notice. It does not start maintenance.",
+      "howStep1": "At the start time, set Maintenance__Enabled = true in Azure App Settings and save. Afterwards set it back to false.",
+      "howStep2": "For a database migration, also set BackgroundJobs__Enabled = false.",
+      "howStep3": "The app restarts on each save.",
+      "viewPage": "View the maintenance page",
+      "validation": {
+        "required": "Enter the start and end date and time.",
+        "endBeforeStart": "The end must be after the start.",
+        "endInPast": "The end must be in the future.",
+        "startTooFar": "The start must be within 90 days from now.",
+        "tooLong": "A window can last at most 7 days.",
+        "messageTooLong": "The message can have at most 500 characters."
+      }
     },
     "systemConfig": {
       "eyebrow": "ADMIN",

@@ -159,14 +159,6 @@
       "unavailable": "Fullscreen is unavailable in this browser or window. Please try again."
     },
     "systemError": {
-      "crash": {
-        "title": "Something went wrong",
-        "description": "This page ran into an unexpected problem. Try reloading; your saved data is safe."
-      },
-      "updated": {
-        "title": "HELIX has just been updated",
-        "description": "A new version of HELIX is available. Reload the page to continue."
-      },
       "notFound": {
         "title": "Page not found",
         "description": "This link does not exist or has changed."
@@ -176,11 +168,9 @@
         "description": "Your account is not allowed to open this page."
       },
       "actions": {
-        "reload": "Reload page",
         "home": "Go to home",
         "back": "Go back"
-      },
-      "reloading": "Reloading…"
+      }
     },
     "states": {
       "loading": "Loading…",

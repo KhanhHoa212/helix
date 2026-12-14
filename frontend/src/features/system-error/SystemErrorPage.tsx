@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { Link } from "react-router-dom";
-import { ArrowLeft, Home, RotateCcw } from "lucide-react";
+import { ArrowLeft, Home } from "lucide-react";
 import BrandLogo from "@/components/common/BrandLogo";
 import LanguageSelector from "@/components/common/LanguageSelector";
 import {
@@ -10,20 +10,14 @@ import {
 import { Button, buttonClassName } from "@/components/ui";
 import { useTranslation } from "@/shared/i18n";
 
-export type SystemErrorKind = "crash" | "updated" | "notFound" | "forbidden";
+export type SystemErrorKind = "notFound" | "forbidden";
 
 export interface SystemErrorPageProps {
   kind: SystemErrorKind;
   homeHref: string;
-  /** Full page load of homeHref instead of a router link (used outside the app providers). */
-  homeReload?: boolean;
-  onReload?: () => void;
-  reloading?: boolean;
 }
 
 const MOOD: Record<SystemErrorKind, PhinMood> = {
-  crash: "worried",
-  updated: "worried",
   notFound: "sleepy",
   forbidden: "sleepy",
 };
@@ -34,9 +28,6 @@ const subscribeNever = () => () => {};
 export default function SystemErrorPage({
   kind,
   homeHref,
-  homeReload = false,
-  onReload,
-  reloading = false,
 }: SystemErrorPageProps) {
   const { t } = useTranslation();
   const canGoBack = useSyncExternalStore(
@@ -69,50 +60,26 @@ export default function SystemErrorPage({
             {t(`systemError.${kind}.description`)}
           </p>
 
-          {reloading ? (
-            <p
-              className="m-0 mt-6 text-sm font-semibold text-ink-muted"
-              role="status"
+          <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+            {showBack ? (
+              <Button
+                variant="outline"
+                icon={ArrowLeft}
+                onClick={() => window.history.back()}
+              >
+                {t("systemError.actions.back")}
+              </Button>
+            ) : null}
+            <Link
+              to={homeHref}
+              className={buttonClassName({
+                variant: showBack ? "outline" : "primary",
+              })}
             >
-              {t("systemError.reloading")}
-            </p>
-          ) : (
-            <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
-              {onReload ? (
-                <Button icon={RotateCcw} onClick={onReload}>
-                  {t("systemError.actions.reload")}
-                </Button>
-              ) : null}
-              {showBack ? (
-                <Button
-                  variant="outline"
-                  icon={ArrowLeft}
-                  onClick={() => window.history.back()}
-                >
-                  {t("systemError.actions.back")}
-                </Button>
-              ) : null}
-              {homeReload ? (
-                <Button
-                  variant={onReload || showBack ? "outline" : "primary"}
-                  icon={Home}
-                  onClick={() => window.location.assign(homeHref)}
-                >
-                  {t("systemError.actions.home")}
-                </Button>
-              ) : (
-                <Link
-                  to={homeHref}
-                  className={buttonClassName({
-                    variant: onReload || showBack ? "outline" : "primary",
-                  })}
-                >
-                  <Home size={17} aria-hidden="true" />
-                  {t("systemError.actions.home")}
-                </Link>
-              )}
-            </div>
-          )}
+              <Home size={17} aria-hidden="true" />
+              {t("systemError.actions.home")}
+            </Link>
+          </div>
         </section>
       </main>
 

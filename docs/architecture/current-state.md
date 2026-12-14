@@ -66,7 +66,7 @@ PostgreSQL and external services
 | Auth | Credential login, Google login, refresh rotation, logout; failed-login lockout and reset/activation tokens |
 | Users | Paged list/detail, create, edit, role and status changes |
 | Student imports | Shared representative `.xlsx` preview/submit/history/cancel; Coordinator/Admin approve or reject whole batches; approval creates pending Student accounts and queues activation email in the outbox |
-| Audit | Admin-only paged audit-log query; writes through `AuditBehavior` (academic commands audited: Programs 6, Courses 6, Classes 9 incl. timetable rebuild, Sessions create/reschedule/cancel/complete) |
+| Audit | Admin-only paged audit-log query; writes through `AuditBehavior` (academic commands audited: Programs 6, Courses 6, Classes 9 incl. timetable rebuild, Sessions create/reschedule/cancel/complete). Monthly archive: `AuditLogArchiveWorker` moves Vietnam-time months older than `AuditArchive:HotDays` (default 90) into a verified zip/CSV in R2 and then deletes them (manifest `audit_log_archives`); the Audit page lists archived months and downloads them through a 15-minute link (`GET /api/AuditLogs/archives`, `.../archives/{id}/download`, audited as `Audit.ArchiveDownloaded`); sign-ins are hidden by default |
 | Programs | Paged list/detail, create, update, archive, restore, duplicate, delete (Admin only, unused programs only; Coordinators archive) |
 | Courses | Paged list/detail, create, update, archive, restore, duplicate, delete (Admin only, courses without classes; Coordinators archive) |
 | Classes | Paged list/detail, create/update/archive/duplicate, delete (Admin only, never-used Upcoming/Archived classes), assign/remove mentor (reassignment stays open while the class runs: Upcoming sessions, assignments and grading move to the new mentor; delivered sessions keep theirs), generate sessions |
@@ -266,9 +266,10 @@ camelCase (`EssayFeedbackJson`); rows written earlier in PascalCase are normaliz
 Lease reclaim of an essay job moves `updated_at`, so a worker that lost its claim cannot overwrite
 the new owner's result.
 
-AI usage reports (design `docs/development/ai-usage-reports-design.md`) cover the 17 AI
-features of the `AiFeature` enum, from the academic assistant to pronunciation scoring and
-speech synthesis. Each service entry point wraps its work in `IAiUsageTracker.TrackAsync`,
+AI usage reports (design `docs/development/ai-usage-reports-design.md`, upgraded per
+`docs/development/ai-reports-upgrade-design.md`) cover the 17 AI features of the `AiFeature`
+enum, from the academic assistant to pronunciation scoring and speech synthesis. The pages list
+16: `SkillWorkout` lost its endpoint on 2026-11-30, is never tracked and stays only in the enum. Each service entry point wraps its work in `IAiUsageTracker.TrackAsync`,
 which opens an ambient `AiUsageScope`; the `AiUsageHttpHandler` on every AI `HttpClient`
 reports each provider request to it (model, HTTP status, Gemini `usageMetadata` tokens for
 non-streaming calls, daily-quota 429s), and streamed practice turns add their tokens
@@ -286,11 +287,17 @@ saves the queue in batches, drains it on shutdown and deletes rows older than
 `AiUsage:RetentionDays` (default 400, never below 30) once a day, only on hosts with
 `BackgroundJobs:Enabled`. Tracking never fails or slows the AI call
 itself. The Admin pages `/admin/ai-reports` (all features grouped, with provider and
-configured models from `IAiFeatureCatalog`, status NotConfigured/Idle/Attention/Healthy,
-operations, success rate, latency, tokens, users, a daily trend and the previous period for
-comparison, omitted (`previous: null`) when tracking began after that period started) and
-`/admin/ai-reports/{feature}` (KPIs, daily series, outcomes, errors by code, models with
-nearest-rank p95 latency computed in SQL, top users paged) read `GET /api/ai-reports?days=`,
+configured models from `IAiFeatureCatalog`; a status NotConfigured/Idle/Attention/Healthy
+computed over the last 24 hours, not the period: Attention when at least 10% of 5 or more
+succeeded-or-failed operations failed, or when 2 or more failed and none succeeded; a strip of
+the features that failed in those 24 hours; operations, success rate, latency, tokens, users, a
+daily trend of operations or of input, output and thinking tokens, a table by model across
+features, and the previous period for comparison, omitted (`previous: null`) when tracking began
+after that period started) and `/admin/ai-reports/{feature}` (the 24-hour summary, KPIs, a daily
+series with an operations, tokens or errors-per-code view, outcomes, failures by error code with
+share, last occurrence and most affected model, by model and per day, where a day picked on the
+chart narrows them, models with nearest-rank p95 latency computed in SQL, top users paged) read
+`GET /api/ai-reports?days=`,
 `GET /api/ai-reports/{feature}?days=` and `GET /api/ai-reports/{feature}/users` (Admin only,
 SQL aggregation, periods of 1–365 Vietnam-local days). The academic assistant keeps its own
 detailed report built on `assistant_turn_metrics` at `/admin/ai-reports/academic-assistant`; `/admin/ai-reports` is

@@ -17,6 +17,14 @@ public static partial class FrontendHostingExtensions
         // Public assets must never shadow an API, hub or health endpoint.
         app.UseWhen(context => !FrontendRoutePolicy.IsBackendPath(context.Request.Path), branch =>
         {
+            // /maintenance serves the same standalone page as /maintenance.html (query string kept).
+            branch.Use((context, next) =>
+            {
+                if ((HttpMethods.IsGet(context.Request.Method) || HttpMethods.IsHead(context.Request.Method))
+                    && FrontendRoutePolicy.IsMaintenancePagePath(context.Request.Path))
+                    context.Request.Path = "/maintenance.html";
+                return next(context);
+            });
             branch.UseDefaultFiles();
             branch.UseStaticFiles(CreateStaticFileOptions());
         });
@@ -70,6 +78,10 @@ public static class FrontendRoutePolicy
     public static bool IsBackendPath(PathString path) =>
         new[] { "/api", "/hubs", "/health", "/swagger" }
             .Any(prefix => path.StartsWithSegments(prefix, StringComparison.OrdinalIgnoreCase));
+
+    public static bool IsMaintenancePagePath(PathString path) =>
+        string.Equals(path.Value?.TrimEnd('/'), "/maintenance", StringComparison.OrdinalIgnoreCase)
+        && (path.Value!.Length == "/maintenance".Length || path.Value.Length == "/maintenance".Length + 1);
 
     public static bool IsSpaPath(PathString path)
     {

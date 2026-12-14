@@ -147,6 +147,7 @@ public partial class ApplicationDbContext : DbContext, IApplicationDbContext
 
     // Module 7: Audit
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
+    public DbSet<AuditLogArchive> AuditLogArchives => Set<AuditLogArchive>();
     // Module 7: Assessments (Placement / ClassTest / Practice, 3 logical banks, 1 schema)
     public DbSet<LearningObjective> LearningObjectives => Set<LearningObjective>();
     public DbSet<ContentTopic> ContentTopics => Set<ContentTopic>();
@@ -560,6 +561,7 @@ public partial class ApplicationDbContext : DbContext, IApplicationDbContext
     public DbSet<AssistantMessage> AssistantMessages => Set<AssistantMessage>();
     public DbSet<AssistantTurnMetric> AssistantTurnMetrics => Set<AssistantTurnMetric>();
     public DbSet<AiUsageEvent> AiUsageEvents => Set<AiUsageEvent>();
+    public DbSet<MaintenanceSchedule> MaintenanceSchedules => Set<MaintenanceSchedule>();
     public DbSet<PracticeDeck> PracticeDecks => Set<PracticeDeck>();
     public DbSet<PracticeItem> PracticeItems => Set<PracticeItem>();
     public DbSet<DictationGameAttempt> DictationGameAttempts => Set<DictationGameAttempt>();
@@ -890,6 +892,27 @@ public partial class ApplicationDbContext : DbContext, IApplicationDbContext
                 FROM refresh_tokens
                 WHERE session_expires_at < {cutoff}
                 ORDER BY token_id
+                LIMIT {batchSize}
+            )
+            """, cancellationToken);
+    }
+
+    // Deletes, in bounded batches, the audit rows of one archived month after the archive file
+    // was verified. The id bound keeps rows written later than the export out of the delete.
+    public Task<int> PurgeArchivedAuditLogsAsync(DateTimeOffset periodStart, DateTimeOffset periodEnd,
+        long lastAuditLogId, int batchSize, CancellationToken cancellationToken = default)
+    {
+        var start = PersistenceTimestamp.ToDatabasePrecision(periodStart.ToUniversalTime());
+        var end = PersistenceTimestamp.ToDatabasePrecision(periodEnd.ToUniversalTime());
+        return Database.ExecuteSqlInterpolatedAsync($"""
+            DELETE FROM audit_logs
+            WHERE audit_log_id IN (
+                SELECT audit_log_id
+                FROM audit_logs
+                WHERE created_at >= {start}
+                  AND created_at < {end}
+                  AND audit_log_id <= {lastAuditLogId}
+                ORDER BY audit_log_id
                 LIMIT {batchSize}
             )
             """, cancellationToken);

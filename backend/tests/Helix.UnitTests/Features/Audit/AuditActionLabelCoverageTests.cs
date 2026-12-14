@@ -22,6 +22,8 @@ public class AuditActionLabelCoverageTests
         "Session.Completed",
         // ExportAuditLogsQueryHandler writes this row by hand rather than via IAuditableCommand.
         "Audit.Exported",
+        // AuditLogArchiveWorker writes this row by hand, in the same save that completes the month.
+        "Audit.Archived",
         // The Auth handlers (Login, ResetPassword, SetupPassword) write these rows by hand: they
         // must not be IAuditableCommand, or every successful sign-in would be logged too.
         "Auth.LoginFailed",

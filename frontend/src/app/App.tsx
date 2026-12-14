@@ -1,5 +1,7 @@
 import { lazy, Suspense, useEffect, type ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import ServerConnectionBanner from "@/components/common/ServerConnectionBanner";
+import { MaintenanceNoticeBanner } from "@/features/maintenance";
 import {
   Navigate,
   Route,
@@ -9,13 +11,17 @@ import {
 } from "react-router-dom";
 import AdminLayout from "@/layouts/AdminLayout";
 import AppShell from "@/layouts/AppShell";
-import { AuthProvider, useAuth } from "@/features/auth/AuthContext";
+import {
+  AuthProvider,
+  getDefaultRouteForRole,
+  useAuth,
+} from "@/features/auth/AuthContext";
+import { SystemErrorPage } from "@/features/system-error";
 import { ClassAssistantStateProvider } from "@/features/class-assistant/state/ClassAssistantStateProvider";
 import { PhinDockProvider } from "@/features/phin-dock/PhinDockProvider";
 import ProtectedRoute from "@/features/auth/ProtectedRoute";
 import {
   LoadingState,
-  UnauthorizedState,
   UnavailableState,
 } from "@/components/common/AsyncStates";
 import type { AuthSession, UserRole } from "@/features/auth/types";
@@ -78,6 +84,9 @@ const SystemConfigurationPage = lazy(
   () => import("@/features/admin/pages/SystemConfigurationPage"),
 );
 const AuditLogPage = lazy(() => import("@/features/admin/pages/AuditLogPage"));
+const MaintenanceSchedulePage = lazy(
+  () => import("@/features/admin/pages/MaintenanceSchedulePage"),
+);
 const SystemMonitoringPage = lazy(
   () => import("@/features/admin/pages/SystemMonitoringPage"),
 );
@@ -406,7 +415,6 @@ const AdminClassRedirect = () => {
 };
 
 function AppRoutes() {
-  const { t } = useTranslation();
   return (
     <Routes>
       <Route path="/" element={<Navigate to="/welcome" replace />} />
@@ -425,7 +433,10 @@ function AppRoutes() {
           />
         }
       />
-      <Route path="/unauthorized" element={<UnauthorizedState />} />
+      <Route
+        path="/unauthorized"
+        element={<RoleAwareErrorPage kind="forbidden" />}
+      />
       <Route
         path="/profile"
         element={
@@ -629,6 +640,14 @@ function AppRoutes() {
         element={
           <Guarded allow={roles.admin} view="admin-audit">
             <AuditLogPage />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/admin/maintenance"
+        element={
+          <Guarded allow={roles.admin} view="admin-maintenance">
+            <MaintenanceSchedulePage />
           </Guarded>
         }
       />
@@ -1398,15 +1417,16 @@ function AppRoutes() {
       />
       <Route
         path="*"
-        element={
-          <UnavailableState
-            title={t("states.pageNotFound")}
-            description={t("states.pageNotFoundDescription")}
-          />
-        }
+        element={<RoleAwareErrorPage kind="notFound" />}
       />
     </Routes>
   );
+}
+
+function RoleAwareErrorPage({ kind }: { kind: "notFound" | "forbidden" }) {
+  const { user } = useAuth();
+  const home = user ? getDefaultRouteForRole(user.role) : "/welcome";
+  return <SystemErrorPage kind={kind} homeHref={home} />;
 }
 
 function UiPreferenceScopeSync() {
@@ -1434,6 +1454,8 @@ export default function App({
   const { t } = useTranslation();
   return (
     <QueryClientProvider client={queryClient}>
+      <ServerConnectionBanner />
+      <MaintenanceNoticeBanner />
       <AuthProvider initialSession={initialSession} restore={restore}>
         <ClassAssistantStateProvider>
           <PhinDockProvider>

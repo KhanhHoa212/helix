@@ -142,6 +142,7 @@ public static class DependencyInjection
         services.AddTransient<Microsoft.AspNetCore.Authentication.IClaimsTransformation, RoleClaimsTransformation>();
         services.Configure<GeminiOptions>(configuration.GetSection(GeminiOptions.SectionName));
         services.Configure<AssistantOptions>(configuration.GetSection(AssistantOptions.SectionName));
+        services.Configure<AuditArchiveOptions>(configuration.GetSection(AuditArchiveOptions.SectionName));
         // Content-free AI usage log: scopes and the HTTP handler feed one queue, a background writer saves it.
         services.Configure<AiUsageOptions>(configuration.GetSection(AiUsageOptions.SectionName));
         services.PostConfigure<AiUsageOptions>(o => o.PurgeEnabled = configuration.GetValue("BackgroundJobs:Enabled", true));
@@ -263,6 +264,10 @@ public static class DependencyInjection
             services.AddHostedService<ScheduledAssignmentWorker>();
             services.AddHostedService<AttendanceExportWorker>();
             services.AddHostedService<SubmissionAiFeedbackWorker>();
+            if (configuration.GetValue("AuditArchive:Enabled", true))
+            {
+                services.AddHostedService<AuditLogArchiveWorker>();
+            }
             services.AddHostedService<ExerciseTopicTaggingWorker>();
         }
 

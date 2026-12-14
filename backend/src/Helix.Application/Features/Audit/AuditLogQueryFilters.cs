@@ -1,6 +1,7 @@
 using Helix.Application.Common.Exceptions;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Features.Audit.DTOs;
+using Helix.Application.Features.Auth.Common;
 using Helix.Domain.Entities;
 using Microsoft.EntityFrameworkCore;
 
@@ -22,6 +23,10 @@ internal static class AuditLogQueryFilters
     /// export can never balloon the worker process.
     /// </summary>
     public const int XlsxMaxRows = 10000;
+
+    /// <summary>Drops successful and failed sign-ins so changes are not buried under them.</summary>
+    public static IQueryable<AuditLog> ExcludeSignIns(IQueryable<AuditLog> query) =>
+        query.Where(a => a.Action != AuthAuditLog.LoginSucceeded && a.Action != AuthAuditLog.LoginFailed);
 
     public static IQueryable<AuditLog> ApplyScalarFilters(
         IQueryable<AuditLog> query,
@@ -123,7 +128,8 @@ internal static class AuditLogQueryFilters
         string? entityType,
         string? searchTerm,
         DateTimeOffset? from,
-        DateTimeOffset? to)
+        DateTimeOffset? to,
+        bool excludeSignIns = false)
     {
         var parts = new List<string>
         {
@@ -138,6 +144,11 @@ internal static class AuditLogQueryFilters
 
         parts.Add(from.HasValue || to.HasValue
             ? $"Ngày: {from:dd/MM/yyyy} - {to:dd/MM/yyyy}" : "Tất cả thời gian");
+
+        if (excludeSignIns)
+        {
+            parts.Add("Ẩn đăng nhập");
+        }
 
         return string.Join(", ", parts);
     }

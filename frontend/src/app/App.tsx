@@ -11,13 +11,17 @@ import {
 } from "react-router-dom";
 import AdminLayout from "@/layouts/AdminLayout";
 import AppShell from "@/layouts/AppShell";
-import { AuthProvider, useAuth } from "@/features/auth/AuthContext";
+import {
+  AuthProvider,
+  getDefaultRouteForRole,
+  useAuth,
+} from "@/features/auth/AuthContext";
+import { SystemErrorPage } from "@/features/system-error";
 import { ClassAssistantStateProvider } from "@/features/class-assistant/state/ClassAssistantStateProvider";
 import { PhinDockProvider } from "@/features/phin-dock/PhinDockProvider";
 import ProtectedRoute from "@/features/auth/ProtectedRoute";
 import {
   LoadingState,
-  UnauthorizedState,
   UnavailableState,
 } from "@/components/common/AsyncStates";
 import type { AuthSession, UserRole } from "@/features/auth/types";
@@ -411,7 +415,6 @@ const AdminClassRedirect = () => {
 };
 
 function AppRoutes() {
-  const { t } = useTranslation();
   return (
     <Routes>
       <Route path="/" element={<Navigate to="/welcome" replace />} />
@@ -430,7 +433,10 @@ function AppRoutes() {
           />
         }
       />
-      <Route path="/unauthorized" element={<UnauthorizedState />} />
+      <Route
+        path="/unauthorized"
+        element={<RoleAwareErrorPage kind="forbidden" />}
+      />
       <Route
         path="/profile"
         element={
@@ -1411,15 +1417,16 @@ function AppRoutes() {
       />
       <Route
         path="*"
-        element={
-          <UnavailableState
-            title={t("states.pageNotFound")}
-            description={t("states.pageNotFoundDescription")}
-          />
-        }
+        element={<RoleAwareErrorPage kind="notFound" />}
       />
     </Routes>
   );
+}
+
+function RoleAwareErrorPage({ kind }: { kind: "notFound" | "forbidden" }) {
+  const { user } = useAuth();
+  const home = user ? getDefaultRouteForRole(user.role) : "/welcome";
+  return <SystemErrorPage kind={kind} homeHref={home} />;
 }
 
 function UiPreferenceScopeSync() {

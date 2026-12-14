@@ -158,6 +158,30 @@
       "exit": "Thoát toàn màn hình",
       "unavailable": "Không thể bật toàn màn hình trong trình duyệt hoặc cửa sổ này. Vui lòng thử lại."
     },
+    "systemError": {
+      "crash": {
+        "title": "Đã có lỗi xảy ra",
+        "description": "Trang gặp sự cố ngoài ý muốn. Bạn thử tải lại, dữ liệu đã lưu vẫn an toàn."
+      },
+      "updated": {
+        "title": "HELIX vừa được cập nhật",
+        "description": "Có phiên bản mới của HELIX. Tải lại trang để tiếp tục."
+      },
+      "notFound": {
+        "title": "Không tìm thấy trang",
+        "description": "Đường dẫn này không tồn tại hoặc đã được đổi."
+      },
+      "forbidden": {
+        "title": "Bạn không có quyền xem trang này",
+        "description": "Tài khoản của bạn không được phép mở trang này."
+      },
+      "actions": {
+        "reload": "Tải lại trang",
+        "home": "Về trang chủ",
+        "back": "Quay lại"
+      },
+      "reloading": "Đang tải lại…"
+    },
     "states": {
       "loading": "Đang tải…",
       "loadingContent": "Đang tải nội dung",

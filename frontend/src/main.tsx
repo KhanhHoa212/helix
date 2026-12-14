@@ -9,6 +9,7 @@ import {
 import AppToaster from "@/components/ui/AppToaster";
 
 import App from "@/app/App";
+import { RouteErrorPage } from "@/features/system-error";
 import "@fontsource/inter/400.css";
 import "@fontsource/inter/500.css";
 import "@fontsource/inter/600.css";
@@ -32,6 +33,7 @@ if (!rootElement) throw new Error("Application root element was not found.");
 const router = createBrowserRouter([
   {
     path: "*",
+    errorElement: <RouteErrorPage />,
     element: (
       <>
         <ScrollRestoration />

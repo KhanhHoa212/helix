@@ -49,6 +49,10 @@ public class SpeakingProgressionTests
 
         public StudentLearningEvidence[] Levels => Ledger.Where(e => e.Source == EvidenceSources.SpeakingAssessment).ToArray();
 
+        /// <summary>The calls' own rows (Speaking), without the Grammar and Pronunciation parts a valid call also adds.</summary>
+        public StudentLearningEvidence[] Calls =>
+            Ledger.Where(e => e.Source == EvidenceSources.SpeakingSession && e.Skill == CompanionSkills.Speaking).ToArray();
+
         public void SeedLevel(string band) => Ledger.Add(new StudentLearningEvidence
         {
             StudentId = StudentId, Source = EvidenceSources.SpeakingAssessment, SourceRef = "x", Skill = CompanionSkills.Speaking,
@@ -90,7 +94,7 @@ public class SpeakingProgressionTests
         var progress = await f.Finish(80);
 
         Assert.Equal(new SpeakingLevelProgressDto("A1", false, 1, 80), progress);
-        var call = Assert.Single(f.Ledger, e => e.Source == EvidenceSources.SpeakingSession);
+        var call = Assert.Single(f.Calls);
         Assert.Equal("Provisional", call.Finality);
         Assert.Equal(0.8m, call.ScoreRatio);
         var level = Assert.Single(f.Levels);
@@ -223,7 +227,7 @@ public class SpeakingProgressionTests
         var late = await f.Finish(95, level: "A1");
 
         Assert.Equal(new SpeakingLevelProgressDto("A2", false, 0, null), late);
-        Assert.Equal(4, f.Ledger.Count(e => e.Source == EvidenceSources.SpeakingSession));
+        Assert.Equal(4, f.Calls.Length);
     }
 
     [Fact]
@@ -249,7 +253,51 @@ public class SpeakingProgressionTests
         await f.Finish(80, sessionId: 42);
         await f.Finish(80, sessionId: 42);
 
-        Assert.Single(f.Ledger, e => e.Source == EvidenceSources.SpeakingSession);
+        Assert.Single(f.Calls);
+        Assert.Equal(3, f.Ledger.Count(e => e.Source == EvidenceSources.SpeakingSession)); // the call and its two parts, once
+    }
+
+    // A valid call measured the student's grammar and pronunciation too (decision D2): two estimates that set no level.
+    [Fact]
+    public async Task AValidCall_AlsoRecordsItsGrammarAndPronunciationParts()
+    {
+        var f = new Fixture();
+
+        await f.Finish(80, sessionId: 51);
+
+        var grammar = Assert.Single(f.Ledger, e => e.Skill == CompanionSkills.Grammar);
+        Assert.Equal((EvidenceSources.SpeakingSession, "51", "speaking:51:Grammar"), (grammar.Source, grammar.SourceRef, grammar.IdempotencyKey));
+        Assert.Equal(("Provisional", 0.8m, 0.3m), (grammar.Finality, grammar.ScoreRatio!.Value, grammar.Weight));
+        Assert.Null(grammar.CefrBand);
+        Assert.Contains("\"checkedTurns\":3", grammar.DetailJson);
+        var sound = Assert.Single(f.Ledger, e => e.Skill == CompanionSkills.Pronunciation);
+        Assert.Equal(("Provisional", 0.8m, 0.6m, "speaking:51:Pronunciation"), (sound.Finality, sound.ScoreRatio!.Value, sound.Weight, sound.IdempotencyKey));
+        Assert.Null(sound.CefrBand);
+    }
+
+    [Fact]
+    public async Task ACallThatDoesNotCount_RecordsNoParts()
+    {
+        var f = new Fixture();
+
+        await f.Finish(95, valid: false);
+        await f.Finish(95, vietnamese: 3);
+
+        Assert.DoesNotContain(f.Ledger, e => e.Skill != CompanionSkills.Speaking);
+    }
+
+    // The parts are other skills' evidence: they never count toward the speaking level.
+    [Fact]
+    public async Task TheParts_DoNotCountTowardTheSpeakingLevel()
+    {
+        var f = new Fixture();
+        await f.Finish(80);
+        await f.Finish(85);
+
+        var third = await f.Finish(90);
+
+        Assert.Equal(3, third!.ValidSessions);
+        Assert.Equal(6, f.Ledger.Count(e => e.Source == EvidenceSources.SpeakingSession && e.Skill != CompanionSkills.Speaking));
     }
 
     [Fact]

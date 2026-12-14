@@ -10,7 +10,8 @@ namespace Helix.Application.Features.AiPractice.Queries.GetFixItItems;
 /// <summary>
 /// The "Fix it" drill for one session, built on the server so the text shown is exactly the text
 /// pronunciation-service scores: up to two sentences to say the better way, plus the weakest
-/// sound practised with the minimal-pair bank.
+/// sound practised with the minimal-pair bank. The sentences are the call's own (its stored report,
+/// see <see cref="SessionMistakes"/>); a topic no longer in the student's memory has nothing to practise.
 /// </summary>
 public sealed record GetFixItItemsQuery(long SessionId) : IRequest<IReadOnlyList<FixItItemDto>>;
 
@@ -33,6 +34,14 @@ public sealed class GetFixItItemsQueryHandler : IRequestHandler<GetFixItItemsQue
         if (!_currentUser.IsAuthenticated || !long.TryParse(_currentUser.UserId, out var studentId))
             throw new UnauthorizedAccessException();
 
+        var session = await _context.AiPracticeSessions
+            .AsNoTracking()
+            .Where(s => s.Id == request.SessionId && s.StudentId == studentId)
+            .Select(s => new { s.SummaryFeedbackJson, s.CompletedAt, s.CreatedAt })
+            .FirstOrDefaultAsync(cancellationToken);
+        if (AiPracticeJson.Read<GeminiSessionSummaryResult>(session?.SummaryFeedbackJson) is not { } summary)
+            return [];
+
         var memoryJson = await _context.StudentAiMemories
             .AsNoTracking()
             .Where(m => m.StudentId == studentId)
@@ -42,8 +51,9 @@ public sealed class GetFixItItemsQueryHandler : IRequestHandler<GetFixItItemsQue
         if (string.IsNullOrWhiteSpace(memoryJson))
             return [];
 
-        var mistakes = AiPracticeJson.Memory(memoryJson).RecordedMistakes
-            .Where(m => m.SessionId == request.SessionId)
+        var mistakes = SessionMistakes.Of(request.SessionId, summary.ExtractedMistakes, AiPracticeJson.Memory(memoryJson).RecordedMistakes,
+                session!.CompletedAt ?? session.CreatedAt)
+            .Where(item => SessionMistakes.Parse(item.Id) is not null)
             .ToList();
 
         return Build(mistakes);

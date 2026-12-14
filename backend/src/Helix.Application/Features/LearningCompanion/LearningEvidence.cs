@@ -15,18 +15,25 @@ public enum EvidenceFinality
 
 /// <summary>
 /// Where evidence comes from. Plain strings owned by code, not a database list, so a new source needs no migration.
+/// "SkillDrill" (the feature was removed) and "SpeakingMistake" (a speaking mistake already counts through the call's Grammar and
+/// Pronunciation parts and through the mistake list, so a row of its own would count it twice) were taken out on 2026-12-12, and
+/// "MentorGrade" on 2026-12-13 (decision D1: a mentor's total says nothing about which point the student got wrong, so a class exercise
+/// counts through <see cref="ClassExercise"/> instead): they can no longer be recorded, and a row recorded earlier still counts with the
+/// weight stored in it.
 /// </summary>
 public static class EvidenceSources
 {
     public const string Placement = "Placement";
-    public const string MentorGrade = "MentorGrade";
+    /// <summary>
+    /// The questions of a returned class exercise that the server graded and that carry a topic (slice 4.3): one row per skill and one topic
+    /// row per topic. The answer key is the mentor's, but homework is done at home, so it counts like practice, not like a test.
+    /// </summary>
+    public const string ClassExercise = "ClassExercise";
     public const string SpeakingSession = "SpeakingSession";
     /// <summary>The speaking level, set by the progression rule over several finished calls (see SpeakingProgression), never by one call.</summary>
     public const string SpeakingAssessment = "SpeakingAssessment";
-    public const string SpeakingMistake = "SpeakingMistake";
     public const string FixIt = "FixIt";
     public const string Workout = "Workout";
-    public const string SkillDrill = "SkillDrill";
     /// <summary>A listening quiz about a video: the server grades the answers, so the score is real, but the questions are AI-written.</summary>
     public const string ListeningQuiz = "ListeningQuiz";
     public const string Vocabulary = "Vocabulary";
@@ -55,4 +62,16 @@ public sealed record LearningEvidence(
     EvidenceFinality Finality,
     decimal Weight,
     string? CefrBand,
-    DateTimeOffset OccurredAt);
+    DateTimeOffset OccurredAt)
+{
+    /// <summary>
+    /// A row that only details another one: the unscored row a mistake review (slice 2.4) or a returned class exercise (slice 4.3) writes
+    /// beside its skill row for each topic it touched. It names the topic for <see cref="WeakTopicReader"/> and is not a piece of evidence of
+    /// its own.
+    /// </summary>
+    public bool IsTopicDetail => IsTopicDetailRow(Source, DetailTag, Finality);
+
+    /// <summary>The rule behind <see cref="IsTopicDetail"/>, for code that reads ledger rows without building this record.</summary>
+    public static bool IsTopicDetailRow(string source, string? detailTag, EvidenceFinality finality) =>
+        (source is EvidenceSources.Workout or EvidenceSources.ClassExercise) && detailTag is not null && finality == EvidenceFinality.Engagement;
+}

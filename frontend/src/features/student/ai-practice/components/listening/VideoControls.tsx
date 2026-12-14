@@ -1,5 +1,5 @@
 import { useState, type KeyboardEvent, type PointerEvent } from "react";
-import { Pause, Play } from "lucide-react";
+import { Pause, Play, Volume1, Volume2, VolumeX } from "lucide-react";
 import { cn } from "@/shared/utils/cn";
 import { formatClock } from "./listeningScript";
 import {
@@ -104,6 +104,12 @@ export function VideoControls({
     onSeek(Math.min(Math.max(0, target), limit));
   };
 
+  // Silent either way: muted, or the volume all the way down.
+  const silent = player.muted || player.volume === 0;
+  // Unmuting from the bottom of the slider brings back half volume, so the button always makes a sound.
+  const toggleSound = () =>
+    silent ? player.setVolume(player.volume || 50) : player.setMuted(true);
+
   const nextRate = () => {
     const i = RATES.findIndex((r) => Math.abs(r - rate) < 0.01);
     player.setRate(RATES[(i + 1) % RATES.length]);
@@ -196,7 +202,7 @@ export function VideoControls({
           })}
         </div>
 
-        {/* Play, time and speed: they go away while the video plays and nothing is pointed at. */}
+        {/* Play, sound, time and speed: they go away while the video plays and nothing is pointed at. */}
         <div
           className={cn(
             "pointer-events-auto flex items-center gap-1 overflow-hidden text-[13px] font-medium tabular-nums text-white transition-[max-height,opacity] duration-200",
@@ -218,6 +224,33 @@ export function VideoControls({
               <Play size={22} fill="currentColor" aria-hidden />
             )}
           </button>
+          {/* Sound: the slider opens beside the button when it is pointed at or used, like YouTube's. */}
+          <div className="group/volume flex shrink-0 items-center">
+            <button
+              type="button"
+              onClick={toggleSound}
+              aria-label={silent ? "Unmute" : "Mute"}
+              className="grid size-10 shrink-0 cursor-pointer place-items-center rounded-full text-white outline-none transition-colors hover:bg-white/20 focus-visible:ring-2 focus-visible:ring-white"
+            >
+              {silent ? (
+                <VolumeX size={22} aria-hidden />
+              ) : player.volume < 50 ? (
+                <Volume1 size={22} aria-hidden />
+              ) : (
+                <Volume2 size={22} aria-hidden />
+              )}
+            </button>
+            <input
+              type="range"
+              min={0}
+              max={100}
+              step={5}
+              value={silent ? 0 : player.volume}
+              onChange={(e) => player.setVolume(Number(e.target.value))}
+              aria-label="Volume"
+              className="h-1 w-0 cursor-pointer accent-white opacity-0 transition-[width,opacity] duration-200 focus-visible:w-20 focus-visible:opacity-100 group-hover/volume:w-20 group-hover/volume:opacity-100"
+            />
+          </div>
           <span className="px-1" aria-hidden="true">
             {formatClock(time)} / {formatClock(duration)}
           </span>

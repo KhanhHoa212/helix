@@ -9,7 +9,8 @@ namespace Helix.Application.Features.AiPractice.Common;
 /// <summary>
 /// The student's speaking level: where it starts (A1), how a finished call is judged, and when it goes up. The level lives in the
 /// learning ledger and is read from there (the skill-state JSON is only a display copy that can lag behind).
-/// Every call adds one <c>SpeakingSession</c> row (Provisional with its score, or Engagement when the call cannot be compared).
+/// Every call adds one <c>SpeakingSession</c> row (Provisional with its score, or Engagement when the call cannot be compared). A valid
+/// call also adds its Grammar and Pronunciation parts as two more <c>SpeakingSession</c> rows on those skills (see <see cref="PartRows"/>).
 /// A level row is Final and comes only from <see cref="AssessAsync"/>: A1 once the first valid call is done, then one band up each
 /// time the last <see cref="WindowSessions"/> valid calls at the current level average at least <see cref="PromoteAverage"/> with none
 /// below <see cref="FloorScore"/>. The level never goes down. The numbers are a starting point nobody has calibrated yet.
@@ -49,9 +50,13 @@ public static class SpeakingProgression
                         && e.Finality == nameof(EvidenceFinality.Final) && e.CefrBand != null)
             .Select(e => e.CefrBand!)
             .ToListAsync(cancellationToken);
-        return bands.Select(b => ListeningLevel.Normalize(b)).Where(b => b is not null).Select(b => b!)
-            .OrderByDescending(b => Array.IndexOf(Ladder, b)).FirstOrDefault() ?? Start;
+        return LevelOf(bands);
     }
+
+    /// <summary>The level for the bands the speaking assessments gave: the highest one, or <see cref="Start"/> without any.</summary>
+    public static string LevelOf(IEnumerable<string?> bands) =>
+        bands.Select(b => ListeningLevel.Normalize(b)).Where(b => b is not null).Select(b => b!)
+            .OrderByDescending(b => Array.IndexOf(Ladder, b)).FirstOrDefault() ?? Start;
 
     /// <summary>How hard the call should be at a level, as the prompts state it: the communicative task, the support given and what to expect back.</summary>
     public static string Describe(string? level) => ListeningLevel.Normalize(level) switch
@@ -111,6 +116,9 @@ public static class SpeakingProgression
             valid ? EvidenceFinality.Provisional : EvidenceFinality.Engagement,
             valid ? scores.Overall / 100m : null, now, sessionKey,
             DetailJson: JsonSerializer.Serialize(new { level = sessionLevel, valid })), now, cancellationToken);
+        if (valid)
+            await LearningEvidenceRecorder.AddManyAsync(db, PartRows(studentId, session.Id, scores, pronunciation!, sessionLevel, now), now,
+                cancellationToken);
 
         // The calls that count toward this level: the two before this one, read from the ledger, plus this one.
         var previous = (await db.LearningEvidenceLedger.AsNoTracking()
@@ -140,6 +148,24 @@ public static class SpeakingProgression
 
         return new SpeakingLevelProgressDto(level, false, window.Count, average);
     }
+
+    /// <summary>
+    /// What a valid call measured about two other skills: the share of the student's sentences that needed no correction (Grammar) and the
+    /// pronunciation service's average (Pronunciation). They are estimates and set no level; the policy gives the grammar part less weight,
+    /// because a call only checks the sentences the student happened to say (decision D2).
+    /// </summary>
+    internal static IReadOnlyList<LearningEvidenceDraft> PartRows(long studentId, long sessionId, SessionScores scores,
+        AiSessionPronunciationDto pronunciation, string level, DateTimeOffset now) =>
+    [
+        Part(studentId, sessionId, CompanionSkills.Grammar, scores.Grammar!.Value, now,
+            new { level, checkedTurns = scores.GrammarCheckedTurns, cleanTurns = scores.GrammarCleanTurns }),
+        Part(studentId, sessionId, CompanionSkills.Pronunciation, scores.Pronunciation!.Value, now,
+            new { level, scoredTurns = pronunciation.ScoredTurns }),
+    ];
+
+    private static LearningEvidenceDraft Part(long studentId, long sessionId, string skill, int score, DateTimeOffset now, object detail) =>
+        new(studentId, EvidenceSources.SpeakingSession, sessionId.ToString(), skill, EvidenceFinality.Provisional,
+            Math.Clamp(score, 0, 100) / 100m, now, $"speaking:{sessionId}:{skill}", DetailJson: JsonSerializer.Serialize(detail));
 
     private static Task<bool> AddLevelAsync(
         IApplicationDbContext db, long studentId, string band, int score, long sessionId, DateTimeOffset now, CancellationToken cancellationToken) =>

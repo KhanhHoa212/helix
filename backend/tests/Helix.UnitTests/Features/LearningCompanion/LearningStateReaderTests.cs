@@ -26,8 +26,8 @@ public class LearningStateReaderTests
             Row("Grammar", EvidenceFinality.Final, 0.8m, 1.0m, "B2", EvidenceSources.Placement, 1, "1"),
             Row("Vocabulary", EvidenceFinality.Provisional, 0.4m, 0.5m, null, EvidenceSources.Placement, 1, "1"),
             Row("Reading", EvidenceFinality.Engagement, null, 0m, null, EvidenceSources.Placement, 1, "1"),
-            Row("Reading", EvidenceFinality.Final, 0.9m, 1.0m, "C1", EvidenceSources.MentorGrade, 2, "9"),
-            Row("Reading", EvidenceFinality.Final, 0.9m, 1.0m, "C1", EvidenceSources.MentorGrade, 3, "8"));
+            Row("Reading", EvidenceFinality.Final, 0.9m, 1.0m, "C1", EvidenceSources.Placement, 2, "9"),
+            Row("Reading", EvidenceFinality.Final, 0.9m, 1.0m, "C1", EvidenceSources.Placement, 3, "8"));
 
         var read = LearningStateReader.Read(json);
 

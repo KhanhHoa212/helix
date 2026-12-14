@@ -9,9 +9,9 @@ namespace Helix.Application.Contracts.Services;
 public interface IListeningQuizWriter
 {
     /// <summary>
-    /// Writes comprehension questions from the numbered transcript sentences, avoiding <paramref name="avoidQuestions"/>
-    /// (the student's last try), with about <paramref name="mix"/> easy, medium and hard questions relative to the level.
-    /// The result is unchecked: callers must validate it.
+    /// Writes listening questions from the numbered transcript sentences, avoiding <paramref name="avoidQuestions"/>
+    /// (the student's last try), with about <paramref name="mix"/> easy, medium and hard questions relative to the level
+    /// and about <paramref name="kinds"/> of each kind. The result is unchecked: callers must validate it.
     /// </summary>
     Task<IReadOnlyList<GeneratedListeningQuestion>> GenerateAsync(
         string videoTitle,
@@ -19,6 +19,7 @@ public interface IListeningQuizWriter
         int questionCount,
         string cefrLevel,
         ListeningDifficultyMix mix,
+        ListeningKindMix kinds,
         IReadOnlyList<string> avoidQuestions,
         CancellationToken cancellationToken = default);
 

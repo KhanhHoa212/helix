@@ -18,6 +18,7 @@ public sealed class ListeningQuizAttemptConfiguration : IEntityTypeConfiguration
         builder.Property(x => x.Id).HasColumnName("id");
         builder.Property(x => x.StudentId).HasColumnName("student_id");
         builder.Property(x => x.VideoId).HasColumnName("video_id").HasMaxLength(11).IsRequired();
+        builder.Property(x => x.QuizId).HasColumnName("quiz_id").HasMaxLength(64);
         builder.Property(x => x.TotalQuestions).HasColumnName("total_questions");
         builder.Property(x => x.FirstTryCorrect).HasColumnName("first_try_correct");
         builder.Property(x => x.FinalCorrect).HasColumnName("final_correct");
@@ -25,6 +26,10 @@ public sealed class ListeningQuizAttemptConfiguration : IEntityTypeConfiguration
         builder.Property(x => x.CreatedAt).HasColumnName("created_at");
 
         builder.HasIndex(x => new { x.StudentId, x.VideoId });
+        // One row per quiz: a token sent twice (a retry, or a replayed request) never counts twice. Older rows have no id.
+        builder.HasIndex(x => new { x.StudentId, x.QuizId })
+            .IsUnique()
+            .HasFilter("quiz_id IS NOT NULL");
 
         builder.HasOne(x => x.Student)
             .WithMany()

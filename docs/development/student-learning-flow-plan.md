@@ -8,7 +8,7 @@ Liên kết tài liệu liên quan:
 - [self-study-test-plan.md](self-study-test-plan.md)
 - [proficiency-profile-plan.md](proficiency-profile-plan.md)
 
-Trạng thái: **Cả 3 pha (`UF1`–`UF9`) đã triển khai.** Pha 1 và Pha 2 đã commit và push (Pha 2: `3b89d30f`). Pha 3 đã triển khai ngày 2026-12-04, **chưa commit, và migration `AddDailyStudyPlans` chưa được áp lên DB chung** (xem mục Pha 3).
+Trạng thái (cập nhật 2026-12-08): **Cả 3 pha (`UF1`–`UF9`) đã triển khai, đã commit và đã vào `develop`.** Pha 2: `3b89d30f`. Pha 3 và đợt tối ưu tốc độ: `d807491b` → `13254c59`, vào `develop` qua PR #183. Migration `20261203194221_AddDailyStudyPlans` đã áp lên DB chung ngày 2026-12-04 (xem [student-hub-proficiency-ui-plan.md](student-hub-proficiency-ui-plan.md), Chặng A). Từ 2026-12-08 cả luồng có bài kiểm tra chạy thật trên backend và PostgreSQL thật, cả API lẫn trình duyệt (mục 3.2).
 - **Pha 1 & Pha 2:** không cần migration.
 - **Pha 3 (Kế hoạch hôm nay):** cần 1 migration cho bảng `daily_study_plans`. Mục tiêu phút/ngày nằm trong bảng này, **không** thêm cột `daily_goal_minutes` vào `learning_profiles` như bản kế hoạch đầu (lý do ở mục Pha 3).
 
@@ -77,18 +77,19 @@ Kết quả kiểm tra (2026-12-04): `dotnet test` (Rehearsal) 4670/4670 đạt;
 
 Chưa phủ: nút chính của Hồ sơ năng lực chỉ được kiểm bằng API giả lập, chưa có bài kiểm tra với backend thật qua trình duyệt; số câu lệnh DB của trang Hồ sơ năng lực (đọc đầu vào planner thêm 4–5 câu lệnh, `SkillAreas` đọc hai lần) chưa có ngưỡng đo trong bộ native.
 
-### Pha 2 — Tối ưu Trung tâm học tập: 1 chạm vào câu hỏi đầu tiên ✅ *(Triển khai 2026-12-04, chỉ frontend, chưa commit)*
+### Pha 2 — Tối ưu Trung tâm học tập: 1 chạm vào câu hỏi đầu tiên ✅ *(Triển khai 2026-12-04, chỉ frontend, commit `3b89d30f`)*
 - **UF5 (Frontend):** `HubSelfStudySection.tsx` (mới) gắn vào `AiPracticeHubView`: một thẻ cho mỗi kỹ năng (Ngữ pháp · Từ vựng · Đọc hiểu) kèm mức đang luyện, bộ chọn số câu `5/10/15/20` (dùng chung `useSessionSize`, nhớ trên máy), thẻ kỹ năng mà gợi ý đầu tiên của server nêu được đánh dấu "Gợi ý", và hai đường dẫn nhỏ (ôn lỗi sai khi có, lịch sử và lựa chọn khác).
   - Bấm thẻ gọi `POST /api/student/self-study/sessions` rồi mở thẳng `/student/self-study?session=ID` (hook mới `useStartSelfStudy`, có toast khi bộ câu có "notice"). Kỹ năng đang có bài mở dở thì thẻ đi tiếp bài đó (`openSessionId`) thay vì bắt đầu lại, vì bắt đầu lại sẽ kết thúc bài cũ.
   - Nút chính của Hub (bước đầu tiên của planner) cũng bắt đầu thẳng bài luyện, kèm `detailLabel` và `reason`; bước xếp lớp vẫn đi tới Hồ sơ năng lực.
   - Khi server chưa giữ được phiên tự học (`sessionsReady = false`) hoặc chưa tải xong, Hub giữ thẻ "Tự học" cũ dẫn tới `/student/self-study`; khi khối mới hiện, thẻ cũ bị bỏ và ba thẻ còn lại (Luyện nói, Nghe, Trò chơi) chia một hàng ba. Không đụng luồng Luyện nói; `AiPracticeHubView.tsx` chỉ sửa phần thẻ tự học, nút chính và độ rộng thẻ.
 - **UF6 (Frontend):** `SelfStudyHome.tsx` thành trang Lịch sử & Tự chọn: bỏ thẻ "Gợi ý hôm nay" (đã có ở Hub), giữ chọn số câu, ba thẻ kỹ năng, combo, ôn lỗi sai và lịch sử. `CompanionRail` bỏ dải lịch tuần ở chế độ trang chủ (Hub đã có), giữ chuỗi ngày, số bài đã xong, độ chính xác và mức đang luyện. Địa chỉ `/student/self-study` và mọi tham số (`session`, `then`, `prev`, `review`, `fromSessionId`, `skill`) giữ nguyên.
+- **Cập nhật 2026-12-12: đã bỏ trang `SelfStudyHome`** (kế hoạch và kết quả: `self-study-home-removal-plan.md`). Hub là nơi duy nhất chọn bài tự học. `HubSelfStudySection.tsx` (UF5) cũng đã xóa vì không còn chỗ dùng; khối tự học của Hub là `hub/QuickSelfStudyStrip.tsx`. `/student/self-study` chỉ còn màn làm bài (`starting`, `session`, `review`). Địa chỉ không có màn nào thì về Hub, `?skill=` thì Hub tô sáng dòng kỹ năng đó. Lịch sử là ngăn kéo trên Hub (`?history=1`), chỉ tải khi mở. Hub gọi `leave-open?keepRecent=true` một lần khi mở: bài bỏ dở dưới 6 giờ được giữ cho nút "Làm tiếp".
 
 Kiểm tra (2026-12-04): `typecheck`, `lint`, `test:i18n` (46/46), `test:quality`, `test:proficiency`, `test:routes` EXIT=0; `test:self-study` 14 PASS và `test:learning-hub` 20 PASS. Kịch bản `self-study.browser.mjs` đã đổi theo UF6 (home không còn gợi ý và tuần, bắt đầu bằng thẻ kỹ năng) và `learning-hub.browser.mjs` có bước mới cho UF5 (đánh dấu "Gợi ý", thẻ Đọc hiểu bị khóa, bấm thẻ gửi `{skill, questionCount}`, nút chính gửi thêm `reason`, hai link nhỏ, không còn thẻ "Tự học" cũ).
 
-Chưa phủ: chỉ kiểm với API giả lập, chưa chạy với backend thật; nhánh "đi tiếp bài đang mở dở" của thẻ và nhánh Hub khi `sessionsReady = false` ở giao diện hẹp chưa có kịch bản riêng (nhánh sau đã có ở bước thẻ "Tự học" cũ); `ProficiencyProfilePage` vẫn tự bắt đầu bài bằng mutation riêng, chưa dùng `useStartSelfStudy`; chưa đo `Time-to-first-question` thật.
+Chưa phủ: ~~chỉ kiểm với API giả lập, chưa chạy với backend thật~~ (đã có bài chạy thật, mục 3.2); nhánh "đi tiếp bài đang mở dở" của thẻ và nhánh Hub khi `sessionsReady = false` ở giao diện hẹp chưa có kịch bản riêng (nhánh sau đã có ở bước thẻ "Tự học" cũ); ~~`ProficiencyProfilePage` vẫn tự bắt đầu bài bằng mutation riêng~~ (2026-12-09: dùng chung `useStartSelfStudy` với Hub, mở màn luyện ngay và hiện thông báo của bộ câu như Hub); `Time-to-first-question` mới đo trên máy cục bộ (mục 3.2), chưa đo trên DB chung.
 
-### Pha 3 — Kế hoạch hôm nay & Trạm chuyển tiếp liền mạch ✅ *(Triển khai 2026-12-04, chưa commit, migration chưa áp lên DB chung)*
+### Pha 3 — Kế hoạch hôm nay & Trạm chuyển tiếp liền mạch ✅ *(Triển khai 2026-12-04, commit `d807491b` và `ce4c1f41`, migration đã áp lên DB chung ngày 2026-12-04)*
 
 **Quyết định lệch so với kế hoạch đầu: không thêm cột `daily_goal_minutes` vào `learning_profiles`.** Thêm một thuộc tính vào entity `LearningProfile` làm mọi truy vấn đọc bảng này hỏng ngay khi API mới chạy trên DB chưa migrate (bảng được đọc ở Hub, Hồ sơ năng lực và cập nhật hồ sơ). Thay vào đó mục tiêu nằm trong `daily_study_plans.goal_minutes`, và mục tiêu của ngày mới lấy từ kế hoạch gần nhất. Nhờ vậy mã mới chạy được trước khi áp migration: handler hỏi `HasDailyPlanSchemaAsync` (`to_regclass`), bảng chưa có thì trả `ready = false` và giao diện không hiện kế hoạch.
 
@@ -107,19 +108,19 @@ Kiểm tra (2026-12-04):
 - Migration: tạo script SQL của riêng `AddDailyStudyPlans` và chạy trên cụm PostgreSQL tạm (127.0.0.1:55439, không phải DB chung) với bảng `users` giả: unique theo ngày, `goal_minutes` ngoài {5,10,15}, `steps_json` không phải mảng và khóa ngoại đều bị từ chối đúng. Chưa chạy `dotnet ef database update` trên DB chung.
 - Frontend: `typecheck`, `lint`, `test:i18n` (46/46), `test:quality`, `test:routes` EXIT=0; `test:learning-hub` 21 PASS (thêm bước kế hoạch: nửa chừng, mục tiêu, xong hết, nhường cho bài xếp lớp và cho server cũ), `test:self-study` 15 PASS (thêm bước trạm: bước tiếp theo, câu sai trước, gập câu hỏi, xong hết, bài của ngày khác, server không có kế hoạch), `test:proficiency` 13 PASS (thêm bước 8b: ô mục tiêu chỉ hiện khi server có kế hoạch).
 
-**Việc cần làm trước khi dùng trên server thật:**
+**Việc cần làm trước khi dùng trên server thật (đã xong ngày 2026-12-04):**
 1. Áp migration `AddDailyStudyPlans` lên DB chung (theo công thức đã dùng cho các lần trước: sao lưu, một transaction có kiểm tra). Trước đó giao diện không hiện kế hoạch và không lỗi; sau đó kế hoạch xuất hiện ở lần đọc đầu của mỗi ngày.
 2. Báo bạn cùng làm Speaking về các thay đổi trong `AiPracticeHubView.tsx` (thẻ nhiệm vụ của Hub giờ có thể là kế hoạch).
 
 **Chưa phủ / lưu ý:**
-- Chỉ kiểm bằng API giả lập và test đơn vị; chưa chạy backend thật với bảng mới qua trình duyệt, và native `--self-study` chưa có thước đo cho 1 câu lệnh ghi của lần đọc đầu ngày (các lần sau không ghi).
+- ~~Chỉ kiểm bằng API giả lập và test đơn vị; chưa chạy backend thật với bảng mới qua trình duyệt~~ (đã có bài chạy thật, mục 3.2). Native `--self-study` chưa có thước đo cho 1 câu lệnh ghi của lần đọc đầu ngày (các lần sau không ghi).
 - Kế hoạch tính theo ngày giờ VN (UTC+7) như chuỗi ngày học; bài kết thúc trước khi mở Hub lần đầu trong ngày vẫn được tính là đã xong bước.
 - Mục "Bước tiếp theo" dùng lý do và nhãn chi tiết đã lưu từ lúc tạo kế hoạch, nên có thể khác gợi ý hiện tại của planner (cố ý, để kế hoạch không đổi giữa ngày).
 - Khi một lần đọc kế hoạch thất bại sau khi đã có dữ liệu, giao diện giữ kế hoạch cũ thay vì ẩn.
 - Chưa đo các chỉ số ở mục 4 (cần dữ liệu thật).
 
 
-### 3.1 Tốc độ luồng học sinh ✅ *(đo và tối ưu 2026-12-04, chưa commit)*
+### 3.1 Tốc độ luồng học sinh ✅ *(đo và tối ưu 2026-12-04, commit `038abafe` và `b2b6d7aa`)*
 
 **Cách đo.** Công cụ `backend/tools/Helix.CatalogAcceptance` (`--self-study`, `--native`) chạy handler thật trên cụm PostgreSQL tạm (không phải DB chung) và đếm "lần đi về" = câu lệnh + BEGIN + COMMIT, rồi cộng độ trễ giả lập 85 ms mỗi lần. Số lần đi về là thước ổn định (không phụ thuộc máy); thời gian chỉ là ước lượng, lần gọi đầu tiên của một tiến trình còn bị JIT làm chậm.
 
@@ -166,6 +167,21 @@ Kiểm tra (2026-12-04):
 - Bắt đầu bài còn khoảng 7 lần đi về theo công cụ native. "Tạo bài ngay khi mở Hub" không làm; thay vào đó giao diện chuyển ngay sang màn "Đang chuẩn bị…" khi bấm thẻ. Những chỗ còn có thể giảm nữa: trả lời câu cuối (13 lần đi về, ≈ 1,4 giây), kiểm tra tài khoản ở mỗi request (quyết định bảo mật, xem trên) và gộp ba lần đọc đầu bài (bộ nhớ, tổng quan, lịch sử; rủi ro cao hơn). Chưa làm các mục này. Còn khoảng 0,44 giây ở bước "ngân hàng/câu nháp" của bắt đầu bài chưa rõ nguyên nhân (không phải thời gian DB).
 - Xếp lớp v3 là ứng viên kế tiếp (bắt đầu 22, câu cuối 23 lần đi về); đây là luồng của bạn nên chưa đụng vào, ngân sách hiện tại (bắt đầu ≤ 26, trung bình ≤ 8, nhỏ nhất ≤ 6) vẫn giữ.
 - Số liệu trên là của máy cục bộ cộng độ trễ giả lập. Cần đo lại bằng log `db N cmd` trên DB chung sau khi áp migration (mục 11 của `self-study-test-plan.md`).
+
+
+### 3.2 Kiểm tra chạy thật trên backend và PostgreSQL thật ✅ *(2026-12-08)*
+
+Trước đây Hub, Hồ sơ năng lực và Kế hoạch hôm nay chỉ được kiểm bằng API giả lập. Bộ mới gồm hai phần, đều opt-in và không chạy trong `dotnet test`:
+
+- **`backend/tools/Helix.LearningAcceptance`** (`--verify` hoặc `--serve`): tạo DB tạm `helix_learning_verify_*`, migrate, nạp ngân hàng xếp lớp v3 và ngân hàng tự học nhỏ, rồi chạy controller thật qua HTTP với JWT thật. Bốn học sinh: chưa làm bài xếp lớp, đang làm dở, đã xếp lớp, đã xếp lớp và dùng AI tự học. Kiểm: gợi ý đầu tiên, bài đang làm dở cho đúng attempt, mức và ngày thi lại, kế hoạch hôm nay ổn định qua hai lần đọc và bắt đầu cùng kỹ năng với Hub, và worker AI tự học thật (người viết và người chấm được thay bằng bản viết sẵn, không gọi Gemini) ghi câu nháp mà bài sau phát ra với nguồn `AiDraft`. Xong thì xóa DB tạm. Cách chạy: README trong thư mục công cụ.
+- **`frontend/scripts/learning-live.browser.mjs`** (`npm run test:learning:live`, cần host `--serve` và Vite trỏ vào cổng 4256): đăng nhập thật, không chặn API. Kiểm trên màn hình rằng Hub, Kế hoạch hôm nay, Hồ sơ năng lực và màn tự học khớp nhau cho từng học sinh; bước kế hoạch tự đánh dấu xong sau một bài (kể cả sau khi tải lại trang); kế hoạch báo xong khi đủ bước; Hub vừa màn hình 390 px; mọi câu AI đều có nhãn "chưa duyệt".
+
+Kết quả ngày 2026-12-08 (máy làm việc, PostgreSQL cục bộ): API và trình duyệt đều đạt. Thời gian từ lúc bấm ở Hub tới câu hỏi đầu: 433 ms (bước 1 của kế hoạch), 344 ms (bước 2), 301 ms (thẻ Từ vựng). Đây là số cục bộ, chưa tính độ trễ của DB chung (mỗi lần đi về ≈ 85–120 ms, bắt đầu bài 7 lần đi về theo mục 3.1).
+
+Điều bài chạy thật cho thấy:
+- Hồ sơ năng lực không hiện nút làm tiếp cho bài xếp lớp đầu tiên đang dở (chỉ Hub có). Đúng thiết kế hiện tại vì Hồ sơ chỉ hiện điều khiển thi lại khi đã có kết quả, nhưng có thể cân nhắc thêm.
+- Khi ngân hàng đã duyệt mỏng, một bài 5 câu có thể có 4 câu AI chưa duyệt (câu đã duyệt được phát trước, câu nháp lấp phần còn lại). Đúng quy tắc của phương án A trong [self-study-improvements-plan.md](self-study-improvements-plan.md) mục 6, nhưng nên biết khi AI đang bật.
+- Bộ `--native` của `Helix.CatalogAcceptance` hỏng từ 2026-12-04 do cột `users.nav_layout` (bước xếp lớp v3 tạo tài khoản qua model mới trên schema cũ); đã sửa bằng cách tạo tài khoản bằng SQL, chạy lại toàn bộ đạt.
 
 ---
 

@@ -259,10 +259,43 @@ public class RecommendationQueryTests
 
         Assert.True(result.SessionsReady);
         Assert.Equal(2, result.OpenMistakeCount);
-        Assert.Equal(("Grammar", "Articles"), (result.Items[0].Skill, result.Items[0].DetailTag));
+        // One right out of four on articles: the topic needs review, and with no speaking mistake on it, self-study practises it.
+        var review = result.Items[0];
+        Assert.Equal(("Review", "RecurringMistake", "Grammar", "grammar.nouns-articles", "self-study"),
+            (review.Kind, review.Reason, review.Skill, review.DetailTag, review.Target));
+        Assert.Equal((0, 4, 3), (review.Topic!.SpeakingTimes, review.Topic.Answered, review.Topic.Wrong));
+        Assert.Equal(("Grammar", "Articles"), (result.Items[1].Skill, result.Items[1].DetailTag));
         Assert.Equal(
             [("Grammar", true, "A2", (long?)null), ("Vocabulary", true, "B1", null), ("Reading", true, "B1", 55L)],
             result.Skills.Select(s => (s.Skill, s.Available, s.PracticeLevel, s.OpenSessionId)));
+    }
+
+    // A topic said wrong again and again in calls is reviewed first, through the mistake review, and the reason carries the numbers.
+    [Fact]
+    public async Task Handle_ATopicSaidWrongAgainAndAgain_IsReviewedThroughTheMistakeReview()
+    {
+        var f = new Fixture();
+        f.Placed(NowUtc.AddDays(-1));
+        var now = new DateTimeOffset(NowUtc, TimeSpan.Zero);
+        f.Memories.Add(new StudentAiMemory
+        {
+            StudentId = StudentId,
+            LearningMemoryJson = JsonSerializer.Serialize(new Helix.Application.Features.AiPractice.DTOs.LearningMemoryPayload
+            {
+                RecordedMistakes =
+                [
+                    new() { Id = "past", MistakeType = "Grammar", TopicCode = "grammar.past", GrammarRuleTag = "past-simple", MasteryStatus = "Reviewing",
+                        OccurrenceCount = 3, LastSeenAt = now.AddDays(-2), SeenAt = [now.AddDays(-2), now.AddDays(-5), now.AddDays(-9)] },
+                ],
+            }),
+        });
+
+        var result = await f.Handler.Handle(new GetStudentRecommendationsQuery(), CancellationToken.None);
+
+        var review = Assert.Single(result.Items, i => i.Kind == "Review");
+        Assert.Equal(("RecurringMistake", "Grammar", "grammar.past", "mistake-review", 5), (review.Reason, review.Skill, review.DetailTag, review.Target, review.Minutes));
+        Assert.Equal(("grammar.past", 3, 0, now.AddDays(-2)), (review.Topic!.Code, review.Topic.SpeakingTimes, review.Topic.Answered, review.Topic.LastAt));
+        Assert.False(string.IsNullOrWhiteSpace(review.Topic.NameEn));
     }
 
     [Fact]

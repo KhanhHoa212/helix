@@ -9,11 +9,13 @@ using Microsoft.EntityFrameworkCore;
 namespace Helix.Application.Features.LearningCompanion.Recommendations;
 
 /// <summary>
-/// Gathers what the planner looks at. It only reads. At most four statements: the student's own rows (skill state, latest placement
-/// result, an open placement test and the profile, together), the skill areas, the self-study bank (none while the cache holds it)
-/// and the student's own answers per knowledge point (the caller has already checked the user; the one-time table check is not
-/// counted). Round trips to the database are the slow part of this screen, so a new read has to earn its place and the native
-/// acceptance run counts them.
+/// Gathers what the planner looks at. It only reads. At most four statements: the student's own rows (skill state, speaking mistakes,
+/// latest placement result, the newest graded placement test, an open placement test and the profile, together), the skill areas, the
+/// self-study bank (none while the cache holds it) and the student's answers (one UNION ALL: per knowledge point in self-study, the
+/// mistake reviews' topic rows and the labelled answers of the newest graded placement test, <see cref="WeakTopicReader.AnswersAsync"/>)
+/// (the caller has already checked the user; the one-time table checks are not counted). The answers serve both the weak points and the
+/// topics. Round trips to the database are the slow part of this screen, so a new read has to earn its place and the native acceptance
+/// run counts them.
 /// </summary>
 public static class RecommendationInputReader
 {
@@ -66,6 +68,13 @@ public static class RecommendationInputReader
                         where attempt.StudentId == studentId && estimate.IsCurrent && algorithms.Contains(estimate.MethodVersion)
                         orderby estimate.CreatedAt descending, estimate.Id descending
                         select (DateTimeOffset?)estimate.CreatedAt).FirstOrDefault(),
+                // The newest graded test, whose labelled answers name topics (WeakTopicReader).
+                Graded = (from estimate in db.ResultEstimates
+                        join attempt in db.AssessmentAttempts on estimate.AttemptId equals attempt.Id
+                        where attempt.StudentId == studentId && estimate.IsCurrent && attempt.Status == AttemptStatus.Graded &&
+                              algorithms.Contains(estimate.MethodVersion)
+                        orderby estimate.CreatedAt descending, estimate.Id descending
+                        select new { estimate.AttemptId, estimate.CreatedAt }).FirstOrDefault(),
                 OpenTest = (from snapshot in db.AttemptDeliverySnapshots
                         join attempt in db.AssessmentAttempts on snapshot.AttemptId equals attempt.Id
                         where attempt.StudentId == studentId && attempt.Status == AttemptStatus.InProgress &&
@@ -96,14 +105,18 @@ public static class RecommendationInputReader
         var studiable = Studiable(areas.Select(area => (area.Id, area.Name)), counts, policy.MinStudiableSets)
             .Where(SelfStudyPolicy.Skills.Contains).ToList();
 
-        var weak = await db.HasSelfStudySchemaAsync(cancellationToken)
-            ? await SelfStudyHistory.DetailsAsync(db, studentId, now, SelfStudyPolicy.Default, cancellationToken)
-            : [];
+        // One statement for the answers serves both the weak points and the topics.
+        var graded = own?.Graded is { } latest ? new WeakTopicReader.GradedPlacement(latest.AttemptId, latest.CreatedAt) : null;
+        var answers = await WeakTopicReader.AnswersAsync(db, studentId, now, graded,
+            WeakTopicReader.SkillOfAreas(areas.Select(area => (area.Id, area.Name))), cancellationToken);
+        var weak = SelfStudyHistory.WeakDetailsOf(answers.SelfStudy);
+        var topics = WeakTopicReader.Build(AiPracticeJson.Memory(memory?.LearningMemoryJson).RecordedMistakes, answers.Results, now);
 
         return new RecommendationInput(state, latestAt is not null, open, cooling, targets, studiable, weak, now)
         {
             OpenMistakeCount = MistakeMastery.WrittenReviewCount(memory?.LearningMemoryJson),
             RetakeAvailableAt = cooling ? retakeAt : null,
+            WeakTopics = topics,
         };
     }
 

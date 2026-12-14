@@ -27,6 +27,8 @@ export interface PhinPageContextData {
   avoidBottomRightComposer?: boolean;
   /** Hide duplicate embedded chat entry when already standing inside the full-page chat tab. */
   hideChatEntry?: boolean;
+  /** Keep the floating Phin off a focused activity screen (a quiz, a dictation), where it would cover its buttons. */
+  hideDock?: boolean;
   /** Optional handler to expand from the floating chat into the full class Q&A tab. */
   onExpandFullChat?: () => void;
 

@@ -15,7 +15,9 @@ internal static partial class ExerciseExtractionParts
     internal const int MaxParts = 4;
     internal const int MinCharactersToSplit = 2500;
 
-    [GeneratedRegex(@"^\s*(?:(?:part|section|exercise|task|phần|phan|bài|bai)\s*(?:[0-9]+|[IVXLC]+|[A-H])\b|[IVXLC]+\s*[.)]\s+\S)",
+    // A lone "C." or "c)" is the third answer option of a question written one option per line, not section 100: taking it
+    // for a heading cut questions in half between parts.
+    [GeneratedRegex(@"^\s*(?:(?:part|section|exercise|task|phần|phan|bài|bai)\s*(?:[0-9]+|[IVXLC]+|[A-H])\b|(?!c\s*[.)])[IVXLC]+\s*[.)]\s+\S)",
         RegexOptions.IgnoreCase)]
     private static partial Regex Heading();
 

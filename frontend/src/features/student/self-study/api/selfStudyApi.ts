@@ -32,12 +32,18 @@ export const selfStudyApi = {
     (await client.post<SelfStudySession>(`${base}/sessions`, input)).data,
 
   /**
-   * Ends every session the student left open: one with an answer counts as ended early, one without is dropped and its
-   * questions are new again. Called when the student comes back to the self-study home.
+   * Ends the sessions the student left open and nobody has touched for hours: one with an answer counts as ended early, one
+   * without is dropped and its questions are new again. A set left a moment ago stays open for "Continue". Called once when
+   * the Learning Hub opens; it also gets new AI questions ready.
    */
   leaveOpen: async (): Promise<number> =>
-    (await client.post<{ closed: number }>(`${base}/sessions/leave-open`)).data
-      .closed,
+    (
+      await client.post<{ closed: number }>(
+        `${base}/sessions/leave-open`,
+        null,
+        { params: { keepRecent: true } },
+      )
+    ).data.closed,
 
   getSession: async (sessionId: number): Promise<SelfStudySession> =>
     (await client.get<SelfStudySession>(`${base}/sessions/${sessionId}`)).data,

@@ -108,6 +108,7 @@ public partial class ApplicationDbContext : DbContext, IApplicationDbContext
     public DbSet<Grade> Grades => Set<Grade>();
     public DbSet<GradeComment> GradeComments => Set<GradeComment>();
     public DbSet<ExerciseQuestionFeedback> ExerciseQuestionFeedbacks => Set<ExerciseQuestionFeedback>();
+    public DbSet<ExerciseQuestionTopic> ExerciseQuestionTopics => Set<ExerciseQuestionTopic>();
     public DbSet<ExerciseQuestionFeedbackVersion> ExerciseQuestionFeedbackVersions => Set<ExerciseQuestionFeedbackVersion>();
     public DbSet<SubmissionAiFeedback> SubmissionAiFeedbacks => Set<SubmissionAiFeedback>();
 
@@ -247,6 +248,47 @@ public partial class ApplicationDbContext : DbContext, IApplicationDbContext
         return present;
     }
 
+    private static volatile bool listeningDictationSchemaConfirmed;
+
+    public async Task<bool> HasListeningDictationSchemaAsync(CancellationToken cancellationToken = default)
+    {
+        // The table is only ever added, so a positive answer holds until restart; a negative one is never cached, so applying
+        // the migration is noticed without a restart.
+        if (listeningDictationSchemaConfirmed) return true;
+        var present = await Database.SqlQueryRaw<bool>(
+            "SELECT to_regclass('public.listening_dictation_attempts') IS NOT NULL AS \"Value\"").SingleAsync(cancellationToken);
+        if (present) listeningDictationSchemaConfirmed = true;
+        return present;
+    }
+
+    private static volatile bool listeningQuizIdSchemaConfirmed;
+
+    public async Task<bool> HasListeningQuizIdSchemaAsync(CancellationToken cancellationToken = default)
+    {
+        // A column is only ever added, so a positive answer holds until restart; a negative one is never cached.
+        if (listeningQuizIdSchemaConfirmed) return true;
+        var present = await Database.SqlQueryRaw<bool>("""
+            SELECT EXISTS (SELECT 1 FROM information_schema.columns
+              WHERE table_schema = 'public' AND table_name = 'listening_quiz_attempts' AND column_name = 'quiz_id') AS "Value"
+            """).SingleAsync(cancellationToken);
+        if (present) listeningQuizIdSchemaConfirmed = true;
+        return present;
+    }
+
+    public async Task<long> InsertListeningQuizAttemptWithoutQuizIdAsync(
+        ListeningQuizAttempt attempt, CancellationToken cancellationToken = default)
+    {
+        // Not composed (no Single/First): an INSERT cannot be wrapped in the SELECT EF would put around it.
+        var ids = await Database.SqlQuery<long>($"""
+            INSERT INTO listening_quiz_attempts
+              (student_id, video_id, total_questions, first_try_correct, final_correct, answers_json, created_at)
+            VALUES ({attempt.StudentId}, {attempt.VideoId}, {attempt.TotalQuestions}, {attempt.FirstTryCorrect},
+                    {attempt.FinalCorrect}, CAST({attempt.AnswersJson} AS jsonb), {attempt.CreatedAt})
+            RETURNING id AS "Value"
+            """).ToListAsync(cancellationToken);
+        return ids[0];
+    }
+
     private static volatile bool dailyPlanSchemaConfirmed;
 
     public async Task<bool> HasDailyPlanSchemaAsync(CancellationToken cancellationToken = default)
@@ -384,6 +426,18 @@ public partial class ApplicationDbContext : DbContext, IApplicationDbContext
         return written == 1;
     }
 
+    private static volatile bool exerciseTopicSchemaConfirmed;
+
+    public async Task<bool> HasExerciseTopicSchemaAsync(CancellationToken cancellationToken = default)
+    {
+        // The table is only ever added, so a positive answer holds until restart; a negative one is never cached.
+        if (exerciseTopicSchemaConfirmed) return true;
+        var present = await Database.SqlQueryRaw<bool>(
+            "SELECT to_regclass('public.exercise_question_topics') IS NOT NULL AS \"Value\"").SingleAsync(cancellationToken);
+        if (present) exerciseTopicSchemaConfirmed = true;
+        return present;
+    }
+
     private static volatile bool catalogSchemaConfirmed;
 
     public async Task<bool> HasCatalogAuthoringSchemaAsync(CancellationToken cancellationToken = default)
@@ -501,6 +555,7 @@ public partial class ApplicationDbContext : DbContext, IApplicationDbContext
     public DbSet<AiPracticeSession> AiPracticeSessions => Set<AiPracticeSession>();
     public DbSet<ListeningQuizAttempt> ListeningQuizAttempts => Set<ListeningQuizAttempt>();
     public DbSet<StudentListeningVideo> StudentListeningVideos => Set<StudentListeningVideo>();
+    public DbSet<ListeningDictationAttempt> ListeningDictationAttempts => Set<ListeningDictationAttempt>();
     public DbSet<AiPracticeTurn> AiPracticeTurns => Set<AiPracticeTurn>();
     public DbSet<AssistantConversation> AssistantConversations => Set<AssistantConversation>();
     public DbSet<AssistantMessage> AssistantMessages => Set<AssistantMessage>();

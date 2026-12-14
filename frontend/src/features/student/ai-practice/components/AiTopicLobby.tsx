@@ -23,6 +23,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { Button } from "@/components/ui";
+import { SectionPillTabs } from "@/components/common/SectionPillTabs";
 import { cn } from "@/shared/utils/cn";
 import { useTranslation } from "@/shared/i18n";
 import { aiPracticeApi } from "../api/aiPracticeApi";
@@ -48,6 +49,8 @@ export type LobbyTab = "topics" | "free" | "history";
 interface AiTopicLobbyProps {
   /** The tab shown first (default: the topics). Leaving a free speaking conversation reopens the free tab. */
   initialTab?: LobbyTab;
+  /** Told when the learner picks a tab, so the page can keep it in the address. */
+  onTabChange?: (tab: LobbyTab) => void;
   scenarios?: AiScenarioPreset[];
   context?: StudentAiContextSummary | null;
   currentScenarioId?: string;
@@ -145,6 +148,7 @@ function personaLine(scenario: AiScenarioPreset) {
 
 export function AiTopicLobby({
   initialTab = "topics",
+  onTabChange,
   scenarios: rawScenarios = DEFAULT_SCENARIOS,
   context,
   currentScenarioId,
@@ -163,7 +167,11 @@ export function AiTopicLobby({
     [rawScenarios, isVi],
   );
   const titleId = useId();
-  const [activeTab, setActiveTab] = useState<LobbyTab>(initialTab);
+  const [activeTab, setActiveTabState] = useState<LobbyTab>(initialTab);
+  const setActiveTab = (tab: LobbyTab) => {
+    setActiveTabState(tab);
+    onTabChange?.(tab);
+  };
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCategory, setSelectedCategory] =
     useState<AiTopicCategory>("All");
@@ -313,92 +321,35 @@ export function AiTopicLobby({
           )}
         </header>
 
-        {/* The three modes of AI Speaking, side by side and equally prominent. */}
-        <div
-          role="tablist"
-          aria-label={t("studentHome:roleplay.title")}
-          className="grid grid-cols-1 gap-3 sm:grid-cols-3"
-        >
-          {(
-            [
-              {
-                id: "topics",
-                icon: Drama,
-                label: t("studentHome:roleplay.tabScenarios"),
-                desc: t("studentHome:roleplay.tabScenariosDesc"),
-                count: scenarios.length,
-                tone: "sky",
-              },
-              {
-                id: "free",
-                icon: AudioLines,
-                label: t("studentHome:freeChat.tab"),
-                desc: t("studentHome:freeChat.tabDesc"),
-                count: undefined,
-                tone: "indigo",
-              },
-              {
-                id: "history",
-                icon: History,
-                label: t("studentHome:roleplay.tabHistory"),
-                desc: t("studentHome:roleplay.tabHistoryDesc"),
-                count: undefined,
-                tone: "emerald",
-              },
-            ] as const
-          ).map(({ id, icon: Icon, label, desc, count, tone }) => {
-            const selected = activeTab === id;
-            return (
-              <button
-                key={id}
-                type="button"
-                role="tab"
-                aria-selected={selected}
-                onClick={() => setActiveTab(id)}
-                className={cn(
-                  "group flex cursor-pointer items-center gap-3.5 rounded-2xl border-2 p-4 text-left transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2",
-                  tone === "sky" && "focus-visible:ring-sky-500",
-                  tone === "indigo" && "focus-visible:ring-indigo-500",
-                  tone === "emerald" && "focus-visible:ring-emerald-500",
-                  selected
-                    ? cn(
-                        "bg-white shadow-md",
-                        tone === "sky" && "border-sky-500 ring-4 ring-sky-100",
-                        tone === "indigo" && "border-indigo-500 ring-4 ring-indigo-100",
-                        tone === "emerald" && "border-emerald-500 ring-4 ring-emerald-100",
-                      )
-                    : "border-slate-200 bg-white/70 hover:-translate-y-0.5 hover:border-slate-300 hover:bg-white hover:shadow-sm",
-                )}
-              >
-                <span
-                  className={cn(
-                    "grid size-12 shrink-0 place-items-center rounded-xl transition-colors",
-                    tone === "sky" &&
-                      (selected ? "bg-sky-600 text-white" : "bg-sky-50 text-sky-700 group-hover:bg-sky-100"),
-                    tone === "indigo" &&
-                      (selected ? "bg-indigo-600 text-white" : "bg-indigo-50 text-indigo-700 group-hover:bg-indigo-100"),
-                    tone === "emerald" &&
-                      (selected ? "bg-emerald-600 text-white" : "bg-emerald-50 text-emerald-700 group-hover:bg-emerald-100"),
-                  )}
-                >
-                  <Icon size={24} aria-hidden />
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="flex items-center gap-2">
-                    <span className="text-sm font-extrabold text-slate-900 sm:text-base">{label}</span>
-                    {count !== undefined && (
-                      <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-extrabold text-slate-700">
-                        {count}
-                      </span>
-                    )}
-                  </span>
-                  <span className="mt-0.5 block text-xs leading-snug text-slate-600">{desc}</span>
-                </span>
-              </button>
-            );
-          })}
-        </div>
-
+        {/* The three modes of AI Speaking: one compact row, so the lobby's content starts high up. */}
+        <SectionPillTabs<LobbyTab>
+          ariaLabel={t("studentHome:roleplay.title")}
+          // Wraps on a phone rather than scrolling, so History is never hidden off screen.
+          className="flex-wrap"
+          active={activeTab}
+          onChange={setActiveTab}
+          items={[
+            {
+              key: "topics",
+              icon: Drama,
+              label: t("studentHome:roleplay.tabScenarios"),
+              count: scenarios.length,
+              tone: "sky",
+            },
+            {
+              key: "free",
+              icon: AudioLines,
+              label: t("studentHome:freeChat.tab"),
+              tone: "cyan",
+            },
+            {
+              key: "history",
+              icon: History,
+              label: t("studentHome:roleplay.tabHistory"),
+              tone: "emerald",
+            },
+          ]}
+        />
 
         {errorMessage && (
           <div

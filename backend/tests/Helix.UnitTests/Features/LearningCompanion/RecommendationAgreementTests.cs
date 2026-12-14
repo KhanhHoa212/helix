@@ -31,6 +31,7 @@ public class RecommendationAgreementTests
         context.Setup(c => c.Grades).Returns(MockDbSetFactory.Create(new List<Grade>()).Object);
         context.Setup(c => c.AiPracticeSessions).Returns(MockDbSetFactory.Create(new List<AiPracticeSession>()).Object);
         context.Setup(c => c.ListeningQuizAttempts).Returns(MockDbSetFactory.Create(new List<ListeningQuizAttempt>()).Object);
+        context.Setup(c => c.ListeningDictationAttempts).Returns(MockDbSetFactory.Create(new List<ListeningDictationAttempt>()).Object);
         context.Setup(c => c.DictationGameAttempts).Returns(MockDbSetFactory.Create(new List<DictationGameAttempt>()).Object);
         return world;
     }
@@ -145,5 +146,19 @@ public class RecommendationAgreementTests
         Assert.Equal("Placement", hub.Items[0].Kind);
         Assert.Equal(firstPractice.Skill, session.Skill);
         Assert.Equal(firstPractice.Reason, session.Reason);
+    }
+
+    [Fact]
+    public async Task FirstStep_WhenOneSkillIsAtALowerCefrLevel_HubAndProfileBothChooseIt()
+    {
+        var world = World();
+        world.PlacedAt(Now.AddDays(-2), grammar: "PreA1", vocabulary: "A1", reading: "A1");
+        // Reading has recent self-study with lower accuracy, but Grammar is still at a strictly lower measured band (PreA1).
+        world.AddSession("Reading", Helix.Application.Features.SelfStudy.SelfStudyStatuses.Completed, "A1", daysAgo: 0,
+            answers: [true, false, false, true, false]);
+
+        var first = await BothAgree(world, FiveDays);
+
+        Assert.Equal(("Practice", "Grammar"), (first.Kind, first.Skill));
     }
 }

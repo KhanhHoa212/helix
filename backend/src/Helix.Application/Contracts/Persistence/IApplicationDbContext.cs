@@ -44,6 +44,7 @@ public interface IApplicationDbContext
     DbSet<Grade> Grades { get; }
     DbSet<GradeComment> GradeComments { get; }
     DbSet<ExerciseQuestionFeedback> ExerciseQuestionFeedbacks { get; }
+    DbSet<ExerciseQuestionTopic> ExerciseQuestionTopics { get; }
     DbSet<ExerciseQuestionFeedbackVersion> ExerciseQuestionFeedbackVersions { get; }
     DbSet<SubmissionAiFeedback> SubmissionAiFeedbacks { get; }
     DbSet<Notification> Notifications { get; }
@@ -74,6 +75,17 @@ public interface IApplicationDbContext
     /// <summary>Whether the self-study tables exist (their migration is applied). Until they do, self-study answers
     /// "unavailable" and everything else behaves as before.</summary>
     Task<bool> HasSelfStudySchemaAsync(CancellationToken cancellationToken = default);
+    /// <summary>Whether the listening dictation table exists (migration AddListeningDictationAttempts). Until it does,
+    /// dictation answers "unavailable" and the rest of listening (and everything that counts listening) behaves as before.</summary>
+    Task<bool> HasListeningDictationSchemaAsync(CancellationToken cancellationToken = default);
+    /// <summary>Whether listening quiz attempts have their quiz id column (migration AddListeningQuizAttemptQuizId). Until they
+    /// do, a quiz is saved as before quizzes had an id (<see cref="InsertListeningQuizAttemptWithoutQuizIdAsync"/>).</summary>
+    Task<bool> HasListeningQuizIdSchemaAsync(CancellationToken cancellationToken = default);
+    /// <summary>
+    /// Saves a listening quiz attempt without its quiz id, for a database that does not have that column yet (the mapped entity
+    /// would name it), and returns the id the database gave the row.
+    /// </summary>
+    Task<long> InsertListeningQuizAttemptWithoutQuizIdAsync(ListeningQuizAttempt attempt, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Saves a new self-study session with all its items in one statement and one round trip, assigning the ids the database made.
@@ -96,6 +108,8 @@ public interface IApplicationDbContext
     Task ExecuteSelfStudyAsync(long studentId, Func<CancellationToken, Task> operation,
         CancellationToken cancellationToken = default);
     Task<bool> HasCatalogAuthoringSchemaAsync(CancellationToken cancellationToken = default);
+    /// <summary>False until the <c>exercise_question_topics</c> table exists, so a server that has not been upgraded yet tags nothing.</summary>
+    Task<bool> HasExerciseTopicSchemaAsync(CancellationToken cancellationToken = default);
     Task ExecuteCatalogAuthoringAsync(Func<CancellationToken, Task> operation,
         CancellationToken cancellationToken = default);
     /// <summary>Refreshes the tracked sets and their questions after the database sealed them (sealed_at, content_hash),
@@ -129,6 +143,7 @@ public interface IApplicationDbContext
     DbSet<AiPracticeSession> AiPracticeSessions { get; }
     DbSet<ListeningQuizAttempt> ListeningQuizAttempts { get; }
     DbSet<StudentListeningVideo> StudentListeningVideos { get; }
+    DbSet<ListeningDictationAttempt> ListeningDictationAttempts { get; }
     DbSet<AiPracticeTurn> AiPracticeTurns { get; }
     DbSet<AssistantConversation> AssistantConversations { get; }
     DbSet<AssistantMessage> AssistantMessages { get; }

@@ -203,6 +203,9 @@ public static class DependencyInjection
         // Quizzes are not saved: their answer keys travel with them, protected by Data Protection.
         services.AddDataProtection();
         services.AddSingleton<IListeningAnswerKeyProtector, ListeningAnswerKeyProtector>();
+        // Mistake-review sets are not saved either: their answer keys travel with them the same way.
+        services.AddSingleton<IWorkoutAnswerKeyProtector, WorkoutAnswerKeyProtector>();
+        services.AddSingleton<IWorkoutFirstAnswers, WorkoutFirstAnswers>();
         AiTextProviderRegistration.AddListening(services);
         // Self-study AI questions: off unless SelfStudyAi:Enabled is true.
         SelfStudyAiRegistration.Add(services, configuration);
@@ -265,6 +268,7 @@ public static class DependencyInjection
             {
                 services.AddHostedService<AuditLogArchiveWorker>();
             }
+            services.AddHostedService<ExerciseTopicTaggingWorker>();
         }
 
         // Pronunciation (GOP) scoring runs off the speaking-turn request path. It is part of AI

@@ -86,6 +86,8 @@ internal static class AuditActionLabels
         ["Audit.Exported"] = "Xuất báo cáo nhật ký",
         ["Audit.Archived"] = "Lưu trữ nhật ký theo tháng",
         ["Audit.ArchiveDownloaded"] = "Tải bản lưu trữ nhật ký",
+        ["Maintenance.ScheduleSaved"] = "Lên lịch bảo trì",
+        ["Maintenance.ScheduleCancelled"] = "Hủy lịch bảo trì",
         ["Auth.LoginFailed"] = "Đăng nhập thất bại",
         ["Auth.LoginSucceeded"] = "Đăng nhập thành công",
         ["Auth.RefreshTokenReuse"] = "Phát hiện dùng lại token phiên đăng nhập",

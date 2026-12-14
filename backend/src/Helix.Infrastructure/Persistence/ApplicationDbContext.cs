@@ -506,6 +506,7 @@ public partial class ApplicationDbContext : DbContext, IApplicationDbContext
     public DbSet<AssistantMessage> AssistantMessages => Set<AssistantMessage>();
     public DbSet<AssistantTurnMetric> AssistantTurnMetrics => Set<AssistantTurnMetric>();
     public DbSet<AiUsageEvent> AiUsageEvents => Set<AiUsageEvent>();
+    public DbSet<MaintenanceSchedule> MaintenanceSchedules => Set<MaintenanceSchedule>();
     public DbSet<PracticeDeck> PracticeDecks => Set<PracticeDeck>();
     public DbSet<PracticeItem> PracticeItems => Set<PracticeItem>();
     public DbSet<DictationGameAttempt> DictationGameAttempts => Set<DictationGameAttempt>();

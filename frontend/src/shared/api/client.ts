@@ -6,6 +6,13 @@ import axios, {
 
 import type { RefreshSession, UserRole } from "@/features/auth/types";
 import { ApiError, normalizeApiError } from "@/shared/api/apiError";
+import {
+  isMaintenanceFailure,
+  isServerUnreachableFailure,
+  probeServer,
+  redirectToMaintenancePage,
+  reportSuspectedOutage,
+} from "@/shared/api/connectionStatus";
 import { retryReadOnce, shouldRetryRead } from "@/shared/api/readRetry";
 
 interface RetriableRequestConfig extends InternalAxiosRequestConfig {
@@ -268,12 +275,29 @@ client.interceptors.request.use((config) => {
   return config;
 });
 
+function goToMaintenancePage(): void {
+  redirectToMaintenancePage(
+    (url) => window.location.replace(url),
+    window.location,
+  );
+}
+
 client.interceptors.response.use(
   (response) => response,
   async (error: AxiosError) => {
+    // Maintenance is planned downtime: send the tab to the maintenance page, no retry.
+    if (isMaintenanceFailure(error)) {
+      goToMaintenancePage();
+      throw normalizeApiError(error);
+    }
     // A read that failed in transit gets one retry; writes are never replayed (see readRetry.ts).
     if (shouldRetryRead(error))
       return retryReadOnce((config) => client(config), error);
+    if (isServerUnreachableFailure(error))
+      reportSuspectedOutage(
+        () => probeServer((input, init) => fetch(input, init)),
+        goToMaintenancePage,
+      );
     const request = error.config as RetriableRequestConfig | undefined;
     if (
       error.response?.status === 401 &&

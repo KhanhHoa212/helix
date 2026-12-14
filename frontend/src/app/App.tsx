@@ -1,5 +1,7 @@
 import { lazy, Suspense, useEffect, type ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import ServerConnectionBanner from "@/components/common/ServerConnectionBanner";
+import { MaintenanceNoticeBanner } from "@/features/maintenance";
 import {
   Navigate,
   Route,
@@ -78,6 +80,9 @@ const SystemConfigurationPage = lazy(
   () => import("@/features/admin/pages/SystemConfigurationPage"),
 );
 const AuditLogPage = lazy(() => import("@/features/admin/pages/AuditLogPage"));
+const MaintenanceSchedulePage = lazy(
+  () => import("@/features/admin/pages/MaintenanceSchedulePage"),
+);
 const SystemMonitoringPage = lazy(
   () => import("@/features/admin/pages/SystemMonitoringPage"),
 );
@@ -629,6 +634,14 @@ function AppRoutes() {
         element={
           <Guarded allow={roles.admin} view="admin-audit">
             <AuditLogPage />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/admin/maintenance"
+        element={
+          <Guarded allow={roles.admin} view="admin-maintenance">
+            <MaintenanceSchedulePage />
           </Guarded>
         }
       />
@@ -1434,6 +1447,8 @@ export default function App({
   const { t } = useTranslation();
   return (
     <QueryClientProvider client={queryClient}>
+      <ServerConnectionBanner />
+      <MaintenanceNoticeBanner />
       <AuthProvider initialSession={initialSession} restore={restore}>
         <ClassAssistantStateProvider>
           <PhinDockProvider>

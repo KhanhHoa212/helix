@@ -18,6 +18,7 @@ const compile = (file) =>
 const compiled = compile("src/shared/api/client.ts");
 const compiledErrors = compile("src/shared/api/apiError.ts");
 const compiledReadRetry = compile("src/shared/api/readRetry.ts");
+const compiledConnection = compile("src/shared/api/connectionStatus.ts");
 const compiledAuth = compile("src/features/auth/api/authApi.ts");
 
 function fixture(adapter) {
@@ -34,6 +35,12 @@ function fixture(adapter) {
     readRetry.exports,
     require,
   );
+  const connection = { exports: {} };
+  new Function("module", "exports", "require", compiledConnection)(
+    connection,
+    connection.exports,
+    require,
+  );
   const module = { exports: {} };
   new Function("module", "exports", "require", compiled)(
     module,
@@ -41,6 +48,7 @@ function fixture(adapter) {
     (name) => {
       if (name === "@/shared/api/apiError") return errors.exports;
       if (name === "@/shared/api/readRetry") return readRetry.exports;
+      if (name === "@/shared/api/connectionStatus") return connection.exports;
       return require(name);
     },
   );

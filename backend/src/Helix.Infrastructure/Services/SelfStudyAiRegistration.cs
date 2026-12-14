@@ -8,8 +8,7 @@ using Microsoft.Extensions.Options;
 namespace Helix.Infrastructure.Services;
 
 /// <summary>
-/// AI questions for self-study: the policy, the writer and the option judge. They call Gemini directly, never through the
-/// temporary DeepSeek bridge, because the gate was measured on Gemini.
+/// AI questions for self-study: the policy, the writer and the option judge, all on Gemini.
 /// </summary>
 internal static class SelfStudyAiRegistration
 {

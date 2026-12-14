@@ -47,7 +47,11 @@ public record PlacementOverviewResponse(
     int PageNumber,
     int PageSize,
     int TotalCount,
-    int TotalPages);
+    int TotalPages,
+    // How many students in scope sit at each level, by their latest result. Counted over the whole scope, not the page.
+    IReadOnlyList<PlacementCefrCount>? CefrCounts = null);
+
+public record PlacementCefrCount(string Level, int Count);
 
 public record GetPlacementOverviewQuery(
     string? Search = null,
@@ -55,4 +59,5 @@ public record GetPlacementOverviewQuery(
     int PageNumber = 1,
     int PageSize = 20,
     long? ProgramId = null,
-    bool? HasResult = null) : IRequest<PlacementOverviewResponse>;
+    bool? HasResult = null,
+    string? Cefr = null) : IRequest<PlacementOverviewResponse>;

@@ -12,8 +12,6 @@ namespace Helix.UnitTests.Features.AiPractice;
 public class StudentAiContextCacheTests
 {
     private static readonly StudentAiContextSummaryDto Context = new(
-        EffectiveCefrLevel: "A2",
-        EffectiveCourseLevel: "Elementary",
         LearningGoals: ["Travel English"],
         DeviceAvailability: ["Mobile"],
         StrongestSkill: null,

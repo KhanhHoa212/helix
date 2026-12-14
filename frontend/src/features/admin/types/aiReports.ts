@@ -4,6 +4,7 @@ import type { UserRole } from "@/features/auth/types";
 export type AiFeature =
   | "AcademicAssistant"
   | "ExerciseExtraction"
+  | "ExerciseTopicTagging"
   | "QuestionExplanation"
   | "CatalogGeneration"
   | "CatalogCompletion"

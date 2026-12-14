@@ -52,9 +52,9 @@ public sealed class GetStudentAiPracticeSessionDetailQueryHandler
 
         var turnDtos = await AiTurnMapper.ToDtosAsync(session.Turns, _storage, cancellationToken);
 
-        // Report of a finished call. Mistakes come from the student's memory, so they keep the ids
-        // and practice state that "Fix it" needs. A mistake that has since been dropped from the
-        // memory (it keeps at most 30) is rebuilt from the stored summary, for reading only.
+        // Report of a finished call. Its mistakes come from its own stored report, one per sentence, each with the practice state of its
+        // topic's mistake in the student's memory and an id "Fix it" can follow back to it (SessionMistakes). A topic that has since left
+        // the memory is shown for reading only.
         AiSessionSummaryDto? summaryDto = null;
         if (AiPracticeJson.Read<GeminiSessionSummaryResult>(session.SummaryFeedbackJson) is { } summary)
         {
@@ -65,19 +65,7 @@ public sealed class GetStudentAiPracticeSessionDetailQueryHandler
                 .FirstOrDefaultAsync(cancellationToken);
             var stored = AiPracticeJson.Memory(memoryJson).RecordedMistakes;
 
-            var sessionMistakes = stored.Where(m => m.SessionId == session.Id).ToList();
-            var mistakes = sessionMistakes.Count > 0
-                ? sessionMistakes
-                : summary.ExtractedMistakes.Select(m => new AiRecordedMistakeItem
-                {
-                    SessionId = session.Id,
-                    MistakeType = m.MistakeType,
-                    OriginalExcerpt = m.OriginalExcerpt,
-                    CorrectedExcerpt = m.CorrectedExcerpt,
-                    Explanation = m.Explanation,
-                    GrammarRuleTag = m.GrammarRuleTag,
-                    CreatedAt = session.CompletedAt ?? session.CreatedAt
-                }).ToList();
+            var mistakes = SessionMistakes.Of(session.Id, summary.ExtractedMistakes, stored, session.CompletedAt ?? session.CreatedAt);
 
             summaryDto = new AiSessionSummaryDto(
                 SessionId: session.Id,

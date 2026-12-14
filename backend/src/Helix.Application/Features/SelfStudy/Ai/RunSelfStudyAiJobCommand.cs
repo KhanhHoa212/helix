@@ -107,7 +107,8 @@ public sealed class RunSelfStudyAiJobCommandHandler(
         var areaIds = await SelfStudyAiData.AreaIdsAsync(db, skill, cancellationToken);
         var bankId = run.Job.BankId ?? 0;
 
-        // Knowledge-point names already used at this skill and level, the student's weak points first.
+        // Knowledge-point names already used at this skill and level, the student's weak points first; the writer may use only these and
+        // the general label of each topic.
         var known = await (
                 from version in db.QuestionContentVersions.AsNoTracking()
                 where version.BankId == bankId && version.DeletedAt == null && areaIds.Contains(version.SkillAreaId) &&
@@ -115,8 +116,7 @@ public sealed class RunSelfStudyAiJobCommandHandler(
                 from label in db.QuestionDetailLabels.AsNoTracking().Where(l => l.QuestionId == version.QuestionId)
                 select label.Label)
             .Distinct().ToListAsync(cancellationToken);
-        var labels = run.Parameters.FocusLabels.Concat(known.Order(StringComparer.Ordinal))
-            .DistinctBy(CatalogDetailLabel.ToKey, StringComparer.Ordinal).Take(MaxLabels).ToList();
+        var labels = SelfStudyAiGate.OfferedLabels(skill, run.Parameters.FocusLabels.Concat(known.Order(StringComparer.Ordinal)), MaxLabels);
 
         var random = new Random(unchecked((int)run.Job.Id * 7919));
         var cellPrompts = await db.QuestionContentVersions.AsNoTracking()
@@ -129,7 +129,8 @@ public sealed class RunSelfStudyAiJobCommandHandler(
             .Concat(cellPrompts.Where(p => p.Draft).Select(p => p.Prompt)).ToList();
 
         var watch = Stopwatch.StartNew();
-        var written = await writer.WriteAsync(new SelfStudyWriteRequest(skill, level, policy.QuestionsPerJob, labels, avoid), cancellationToken);
+        var written = await writer.WriteAsync(new SelfStudyWriteRequest(skill, level, policy.QuestionsPerJob, labels, avoid,
+            SelfStudyAiGate.FocusOf(run.Parameters.FocusLabels, labels)), cancellationToken);
         run.Milliseconds["write"] = watch.ElapsedMilliseconds;
         run.Models = written.Model;
         if (written.ExecutionStatus != "Succeeded") return written.ErrorCode ?? "CATALOG_AI_REQUEST_FAILED";

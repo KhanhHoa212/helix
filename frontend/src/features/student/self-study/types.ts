@@ -182,16 +182,36 @@ export type SelfStudyRecommendationReason =
   | "PlacementRecheck"
   | "PlacementStale"
   | "FirstSteps"
-  | "KeepSharp";
+  | "KeepSharp"
+  | "RecurringMistake";
+
+/** Where a review of a topic opens: the speaking-mistake review, or a self-study set of the topic. */
+export type ReviewTarget = "mistake-review" | "self-study";
+
+/** For a review: the topic and the numbers behind it. */
+export interface RecommendationTopic {
+  code: string;
+  nameEn: string;
+  nameVi: string;
+  /** Times it was said wrong in calls of the last 30 days. */
+  speakingTimes: number;
+  /** Answers on it in quizzes, the placement test and the mistake reviews. */
+  answered: number;
+  wrong: number;
+  lastAt?: string | null;
+  opens: ReviewTarget;
+}
 
 export interface SelfStudyRecommendation {
-  kind: "Placement" | "Practice" | "Warmup";
+  kind: "Placement" | "Practice" | "Warmup" | "Review";
   reason: SelfStudyRecommendationReason;
   /** Set for practice, which only offers the self-study skills. */
   skill?: SelfStudySkill | null;
+  /** A knowledge point to put first; for a review, the topic's code. */
   detailTag?: string | null;
   minutes: number;
-  target: "placement" | "self-study";
+  target: "placement" | ReviewTarget;
+  topic?: RecommendationTopic | null;
 }
 
 export interface SelfStudySkillState {
@@ -230,13 +250,24 @@ export interface StartSelfStudyInput {
 export const DAILY_GOALS = [5, 10, 15] as const;
 export type DailyGoalMinutes = (typeof DAILY_GOALS)[number];
 
+/** A daily plan step can target a written self-study skill, AI Speaking, or Listening video. */
+export type DailyPlanSkill = SelfStudySkill | "Speaking" | "Listening";
+
+export const isSelfStudySkill = (skill: string): skill is SelfStudySkill =>
+  skill === "Grammar" || skill === "Vocabulary" || skill === "Reading";
+
 export interface DailyPlanStep {
-  kind: "Practice" | "Warmup";
-  skill: SelfStudySkill;
+  kind: "Practice" | "Warmup" | "Review";
+  skill: DailyPlanSkill;
+  /** A knowledge point to put first; for a review, the topic's code. */
   detailTag?: string | null;
   reason: SelfStudyRecommendationReason;
   minutes: number;
   done: boolean;
+  /** For a review: where it opens, and the topic's name. */
+  target?: ReviewTarget | null;
+  topicNameEn?: string | null;
+  topicNameVi?: string | null;
 }
 
 /** Today's plan (Vietnam day), fixed when it was first read. `ready` is false while the server cannot keep one. */
@@ -250,6 +281,11 @@ export interface DailyPlan {
   completed: boolean;
   /** The first step not done, or null when all are (or there are none). */
   nextStepIndex: number | null;
+  /**
+   * The skills really finished today (a completed speaking call, a listening quiz, a self-study set), whether or not the plan has a
+   * step for them. Missing from an older server.
+   */
+  practicedToday?: string[] | null;
 }
 
 /** A new question from another level (filling a session whose level ran out): practice, not scored. */

@@ -7,6 +7,7 @@ import {
   Eraser,
   HeartPulse,
   Sparkles,
+  Tags,
   type LucideIcon,
 } from "lucide-react";
 import type {
@@ -42,6 +43,7 @@ const WORKER_ICONS: Record<MonitoringWorkerKey, LucideIcon> = {
   selfStudyAi: Sparkles,
   selfStudyBankWarmer: DatabaseZap,
   aiUsage: ChartColumn,
+  exerciseTopics: Tags,
 };
 
 /** Seconds between two ISO times, so "3 seconds ago" is measured against the server's own clock. */
@@ -147,7 +149,8 @@ export function WorkersPanel({
         <>
           <ul className="divide-y divide-line">
             {running.map((worker) => {
-              const Icon = WORKER_ICONS[worker.key];
+              // A worker a newer server reports before this page knows it still gets an icon, never a blank page.
+              const Icon = WORKER_ICONS[worker.key] ?? HeartPulse;
               const reason = workerReason(worker);
               const lastLoop = worker.lastLoopAt
                 ? t("monitoring.workers.lastLoop", {

@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Helix.Application.Contracts.Persistence;
 using Helix.Application.Features.AdaptivePlacement;
+using Helix.Application.Features.AiPractice.Common;
 using Helix.Application.Features.AiPractice.DTOs;
 using Helix.Application.Features.LearningCompanion;
 using Helix.Application.Features.LearningCompanion.Recommendations;
@@ -45,7 +46,8 @@ public static class ProficiencyEvidenceReader
             .FirstOrDefaultAsync(ct);
         var memory = own?.Memory;
         var state = LearningStateReader.Read(memory?.SkillMasteryJson);
-        var weaknesses = Read<LearningMemoryPayload>(memory?.LearningMemoryJson)?.ActiveWeaknesses ?? [];
+        // The open mistakes' weakness lines, as the speaking partner reads them (plan, slice 2.3).
+        var weaknesses = MistakeMastery.ActiveWeaknesses(Read<LearningMemoryPayload>(memory?.LearningMemoryJson)?.RecordedMistakes ?? [], now);
 
         // Finished placement tests that saved a result, newest first. A cancelled test saves none.
         var tests = await (from estimate in db.ResultEstimates.AsNoTracking()
@@ -102,7 +104,12 @@ public static class ProficiencyEvidenceReader
         }
 
         var feedback = own?.Feedback;
-        var activity = new ActivityEvidence(own?.Practice ?? 0, own?.Listening ?? 0, own?.Dictation ?? 0);
+        // Both listening modes count: a quiz and a dictation of a video. Dictations are read apart, only once their table is there
+        // (a database that does not have it yet would fail the whole statement above).
+        var dictated = await db.HasListeningDictationSchemaAsync(ct)
+            ? await db.ListeningDictationAttempts.CountAsync(a => a.StudentId == studentId && a.CreatedAt >= since, ct)
+            : 0;
+        var activity = new ActivityEvidence(own?.Practice ?? 0, (own?.Listening ?? 0) + dictated, own?.Dictation ?? 0);
         var profile = own?.Profile;
         var targetSkills = LearningProfileText.TargetSkills(profile?.TargetSkills, areas.Select(a => (a.Id, a.Name)));
 

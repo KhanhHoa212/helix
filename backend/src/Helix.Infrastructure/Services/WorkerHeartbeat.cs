@@ -27,6 +27,7 @@ public sealed class WorkerHeartbeat(IServiceProvider services, IDateTimeService 
     public const string SelfStudyBankWarmer = "selfStudyBankWarmer";
     public const string AiUsage = "aiUsage";
     public const string AuditArchive = "auditArchive";
+    public const string ExerciseTopics = "exerciseTopics";
 
     /// <summary>Every worker with the wait between its rounds, read from its loop. Pronunciation and AI usage only wake for work.</summary>
     public static readonly IReadOnlyList<(string Key, Type Type, TimeSpan? Interval)> Workers =
@@ -45,6 +46,7 @@ public sealed class WorkerHeartbeat(IServiceProvider services, IDateTimeService 
         (Pronunciation, typeof(PronunciationScoringWorker), null),
         (SelfStudyAi, typeof(SelfStudyAiWorker), null),
         (SelfStudyBankWarmer, typeof(SelfStudyBankWarmer), Services.SelfStudyBankWarmer.Interval),
+        (ExerciseTopics, typeof(ExerciseTopicTaggingWorker), ExerciseTopicTaggingWorker.Interval),
     ];
 
     private readonly ConcurrentDictionary<string, Beat> _beats = new(StringComparer.Ordinal);

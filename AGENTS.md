@@ -306,8 +306,8 @@ Current implementation status:
   a confirm step; the model may end a conversation
   only by answering "no" to the yes/no question that follows a standalone program or course;
   at most one program, one course and one class per conversation; history kept 12
-  months, delete button, thumbs up/down, Admin statistics), and AI usage reports (17 AI
-  features in the enum, 16 shown: `SkillWorkout` lost its endpoint on 2026-11-30 and is
+  months, delete button, thumbs up/down, Admin statistics), and AI usage reports (18 AI
+  features in the enum, 17 shown: `SkillWorkout` lost its endpoint on 2026-11-30 and is
   hidden; tracked without content; Admin overview at `/admin/ai-reports` with the features
   that failed in the last 24 hours, a status per feature computed over those 24 hours,
   operations, success rate, latency, tokens (input, output and thinking per day) and users per

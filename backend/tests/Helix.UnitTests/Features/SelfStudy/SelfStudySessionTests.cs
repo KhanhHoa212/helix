@@ -134,6 +134,39 @@ public class SelfStudySessionTests
         Assert.Equal("Question 30?", session.Items[0].Prompt);
     }
 
+    // A "review this topic" recommendation (slice 3.1) asks for a topic: every bank label of the topic comes first, not one label.
+    [Fact]
+    public async Task Start_ForATopic_PutsTheQuestionsOfAllItsLabelsFirst()
+    {
+        var fixture = new SelfStudyFixture();
+        for (var id = 1; id <= 10; id++) fixture.AddQuestion(id, label: "Present simple");
+        fixture.AddQuestion(30, label: "Past simple");
+        fixture.AddQuestion(31, label: "Past continuous");
+
+        var session = await fixture.Start.Handle(
+            new StartSelfStudySessionCommand("Grammar", "grammar.past", "RecurringMistake"), CancellationToken.None);
+
+        Assert.Equal("RecurringMistake", session.Reason);
+        Assert.Equal(["Question 30?", "Question 31?"], session.Items.Take(2).Select(i => i.Prompt).Order(StringComparer.Ordinal));
+        Assert.Contains(session.FocusLabel, new[] { "Past simple", "Past continuous" });
+    }
+
+    // A session nobody asked a focus for still puts the weak points first, but names no focus (the screen would claim one).
+    [Fact]
+    public async Task Start_WithoutAFocus_PutsTheWeakPointsFirst_ButNamesNone()
+    {
+        var fixture = new SelfStudyFixture();
+        for (var id = 1; id <= 10; id++) fixture.AddQuestion(id);
+        fixture.AddQuestion(30, label: "Past simple");
+        var past = fixture.AddSession("Grammar", SelfStudyStatuses.Completed, daysAgo: 2, answers: [false, false, false, false]);
+        foreach (var item in past.Items) (item.DetailLabel, item.DetailLabelKey) = ("Past simple", "pastsimple");
+
+        var session = await fixture.Start.Handle(new StartSelfStudySessionCommand("Grammar"), CancellationToken.None);
+
+        Assert.Equal("Question 30?", session.Items[0].Prompt);
+        Assert.Null(session.FocusLabel);
+    }
+
     [Fact]
     public async Task Start_DoesNotRepeatSeenQuestions_UntilOnlyReviewIsLeft()
     {

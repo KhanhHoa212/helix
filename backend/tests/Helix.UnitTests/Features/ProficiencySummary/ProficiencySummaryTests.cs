@@ -179,6 +179,7 @@ public class ProficiencySummaryTests
             Db.Setup(c => c.Grades).Returns(new List<Grade>().BuildMockDbSet().Object);
             Db.Setup(c => c.AiPracticeSessions).Returns(new List<AiPracticeSession>().BuildMockDbSet().Object);
             Db.Setup(c => c.ListeningQuizAttempts).Returns(new List<ListeningQuizAttempt>().BuildMockDbSet().Object);
+            Db.Setup(c => c.ListeningDictationAttempts).Returns(new List<ListeningDictationAttempt>().BuildMockDbSet().Object);
             Db.Setup(c => c.DictationGameAttempts).Returns(new List<DictationGameAttempt>().BuildMockDbSet().Object);
             Db.Setup(c => c.LearningProfiles).Returns(new List<LearningProfile>().BuildMockDbSet().Object);
             // The main recommendation is planned the way the Learning Hub plans it, which also looks at an open test and the bank.

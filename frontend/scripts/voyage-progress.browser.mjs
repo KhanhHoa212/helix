@@ -48,6 +48,7 @@ try {
           ? {
               creditedCoins: 0,
               newLoginCoins: 0,
+              studiedToday: true,
               pendingCoins: 0,
               coinBalance: 0,
             }

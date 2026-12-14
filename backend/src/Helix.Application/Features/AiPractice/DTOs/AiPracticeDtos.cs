@@ -1,10 +1,12 @@
+using System.Text.Json.Serialization;
+
 namespace Helix.Application.Features.AiPractice.DTOs;
 
 public sealed record SkillHighlightDto(long Id, string Name, int Percent);
 
+// The memory's EffectiveCefrLevel and EffectiveCourseLevel are not part of the context: nothing ever wrote them, so they only
+// ever held the column defaults (A1, Beginner). Measured levels come from PlacementLevel, PlacementEvidence and SkillLevels.
 public sealed record StudentAiContextSummaryDto(
-    string EffectiveCefrLevel,
-    string EffectiveCourseLevel,
     IReadOnlyList<string> LearningGoals,
     IReadOnlyList<string> DeviceAvailability,
     SkillHighlightDto? StrongestSkill,
@@ -246,7 +248,6 @@ public sealed record GeminiRoleplayEvaluationResult(
     AiTurnFeedbackDto Feedback,
     string AiReplyText,
     IReadOnlyList<string> SuggestedReplies,
-    string? DetectedWeaknessToTrack,
     IReadOnlyList<int>? CompletedObjectives = null,
     string? AiReplyVi = null,
     IReadOnlyList<string>? SuggestedRepliesVi = null);
@@ -269,13 +270,65 @@ public sealed class AiRecordedMistakeItem
 
     /// <summary>When the last correct result was recorded: two correct results only count in a row on different days.</summary>
     public DateTimeOffset? LastCorrectAt { get; set; }
+
+    /// <summary>
+    /// The shared topic (<see cref="LearningCompanion.LearningTopics"/>) the mistake is recorded under: one mistake per topic, and the
+    /// excerpts above are its latest example. Null for a mistake recorded before topics, until it is made again.
+    /// </summary>
+    public string? TopicCode { get; set; }
+
+    /// <summary>
+    /// How many times the student made it in calls since it was last opened: a mastered mistake made again counts from one. A mistake
+    /// recorded before this was counted reads as once.
+    /// </summary>
+    public int OccurrenceCount { get; set; } = 1;
+
+    /// <summary>The first and the latest time it was made. Null before topics: read <see cref="CreatedAt"/> instead.</summary>
+    public DateTimeOffset? FirstSeenAt { get; set; }
+    public DateTimeOffset? LastSeenAt { get; set; }
+
+    /// <summary>
+    /// The latest times it was made, newest first, at most five (a report that has it twice adds the time twice), so "made twice in the
+    /// last 30 days" (plan 3.6) is read exactly. Emptied when a mastered mistake is reopened, as its count is. Empty for a mistake not made
+    /// since this was kept, or written by a version that does not keep it: read <see cref="LastSeenAt"/> and <see cref="OccurrenceCount"/>.
+    /// </summary>
+    public List<DateTimeOffset> SeenAt { get; set; } = [];
+
+    /// <summary>Different sentences with this mistake, at most three: the one in the excerpts above first, then the latest others.</summary>
+    public List<AiMistakeExample> Examples { get; set; } = [];
 }
 
+/// <summary>A sentence the student said with the mistake, and the better wording.</summary>
+public sealed record AiMistakeExample(string Original, string Corrected);
+
+/// <summary>
+/// The student's speaking memory (<c>LearningMemoryJson</c>). The "recurring mistakes" lines are worked out from the open mistakes
+/// (<see cref="Common.MistakeMastery.ActiveWeaknesses"/>); a stored list is never read.
+/// </summary>
 public sealed class LearningMemoryPayload
 {
-    public List<string> ActiveWeaknesses { get; set; } = [];
     public string? LastMentorFeedback { get; set; }
     public List<AiRecordedMistakeItem> RecordedMistakes { get; set; } = [];
+
+    /// <summary>
+    /// For the older version of the app only. The app on main shares the database and, until it runs this code, still reads a stored
+    /// "ActiveWeaknesses" list: every save writes the open mistakes' lines there, so that version keeps naming them. This version never
+    /// reads the list back (the property has no setter, so a stored list is dropped on read). Remove it once main runs this code.
+    /// </summary>
+    [JsonPropertyName("ActiveWeaknesses")]
+    public List<string> ActiveWeaknessesForOlderVersion
+    {
+        get
+        {
+            // The order of the lines does not depend on the moment it is worked out from (every priority halves at the same pace), so
+            // the latest mistake's date serves and the payload needs no clock.
+            var mistakes = RecordedMistakes.OfType<AiRecordedMistakeItem>().ToList();
+            return mistakes.Count == 0 ? [] : Common.MistakeMastery.ActiveWeaknesses(mistakes, mistakes.Max(Common.MistakeMastery.LastSeen));
+        }
+    }
+
+    /// <summary>The latest mistake-review sets whose answers were applied, newest first, so a set changes the mistakes once only.</summary>
+    public List<string> SubmittedWorkoutIds { get; set; } = [];
 
     /// <summary>Short facts the partner learned about the student in past calls (see <see cref="Common.MemoryNotes"/>).</summary>
     public List<string> MemoryNotes { get; set; } = [];
@@ -300,12 +353,15 @@ public sealed record GeminiSessionSummaryResult(
     // Facts about the student worth remembering next time (name, family, interests, plans); not shown in the report.
     IReadOnlyList<string>? MemoryNotes = null);
 
+/// <param name="TopicCode">The shared topic the report picked from <see cref="LearningCompanion.LearningTopics"/>. Null in a report
+/// written before topics, and never trusted as is (<see cref="Common.MistakeTopic"/>).</param>
 public sealed record GeminiExtractedMistake(
     string MistakeType,
     string OriginalExcerpt,
     string CorrectedExcerpt,
     string Explanation,
-    string GrammarRuleTag);
+    string GrammarRuleTag,
+    string? TopicCode = null);
 
 /// <summary>
 /// A call report. <paramref name="FluencyScore"/> (measured speech fluency), <paramref name="AccuracyScore"/>
@@ -341,7 +397,38 @@ public sealed record AiSessionPronunciationDto(
     int ScoredTurns,
     IReadOnlyList<AiWeakSoundDto> WeakSounds);
 
-public sealed record WorkoutAnswerResultItem(string MistakeId, bool IsCorrect);
+/// <summary>A mistake-review set and its protected answer key. The key is null when the set is empty.</summary>
+/// <param name="Topic">The topic whose mistakes the set puts first, when it was asked for one and has some of them.</param>
+public sealed record AiMistakeWorkoutDto(IReadOnlyList<AiReviewQuestionDto> Questions, string? WorkoutToken, ReviewTopicDto? Topic = null);
+
+/// <summary>
+/// A question of a mistake-review set as the browser gets it: without its right answer or explanation, which a check of the answer
+/// returns once it is given (slice 3.2).
+/// </summary>
+public sealed record AiReviewQuestionDto(
+    string Id,
+    string SkillAreaName,
+    string Type,
+    string Prompt,
+    IReadOnlyList<AiQuestionOptionDto> Options,
+    string? MistakeId = null,
+    string? GrammarRuleTag = null,
+    DateTimeOffset? SourceSessionCreatedAt = null);
+
+/// <summary>The topic a mistake-review set puts first, named in both languages.</summary>
+public sealed record ReviewTopicDto(string Code, string NameEn, string NameVi);
+
+/// <summary>One answer of a mistake-review set, checked by the server as soon as it was given.</summary>
+/// <param name="ChosenOptionId">The option that counts: the first one chosen for the question.</param>
+public sealed record WorkoutAnswerCheckDto(
+    string QuestionId,
+    string ChosenOptionId,
+    bool IsCorrect,
+    IReadOnlyList<string> AcceptedAnswers,
+    string? Explanation);
+
+/// <summary>The option the student chose for one question of a mistake-review set, or null when none was chosen.</summary>
+public sealed record WorkoutAnswerInput(string QuestionId, string? OptionId);
 
 public sealed record WorkoutMasteryUpdateSummaryDto(
     int TotalSubmitted,
@@ -350,28 +437,56 @@ public sealed record WorkoutMasteryUpdateSummaryDto(
     IReadOnlyList<string> NewlyMasteredTags);
 
 /// <summary>A question exactly as the AI wrote it, before the server checks it.</summary>
+/// <param name="AnswerWords">gap_fill: the words of the evidence sentence to blank out, in sentence order.</param>
+/// <param name="OptionSentenceIds">order: for each option, the evidence sentence it restates (same order as the options).</param>
 public sealed record GeneratedListeningQuestion(
     string Kind,
     string Question,
     List<string> Options,
     int CorrectIndex,
     List<string> EvidenceSentenceIds,
-    string Explanation);
+    string Explanation,
+    List<string>? AnswerWords = null,
+    List<string>? OptionSentenceIds = null);
 
-/// <summary>What the student chose for one question: a first try and, if it was wrong, a second.</summary>
-public sealed record ListeningQuizAnswerInput(string QuestionId, int FirstChoice, int? SecondChoice);
+/// <summary>
+/// One try at a question: the option chosen (multiple choice, word choice), the options in the order the student put
+/// them (order), or what the student typed (gap fill: one entry per gap; dictation: one entry, the sentence).
+/// </summary>
+public sealed record ListeningResponseInput(
+    int? Choice = null,
+    IReadOnlyList<int>? Order = null,
+    IReadOnlyList<string>? Texts = null);
 
+/// <summary>
+/// What the student did for one question: a first try and, if it was wrong, a second. <c>First</c>/<c>Second</c> carry
+/// any kind of answer; <c>FirstChoice</c>/<c>SecondChoice</c> are the older form for a chosen option, still accepted.
+/// </summary>
+public sealed record ListeningQuizAnswerInput(
+    string QuestionId,
+    int? FirstChoice = null,
+    int? SecondChoice = null,
+    ListeningResponseInput? First = null,
+    ListeningResponseInput? Second = null);
+
+/// <summary>
+/// A saved attempt. <c>BestFirstTryCorrect</c> of <c>BestTotalQuestions</c> is the student's best attempt at this
+/// video (see <c>ListeningScores.Best</c>): both numbers come from the same attempt, because every quiz
+/// has its own number of questions.
+/// </summary>
 public sealed record ListeningQuizAttemptResultDto(
     int TotalQuestions,
     int FirstTryCorrect,
     int FinalCorrect,
     int BestFirstTryCorrect,
-    int Attempts);
+    int Attempts,
+    int BestTotalQuestions);
 
 /// <summary>
 /// A student's results for one video, for the badges in the listening lobby. <c>Title</c> and <c>ChannelTitle</c>
-/// come from the video's saved quiz, so a video the student pasted by link can be listed without being in the catalog.
+/// come from the listening library (empty for a video no longer in it).
 /// A video opened but not finished has <c>Attempts</c> 0, no <c>LastAttemptAt</c> and no score.
+/// <c>BestFirstTryCorrect</c> of <c>TotalQuestions</c> is the best attempt (both from that one attempt).
 /// <c>LastOpenedAt</c> is the latest time the student opened or finished the video.
 /// </summary>
 public sealed record ListeningQuizResultItemDto(
@@ -382,7 +497,69 @@ public sealed record ListeningQuizResultItemDto(
     DateTimeOffset? LastAttemptAt,
     DateTimeOffset LastOpenedAt,
     string Title,
-    string ChannelTitle);
+    string ChannelTitle,
+    int DictationAttempts = 0,
+    int BestDictationCorrectWords = 0,
+    int BestDictationTotalWords = 0);
+
+/// <summary>
+/// One sentence of a dictation: its transcript id, its text (for the feedback shown right after typing it; the saved
+/// grade is worked out again on the server) and the clip to play, a little wider than the sentence so no sound is cut.
+/// </summary>
+public sealed record ListeningDictationItemDto(string Id, string Text, double StartSeconds, double EndSeconds, int WordCount);
+
+/// <summary>
+/// The whole script of a video to type, sentence by sentence, at the student's <c>CefrLevel</c>. <c>DictationId</c> is
+/// sent back with the typing, so one dictation is saved at most once. A sentence may be played again as often as the
+/// student likes.
+/// </summary>
+public sealed record ListeningDictationDto(
+    string VideoId,
+    string Title,
+    string ChannelTitle,
+    string CefrLevel,
+    IReadOnlyList<ListeningDictationItemDto> Items,
+    string DictationId);
+
+/// <summary>What the student typed for one sentence, how often they replayed it and whether they asked for the hint.</summary>
+public sealed record ListeningDictationAnswerInput(string Id, string? Text, int Replays = 0, bool HintUsed = false);
+
+/// <summary>
+/// One word of the sentence (as compared: lower case, contractions written out, numbers in figures), what was typed in
+/// its place (null: nothing) and <c>Status</c>: <c>correct</c> or the category of the mistake (see <c>ListeningDictation.Categories</c>).
+/// </summary>
+public sealed record ListeningDictationWordDto(string Word, string? Typed, string Status);
+
+/// <summary>One graded sentence. <c>Extra</c> are typed words that match nothing in it.</summary>
+public sealed record ListeningDictationSentenceResultDto(
+    string Id,
+    string Text,
+    string Typed,
+    bool Correct,
+    int CorrectWords,
+    int TotalWords,
+    IReadOnlyList<ListeningDictationWordDto> Words,
+    IReadOnlyList<string> Extra,
+    int Replays,
+    bool HintUsed);
+
+/// <summary>How many mistakes of one category a dictation has (<c>extra</c> for typed words that match nothing), with examples.</summary>
+public sealed record ListeningDictationMistakeCountDto(string Category, int Count, IReadOnlyList<string> Examples);
+
+/// <summary>
+/// A saved dictation: its sentences graded word by word, the mistakes by category, and the student's best at this video
+/// by share of words (<c>BestCorrectWords</c> of <c>BestTotalWords</c>, both from that one attempt).
+/// </summary>
+public sealed record ListeningDictationResultDto(
+    int TotalSentences,
+    int CorrectSentences,
+    int TotalWords,
+    int CorrectWords,
+    IReadOnlyList<ListeningDictationSentenceResultDto> Sentences,
+    IReadOnlyList<ListeningDictationMistakeCountDto> Mistakes,
+    int BestCorrectWords,
+    int BestTotalWords,
+    int Attempts);
 
 
 /// <summary>The reviewer's verdict on one question.</summary>
@@ -393,6 +570,19 @@ public sealed record ListeningQuestionReview(string QuestionId, bool Keep, strin
 /// (one to three consecutive sentences, <c>EvidenceSentenceCount</c> of them), so the student can replay
 /// just that part. A saved question with a count of 0 was written before evidence could span sentences.
 /// </summary>
+/// <remarks>
+/// The kinds (see <c>ListeningQuizRules</c>): <c>multiple_choice</c> (four options about the meaning),
+/// <c>word_choice</c> (which of four similar-sounding words fills <c>GapText</c>), <c>gap_fill</c> (type the words
+/// missing from <c>GapText</c>; <c>Answers</c> holds them), <c>dictation</c> (type the whole evidence sentence;
+/// <c>Answers</c> holds it) and <c>order</c> (put <c>Options</c> in the order the speaker says them;
+/// <c>CorrectOrder</c> lists option indices in that order). <c>CorrectIndex</c> is -1 when the kind has no single option.
+/// <para>
+/// The answers are sent with the question on purpose: the page says right or wrong the moment the student answers,
+/// with no round trip, and this is self-practice. A student can read them in the browser's developer tools; what they
+/// cannot do is change the saved score. The server grades from the protected answer key in the quiz token, and each
+/// token is saved at most once.
+/// </para>
+/// </remarks>
 public sealed record ListeningQuizQuestionDto(
     string Id,
     string Kind,
@@ -403,7 +593,10 @@ public sealed record ListeningQuizQuestionDto(
     string EvidenceText,
     double StartSeconds,
     double EndSeconds,
-    int EvidenceSentenceCount = 0);
+    int EvidenceSentenceCount = 0,
+    string? GapText = null,
+    IReadOnlyList<string>? Answers = null,
+    IReadOnlyList<int>? CorrectOrder = null);
 
 /// <summary>
 /// A quiz written for one student when they start a video, at <c>CefrLevel</c> (their level at that moment). It is not

@@ -4,6 +4,10 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createServer } from "vite";
 import { chromium } from "playwright-core";
+import {
+  LEARNING_SNAPSHOT_PATH,
+  replyLearningSnapshot,
+} from "./learning-snapshot-mock.mjs";
 
 // The Student proficiency page says only what is known: a level the tests support, a skill with too little evidence
 // has none, and a skill nothing measures is listed as not measured. It never invents a level.
@@ -129,16 +133,22 @@ let availabilityMode = "ok"; // ok | error | cooldown | resume
 let contextMode = "ok"; // ok | error | hold
 let dailyPlanOn = false; // the server keeps a daily plan, so the goals card offers the daily goal
 let planGoal = 10;
+let planSteps = []; // today's plan steps, as the server gives them
 const goalChanges = [];
-const dailyPlanBody = () => ({
-  ready: true,
-  planDate: "2026-12-04",
-  goalMinutes: planGoal,
-  steps: [],
-  doneCount: 0,
-  completed: false,
-  nextStepIndex: null,
-});
+const dailyPlanBody = () => {
+  const next = planSteps.findIndex((step) => !step.done);
+  const doneCount = planSteps.filter((step) => step.done).length;
+  return {
+    ready: true,
+    planDate: "2026-12-04",
+    goalMinutes: planGoal,
+    steps: planSteps,
+    doneCount,
+    completed: planSteps.length > 0 && doneCount === planSteps.length,
+    nextStepIndex: next >= 0 ? next : null,
+  };
+};
+const starts = []; // the self-study sets the page started
 let recommendationsMode = "none"; // none (not offered) | practice | ceiling | placement
 // What the Learning Hub recommends, as the page's main button follows it.
 const recommendationItems = {
@@ -341,10 +351,12 @@ try {
   await context.addInitScript(() =>
     localStorage.setItem("helix.ui.language.v1", "en"),
   );
-  await context.route("**/*", async (route) => {
+  await context.route("**/*", async function handle(route) {
     const url = new URL(route.request().url());
     if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/hubs/")) {
       requests.push(url.pathname);
+      if (url.pathname === LEARNING_SNAPSHOT_PATH)
+        return replyLearningSnapshot(route, handle, requests);
       if (url.pathname.startsWith("/hubs/"))
         return reply(route, { message: "Realtime disabled" }, 503);
       if (url.pathname === "/api/auth/refresh")
@@ -380,6 +392,7 @@ try {
       if (url.pathname === "/api/student/pond/check-in")
         return reply(route, {
           newLoginCoins: 0,
+          studiedToday: true,
           creditedCoins: 0,
           pendingCoins: 0,
           coinBalance: 20,
@@ -438,6 +451,13 @@ try {
       }
       if (dailyPlanOn && url.pathname === "/api/student/self-study/daily-plan")
         return reply(route, dailyPlanBody());
+      if (
+        url.pathname === "/api/student/self-study/sessions" &&
+        route.request().method() === "POST"
+      ) {
+        starts.push(route.request().postDataJSON());
+        return reply(route, { message: "Not in this audit" }, 404);
+      }
       if (
         dailyPlanOn &&
         url.pathname === "/api/student/self-study/daily-goal" &&
@@ -503,7 +523,8 @@ try {
     historyRows = over.history ?? 0;
     historyFails = over.historyFails ?? false;
     recommendationsMode = over.recommendations ?? "none";
-    dailyPlanOn = over.dailyPlan ?? false;
+    planSteps = over.planSteps ?? [];
+    dailyPlanOn = over.dailyPlan ?? over.planSteps !== undefined;
     historyPages.length = 0;
     await page.goto(url);
   };
@@ -550,10 +571,11 @@ try {
     "Reading",
     "Listening",
     "Speaking",
-    "Writing",
     "Pronunciation",
   ])
     assert.equal(await state(name), "unmeasured", `${name} was not measured`);
+  // Writing is hidden while nothing records Writing evidence.
+  assert.equal(await card("Writing").count(), 0, "Writing is not listed");
   assert.equal(
     await page
       .locator('[data-level-track]:not([data-level-track="none"])')
@@ -752,8 +774,9 @@ try {
 
   // 6b. The main button follows the Learning Hub's first step, in five situations: practise, retake after reaching the
   // practice ceiling, resume an open test, practise while the retake waits, and retake because the placement is the step.
+  // The main button is the filled brand one; a secondary one is drawn on the surface (bg-surface since the 08/12 restyle).
   const filled = async (locator) =>
-    !((await locator.getAttribute("class")) ?? "").includes("bg-white");
+    ((await locator.getAttribute("class")) ?? "").includes("bg-brand-600");
   const practiseSkill = async (name) =>
     page.getByRole("button", {
       name: await tr("assessments:adaptive.profile.practiceSkillCta", {
@@ -863,15 +886,156 @@ try {
     "the main button follows the Hub's first step: practise, ceiling retake, resume, practise while waiting, placement first",
   );
 
-  // 7. Failures are said, not hidden, and retry recovers.
-  await load("measured", { context: "error", history: 3 });
+  // 6c. With today's plan, the main button is the plan's next step, as on the Hub and the overview, and "Up next" lists the steps
+  // still to do after it. A written step starts its set, a review of a topic said wrong opens the mistake review, a speaking step
+  // opens the Hub's speaking calls. Once every step is done the Hub's suggestion is the button again.
+  const planStep = (skill, over = {}) => ({
+    kind: "Practice",
+    skill,
+    detailTag: null,
+    reason: "KeepSharp",
+    minutes: 5,
+    done: false,
+    target: null,
+    topicNameEn: null,
+    topicNameVi: null,
+    ...over,
+  });
+  const upNext = () => page.locator("[data-plan-up-next-step]").allInnerTexts();
+  const waitForAddress = (address) =>
+    page.waitForFunction((address) => {
+      const at = window.profTest.router.state.location;
+      return at.pathname + at.search === address;
+    }, address);
+
+  starts.length = 0;
+  await load("measured", {
+    history: 3,
+    recommendations: "practice",
+    planSteps: [
+      planStep("Reading", { reason: "WeakestSkill", detailTag: "Detail" }),
+      planStep("Grammar"),
+      planStep("Speaking"),
+    ],
+  });
+  await ready();
+  const practiseReading = await practiseSkill("Reading");
+  await practiseReading.waitFor();
+  assert.equal(
+    await filled(practiseReading),
+    true,
+    "the plan's next step is the main button",
+  );
+  assert.equal(
+    await (await practiseSkill("Grammar")).count(),
+    0,
+    "the Hub's suggestion was offered instead of the plan's next step",
+  );
+  await page
+    .getByText(
+      await tr("selfStudy:reasons.WeakestSkill", {
+        skill: await tr("selfStudy:skills.Reading"),
+      }),
+      { exact: true },
+    )
+    .waitFor();
+  assert.deepEqual(await upNext(), [
+    await tr("selfStudy:skills.Grammar"),
+    await tr("selfStudy:skills.Speaking"),
+  ]);
+  await practiseReading.click();
+  await waitForAddress("/student/self-study?starting=Reading");
+  assert.deepEqual(
+    starts.map((s) => [s.skill, s.detailLabel, s.reason]),
+    [["Reading", "Detail", "WeakestSkill"]],
+  );
+
+  await load("measured", {
+    history: 3,
+    recommendations: "practice",
+    planSteps: [
+      planStep("Grammar", {
+        kind: "Review",
+        reason: "RecurringMistake",
+        detailTag: "grammar.past",
+        target: "mistake-review",
+        topicNameEn: "Past tenses",
+        topicNameVi: "Các thì quá khứ",
+      }),
+      planStep("Speaking"),
+    ],
+  });
+  await ready();
+  const reviewStep = page.getByRole("button", {
+    name: await tr("selfStudy:reviewMistakes"),
+    exact: true,
+  });
+  await reviewStep.waitFor();
+  assert.equal(await filled(reviewStep), true);
+  await page
+    .getByText(
+      await tr("selfStudy:reasons.RecurringMistake", {
+        skill: await tr("selfStudy:skills.Grammar"),
+        topic: "Past tenses",
+      }),
+      { exact: true },
+    )
+    .waitFor();
+  assert.deepEqual(await upNext(), [await tr("selfStudy:skills.Speaking")]);
+  await reviewStep.click();
+  await waitForAddress("/student/self-study?review=1&topic=grammar.past");
+
+  await load("measured", {
+    history: 3,
+    recommendations: "practice",
+    planSteps: [
+      planStep("Grammar", { done: true }),
+      planStep("Speaking"),
+      planStep("Listening"),
+    ],
+  });
+  await ready();
+  const practiseSpeaking = await practiseSkill("Speaking");
+  await practiseSpeaking.waitFor();
+  assert.equal(await filled(practiseSpeaking), true);
+  await page
+    .getByText(await tr("studentHome:hub.voyage.speakingStepReason"), {
+      exact: true,
+    })
+    .waitFor();
+  assert.deepEqual(
+    await upNext(),
+    [await tr("selfStudy:skills.Listening")],
+    "a step already done is listed as still to do",
+  );
+  await practiseSpeaking.click();
+  await waitForAddress("/student/learning?category=roleplay");
+
+  starts.length = 0;
+  await load("measured", {
+    history: 3,
+    recommendations: "practice",
+    planSteps: [planStep("Reading", { done: true })],
+  });
+  await ready();
+  const practiseAfterPlan = await practiseSkill("Grammar");
+  await practiseAfterPlan.waitFor();
+  assert.equal(await filled(practiseAfterPlan), true);
+  assert.deepEqual(await upNext(), []);
+  note(
+    "with today's plan the main button is its next step (a set, a mistake review or a speaking call) and Up next lists the rest; a finished plan falls back to the Hub's suggestion",
+  );
+
+  // 7. Failures are said, not hidden, and retry recovers. The page reads the learning snapshot (stage 4), whose placement is what it
+  // is about: a placement the server could not read is the failure here (the AI context is no longer read by this page).
+  await load("measured", { availability: "error", history: 3 });
   await page.getByRole("alert").first().waitFor();
   assert.equal(
     await page.locator("[data-current-level]").count(),
     0,
     "no level is claimed after a failed load",
   );
-  contextMode = "ok";
+  availabilityMode = "ok";
   await page
     .getByRole("button", { name: await tr("assessments:adaptive.retry") })
     .first()

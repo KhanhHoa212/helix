@@ -209,12 +209,29 @@ public class ProficiencyEvidenceTests
             { new() { Id = 2, Name = "Vocabulary" }, new() { Id = 3, Name = "Reading" } }.BuildMockDbSet().Object);
         db.Setup(c => c.StudentAiMemories).Returns(new List<StudentAiMemory>
         {
-            new() { StudentId = 10, LearningMemoryJson = JsonSerializer.Serialize(new { ActiveWeaknesses = new[] { "articles" } }) }
+            // The speaking patterns are the open mistakes; a free-text list left over from before topics is not read.
+            new()
+            {
+                StudentId = 10,
+                LearningMemoryJson = JsonSerializer.Serialize(new
+                {
+                    ActiveWeaknesses = new[] { "left over" },
+                    RecordedMistakes = new[]
+                    {
+                        new
+                        {
+                            Id = "m1", GrammarRuleTag = "articles", Explanation = "a/an", MasteryStatus = "New", OccurrenceCount = 1,
+                            LastSeenAt = Now.AddDays(-2),
+                        },
+                    },
+                }),
+            }
         }.BuildMockDbSet().Object);
         db.Setup(c => c.Grades).Returns(new List<Grade>().BuildMockDbSet().Object);
         db.Setup(c => c.AiPracticeSessions).Returns(new List<AiPracticeSession>
             { new() { StudentId = 10, CreatedAt = Now.AddDays(-3) }, new() { StudentId = 10, CreatedAt = Now.AddDays(-40) } }.BuildMockDbSet().Object);
         db.Setup(c => c.ListeningQuizAttempts).Returns(new List<ListeningQuizAttempt>().BuildMockDbSet().Object);
+        db.Setup(c => c.ListeningDictationAttempts).Returns(new List<ListeningDictationAttempt>().BuildMockDbSet().Object);
         db.Setup(c => c.DictationGameAttempts).Returns(new List<DictationGameAttempt>().BuildMockDbSet().Object);
         db.Setup(c => c.LearningProfiles).Returns(new List<LearningProfile>
             { new() { StudentId = 10, LearningGoals = "Pass the exam", TargetSkills = "[3]" } }.BuildMockDbSet().Object);
@@ -232,7 +249,7 @@ public class ProficiencyEvidenceTests
         Assert.Equal(Now.AddDays(-1), evidence.LatestTestAt);
         var topic = Assert.Single(evidence.Topics);
         Assert.Equal(("Vocabulary", "Phrasal verbs", 1, 3, TopicSignal.Weak), (topic.Skill, topic.Topic, topic.Correct, topic.Total, topic.Signal));
-        Assert.Equal(["articles"], evidence.SpeakingPatterns.Select(p => p.Tag));
+        Assert.Equal(["articles: a/an"], evidence.SpeakingPatterns.Select(p => p.Tag));
         Assert.Equal(1, evidence.Activity.SpeakingSessions);
         Assert.Equal(["Pass the exam"], evidence.Goals);
         Assert.Equal(["Reading"], evidence.FocusSkills);

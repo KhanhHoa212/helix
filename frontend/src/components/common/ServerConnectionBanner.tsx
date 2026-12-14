@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { RefreshCw, WifiOff } from "lucide-react";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import {
   getServerUnreachable,
@@ -36,6 +36,25 @@ export default function ServerConnectionBanner() {
     };
   }, []);
 
+  const bannerRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const element = bannerRef.current;
+    if (!unreachable || !element) return;
+    const root = document.documentElement;
+    const publish = () =>
+      root.style.setProperty(
+        "--server-banner-h",
+        `${element.getBoundingClientRect().height}px`,
+      );
+    publish();
+    const observer = new ResizeObserver(publish);
+    observer.observe(element);
+    return () => {
+      observer.disconnect();
+      root.style.removeProperty("--server-banner-h");
+    };
+  }, [unreachable]);
+
   useEffect(() => {
     if (!unreachable) return;
     let timer: number | undefined;
@@ -68,6 +87,7 @@ export default function ServerConnectionBanner() {
   const Icon = online ? RefreshCw : WifiOff;
   return (
     <div
+      ref={bannerRef}
       role="status"
       aria-live="polite"
       className="fixed inset-x-0 top-0 z-[10000] bg-surface"

@@ -21,6 +21,7 @@
     "test:auth-refresh": "node --test scripts/auth-refresh.unit.test.mjs",
     "test:maintenance": "node --test scripts/maintenance-page.unit.test.mjs",
     "test:maintenance-notice": "node --experimental-strip-types --test scripts/maintenance-notice.unit.test.mjs",
+    "test:system-error": "node --experimental-strip-types --test scripts/system-error.unit.test.mjs",
     "test:connection": "node --experimental-strip-types --test scripts/connection-status.unit.test.mjs",
     "test:read-retry": "node --experimental-strip-types --test scripts/read-retry.unit.test.mjs",
     "test:listening-script": "node --experimental-strip-types --test scripts/listening-script.unit.test.mjs",

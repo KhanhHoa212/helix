@@ -28,7 +28,10 @@ import { HISTORY_PARAM } from "@/features/student/self-study/historyLinks";
 import type { ReviewTopic } from "@/features/student/learning-snapshot/types";
 import { useLearningSnapshot } from "@/features/student/learning-snapshot/useLearningSnapshot";
 import { useStartSelfStudy } from "@/features/student/self-study/hooks/useStartSelfStudy";
-import { useSessionSize } from "@/features/student/self-study/sessionSize";
+import {
+  rememberSessionSize,
+  sessionSizeForGoal,
+} from "@/features/student/self-study/sessionSize";
 import {
   mistakeReviewPath,
   opensMistakeReview,
@@ -40,12 +43,8 @@ import {
   type SelfStudySkill,
 } from "@/features/student/self-study/types";
 import { useTranslation } from "@/shared/i18n";
-import { aiPracticeApi } from "../api/aiPracticeApi";
-import {
-  DEFAULT_SCENARIOS,
-  getLocalizedScenario,
-  recommendScenario,
-} from "../data/scenarios";
+import { cn } from "@/shared/utils/cn";
+import { usePlanStepContent } from "../hooks/usePlanStepContent";
 import { formatMistakeTag, isSoundWeakness } from "../utils/formatMistake";
 import type {
   AiScenarioPreset,
@@ -78,21 +77,6 @@ export interface AiPracticeHubViewProps {
   onQuickOpenVideo?: (video: ListeningVideo) => void;
 }
 
-/**
- * Picks level-matched listening videos for the student (PreA1 maps to A1 clips)
- * so the Hub's Voyage Map and Media Card always surface approachable real videos.
- */
-function orderVideosForLevel(
-  videos: ListeningVideo[],
-  level: string | null,
-): ListeningVideo[] {
-  if (videos.length === 0) return [];
-  const target = !level || level === "PreA1" ? "A1" : level;
-  const matched = videos.filter((v) => v.cefrLevel === target);
-  const rest = videos.filter((v) => v.cefrLevel !== target);
-  return [...matched, ...rest];
-}
-
 export function AiPracticeHubView({
   context,
   hasContext = false,
@@ -108,7 +92,6 @@ export function AiPracticeHubView({
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
-  const [sessionSize, setSessionSize] = useSessionSize();
 
   const contextState: "ready" | "loading" | "error" = hasContext
     ? "ready"
@@ -140,18 +123,20 @@ export function AiPracticeHubView({
   }, [queryClient]);
 
   const plan = snapshot?.dailyPlan.ready ? snapshot.dailyPlan : null;
+  const planGoalMinutes = snapshot?.dailyPlan?.goalMinutes;
+  const sessionSize = sessionSizeForGoal(planGoalMinutes);
+  useEffect(() => {
+    if (typeof planGoalMinutes === "number") {
+      rememberSessionSize(sessionSizeForGoal(planGoalMinutes));
+    }
+  }, [planGoalMinutes]);
   const selfStudy = useStartSelfStudy();
 
   const availability = snapshot?.placement;
   const minutesToResume = useMinutesLeft(availability?.resumeExpiresAt);
 
-  // 4. Listening video library (shared React Query key with ListeningLobbyView — zero duplicate calls)
-  const videosQuery = useQuery({
-    queryKey: ["ai-practice", "listening-videos"],
-    queryFn: aiPracticeApi.getListeningVideos,
-    staleTime: 60 * 60 * 1000,
-    retry: false,
-  });
+  // 4. What today's speaking and listening steps open: the same topic and video as on the overview (shared caches with the lobbies).
+  const stepContent = usePlanStepContent(snapshot, user?.role === "Student");
 
   // 5. Real student dolphin (shared React Query cache with Overview & Pond; gracefully falls back to DolphinMascot)
   const pondQuery = useQuery({
@@ -175,6 +160,12 @@ export function AiPracticeHubView({
   );
   const availabilityFailed =
     (snapshotQuery.isError && !snapshot) || (!!snapshot && !availability);
+  const canRetakePlacement = Boolean(
+    ready &&
+      measuredLevel &&
+      availability?.available &&
+      !availability.resumeAttemptId,
+  );
 
   const selfStudyOverview = recommendations?.sessionsReady
     ? recommendations
@@ -262,27 +253,8 @@ export function AiPracticeHubView({
     [selfStudyOverview],
   );
 
-  // Real Speaking scenarios ordered with the recommended scenario first.
-  const isVi = i18n.language.startsWith("vi");
-  const speakingScenarios = useMemo<AiScenarioPreset[]>(() => {
-    const localized = DEFAULT_SCENARIOS.map((s) =>
-      getLocalizedScenario(s, isVi),
-    );
-    const { recommendedScenario } = recommendScenario(
-      ready ? context : null,
-      localized,
-    );
-    return [
-      recommendedScenario,
-      ...localized.filter((s) => s.id !== recommendedScenario.id),
-    ];
-  }, [context, isVi, ready]);
-
-  // Real Listening videos ordered by the student's current CEFR band.
-  const listeningVideos = useMemo<ListeningVideo[]>(
-    () => orderVideosForLevel(videosQuery.data ?? [], measuredLevel),
-    [videosQuery.data, measuredLevel],
-  );
+  const speakingScenarios = stepContent.speakingScenarios;
+  const listeningVideos = stepContent.listeningVideos;
 
   const handleStartSpeaking = (scenario: AiScenarioPreset | null) => {
     if (scenario && onQuickStartScenario) {
@@ -472,15 +444,116 @@ export function AiPracticeHubView({
 
   // The review of speaking mistakes does not need the self-study sessions: it is offered even by a server without them.
   const openMistakeCount = recommendations?.openMistakeCount ?? 0;
-  const showAttentionPanel =
-    openMistakeCount > 0 ||
-    (ready && (Boolean(topMistake) || Boolean(context.lastMentorFeedback)));
+  const reviewTopics = ready && snapshot ? snapshot.reviewTopics : [];
+  const hasReviewTopics = reviewTopics.length > 0;
+  const hasNotesContent =
+    ready && (Boolean(topMistake) || Boolean(context.lastMentorFeedback));
+  const showStandaloneAttentionPanel =
+    !hasReviewTopics && (openMistakeCount > 0 || hasNotesContent);
+
+  const notesCard = (includeMistakesRow: boolean) => {
+    const hasBothNotes = Boolean(
+      ready && topMistake && context.lastMentorFeedback,
+    );
+    return (
+      <section
+        aria-label={t("studentHome:hub.notesSectionLabel")}
+        className="overflow-hidden rounded-2xl border border-line bg-surface divide-y divide-line"
+      >
+        {includeMistakesRow && openMistakeCount > 0 && (
+          <Link
+            to="/student/self-study?review=1"
+            data-hub-mistakes
+            className="group flex items-center justify-between gap-3 px-5 py-3.5 transition-colors hover:bg-surface-muted/55 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+          >
+            <span className="inline-flex min-w-0 items-center gap-2.5">
+              <RotateCcw
+                size={15}
+                className="shrink-0 text-[var(--hub-amber)]"
+                aria-hidden
+              />
+              {/* No number: it counts every open mistake, and a review does not lower it the same day. */}
+              <span className="truncate text-sm font-semibold text-ink">
+                {t("selfStudy:reviewMistakes")}
+              </span>
+            </span>
+            <ArrowRight
+              size={15}
+              className="shrink-0 text-ink-subtle transition-all group-hover:translate-x-0.5 group-hover:text-brand-700"
+              aria-hidden
+            />
+          </Link>
+        )}
+
+        {ready && (topMistake || context.lastMentorFeedback) && (
+          <div
+            className={cn(
+              "grid grid-cols-1 divide-y divide-line",
+              hasBothNotes && "md:grid-cols-2 md:divide-x md:divide-y-0",
+            )}
+          >
+            {topMistake && (
+              <div className="space-y-1.5 px-5 py-4">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink-muted">
+                    <Lightbulb
+                      size={13}
+                      className="text-[var(--hub-amber)]"
+                      aria-hidden
+                    />
+                    <span>{t("studentHome:hub.coachNote")}</span>
+                  </h3>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      textMistake
+                        ? navigate("/student/self-study?review=1")
+                        : onSelectCategory("roleplay")
+                    }
+                    className="inline-flex shrink-0 cursor-pointer items-center gap-1 text-xs font-semibold text-[var(--hub-brand-ink)] transition-opacity hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    <span>
+                      {textMistake
+                        ? t("studentHome:hub.coachFixNow")
+                        : t("studentHome:hub.coachFixSpeaking")}
+                    </span>
+                    <ArrowRight size={12} aria-hidden />
+                  </button>
+                </div>
+                <p className="text-sm leading-relaxed text-ink">{topMistake}</p>
+              </div>
+            )}
+
+            {context.lastMentorFeedback && (
+              <div className="space-y-1.5 px-5 py-4">
+                <div className="flex flex-wrap items-center gap-1.5 text-xs text-ink-muted">
+                  <MessageSquareQuote
+                    size={13}
+                    className="text-[var(--hub-brand-ink)]"
+                    aria-hidden
+                  />
+                  <h3 className="font-semibold">
+                    {t("studentHome:hub.mentorFeedbackTitle")}
+                  </h3>
+                  <span className="text-ink-subtle">
+                    · {t("studentHome:hub.mentorFeedbackSub")}
+                  </span>
+                </div>
+                <p className="text-sm leading-relaxed text-ink">
+                  {context.lastMentorFeedback}
+                </p>
+              </div>
+            )}
+          </div>
+        )}
+      </section>
+    );
+  };
 
   return (
     <MotionConfig reducedMotion="user">
       {studentDolphin && <style>{POND_ART_CSS}</style>}
-      <div className="h-full overflow-y-auto px-4 pb-16 pt-5 sm:px-6 lg:px-8 max-md:pb-24">
-        <div className="mx-auto w-full max-w-[1440px] space-y-5">
+      <div className="mx-auto w-full max-w-[1440px] space-y-5">
           {/* 1. Single-Line Workspace Header + 2 Quiet HUD Pills */}
           <HubHeaderStrip
             contextState={contextState}
@@ -488,6 +561,7 @@ export function AiPracticeHubView({
             weeklyActiveDays={context.weeklyActiveDays ?? []}
             measuredLevel={measuredLevel}
             levelConfirmed={levelConfirmed}
+            canRetakePlacement={canRetakePlacement}
           />
 
           {/* Compact contextual notices only when relevant */}
@@ -524,205 +598,222 @@ export function AiPracticeHubView({
             </div>
           )}
 
-          {/* 2. Asymmetric 7 / 5 Editorial Workspace (matches Overview rhythm, 1 dominant CTA) */}
-          <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
-            {/* LEFT COLUMN (7/12): Today's Focus + Unified Skill Level-Up Rows */}
-            <div className="space-y-5 lg:col-span-7">
-              <section
-                data-hub-context={contextState}
-                aria-busy={contextState === "loading"}
-                {...(contextState === "loading"
-                  ? { "aria-label": t("studentHome:hub.contextLoading") }
-                  : { "aria-labelledby": "today-title" })}
+          {/* TIER 1: Signature Ocean Hero Banner — Unmistakable #1 Focus */}
+          <section
+            data-hub-context={contextState}
+            aria-busy={contextState === "loading"}
+            {...(contextState === "loading"
+              ? { "aria-label": t("studentHome:hub.contextLoading") }
+              : { "aria-labelledby": "today-title" })}
+          >
+            {contextState === "loading" ? (
+              <div
+                role="status"
+                className="space-y-4 rounded-2xl border border-line bg-surface p-5"
               >
-                {contextState === "loading" ? (
+                <span className="sr-only">
+                  {t("studentHome:hub.contextLoading")}
+                </span>
+                <div className="flex items-center justify-between gap-3">
                   <div
-                    role="status"
-                    className="space-y-4 rounded-2xl border border-line bg-surface p-5"
-                  >
-                    <span className="sr-only">
-                      {t("studentHome:hub.contextLoading")}
-                    </span>
-                    <div className="flex items-center justify-between gap-3">
-                      <div
-                        aria-hidden
-                        className="h-5 w-44 animate-pulse rounded-md bg-surface-muted"
-                      />
-                      <div
-                        aria-hidden
-                        className="h-5 w-24 animate-pulse rounded-md bg-surface-muted"
-                      />
-                    </div>
-                    <div
-                      aria-hidden
-                      className="h-20 w-full animate-pulse rounded-xl bg-surface-muted"
-                    />
-                    <div
-                      aria-hidden
-                      className="h-10 w-36 animate-pulse rounded-xl bg-surface-muted"
-                    />
-                  </div>
-                ) : contextState === "error" ? (
-                  <div
-                    role="alert"
-                    className="flex flex-wrap items-start justify-between gap-4 rounded-2xl border border-line bg-surface p-5"
-                  >
-                    <div className="flex min-w-0 items-start gap-3">
-                      <AlertTriangle
-                        size={18}
-                        className="mt-0.5 shrink-0 text-amber-600"
-                        aria-hidden
-                      />
-                      <div className="space-y-1">
-                        <h2
-                          id="today-title"
-                          className="text-base font-bold tracking-tight text-ink"
-                        >
-                          {t("studentHome:hub.contextErrorTitle")}
-                        </h2>
-                        <p className="max-w-xl text-sm leading-relaxed text-ink-muted">
-                          {t("studentHome:hub.contextErrorBody")}
-                        </p>
-                      </div>
-                    </div>
-                    {onRetryContext && (
-                      <Button
-                        variant="outline"
-                        icon={RotateCcw}
-                        onClick={onRetryContext}
-                        className="cursor-pointer rounded-xl font-semibold"
-                      >
-                        {t("common:actions.retry")}
-                      </Button>
-                    )}
-                  </div>
-                ) : showPlan && plan ? (
-                  <VoyageJourneyCard
-                    plan={plan}
-                    dolphin={studentDolphin}
-                    isStarting={selfStudy.isStarting}
-                    sessionSize={sessionSize}
-                    onSessionSizeChange={setSessionSize}
-                    availableSelfStudySkills={availableSelfStudySkills}
-                    speakingScenarios={speakingScenarios}
-                    listeningVideos={listeningVideos}
-                    onStartSelfStudyStep={({
-                      skill,
-                      detailTag,
-                      reason,
-                      target,
-                    }) =>
-                      target === "mistake-review"
-                        ? navigate(mistakeReviewPath(detailTag))
-                        : selfStudy.start({
-                            skill,
-                            detailLabel: detailTag,
-                            reason,
-                          })
-                    }
-                    onStartSpeakingStep={handleStartSpeaking}
-                    onStartListeningStep={handleStartListening}
-                    onPracticeMore={() => showSelfStudy(suggestedSkill)}
+                    aria-hidden
+                    className="h-5 w-44 animate-pulse rounded-md bg-surface-muted"
                   />
-                ) : (
-                  /* Placement-First or Single-Step Fallback (Clean Flat Surface) */
-                  <div className="rounded-2xl border border-line bg-surface p-5">
-                    <div className="space-y-4">
-                      <div className="flex items-start gap-4">
-                        <div className="hidden shrink-0 self-center sm:block">
-                          {studentDolphin ? (
-                            <PondDolphin
-                              species={studentDolphin.species}
-                              equipment={
-                                studentDolphin.equipment ?? DEFAULT_EQUIPMENT
-                              }
-                              stage={studentDolphin.stage}
-                              width={74}
-                              swim
-                              mood="happy"
-                              className="h-auto"
-                            />
+                  <div
+                    aria-hidden
+                    className="h-5 w-24 animate-pulse rounded-md bg-surface-muted"
+                  />
+                </div>
+                <div
+                  aria-hidden
+                  className="h-20 w-full animate-pulse rounded-xl bg-surface-muted"
+                />
+                <div
+                  aria-hidden
+                  className="h-10 w-36 animate-pulse rounded-xl bg-surface-muted"
+                />
+              </div>
+            ) : contextState === "error" ? (
+              <div
+                role="alert"
+                className="flex flex-wrap items-start justify-between gap-4 rounded-2xl border border-line bg-surface p-5"
+              >
+                <div className="flex min-w-0 items-start gap-3">
+                  <AlertTriangle
+                    size={18}
+                    className="mt-0.5 shrink-0 text-amber-600"
+                    aria-hidden
+                  />
+                  <div className="space-y-1">
+                    <h2
+                      id="today-title"
+                      className="text-base font-bold tracking-tight text-ink"
+                    >
+                      {t("studentHome:hub.contextErrorTitle")}
+                    </h2>
+                    <p className="max-w-xl text-sm leading-relaxed text-ink-muted">
+                      {t("studentHome:hub.contextErrorBody")}
+                    </p>
+                  </div>
+                </div>
+                {onRetryContext && (
+                  <Button
+                    variant="outline"
+                    icon={RotateCcw}
+                    onClick={onRetryContext}
+                    className="cursor-pointer rounded-xl font-semibold"
+                  >
+                    {t("common:actions.retry")}
+                  </Button>
+                )}
+              </div>
+            ) : showPlan && plan ? (
+              <VoyageJourneyCard
+                plan={plan}
+                dolphin={studentDolphin}
+                isStarting={selfStudy.isStarting}
+                sessionSize={sessionSize}
+                availableSelfStudySkills={availableSelfStudySkills}
+                speakingScenarios={speakingScenarios}
+                listeningVideos={listeningVideos}
+                onStartSelfStudyStep={({ skill, detailTag, reason, target }) =>
+                  target === "mistake-review"
+                    ? navigate(mistakeReviewPath(detailTag))
+                    : selfStudy.start({
+                        skill,
+                        detailLabel: detailTag,
+                        reason,
+                      })
+                }
+                onStartSpeakingStep={handleStartSpeaking}
+                onStartListeningStep={handleStartListening}
+                onPracticeMore={() => showSelfStudy(suggestedSkill)}
+              />
+            ) : (
+              /* Placement-First or Single-Step Fallback (Harmonious Ocean-Mist Surface) */
+              <div
+                style={{
+                  background: "var(--hub-map-bg)",
+                  boxShadow: "var(--hub-shadow)",
+                }}
+                className="rounded-2xl border border-[var(--hub-border-strong)] p-5 sm:p-6"
+              >
+                <div className="flex flex-col gap-5 md:flex-row md:items-center md:justify-between md:gap-8">
+                  <div className="flex min-w-0 flex-1 items-start gap-4 sm:items-center sm:gap-5">
+                    <div
+                      aria-hidden
+                      className="hidden size-[80px] shrink-0 place-items-center rounded-2xl border border-[var(--hub-border)] bg-surface shadow-xs sm:grid"
+                    >
+                      {studentDolphin ? (
+                        <PondDolphin
+                          species={studentDolphin.species}
+                          equipment={
+                            studentDolphin.equipment ?? DEFAULT_EQUIPMENT
+                          }
+                          stage={studentDolphin.stage}
+                          width={68}
+                          swim
+                          mood="happy"
+                          className="h-auto"
+                        />
+                      ) : (
+                        <DolphinMascot size={52} mood="happy" swim />
+                      )}
+                    </div>
+                    <div className="min-w-0 flex-1 space-y-1.5">
+                      <p className="flex flex-wrap items-center gap-1.5 text-xs font-medium text-ink-muted">
+                        <span className="inline-flex items-center gap-1.5 font-semibold text-[var(--hub-brand-ink)]">
+                          {placementTakesPriority ? (
+                            <Compass size={13} aria-hidden />
                           ) : (
-                            <DolphinMascot size={54} mood="happy" swim />
-                          )}
-                        </div>
-                        <div className="min-w-0 flex-1 space-y-1.5">
-                          <p className="flex flex-wrap items-center gap-1.5 text-xs font-medium text-ink-muted">
-                            <span className="inline-flex items-center gap-1 font-semibold text-[var(--hub-brand-ink)]">
-                              {placementTakesPriority ? (
-                                <Compass size={12} aria-hidden />
-                              ) : (
-                                <span
-                                  className="size-1.5 rounded-full bg-[var(--hub-brand)]"
-                                  aria-hidden
-                                />
-                              )}
-                              <span>{t("studentHome:hub.nextStepLabel")}</span>
-                            </span>
-                            {nextStep.minutes !== null &&
-                              nextStep.minutes > 0 && (
-                                <>
-                                  <span aria-hidden>·</span>
-                                  <span className="tabular-nums">
-                                    {t("selfStudy:hub.minutesShort", {
-                                      count: nextStep.minutes,
-                                    })}
-                                  </span>
-                                </>
-                              )}
-                          </p>
-
-                          <h2
-                            id="today-title"
-                            aria-label={nextStep.accessibleTitle}
-                            className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1 text-lg font-bold tracking-tight text-ink sm:text-xl"
-                          >
-                            <span>{nextStep.title}</span>
-                            {nextStep.detailTag && (
-                              <span className="inline-flex items-center gap-1 rounded-md bg-surface-muted px-2 py-0.5 text-xs font-medium tracking-normal text-ink-muted">
-                                <Tag size={11} aria-hidden />
-                                <span>{nextStep.detailTag}</span>
-                              </span>
-                            )}
-                          </h2>
-                          <p className="text-sm leading-relaxed text-ink-muted">
-                            {nextStep.body}
-                          </p>
-                        </div>
-                      </div>
-
-                      <div className="flex flex-wrap items-center gap-2.5 sm:pl-[90px]">
-                        <button
-                          type="button"
-                          disabled={selfStudy.isStarting}
-                          onClick={nextStep.open}
-                          className="inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-[var(--hub-brand)] px-5 py-2 text-sm font-semibold text-white transition-opacity hover:opacity-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-70"
-                        >
-                          {selfStudy.isStarting ? (
-                            <Loader2
-                              size={15}
-                              className="animate-spin"
+                            <span
+                              className="size-2 rounded-full bg-[var(--hub-brand)]"
                               aria-hidden
                             />
-                          ) : (
-                            <ArrowRight size={15} aria-hidden />
                           )}
-                          <span>{nextStep.cta}</span>
-                        </button>
-                      </div>
+                          <span>{t("studentHome:hub.nextStepLabel")}</span>
+                        </span>
+                        {nextStep.minutes !== null && nextStep.minutes > 0 && (
+                          <>
+                            <span aria-hidden>·</span>
+                            <span className="tabular-nums">
+                              {t("selfStudy:hub.minutesShort", {
+                                count: nextStep.minutes,
+                              })}
+                            </span>
+                          </>
+                        )}
+                      </p>
+
+                      <h2
+                        id="today-title"
+                        aria-label={nextStep.accessibleTitle}
+                        className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1 text-xl font-extrabold leading-snug tracking-tight text-ink sm:text-2xl"
+                      >
+                        <span>{nextStep.title}</span>
+                        {nextStep.detailTag && (
+                          <span className="inline-flex items-center gap-1 rounded-md border border-[var(--hub-border)] bg-surface px-2 py-0.5 text-xs font-medium tracking-normal text-ink-muted">
+                            <Tag size={11} aria-hidden />
+                            <span>{nextStep.detailTag}</span>
+                          </span>
+                        )}
+                      </h2>
+                      <p className="max-w-2xl text-sm leading-relaxed text-ink-muted">
+                        {nextStep.body}
+                      </p>
                     </div>
                   </div>
-                )}
-              </section>
 
-              {ready && snapshot && (
-                <FixMistakesCard
-                  topics={snapshot.reviewTopics}
-                  busy={selfStudy.isStarting}
-                  onOpen={openReviewTopic}
-                />
-              )}
+                  <div className="flex shrink-0 flex-wrap items-center gap-2.5">
+                    <button
+                      type="button"
+                      disabled={selfStudy.isStarting}
+                      onClick={nextStep.open}
+                      className="inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-[var(--hub-brand)] px-6 py-2.5 text-sm font-bold text-white shadow-sm transition-opacity hover:opacity-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-70"
+                    >
+                      {selfStudy.isStarting ? (
+                        <Loader2
+                          size={15}
+                          className="animate-spin"
+                          aria-hidden
+                        />
+                      ) : (
+                        <ArrowRight size={15} aria-hidden />
+                      )}
+                      <span>{nextStep.cta}</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+          </section>
 
+          {/* TIER 2: Full-Width 50/50 Live Media Showcase (AI Speaking + Listening Video) */}
+          <LiveMediaDiscoveryDeck
+            speakingLevel={
+              ready ? (context.speakingLevel ?? measuredLevel) : null
+            }
+            speakingScenarios={speakingScenarios}
+            listeningVideos={listeningVideos}
+            onQuickStartScenario={handleStartSpeaking}
+            onOpenSpeakingLobby={() => onSelectCategory("roleplay")}
+            onOpenFreeChat={() =>
+              onOpenFreeChat
+                ? onOpenFreeChat()
+                : onSelectCategory("roleplay")
+            }
+            onQuickOpenVideo={handleStartListening}
+            onOpenListeningLobby={() => onSelectCategory("listening")}
+          />
+
+          {/* TIER 3: Self-Study Skill Progress & Recurring Mistakes */}
+          <div
+            className={cn(
+              "grid grid-cols-1 items-start gap-5",
+              hasReviewTopics && "lg:grid-cols-12",
+            )}
+          >
+            <div className={cn(hasReviewTopics && "lg:col-span-7")}>
               <QuickSelfStudyStrip
                 overview={selfStudyOverview}
                 status={selfStudyStatus}
@@ -730,7 +821,6 @@ export function AiPracticeHubView({
                 suggestedSkill={suggestedSkill}
                 highlightSkill={highlightSkill}
                 sessionSize={sessionSize}
-                onSessionSizeChange={setSessionSize}
                 isStarting={selfStudy.isStarting}
                 startingSkill={selfStudy.startingSkill}
                 onStartSkill={selfStudy.start}
@@ -745,111 +835,22 @@ export function AiPracticeHubView({
               />
             </div>
 
-            {/* RIGHT COLUMN (5/12): Speaking & Listening Panel + Compact Attention Rail */}
-            <aside className="space-y-5 lg:col-span-5">
-              <LiveMediaDiscoveryDeck
-                speakingLevel={
-                  ready ? (context.speakingLevel ?? measuredLevel) : null
-                }
-                speakingScenarios={speakingScenarios}
-                listeningVideos={listeningVideos}
-                onQuickStartScenario={handleStartSpeaking}
-                onOpenSpeakingLobby={() => onSelectCategory("roleplay")}
-                onOpenFreeChat={() =>
-                  onOpenFreeChat
-                    ? onOpenFreeChat()
-                    : onSelectCategory("roleplay")
-                }
-                onQuickOpenVideo={handleStartListening}
-                onOpenListeningLobby={() => onSelectCategory("listening")}
-              />
-
-              {showAttentionPanel && (
-                <section
-                  aria-label={t("studentHome:hub.notesSectionLabel")}
-                  className="overflow-hidden rounded-2xl border border-line bg-surface divide-y divide-line"
-                >
-                  {openMistakeCount > 0 && (
-                    <Link
-                      to="/student/self-study?review=1"
-                      data-hub-mistakes
-                      className="group flex items-center justify-between gap-3 px-4 py-3.5 transition-colors hover:bg-surface-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-                    >
-                      <span className="inline-flex min-w-0 items-center gap-2.5">
-                        <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-[var(--hub-amber-soft)] text-[var(--hub-amber)]">
-                          <RotateCcw size={14} aria-hidden />
-                        </span>
-                        <span className="truncate text-sm font-semibold text-ink">
-                          {t("selfStudy:hub.mistakes", {
-                            count: openMistakeCount,
-                          })}
-                        </span>
-                      </span>
-                      <ArrowRight
-                        size={14}
-                        className="shrink-0 text-ink-subtle transition-transform group-hover:translate-x-0.5 group-hover:text-[var(--hub-amber)]"
-                        aria-hidden
-                      />
-                    </Link>
-                  )}
-
-                  {ready && topMistake && (
-                    <div className="space-y-2 p-4">
-                      <div className="flex items-center justify-between gap-2">
-                        <h3 className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink-subtle">
-                          <Lightbulb
-                            size={13}
-                            className="text-[var(--hub-amber)]"
-                            aria-hidden
-                          />
-                          <span>{t("studentHome:hub.coachNote")}</span>
-                        </h3>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            textMistake
-                              ? navigate("/student/self-study?review=1")
-                              : onSelectCategory("roleplay")
-                          }
-                          className="inline-flex shrink-0 cursor-pointer items-center gap-1 text-xs font-semibold text-[var(--hub-brand-ink)] transition-opacity hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                        >
-                          <span>
-                            {textMistake
-                              ? t("studentHome:hub.coachFixNow")
-                              : t("studentHome:hub.coachFixSpeaking")}
-                          </span>
-                          <ArrowRight size={12} aria-hidden />
-                        </button>
-                      </div>
-                      <p className="border-l-2 border-[var(--hub-amber)] pl-3 text-sm leading-relaxed text-ink">
-                        {topMistake}
-                      </p>
-                    </div>
-                  )}
-
-                  {ready && context.lastMentorFeedback && (
-                    <div className="space-y-1.5 p-4">
-                      <div className="flex flex-wrap items-center gap-1.5 text-xs text-ink-subtle">
-                        <MessageSquareQuote
-                          size={13}
-                          className="text-[var(--hub-brand-ink)]"
-                          aria-hidden
-                        />
-                        <h3 className="font-semibold">
-                          {t("studentHome:hub.mentorFeedbackTitle")}
-                        </h3>
-                        <span>· {t("studentHome:hub.mentorFeedbackSub")}</span>
-                      </div>
-                      <p className="border-l-2 border-[var(--hub-brand)] pl-3 text-sm leading-relaxed text-ink">
-                        {context.lastMentorFeedback}
-                      </p>
-                    </div>
-                  )}
-                </section>
-              )}
-            </aside>
+            {hasReviewTopics && (
+              <div className="lg:col-span-5">
+                <FixMistakesCard
+                  topics={reviewTopics}
+                  openMistakeCount={openMistakeCount}
+                  busy={selfStudy.isStarting}
+                  onOpen={openReviewTopic}
+                />
+              </div>
+            )}
           </div>
-        </div>
+
+          {/* Quiet Footer Notes Strip */}
+          {hasReviewTopics
+            ? hasNotesContent && notesCard(false)
+            : showStandaloneAttentionPanel && notesCard(true)}
       </div>
     </MotionConfig>
   );

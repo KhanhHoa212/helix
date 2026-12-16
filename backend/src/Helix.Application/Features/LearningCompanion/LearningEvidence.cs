@@ -36,6 +36,9 @@ public static class EvidenceSources
     public const string Workout = "Workout";
     /// <summary>A listening quiz about a video: the server grades the answers, so the score is real, but the questions are AI-written.</summary>
     public const string ListeningQuiz = "ListeningQuiz";
+    /// <summary>A dictation of a library video: the server grades the typing word by word against the video's own script, so the score
+    /// is real; the sentences come from real captions, not from an AI.</summary>
+    public const string ListeningDictation = "ListeningDictation";
     public const string Vocabulary = "Vocabulary";
     /// <summary>A free self-study session: the server grades each answer against the approved key, so the score is real, but a short
     /// practice session is an estimate and never sets a level.</summary>

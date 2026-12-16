@@ -46,6 +46,8 @@ export function PlacementRetakePanel({
   readyTitle,
   readyBody,
   buttonLabel,
+  compactReady = false,
+  buttonOnly = false,
 }: {
   availability: AdaptiveAvailability;
   /** The newest result was lower than the current level and waits for a second one. */
@@ -60,6 +62,10 @@ export function PlacementRetakePanel({
   readyBody?: string;
   /** Optional custom button label in the ready state. */
   buttonLabel?: string;
+  /** Hides the multi-line ready helper copy when retake is a secondary utility row. */
+  compactReady?: boolean;
+  /** Renders only the action button (used in compact page headers when retake is ready & secondary). */
+  buttonOnly?: boolean;
 }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -129,11 +135,11 @@ export function PlacementRetakePanel({
   if (waiting) {
     return (
       <div
-        className="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3"
+        className="space-y-2 rounded-xl border border-line bg-surface-muted/60 p-3.5"
         data-retake-state="waiting"
       >
-        <p className="flex items-center gap-1.5 text-xs font-semibold text-slate-800">
-          <Clock size={14} className="text-amber-700" aria-hidden />
+        <p className="flex items-center gap-1.5 text-xs font-semibold text-ink">
+          <Clock size={14} className="shrink-0 text-amber-600" aria-hidden />
           {t("assessments:adaptive.retakeWaiting", { time: waitText(wait) })}
         </p>
         <p className="text-xs text-ink-muted">
@@ -145,7 +151,7 @@ export function PlacementRetakePanel({
           {t("assessments:adaptive.retakeWaitReason")}
         </p>
         {holding && (
-          <p className="text-xs leading-5 text-amber-900">
+          <p className="text-xs leading-5 text-amber-700">
             {t("assessments:adaptive.retakeHoldingHint")}
           </p>
         )}
@@ -163,34 +169,55 @@ export function PlacementRetakePanel({
 
   if (!ready) return null;
 
+  const isQuietUtilityRow =
+    !buttonOnly &&
+    compactReady &&
+    buttonVariant === "outline" &&
+    !readyTitle &&
+    !readyBody;
+
   return (
     <div
       className={cn(
-        layout === "inline"
-          ? "flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
-          : "space-y-2",
+        buttonOnly
+          ? "inline-flex items-center"
+          : layout === "inline" || isQuietUtilityRow
+            ? "flex flex-wrap items-center justify-between gap-2.5"
+            : "space-y-2",
       )}
       data-retake-state="ready"
     >
-      <div className="min-w-0 space-y-0.5">
-        {readyTitle && (
-          <p className="text-xs font-bold text-brand-900">{readyTitle}</p>
-        )}
-        <p className="text-xs leading-5 text-ink-muted">
-          {readyBody ??
-            (holding
-              ? t("assessments:adaptive.retakeHoldingHint")
-              : t("assessments:adaptive.retakeReadyHint"))}
-        </p>
-      </div>
+      {!buttonOnly && (
+        <div className="min-w-0 space-y-0.5">
+          {readyTitle && (
+            <p className="text-xs font-bold text-ink">{readyTitle}</p>
+          )}
+          {isQuietUtilityRow ? (
+            <p className="text-xs font-medium text-ink-muted">
+              {t("assessments:adaptive.profile.sources.Placement")}
+            </p>
+          ) : (
+            <p className="text-xs leading-5 text-ink-muted">
+              {readyBody ??
+                (holding
+                  ? t("assessments:adaptive.retakeHoldingHint")
+                  : t("assessments:adaptive.retakeReadyHint"))}
+            </p>
+          )}
+        </div>
+      )}
       <Button
         variant={buttonVariant}
         icon={RotateCcw}
         className={cn(
           "justify-center text-xs font-semibold",
-          layout === "inline"
-            ? "w-full sm:w-auto sm:shrink-0 sm:px-5"
-            : "w-full",
+          buttonOnly
+            ? "shrink-0 rounded-xl px-3.5 py-2"
+            : isQuietUtilityRow
+              ? "shrink-0 px-3 py-1.5"
+              : layout === "inline"
+                ? "w-full sm:w-auto sm:shrink-0 sm:px-5"
+                : "w-full",
         )}
         onClick={() => setConfirm(true)}
       >
@@ -216,7 +243,7 @@ export function PlacementRetakePanel({
           </>
         }
       >
-        <p className="text-sm leading-6 text-slate-600">
+        <p className="text-sm leading-6 text-ink-muted">
           {t("assessments:adaptive.startHelp")}
         </p>
         {start.isError && (

@@ -46,8 +46,20 @@ public static class ProficiencyEvidenceReader
             .FirstOrDefaultAsync(ct);
         var memory = own?.Memory;
         var state = LearningStateReader.Read(memory?.SkillMasteryJson);
-        // The open mistakes' weakness lines, as the speaking partner reads them (plan, slice 2.3).
-        var weaknesses = MistakeMastery.ActiveWeaknesses(Read<LearningMemoryPayload>(memory?.LearningMemoryJson)?.RecordedMistakes ?? [], now);
+        // The open mistakes, the one to practise first first (as the speaking partner orders them, plan slice 2.3): each by its shared
+        // topic and one example. The rule tag Gemini wrote on a mistake is an internal code and is never passed on.
+        var spoken = (Read<LearningMemoryPayload>(memory?.LearningMemoryJson)?.RecordedMistakes ?? [])
+            .OfType<AiRecordedMistakeItem>()
+            .Where(m => !MistakeMastery.IsMastered(m))
+            .OrderByDescending(m => MistakeMastery.Priority(m, now))
+            .ThenByDescending(MistakeMastery.LastSeen)
+            .ThenBy(m => m.Id, StringComparer.Ordinal)
+            .Select(m =>
+            {
+                var example = m.Examples.FirstOrDefault() ?? new AiMistakeExample(m.OriginalExcerpt, m.CorrectedExcerpt);
+                return new SpokenMistake(MistakeTopic.Of(m), example.Original, example.Corrected);
+            })
+            .ToList();
 
         // Finished placement tests that saved a result, newest first. A cancelled test saves none.
         var tests = await (from estimate in db.ResultEstimates.AsNoTracking()
@@ -55,9 +67,12 @@ public static class ProficiencyEvidenceReader
                 where attempt.StudentId == studentId && estimate.IsCurrent && attempt.Status == AttemptStatus.Graded &&
                       AdaptivePlacementPolicy.SupportedAlgorithms.Contains(estimate.MethodVersion)
                 orderby estimate.CreatedAt descending, estimate.Id descending
-                select new { estimate.AttemptId, estimate.CreatedAt })
+                select new { estimate.AttemptId, estimate.CreatedAt, estimate.EstimatedCefr, estimate.MethodVersion })
             .ToListAsync(ct);
         var window = tests.Take(ProficiencyEvidenceRules.TestWindow).Select(t => t.AttemptId).ToList();
+        // The overall level the profile shows: the same rule over the same results (a lower newest test waits for a second one).
+        var overall = CurrentLevelRule.Resolve(tests.Select(t => new LevelResult(t.AttemptId, t.CreatedAt, t.EstimatedCefr,
+            AdaptivePlacementPolicy.KindOf(t.MethodVersion) == AdaptivePlacementPolicy.AlgorithmKind.V3))).Confirmed;
 
         var areas = await SelfStudyBankReads.SkillAreasAsync(db, bankCache, ct);
         var skillOf = areas.ToDictionary(a => a.Id, a => SkillName(a.Name));
@@ -109,23 +124,37 @@ public static class ProficiencyEvidenceReader
         var dictated = await db.HasListeningDictationSchemaAsync(ct)
             ? await db.ListeningDictationAttempts.CountAsync(a => a.StudentId == studentId && a.CreatedAt >= since, ct)
             : 0;
-        var activity = new ActivityEvidence(own?.Practice ?? 0, (own?.Listening ?? 0) + dictated, own?.Dictation ?? 0);
         var profile = own?.Profile;
         var targetSkills = LearningProfileText.TargetSkills(profile?.TargetSkills, areas.Select(a => (a.Id, a.Name)));
 
-        // The AI review's priority skill is the Learning Hub's main recommendation: the same planner, fed by the same reader.
-        var topPlan = (await RecommendationInputReader.ReadSnapshotAsync(
-            db, studentId, now, RecommendationPolicy.Default, ct, bankCache, retakeCooldown)).Items.FirstOrDefault();
+        // The AI review's priority skill is the Learning Hub's main recommendation: the same planner, fed by the same reader. The same read
+        // also gives the practice behind the Hub's topics and the self-study sets, so the review sees them without another round trip.
+        var snapshot = await RecommendationInputReader.ReadSnapshotAsync(
+            db, studentId, now, RecommendationPolicy.Default, ct, bankCache, retakeCooldown);
+        var topPlan = snapshot.Items.FirstOrDefault();
         var recommendedFocus = topPlan is null
             ? null
             : new RecommendedFocusEvidence(topPlan.Kind.ToString(), topPlan.Reason.ToString(), topPlan.Skill, topPlan.DetailTag);
+        // Answers outside the placement test (that one is read above, answer by answer): self-study, mistake reviews, class exercises.
+        var practice = snapshot.Input.WeakTopics
+            .Select(t => new PracticeTopicInput(t.Topic.Skill, t.Topic.Code,
+                t.SelfStudy.Correct + t.Workout.Correct + t.ClassExercise.Correct,
+                t.SelfStudy.Answered + t.Workout.Answered + t.ClassExercise.Answered))
+            .Where(t => t.Total > 0)
+            .ToList();
+        var selfStudySets = snapshot.Sessions.Practiced.SelectMany(sessions => sessions).Count(s => s.EndedAt >= since);
+        var activity = new ActivityEvidence(own?.Practice ?? 0, (own?.Listening ?? 0) + dictated, own?.Dictation ?? 0, selfStudySets);
 
         return ProficiencyEvidenceRules.Build(new ProficiencyEvidenceInput(
-            state, tests.Select(t => t.CreatedAt).ToList(), answers, weaknesses, feedback?.Feedback, feedback?.GradedAt, activity,
+            state, tests.Select(t => t.CreatedAt).ToList(), answers, spoken, feedback?.Feedback, feedback?.GradedAt, activity,
             LearningProfileText.Goals(profile?.LearningGoals),
             targetSkills,
             now,
-            recommendedFocus));
+            recommendedFocus)
+        {
+            OverallLevel = overall,
+            Practice = practice,
+        });
     }
 
     /// <summary>The companion skill a skill area stands for; a combined area keeps its own name, since an answer there is about both.</summary>

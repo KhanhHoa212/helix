@@ -350,6 +350,15 @@ const Guarded = ({
   </ProtectedRoute>
 );
 
+/** The Hub scrolls naturally with the browser window (matching Overview & Proficiency);
+ * full-screen interactive workspaces (?category=roleplay | listening) keep containedContent. */
+const StudentLearningShell = ({ children }: { children: ReactNode }) => {
+  const [params] = useSearchParams();
+  const category = params.get("category");
+  const isWorkspace = category === "roleplay" || category === "listening";
+  return <AppShell containedContent={isWorkspace}>{children}</AppShell>;
+};
+
 /** The assistant report lives at `/admin/ai-reports/academic-assistant`; old links keep their period and page. */
 const AdminAssistantReportRedirect = () => {
   const [params] = useSearchParams();
@@ -1244,9 +1253,9 @@ function AppRoutes() {
         path="/student/learning"
         element={
           <ProtectedRoute roles={roles.student}>
-            <AppShell containedContent>
+            <StudentLearningShell>
               <AiPracticePage />
-            </AppShell>
+            </StudentLearningShell>
           </ProtectedRoute>
         }
       />

@@ -34,6 +34,18 @@ export function reviewTopicName(
   return name?.trim() ? name : null;
 }
 
+/**
+ * The topic a plan step is about, by name in the screen's language: a review's topic, or the topic a practice step's weak point (a
+ * question label such as "articles") belongs to. Null when the server names none; the label itself is never a name to show.
+ */
+export function stepTopicName(
+  item: { topicNameEn?: string | null; topicNameVi?: string | null },
+  language: string,
+): string | null {
+  const name = language.startsWith("vi") ? item.topicNameVi : item.topicNameEn;
+  return name?.trim() ? name : null;
+}
+
 /** The numbers behind a review: how often it was said wrong in calls, then how the answers on it went. */
 export function reviewCountsText(
   topic: RecommendationTopic,
@@ -54,7 +66,8 @@ export function reviewCountsText(
         })
       : "",
   ].filter((part) => part.length > 0);
-  return parts.length > 0 ? `${parts.join(" · ")}.` : null;
+  // A line of figures under a name, not a sentence: no full stop.
+  return parts.length > 0 ? parts.join(" · ") : null;
 }
 
 /** True when the item opens the speaking-mistake review rather than a self-study set. */

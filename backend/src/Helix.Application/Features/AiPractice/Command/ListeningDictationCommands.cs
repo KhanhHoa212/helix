@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using FluentValidation;
 using Helix.Application.Contracts.Persistence;
@@ -6,16 +8,19 @@ using Helix.Application.Features.AiPractice.Common;
 using Helix.Application.Features.AiPractice.DTOs;
 using Helix.Application.Features.AiPractice.Queries.GetListeningQuiz;
 using Helix.Application.Features.AiPractice.Queries.GetStudentAiContext;
+using Helix.Application.Features.LearningCompanion;
 using Helix.Domain.Entities;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 
 namespace Helix.Application.Features.AiPractice.Commands.ListeningQuizResults;
 
 /// <summary>
 /// Saves a finished dictation. The server builds the video's script again and grades the typing against it word by
 /// word (<see cref="ListeningDictation.Grade"/>), so the saved score does not depend on what the browser claims. Every
-/// sentence of the script counts: one the browser sent nothing for is all missed.
+/// sentence of the script counts: one the browser sent nothing for is all missed. The score also goes to the learning ledger as
+/// Listening evidence, in the same save.
 /// </summary>
 public sealed record SubmitListeningDictationCommand(
     string VideoId,
@@ -52,17 +57,20 @@ public sealed class SubmitListeningDictationCommandHandler
     private readonly ISender _sender;
     private readonly ICurrentUserService _currentUser;
     private readonly IDateTimeService _clock;
+    private readonly ILogger<SubmitListeningDictationCommandHandler>? _logger;
 
     public SubmitListeningDictationCommandHandler(
         IApplicationDbContext context,
         ISender sender,
         ICurrentUserService currentUser,
-        IDateTimeService clock)
+        IDateTimeService clock,
+        ILogger<SubmitListeningDictationCommandHandler>? logger = null)
     {
         _context = context;
         _sender = sender;
         _currentUser = currentUser;
         _clock = clock;
+        _logger = logger;
     }
 
     public async Task<ListeningDictationResultDto> Handle(
@@ -102,7 +110,9 @@ public sealed class SubmitListeningDictationCommandHandler
         _context.ListeningDictationAttempts.Add(attempt);
         try
         {
-            await _context.SaveChangesAsync(cancellationToken);
+            // The attempt and its ledger row are saved together.
+            await LearningActivity.RecordAsync(_context, studentId, Evidence(attempt), token => _context.SaveChangesAsync(token),
+                attempt.CreatedAt, cancellationToken, _logger);
         }
         catch (DbUpdateException)
         {
@@ -113,6 +123,38 @@ public sealed class SubmitListeningDictationCommandHandler
         }
 
         return await ResultAsync(attempt, cancellationToken, sentences);
+    }
+
+    /// <summary>
+    /// The dictation's ledger row: Listening, sentences right under the dictation rule over sentences. The student and the dictation id
+    /// name it, so the same dictation sent again adds no second row, while a new dictation of the same video is new evidence.
+    /// </summary>
+    internal static IReadOnlyCollection<LearningEvidenceDraft> Evidence(ListeningDictationAttempt attempt)
+    {
+        if (attempt.TotalSentences < 1) return [];
+        var dictation = "listening-dictation:" + Convert.ToHexStringLower(
+            SHA256.HashData(Encoding.UTF8.GetBytes($"{attempt.StudentId}:{attempt.DictationId}")))[..32];
+        return
+        [
+            LearningActivity.Practice(
+                attempt.StudentId,
+                EvidenceSources.ListeningDictation,
+                dictation,
+                CompanionSkills.Listening,
+                answered: attempt.TotalSentences,
+                correct: attempt.CorrectSentences,
+                attempt.CreatedAt,
+                dictation,
+                new
+                {
+                    videoId = attempt.VideoId,
+                    level = attempt.CefrLevel,
+                    sentences = attempt.TotalSentences,
+                    correctSentences = attempt.CorrectSentences,
+                    words = attempt.TotalWords,
+                    correctWords = attempt.CorrectWords,
+                }),
+        ];
     }
 
     private Task<ListeningDictationAttempt?> SavedAsync(long studentId, string dictationId, CancellationToken cancellationToken) =>

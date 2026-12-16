@@ -22,6 +22,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="Helix.UnitTests" />
+    <InternalsVisibleTo Include="Helix.Infrastructure" />
   </ItemGroup>
 
   <ItemGroup>

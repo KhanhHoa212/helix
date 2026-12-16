@@ -102,7 +102,7 @@ are not architecture sources.
 | Authentication | BCrypt, JWT access token, rotating refresh token in HttpOnly cookie, Google ID token validation |
 | File storage | Cloudflare R2 through the S3-compatible AWS SDK; DB stores object keys/metadata |
 | Email | MailKit SMTP, optional/best-effort infrastructure |
-| AI | Google Gemini only, over `HttpClient` (Function Calling `tools` with `thoughtSignature` preservation for the academic assistant; JSON `responseSchema` for the remaining AI modules), registered in `AiTextProviderRegistration` and `DependencyInjection`: academic assistant (programs, courses, classes), exercise import extraction, question catalog (generation, completion, quality review), placement feedback and proficiency summaries, assignment feedback suggestions for Mentors (background worker), AI practice (question sets, recorded speaking), listening questions. Settings: `Gemini:*` (models, fallbacks, timeouts) and `Assistant:*`; `Gemini:ApiKey` is server-only. DeepSeek and the `Ai:Provider` / `Ai:PracticeProvider` switches were removed: older plans under `docs/development/` that mention them are historical, and leftover `DeepSeek__*` / `Ai__*` keys in a local `.env` are ignored. Usage tracking: every AI operation (Gemini and the pronunciation service) opens an `AiUsageScope` (`IAiUsageTracker.TrackAsync`), an `AiUsageHttpHandler` on each AI `HttpClient` records requests, model, status and tokens, and `AiUsageWriter` saves one content-free `ai_usage_events` row per operation in batches; the Admin reads it at `/admin/ai-reports` (`AiReportsController`, `GET /api/ai-reports[/{feature}[/users]]`). Setting: `AiUsage:RetentionDays` |
+| AI | Google Gemini only, over `HttpClient` (Function Calling `tools` with `thoughtSignature` preservation for the academic assistant; JSON `responseSchema` for the remaining AI modules), registered in `AiTextProviderRegistration` and `DependencyInjection`: academic assistant (programs, courses, classes), exercise import extraction, question catalog (generation, completion, quality review), placement feedback and proficiency summaries, assignment feedback suggestions for Mentors (background worker), AI practice (question sets, recorded speaking), listening questions. Settings: `Gemini:*` (models, fallbacks, timeouts) and `Assistant:*`; `Gemini:ApiKey` is server-only. DeepSeek and the `Ai:Provider` / `Ai:PracticeProvider` switches were removed: older plans under `docs/development/` that mention them are historical, and leftover `DeepSeek__*` / `Ai__*` keys in a local `.env` are ignored. Usage tracking: every AI operation (Gemini and the pronunciation service) opens an `AiUsageScope` (`IAiUsageTracker.TrackAsync`), an `AiUsageHttpHandler` on each AI `HttpClient` records requests, model, status and tokens, and `AiUsageWriter` saves one content-free `ai_usage_events` row per operation in batches; the Admin reads it at `/admin/ai-reports` (`AiReportsController`, `GET /api/ai-reports[/{feature}[/users]]`; feature status covers the last 24 hours, the rest the chosen period). Setting: `AiUsage:RetentionDays` |
 | Pronunciation | Separate Python/FastAPI service in `services/pronunciation-service/` (own Dockerfile and CI workflow), called by the API through `PronunciationService:*` settings |
 | Backend tests | xUnit + Moq + MockQueryable.Moq |
 | Frontend | React 19, TypeScript 6, Vite 8 |
@@ -270,12 +270,21 @@ users → assistant_conversations → assistant_messages
                   ├→ created_course_id → courses (ON DELETE SET NULL)
                   └→ created_class_id → classes (ON DELETE SET NULL)
 users → ai_usage_events (optional user, ON DELETE SET NULL; one content-free row per AI operation)
+maintenance_schedules (singleton id = 1: one planned maintenance window; updated_by_user_id → users ON DELETE SET NULL)
 ```
 
 Current implementation status:
 
+- Maintenance mode: the on/off switch is only the App Setting `Maintenance__Enabled` (503
+  `MAINTENANCE` for `/api` and `/hubs`, the static `frontend/public/maintenance.html` page, also
+  served at `/maintenance`, for everything else except `/health/*`). An Admin plans one window
+  (start, end, message) at `/admin/maintenance`. Everyone sees a notice card from 48 hours
+  before the start. When the switch is on, the page reads the window once at startup and falls
+  back to App Settings. The switch is never stored in the database. Design:
+  `docs/development/maintenance-mode-design.md` and `maintenance-schedule-design.md`.
 - Implemented backend flows: auth/session rotation (including lockout and
-  reset/activation), users, audit query, programs, courses, classes, mentor assignment,
+  reset/activation), users, audit query with a monthly R2 archive of rows older than 90 days
+  (`audit_log_archives`, see §7), programs, courses, classes, mentor assignment,
   session scheduling, attendance, materials/files, assignments, exercises, submissions,
   grading/history, learning profile, skill/lookups, student import approval (shared
   representative dataset; the import review is the only way to enroll in bulk), class
@@ -298,9 +307,13 @@ Current implementation status:
   only by answering "no" to the yes/no question that follows a standalone program or course;
   at most one program, one course and one class per conversation; history kept 12
   months, delete button, thumbs up/down, Admin statistics), and AI usage reports (18 AI
-  features tracked without content; Admin overview at `/admin/ai-reports` with status,
-  operations, success rate, latency, tokens and users per feature, and one report per
-  feature at `/admin/ai-reports/{feature}`, where the academic assistant keeps its detailed
+  features in the enum, 17 shown: `SkillWorkout` lost its endpoint on 2026-11-30 and is
+  hidden; tracked without content; Admin overview at `/admin/ai-reports` with the features
+  that failed in the last 24 hours, a status per feature computed over those 24 hours,
+  operations, success rate, latency, tokens (input, output and thinking per day) and users per
+  feature, and a table by model across features; one report per feature at
+  `/admin/ai-reports/{feature}`, with failures by error code, by model and by day (a day
+  picked on the chart narrows them), where the academic assistant keeps its detailed
   page at `/admin/ai-reports/academic-assistant` (`/admin/ai-reports` is the only admin area
   for AI; the system monitoring page has no assistant tab, and the old `/admin/ai-assistant` and
   `/admin/monitoring?tab=assistant` links redirect there); no history before the feature shipped).
@@ -389,6 +402,15 @@ Known implementation gaps that require explicit attention:
   rows older than `AiUsage:RetentionDays` (default 400, never below 30) once a day, only on
   hosts with `BackgroundJobs:Enabled`, and deleting a user only clears `user_id`. The
   assistant's own `assistant_turn_metrics` are not affected.
+- Sixth decided exception (audit archive, 2026-12-12): `audit_logs` rows older than
+  `AuditArchive:HotDays` (default 90, never below 30) move to R2 one Vietnam-time month at a
+  time. `AuditLogArchiveWorker` (daily, only with `BackgroundJobs:Enabled` and
+  `AuditArchive:Enabled`) writes a zip/CSV, uploads it to `uploads/audit-archives/`,
+  re-downloads it, checks its SHA-256 and the row count, and only then deletes the month's rows
+  and records `Audit.Archived`; the manifest is `audit_log_archives`. From then on the file is
+  the record for that month: the Admin lists and downloads archives on the Audit page (each
+  download audited as `Audit.ArchiveDownloaded`), they are not searchable in the app, and the
+  app never deletes archive objects.
 
 Do not silently resolve these gaps while working on an unrelated task.
 

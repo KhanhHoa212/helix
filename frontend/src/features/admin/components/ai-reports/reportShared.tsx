@@ -12,12 +12,18 @@ export const FILTER_PARSERS = {
 };
 export const FILTER_DEFAULTS: ReportFilters = { days: "30" };
 
+/** Chart colors are CSS variables so every theme (light, paper, dusk, lagoon) maps them. */
 export const CHART = {
-  brand: "#1392ec",
-  success: "#237a47",
-  danger: "#d9480f",
-  grid: "#e8eff4",
-  axis: "#708695",
+  brand: "var(--chart-1)",
+  success: "var(--chart-3)",
+  danger: "var(--tone-critical-fill)",
+  grid: "var(--line)",
+  axis: "var(--ink-3)",
+  cursor: "var(--blue-50)",
+  selected: "var(--blue-100)",
+  input: "var(--chart-1)",
+  output: "var(--blue-300)",
+  thinking: "var(--chart-4)",
 };
 export const AXIS_TICK = { fontSize: 11, fill: CHART.axis };
 

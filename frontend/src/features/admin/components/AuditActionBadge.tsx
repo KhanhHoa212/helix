@@ -1,6 +1,7 @@
 import { memo } from "react";
 import {
   Activity,
+  Archive,
   ArrowRightLeft,
   Ban,
   BookOpen,
@@ -93,6 +94,16 @@ const ACTION_CONFIGS: Record<string, ActionConfig> = {
     iconColor: "text-indigo-600",
   },
   "Audit.Exported": {
+    className: "bg-teal-50 text-teal-700 border-teal-200/90",
+    icon: Download,
+    iconColor: "text-teal-600",
+  },
+  "Audit.Archived": {
+    className: "bg-teal-50 text-teal-700 border-teal-200/90",
+    icon: Archive,
+    iconColor: "text-teal-600",
+  },
+  "Audit.ArchiveDownloaded": {
     className: "bg-teal-50 text-teal-700 border-teal-200/90",
     icon: Download,
     iconColor: "text-teal-600",

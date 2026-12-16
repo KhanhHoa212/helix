@@ -72,9 +72,9 @@ internal static partial class NativeAdaptivePlacementAcceptance
             Interlocked.Increment(ref calls);
             if (Delay > TimeSpan.Zero) await Task.Delay(Delay, ct);
             var skill = evidence.Skills.First();
-            return new("acceptance", new ProficiencySummaryContent($"{skill.Skill} is your measured skill.", "You are making progress.",
+            return new("acceptance", new ProficiencySummaryContent("You are making progress.",
                 [new(skill.Skill, $"You work at {skill.Level} in {skill.Skill}.", "Keep stretching yourself.", "Aim for the next level.", [skill.Id])],
-                [new("Keep practising.", skill.Skill)], "Well done."), null);
+                [new("Keep practising.", skill.Skill)]), null);
         }
     }
 }

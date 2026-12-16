@@ -15,9 +15,9 @@ public sealed record ProficiencySkillAssessment(string Skill, string CanDo, stri
 /// <summary>One concrete thing to do next, for one skill when it is about one.</summary>
 public sealed record ProficiencyNextStep(string Text, string? Skill);
 
-/// <summary>What the model writes and what is stored (<c>summary_json</c>), prompt version 2.</summary>
-public sealed record ProficiencySummaryContent(
-    string Headline, string Overview, ProficiencySkillAssessment[] Skills, ProficiencyNextStep[] NextSteps, string? Encouragement);
+/// <summary>What the model writes and what is stored (<c>summary_json</c>), prompt version 4: no headline or closing line, which the page
+/// does not show.</summary>
+public sealed record ProficiencySummaryContent(string Overview, ProficiencySkillAssessment[] Skills, ProficiencyNextStep[] NextSteps);
 
 /// <summary>
 /// What the page shows. <see cref="Status"/> is one of <see cref="ProficiencySummaryStatus"/>. <see cref="Content"/> is the stored summary
@@ -34,11 +34,10 @@ public sealed record ProficiencySummaryView(
     ProficiencySummaryBasis Basis,
     ProficiencySkillBasis[] SkillBasis);
 
-public sealed record ProficiencySummaryContentView(
-    string Headline, string Overview, ProficiencySkillAssessmentView[] Skills, ProficiencyNextStep[] NextSteps, string? Encouragement);
+public sealed record ProficiencySummaryContentView(string Overview, ProficiencySkillAssessmentView[] Skills, ProficiencyNextStep[] NextSteps);
 
 /// <param name="Verdict">Decided by the system from the measured levels (<see cref="SkillVerdicts"/>), never by the model.</param>
-/// <param name="Sources">Where the cited evidence comes from: Placement, Speaking, Mentor.</param>
+/// <param name="Sources">Where the cited evidence comes from: Placement, Practice, Speaking, Mentor.</param>
 public sealed record ProficiencySkillAssessmentView(
     string Skill, string? Level, string Verdict, string CanDo, string WorkOn, string NextGoal, string[] Sources);
 
@@ -51,13 +50,18 @@ public sealed record ProficiencyBandBasis(string Level, int Correct, int Total);
 /// <summary>Strengths and points to work on picked by the system itself, for the page to word in the student's language.</summary>
 public sealed record ProficiencySummaryFallback(ProficiencyFallbackItem[] Strengths, ProficiencyFallbackItem[] Improvements);
 
-/// <param name="Kind">Topic (a question topic of a skill), Band (a question level of a skill) or Speaking (a pattern from speaking practice).</param>
-/// <param name="Label">The topic, the level (B1…) or the speaking pattern.</param>
+/// <param name="Kind">Topic (a topic of a skill, from the test or from practice), Band (a question level of a skill) or Speaking (a mistake
+/// from speaking practice).</param>
+/// <param name="Label">The topic's name in the page's language, the level (B1…) or the topic of the speaking mistake.</param>
 public sealed record ProficiencyFallbackItem(string Kind, string? Skill, string Label, int? Correct, int? Total);
 
 /// <summary>What the summary is based on, for the line under it.</summary>
+/// <param name="Tests">Every finished placement test.</param>
+/// <param name="TestsRead">The newest tests whose answers the summary reads (<see cref="ProficiencyEvidenceRules.TestWindow"/> at most).</param>
+/// <param name="SelfStudySets">Self-study sets finished in the last 30 days, like the other practice counts.</param>
 public sealed record ProficiencySummaryBasis(
-    int Tests, DateTimeOffset? LatestTestAt, int SpeakingSessions, int ListeningQuizzes, int DictationGames, bool HasMentorFeedback);
+    int Tests, DateTimeOffset? LatestTestAt, int SpeakingSessions, int ListeningQuizzes, int DictationGames, bool HasMentorFeedback,
+    int TestsRead = 0, int SelfStudySets = 0);
 
 public static class ProficiencySummaryStatus
 {

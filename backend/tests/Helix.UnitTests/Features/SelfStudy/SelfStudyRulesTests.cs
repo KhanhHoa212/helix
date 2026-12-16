@@ -90,6 +90,21 @@ public class SelfStudyRulesTests
         Assert.Equal("B2", SelfStudyLevels.Practice("B2", Day, [Done("A2", 10, 10), Done("A2", 10, 10, daysAgo: 2)]));
 
     [Fact]
+    public void Practice_ASessionStartedBeforeANewMeasurement_DoesNotCount_EvenWhenItEndedAfterIt()
+    {
+        // As student 27's grammar on 14 December: a PreA1 set started the day before, closed 20 seconds after a placement
+        // measured A2. Its level and questions were chosen before the placement.
+        var leftOpen = new PracticedSession("PreA1", 6, 2, Day.AddSeconds(20), StartedAt: Day.AddHours(-14));
+        var standing = SelfStudyLevels.Standing("A2", Day, [leftOpen]);
+        Assert.Equal(("A2", 0), (standing.Level, standing.Answered));
+
+        // A set started after the placement counts as before.
+        var after = new PracticedSession("A2", 5, 4, Day.AddHours(2), StartedAt: Day.AddHours(1));
+        standing = SelfStudyLevels.Standing("A2", Day, [after, leftOpen]);
+        Assert.Equal(("A2", 5, 4), (standing.Level, standing.Answered, standing.Correct));
+    }
+
+    [Fact]
     public void Standing_NamesTheWindowSoFar_AndAMoveStartsTheNextLevelEmpty()
     {
         Assert.Equal(new LevelStanding("A2", "B1", 8, 6, 1, 0, MeasuredLevel: "A2"), SelfStudyLevels.Standing("A2", null, [Done("A2", 6, 8)]));

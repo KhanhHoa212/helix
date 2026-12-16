@@ -220,6 +220,9 @@ const dailyPlanBody = () => {
           detailTag: "articles",
           reason: "WeakestSkill",
           minutes: 5,
+          // The server names the topic the weak point's label belongs to.
+          topicNameEn: "Nouns, articles, quantifiers, this / that",
+          topicNameVi: "Danh từ, mạo từ (a/an/the) & lượng từ",
         },
     {
       kind: "Practice",
@@ -1026,12 +1029,16 @@ try {
   // Opening the hub ends only the sets left untouched for hours, once.
   assert.deepEqual(leaveOpenCalls.slice(-1), ["true"]);
   const leaveOpenSoFar = leaveOpenCalls.length;
-  await page.locator('[data-hub-session-size="15"]').click();
+  assert.equal(
+    await page.locator("[data-hub-session-size]").count(),
+    0,
+    "redundant session-size picker should stay removed from the Hub",
+  );
   await page.locator('[data-hub-skill="Grammar"]').click();
   await atAddress("/student/self-study?session=501");
   assert.deepEqual(selfStudyStarts.at(-1), {
     skill: "Grammar",
-    questionCount: 15,
+    questionCount: 10,
   });
   await page.getByText("Pick the word that means happy.").waitFor();
   // The main button follows the same one-tap rule and carries why this skill was suggested.
@@ -1049,7 +1056,7 @@ try {
   assert.deepEqual(selfStudyStarts.at(-1), {
     skill: "Vocabulary",
     reason: "WeakestSkill",
-    questionCount: 15,
+    questionCount: 10,
   });
   await page.evaluate(() =>
     window.hubTest.router.navigate("/student/learning"),
@@ -1099,6 +1106,11 @@ try {
     window.hubTest.router.navigate("/student/learning"),
   );
   await waitState("ready");
+  // No topic to list: the notes panel offers the review, with no number either.
+  assert.equal(
+    (await page.locator("[data-hub-mistakes]").innerText()).trim(),
+    await tr("selfStudy:reviewMistakes"),
+  );
   await page.locator("[data-hub-mistakes]").click();
   await atAddress("/student/self-study?review=1");
   await page.evaluate(() =>
@@ -1195,15 +1207,23 @@ try {
   assert.equal(await plan.locator("[data-plan-step]").count(), 3);
   assert.equal(await plan.locator('[data-plan-step="Speaking"]').count(), 1);
   assert.equal(await plan.locator('[data-plan-step="Listening"]').count(), 1);
+  // The weak point shows by its topic's name, never by the raw label ("articles"), which only starts the set.
   await page
     .getByRole("heading", {
       name: await tr("selfStudy:suggestTitleDetail", {
         skill: await tr("selfStudy:skills.Vocabulary"),
-        label: "articles",
+        label: "Nouns, articles, quantifiers, this / that",
       }),
       exact: true,
     })
     .waitFor();
+  assert.equal(
+    await page
+      .locator("#today-title")
+      .getByText("articles", { exact: true })
+      .count(),
+    0,
+  );
 
   // Capture screenshots of the full Tone 1 Learning Hub in all 4 themes + Vietnamese + mobile!
   await page.evaluate(() => window.hubTest.changeLanguage("vi"));
@@ -1230,7 +1250,11 @@ try {
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.evaluate(() => window.hubTest.changeLanguage("en"));
 
-  // Open the gear popover, verify goal 15 is selected, switch to 10 min, then back to 15 min.
+  // Open the gear popover, verify goal 15 is selected (10 Qs), switch to 10 min (10 Qs), then 5 min (5 Qs).
+  assert.match(
+    await page.locator('[data-hub-skill="Grammar"]').innerText(),
+    new RegExp(await tr("studentHome:hub.startSkillCount", { count: 10 })),
+  );
   await page.locator("[data-hub-gear-trigger]").click();
   assert.equal(
     await page
@@ -1245,8 +1269,19 @@ try {
         .querySelector('[data-daily-goal-option="10"]')
         ?.getAttribute("aria-checked") === "true",
   );
-  assert.deepEqual(goalChanges, [10]);
   assert.equal(await plan.locator("[data-plan-step]").count(), 2);
+  await page.locator('[data-daily-goal-option="5"]').click();
+  await page.waitForFunction(
+    () =>
+      document
+        .querySelector('[data-daily-goal-option="5"]')
+        ?.getAttribute("aria-checked") === "true",
+  );
+  assert.deepEqual(goalChanges, [10, 5]);
+  assert.match(
+    await page.locator('[data-hub-skill="Grammar"]').innerText(),
+    new RegExp(await tr("studentHome:hub.startSkillCount", { count: 5 })),
+  );
   await page.keyboard.press("Escape");
 
   // Half-done state: step 1 done, active step 2 is Speaking; clicking Continue opens Speaking.
@@ -1407,12 +1442,14 @@ try {
       `${await tr("selfStudy:reviewCounts.speaking", { count: 3 })} · ${await tr(
         "selfStudy:reviewCounts.quiz",
         { wrong: 3, answered: 4 },
-      )}.`,
+      )}`,
       { exact: true },
     )
     .waitFor();
   assert.equal(await fixBox.getByText("grammar.past").count(), 0);
   assert.equal(await fixBox.getByText("vocab.collocations").count(), 0);
+  // The row of speaking mistakes opens the mistake review, so the header does not offer it again.
+  assert.equal(await fixBox.locator("[data-hub-mistakes]").count(), 0);
   // The page keeps a single filled button: the rows are quiet.
   assert.equal(
     await fixBox.locator('[class*="bg-[var(--hub-brand)]"]').count(),
@@ -1460,8 +1497,23 @@ try {
     skill: "Vocabulary",
     detailLabel: "vocab.collocations",
     reason: "RecurringMistake",
-    questionCount: 15,
+    questionCount: 10,
   });
+  // Open speaking mistakes but no row of them (made once, or long ago): the header leads to the review, with no number.
+  reviewTopics = reviewTopics.filter((topic) => topic.opens === "self-study");
+  await page.evaluate(() =>
+    window.hubTest.router.navigate("/student/learning"),
+  );
+  await load("measured");
+  await waitState("ready");
+  const reviewAll = fixBox.locator("[data-hub-mistakes]");
+  assert.equal(
+    (await reviewAll.innerText()).trim(),
+    await tr("selfStudy:reviewMistakes"),
+  );
+  assert.doesNotMatch(await reviewAll.innerText(), /\d/);
+  await reviewAll.click();
+  await atAddress("/student/self-study?review=1");
   reviewTopics = [];
   await page.evaluate(() =>
     window.hubTest.router.navigate("/student/learning"),
@@ -1472,7 +1524,7 @@ try {
   reviewTopics = null;
   selfStudyReady = selfStudyReadyBefore;
   note(
-    '"Fix your mistakes" lists the topics to review by name with their numbers, opens the mistake review or a self-study set of the topic, and is left out with no topic',
+    '"Fix your mistakes" lists the topics to review by name with their numbers, opens the mistake review or a self-study set of the topic, offers the whole review (no number) only when no row opens it, and is left out with no topic',
   );
 
   // The overview's map follows today's plan: its route is the plan's steps in the plan's order, counted "x of y" as on the Hub, and
@@ -1588,27 +1640,57 @@ try {
   await openOverview();
   assert.equal(await stopState("speaking"), "done");
   await progress(0, 1);
+  // Done today, the extra is part of the way walked: it comes before the open route, never after a stop still to do, and
+  // "Practise more" opens after the route, before the first extra still open.
+  assert.deepEqual(await stopIds("[data-quest-stop]"), [
+    "speaking",
+    "self-study",
+    "listening",
+    "vocab",
+    "games",
+    "pond",
+  ]);
+  assert.equal(
+    await questMap
+      .locator("[data-quest-extras] + [data-quest-stop]")
+      .getAttribute("data-quest-stop"),
+    "listening",
+  );
+  assert.equal(await stopState("self-study"), "current");
+  await questMap.screenshot({
+    path: path.join(output, "overview-extra-done-first.png"),
+  });
   note(
-    "the overview's route is today's plan (0/1 for five minutes), the extras follow under Practise more, and speaking is ticked only by a call finished today",
+    "the overview's route is today's plan (0/1 for five minutes), the open extras follow under Practise more, speaking is ticked only by a call finished today, and an extra done today comes before the open route",
   );
 
-  // Steps done out of order: a speaking call before the written step ticks the speaking stop, and the written step stays next.
+  // Steps done out of order: the route is drawn as walked, the steps done first and then the open ones in the plan's order, so
+  // the trail never jumps over an open stop. A speaking call before the written step moves the speaking stop to the front, and
+  // the written step stays next.
   planGoal = 15;
   practicedToday = ["Speaking"];
   planDoneSteps = [1];
   await openOverview();
-  assert.deepEqual(await route(), ["self-study", "speaking", "listening"]);
+  assert.deepEqual(await route(), ["speaking", "self-study", "listening"]);
   assert.deepEqual(await extras(), ["vocab", "games", "pond"]);
   await progress(1, 3);
   assert.equal(await stopState("speaking"), "done");
   assert.equal(await stopState("self-study"), "current");
   assert.equal(await stopState("listening"), "open");
+  // The listening stop names the video it opens (the library's first one at the student's level, none watched yet) and opens it.
+  const listeningStop = questMap.locator('[data-quest-stop="listening"]');
+  await listeningStop
+    .getByText("My Morning Routine at School", { exact: true })
+    .waitFor();
+  await listeningStop.locator("button").first().click();
+  await atAddress("/student/learning?category=listening&video=abc12345678");
   planDoneSteps = [1, 2];
   await openOverview();
+  assert.deepEqual(await route(), ["speaking", "listening", "self-study"]);
   await progress(2, 3);
   assert.equal(await stopState("self-study"), "current");
   note(
-    "steps done out of order are ticked where they are, and the first step left open stays the next one",
+    "steps done out of order move to the front of the route, the first step left open stays the next one, and the listening stop opens a named video",
   );
 
   // Every step done: the route says so, no stop is "do now", and the extras stay open to tap.

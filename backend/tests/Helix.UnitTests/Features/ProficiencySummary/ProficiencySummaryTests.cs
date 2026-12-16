@@ -19,8 +19,8 @@ public class ProficiencySummaryTests
     {
         var ledger = new[]
         {
-            new LearningEvidence(EvidenceSources.Placement, "1", "Grammar", null, 0.5m, EvidenceFinality.Final, 1m, "A1", Now.AddDays(-1)),
-            new LearningEvidence(EvidenceSources.Placement, "1", "Vocabulary", null, 0.8m, EvidenceFinality.Final, 1m, "A2", Now.AddDays(-1))
+            new LearningEvidence(EvidenceSources.Placement, "1", "Grammar", null, 0.5m, EvidenceFinality.Final, 1m, "A2", Now.AddDays(-1)),
+            new LearningEvidence(EvidenceSources.Placement, "1", "Vocabulary", null, 0.8m, EvidenceFinality.Final, 1m, "B1", Now.AddDays(-1))
         };
         return ProficiencyEvidenceRules.Build(new ProficiencyEvidenceInput(
             SkillMasteryProjector.Project(ledger, Now), enough ? [Now.AddDays(-1)] : [],
@@ -30,7 +30,8 @@ public class ProficiencySummaryTests
                 new("Grammar", "B1", "Past perfect and past simple", false, 11, "12. When we arrived, the film ___.", "already started", "had already started"),
                 new("Grammar", "A1", "Present simple", true, 12, "She ___ to school every day.", "goes", "goes")
             ],
-            ["articles"], null, null, new ActivityEvidence(2, 0, 0), ["Pass the exam"], [], Now));
+            [new SpokenMistake("grammar.nouns-articles", "I have a homework.", "I have homework.")], null, null, new ActivityEvidence(2, 0, 0),
+            ["Pass the exam"], [], Now));
     }
 
     private static ProficiencySkillAssessment Skill(string skill, string canDo = "You use the present simple for habits.",
@@ -38,11 +39,10 @@ public class ProficiencySummaryTests
         new(skill, canDo, workOn, "Use the past perfect for the earlier of two past actions.", ids.Length > 0 ? ids : [$"skill:{skill}"]);
 
     private static ProficiencySummaryContent Content(ProficiencySkillAssessment[]? skills = null, ProficiencyNextStep[]? next = null,
-        string headline = "You are at A2 overall; grammar is the skill to focus on.",
         string overview = "Your vocabulary is solid. Grammar needs more practice.") =>
-        new(headline, overview,
+        new(overview,
             skills ?? [Skill("Grammar", ids: ["item:11", "skill:Grammar"]), Skill("Vocabulary", "You know everyday words.", "Phrasal verbs are still hard.")],
-            next ?? [new("Each day, write three sentences with 'had' + past participle.", "Grammar")], "You are building a strong base.");
+            next ?? [new("Each day, write three sentences with 'had' + past participle.", "Grammar")]);
 
     // ---- the evidence pack: verdicts and examples
 
@@ -98,10 +98,40 @@ public class ProficiencySummaryTests
         Assert.Null(ProficiencySummaryPrompt.Accept(Content(overview: overview), Evidence()));
     }
 
-    [Fact]
-    public void Accept_RefusesAnAnswerWithoutHeadlineSkillsOrNextStep_AndDropsAnUnknownNextStepSkill()
+    [Theory]
+    [InlineData("Bạn hay nhầm khi chia động từ (“present-simple-third-person”).")]
+    [InlineData("You still mix up \"verb-to-infinitive\" patterns.")]
+    [InlineData("Ôn lại grammar.past nhé.")]
+    [InlineData("Practise sound./θ/ every day.")]
+    public void Accept_RefusesInternalCodes(string overview)
     {
-        Assert.Null(ProficiencySummaryPrompt.Accept(Content(headline: " "), Evidence()));
+        Assert.Null(ProficiencySummaryPrompt.Accept(Content(overview: overview), Evidence()));
+    }
+
+    [Fact]
+    public void Accept_KeepsAFourSentenceOverviewWithExamples()
+    {
+        var overview = "Bạn đang ở mức A2: bạn đọc hiểu được đoạn văn ngắn về chuyện hằng ngày và dùng khá chắc thì hiện tại đơn. " +
+                       "Ngữ pháp, Từ vựng và Đọc hiểu của bạn đều ở A2, riêng Nói mới ở A1 nên đang kéo bạn lại. " +
+                       "Khi nói, bạn hay quên thêm \"s\" sau he/she: \"he go\" → \"he goes\", và đặt câu hỏi sai thứ tự: " +
+                       "\"How much it is?\" → \"How much is it?\". Ở Ngữ pháp, bạn còn nhầm \"to V\" với \"V-ing\": " +
+                       "\"enjoy to swim\" → \"enjoy swimming\".";
+
+        var accepted = ProficiencySummaryPrompt.Accept(Content(overview: overview), Evidence());
+
+        Assert.Equal(overview, accepted!.Overview);
+    }
+
+    [Fact]
+    public void Accept_KeepsOrdinaryHyphenatedWords()
+    {
+        Assert.NotNull(ProficiencySummaryPrompt.Accept(Content(overview: "You know well-known words. Next, practise face-to-face chats."), Evidence()));
+    }
+
+    [Fact]
+    public void Accept_RefusesAnAnswerWithoutOverviewSkillsOrNextStep_AndDropsAnUnknownNextStepSkill()
+    {
+        Assert.Null(ProficiencySummaryPrompt.Accept(Content(overview: " "), Evidence()));
         Assert.Null(ProficiencySummaryPrompt.Accept(Content(skills: []), Evidence()));
         Assert.Null(ProficiencySummaryPrompt.Accept(Content(next: []), Evidence()));
         Assert.Null(ProficiencySummaryPrompt.Accept(null, Evidence()));
@@ -120,23 +150,49 @@ public class ProficiencySummaryTests
         Assert.Contains("the student's weakest skill", prompt);
         Assert.Contains("Pass the exam", prompt);
         Assert.DoesNotContain("studentId", prompt, StringComparison.OrdinalIgnoreCase);
+        // Topics by the Learning Hub's names, in the student's language; no headline or closing line is asked for.
+        Assert.Contains($"\"topic\":\"{LearningTopics.Find("grammar.past")!.NameVi}\"", prompt);
+        Assert.Contains("never add the English name of a skill after it", prompt);
+        Assert.DoesNotContain("headline", prompt);
+        Assert.DoesNotContain("encouragement", prompt);
+        // The overview answers where the student is, what holds them back and what exactly they still get wrong, with examples.
+        Assert.Contains("What exactly do I still get wrong?", prompt);
+        Assert.Contains("\"cố gắng hơn\"", prompt);
+        Assert.Contains("its facts are invented", prompt);
+        // A real strength, examples with the words around the gap, and the link to the next level.
+        Assert.Contains("\"các điểm cơ bản\"", prompt);
+        Assert.Contains("never the bare answers", prompt);
+        Assert.Contains("what to fix to reach nextLevel", prompt);
     }
 
     [Fact]
     public void Sources_NameWhereTheEvidenceComesFrom()
     {
         Assert.Equal(["Placement", "Speaking", "Mentor"], ProficiencySummaryPrompt.Sources(["mentor", "speaking:1", "item:3", "topic:x"]));
+        Assert.Equal(["Practice", "Speaking"], ProficiencySummaryPrompt.Sources(["skill:Speaking", "practice:Grammar:grammar.past"]));
         Assert.Empty(ProficiencySummaryPrompt.Sources(["other"]));
     }
 
     [Fact]
-    public void Fallback_PicksStrongAndWeakTopics_ThenSpeakingPatterns()
+    public void Fallback_PicksStrongAndWeakTopics_ThenSpeakingMistakes_NamedInThePagesLanguage()
     {
-        var fallback = ProficiencySummaryFallbackRules.Build(Evidence());
+        var en = ProficiencySummaryFallbackRules.Build(Evidence(), "en");
+        var vi = ProficiencySummaryFallbackRules.Build(Evidence(), "vi");
 
-        Assert.Equal(("Topic", "Grammar", "Inversion", 4, 5), Tuple(fallback.Strengths[0]));
-        Assert.Equal(("Topic", "Vocabulary", "Phrasal verbs", 1, 4), Tuple(fallback.Improvements[0]));
-        Assert.Contains(fallback.Improvements, i => i.Kind == "Speaking" && i.Label == "articles");
+        Assert.Equal(("Topic", "Grammar", LearningTopics.Find("grammar.inversion-emphasis")!.NameEn, 4, 5), Tuple(en.Strengths[0]));
+        Assert.Equal(("Topic", "Vocabulary", LearningTopics.Find("vocab.phrasal-verbs")!.NameEn, 1, 4), Tuple(en.Improvements[0]));
+        Assert.Contains(en.Improvements, i => i.Kind == "Speaking" && i.Label == LearningTopics.Find("grammar.nouns-articles")!.NameEn);
+        Assert.Equal(LearningTopics.Find("vocab.phrasal-verbs")!.NameVi, vi.Improvements[0].Label);
+    }
+
+    [Fact]
+    public void Basis_CountsTheTestsTheSummaryReads_AndTheSelfStudySets()
+    {
+        var evidence = Evidence() with { Tests = 20, Activity = new ActivityEvidence(2, 1, 0, 5) };
+
+        var basis = ProficiencySummaryFallbackRules.Basis(evidence);
+
+        Assert.Equal((20, ProficiencyEvidenceRules.TestWindow, 5), (basis.Tests, basis.TestsRead, basis.SelfStudySets));
     }
 
     private static (string, string?, string, int?, int?) Tuple(ProficiencyFallbackItem i) => (i.Kind, i.Skill, i.Label, i.Correct, i.Total);
@@ -212,9 +268,9 @@ public class ProficiencySummaryTests
         }
     }
 
-    private static readonly ProficiencySummaryContent Valid = new("You are at A2 in grammar.", "Grammar is going well.",
+    private static readonly ProficiencySummaryContent Valid = new("Grammar is going well.",
         [new("Grammar", "You use the present simple for habits.", "Stretch towards the past simple.", "Tell short stories in the past.", ["skill:Grammar"])],
-        [new("Try a short past-simple drill.", "Grammar")], "Keep going.");
+        [new("Try a short past-simple drill.", "Grammar")]);
 
     [Fact]
     public async Task Get_WithoutTheTable_IsUnavailable_AndNeverAsks()
@@ -310,7 +366,7 @@ public class ProficiencySummaryTests
         var view = await f.Get();
 
         Assert.Equal(ProficiencySummaryStatus.Stale, view.Status);
-        Assert.Equal(Valid.Headline, view.Content!.Headline);
+        Assert.Equal(Valid.Overview, view.Content!.Overview);
         Assert.Equal(Now.AddDays(-3), view.GeneratedAt);
         row.PromptVersion = "proficiency-summary-v1";
         var older = await f.Get();

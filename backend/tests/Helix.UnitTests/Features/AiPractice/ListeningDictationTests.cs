@@ -8,7 +8,9 @@ using Helix.Application.Features.AiPractice.Queries.GetListeningDictation;
 using Helix.Application.Features.AiPractice.Queries.GetListeningQuizResults;
 using Helix.Application.Features.AiPractice.Queries.GetStudentAiContext;
 using Helix.Application.Features.AiPractice.Queries.GetVideoTranscript;
+using Helix.Application.Features.LearningCompanion;
 using Helix.Domain.Entities;
+using Helix.UnitTests.TestSupport;
 using MediatR;
 using MockQueryable.Moq;
 using Moq;
@@ -221,6 +223,8 @@ public class ListeningDictationTests
     {
         public List<ListeningDictationAttempt> Dictations { get; } = [];
         public List<ListeningQuizAttempt> Quizzes { get; } = [];
+        public List<StudentLearningEvidence> Ledger { get; } = [];
+        public List<StudentAiMemory> Memories { get; } = [];
         public Mock<IApplicationDbContext> Context { get; } = new();
 
         public Db()
@@ -235,6 +239,10 @@ public class ListeningDictationTests
             Context.Setup(c => c.HasListeningDictationSchemaAsync(It.IsAny<CancellationToken>())).ReturnsAsync(true);
             Context.Setup(c => c.ListeningQuizAttempts).Returns(Quizzes.BuildMockDbSet().Object);
             Context.Setup(c => c.StudentListeningVideos).Returns(new List<StudentListeningVideo>().BuildMockDbSet().Object);
+            Context.Setup(c => c.LearningEvidenceLedger).Returns(MockDbSetFactory.Create(Ledger).Object);
+            Context.Setup(c => c.StudentAiMemories).Returns(MockDbSetFactory.Create(Memories).Object);
+            Context.Setup(c => c.SkillAreas).Returns(MockDbSetFactory.Create(new List<SkillArea>()).Object);
+            Context.Setup(c => c.HasLearningLedgerSchemaAsync(It.IsAny<CancellationToken>())).ReturnsAsync(true);
             Context.Setup(c => c.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
         }
     }
@@ -302,6 +310,75 @@ public class ListeningDictationTests
         Assert.Equal(first.CorrectWords, again.CorrectWords);
         Assert.Equal(first.Sentences.Select(s => s.Typed), again.Sentences.Select(s => s.Typed));
         Assert.Equal(2, again.Attempts);
+    }
+
+    // The ledger hears the share of sentences right under the dictation rule, and the skill state is rebuilt from it.
+    [Fact]
+    public async Task Submit_WritesTheSentenceScoreToTheLedgerAsListening()
+    {
+        var db = new Db();
+
+        await Submitter(db, "Dolphins sleep.", "The ocean is very deep.", "Fish swim fast.", "Whales sing songs.")
+            .Handle(new SubmitListeningDictationCommand(VideoId, "first",
+            [
+                new("s1", "dolphins sleep"),
+                new("s2", "the ocean is very deep"),
+                new("s3", "fish swim fast"),
+            ]), CancellationToken.None);
+
+        var row = Assert.Single(db.Ledger);
+        Assert.Equal((EvidenceSources.ListeningDictation, CompanionSkills.Listening, StudentId), (row.Source, row.Skill, row.StudentId));
+        Assert.Equal(("Provisional", 0.75m, 0.4m), (row.Finality, row.ScoreRatio!.Value, row.Weight));
+        Assert.Equal(row.SourceRef, row.IdempotencyKey);
+        Assert.StartsWith("listening-dictation:", row.SourceRef);
+        Assert.Contains(VideoId, row.DetailJson);
+        Assert.Equal(Assert.Single(db.Dictations).CreatedAt, row.OccurredAt);
+        Assert.Contains("\"ledgerRows\":1", Assert.Single(db.Memories).SkillMasteryJson);
+    }
+
+    [Fact]
+    public async Task Submit_TheSameDictationSentTwice_HasOneLedgerRow_AndANewDictationIsNewEvidence()
+    {
+        var db = new Db();
+        var first = new SubmitListeningDictationCommand(VideoId, "first", [new("s1", "the ocean is very deep")]);
+
+        await Submitter(db, "The ocean is very deep.").Handle(first, CancellationToken.None);
+        await Submitter(db, "The ocean is very deep.").Handle(first, CancellationToken.None);
+        var afterRetry = db.Ledger.Count;
+        await Submitter(db, "The ocean is very deep.")
+            .Handle(new SubmitListeningDictationCommand(VideoId, "second", [new("s1", "the ocean")]), CancellationToken.None);
+
+        Assert.Equal(1, afterRetry);
+        Assert.Equal(2, db.Ledger.Select(row => row.IdempotencyKey).Distinct().Count());
+    }
+
+    [Fact]
+    public async Task Submit_ADictationTooShortToScore_OnlyShowsTheStudentPractised()
+    {
+        var db = new Db();
+
+        await Submitter(db, "The ocean is very deep.", "Fish swim fast.")
+            .Handle(new SubmitListeningDictationCommand(VideoId, "short", [new("s1", "the ocean is very deep")]), CancellationToken.None);
+
+        var row = Assert.Single(db.Ledger);
+        Assert.Equal(("Engagement", (decimal?)null, 0m), (row.Finality, row.ScoreRatio, row.Weight));
+    }
+
+    // A dictation id is chosen by the browser, so the student is part of the ledger key: two students never share a row.
+    [Fact]
+    public void Evidence_TheSameDictationIdOfTwoStudents_IsTwoRows()
+    {
+        ListeningDictationAttempt Attempt(long student) => new()
+        {
+            StudentId = student, VideoId = VideoId, DictationId = "same", CefrLevel = "A2", TotalSentences = 4, CorrectSentences = 2,
+            TotalWords = 20, CorrectWords = 12, CreatedAt = DateTimeOffset.Parse("2026-12-11T09:00:00Z"),
+        };
+
+        var mine = Assert.Single(SubmitListeningDictationCommandHandler.Evidence(Attempt(StudentId)));
+        var theirs = Assert.Single(SubmitListeningDictationCommandHandler.Evidence(Attempt(99)));
+
+        Assert.NotEqual(mine.IdempotencyKey, theirs.IdempotencyKey);
+        Assert.Empty(SubmitListeningDictationCommandHandler.Evidence(new ListeningDictationAttempt { StudentId = StudentId, DictationId = "none" }));
     }
 
     [Fact]

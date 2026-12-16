@@ -1,35 +1,54 @@
-import { useState } from "react";
-
 /** The session sizes the server accepts for Grammar and Vocabulary. */
 export const SESSION_SIZES = [5, 10, 15, 20] as const;
 export type SessionSize = (typeof SESSION_SIZES)[number];
-export const DEFAULT_SESSION_SIZE: SessionSize = 5;
+/** Default pace is 15 min/day, which maps to 10-question Grammar/Vocabulary drills. */
+export const DEFAULT_SESSION_SIZE: SessionSize = 10;
 
 const STORAGE_KEY = "helix.selfStudy.sessionSize";
 
-const isSize = (value: number): value is SessionSize =>
-  (SESSION_SIZES as readonly number[]).includes(value);
+/**
+ * Derives the Grammar/Vocabulary drill length from the student's daily study pace (`5 / 10 / 15 min/day`).
+ * - 5 min/day (busy day): 5 questions (~3–5 min).
+ * - 10 or 15 min/day (balanced / full 3-step plan): 10 questions (leaves room for Speaking & Listening,
+ *   and reaches the 20-question promotion bar in two sets).
+ */
+export function sessionSizeForGoal(
+  goalMinutes: number | null | undefined,
+): SessionSize {
+  if (
+    typeof goalMinutes === "number" &&
+    Number.isFinite(goalMinutes) &&
+    goalMinutes <= 5
+  ) {
+    return 5;
+  }
+  return 10;
+}
 
-/** The size this student chose last on this device; the default when nothing (or nothing readable) is stored. */
-export function readSessionSize(): SessionSize {
+/** Remembers the pace-derived size on this device as a fallback when a practice screen reloads directly. */
+export function rememberSessionSize(size: SessionSize): void {
   try {
-    const stored = Number(window.localStorage.getItem(STORAGE_KEY));
-    return isSize(stored) ? stored : DEFAULT_SESSION_SIZE;
+    window.localStorage.setItem(STORAGE_KEY, String(size));
   } catch {
-    return DEFAULT_SESSION_SIZE;
+    // Private window or blocked storage: the server's daily pace still drives the current visit.
   }
 }
 
-/** The chosen size, remembered on this device only. A failed write just means it is not remembered. */
-export function useSessionSize(): [SessionSize, (size: SessionSize) => void] {
-  const [size, setSize] = useState<SessionSize>(readSessionSize);
-  const choose = (next: SessionSize) => {
-    setSize(next);
-    try {
-      window.localStorage.setItem(STORAGE_KEY, String(next));
-    } catch {
-      // Private window or blocked storage: the choice still applies to this visit.
-    }
-  };
-  return [size, choose];
+/**
+ * Resolves the drill size: always follows `goalMinutes` when known from the daily plan, and falls back to the
+ * last pace-derived size stored on this device (normalized to 5 or 10).
+ */
+export function readSessionSize(
+  goalMinutes?: number | null,
+): SessionSize {
+  if (typeof goalMinutes === "number" && Number.isFinite(goalMinutes)) {
+    return sessionSizeForGoal(goalMinutes);
+  }
+  try {
+    const stored = Number(window.localStorage.getItem(STORAGE_KEY));
+    if (stored === 5 || stored === 10) return stored;
+    return DEFAULT_SESSION_SIZE;
+  } catch {
+    return DEFAULT_SESSION_SIZE;
+  }
 }

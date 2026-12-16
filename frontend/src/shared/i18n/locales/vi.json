@@ -5036,8 +5036,8 @@
           "C1": "Nâng cao",
           "C2": "Thành thạo"
         },
-        "matrixTitle": "Ma trận 7 kỹ năng tiếng Anh",
-        "matrixHelp": "Bức tranh toàn diện về năng lực ngôn ngữ của bạn trên tất cả các khía cạnh.",
+        "matrixTitle": "Kỹ năng của bạn",
+        "matrixHelp": "Chọn một kỹ năng để xem điểm mạnh và cách tiến bộ.",
         "actionPlanTitle": "Kế hoạch hành động đề xuất từ AI",
         "practiceAction": "Luyện tập ngay",
         "unmeasuredPrompt": "Luyện tập cùng trợ lý AI để đánh giá và mở khóa kỹ năng này.",
@@ -5075,9 +5075,9 @@
         "unmeasuredNote": "Chưa có gì đo kỹ năng này.",
         "heldNote": "Kết quả mới nhất của kỹ năng này là {{level}}. Thêm một kết quả nữa sẽ xác nhận.",
         "evidence": {
-          "low": "Ít bằng chứng",
-          "medium": "Có một số bằng chứng",
-          "high": "Bằng chứng vững"
+          "low": "Mới ước lượng",
+          "medium": "Tương đối ổn định",
+          "high": "Đáng tin cậy"
         },
         "sources": {
           "Placement": "Bài kiểm tra đầu vào",
@@ -5099,10 +5099,10 @@
         "measuredSkillsCount": "Đã đo {{measured}}/{{total}} kỹ năng",
         "measuredGroup": "Đã đánh giá",
         "unmeasuredGroup": "Chưa đo",
-        "matrixCoverageTitle": "Độ phủ hồ sơ kỹ năng",
+        "matrixCoverageTitle": "Tiến độ đo kỹ năng",
         "matrixCoverageHint_one": "Còn {{count}} kỹ năng chưa đo để hoàn thiện hồ sơ.",
         "matrixCoverageHint_other": "Còn {{count}} kỹ năng chưa đo để hoàn thiện hồ sơ.",
-        "matrixCoverageComplete": "Đã đánh giá đầy đủ cả 7 kỹ năng.",
+        "matrixCoverageComplete": "Đã đo đủ tất cả kỹ năng.",
         "unlockSkillHint": "Luyện tập hoặc hoàn thành bài đánh giá có kỹ năng này để mở khóa mức CEFR và nhận xét chi tiết.",
         "unlockBenefits": {
           "cefr": "Xác định mức CEFR",
@@ -5168,8 +5168,8 @@
           "picksNote": "Trong lúc chờ AI, đây là phần hệ thống tự tổng hợp từ kết quả của bạn.",
           "failed": "AI chưa viết được nhận xét. Đây là phần hệ thống tự tổng hợp từ kết quả của bạn.",
           "retry": "Thử viết lại nhận xét",
-          "basis_one": "Dựa trên {{tests}} bài kiểm tra và {{practice}} lượt luyện tập trong 30 ngày qua; nhận xét được viết lại khi có kết quả mới.",
-          "basis_other": "Dựa trên {{tests}} bài kiểm tra và {{practice}} lượt luyện tập trong 30 ngày qua; nhận xét được viết lại khi có kết quả mới.",
+          "basis_one": "Dựa trên {{tests}} bài kiểm tra gần nhất và {{practice}} lượt luyện tập trong 30 ngày qua; nhận xét được viết lại khi có kết quả mới.",
+          "basis_other": "Dựa trên {{tests}} bài kiểm tra gần nhất và {{practice}} lượt luyện tập trong 30 ngày qua; nhận xét được viết lại khi có kết quả mới.",
           "writtenOn": "AI viết ngày {{date}}.",
           "source": {
             "Placement": "Bài kiểm tra",
@@ -5183,7 +5183,10 @@
           },
           "picksIdle": "Đây là phần hệ thống tự tổng hợp từ kết quả của bạn; nhận xét của AI sẽ hiện ở đây khi sẵn sàng.",
           "expand": "Xem nhận xét đầy đủ",
-          "collapse": "Thu gọn"
+          "collapse": "Thu gọn",
+          "statsTests": "Bài kiểm tra gần nhất",
+          "statsPractice": "Lượt luyện · 30 ngày",
+          "autoRefreshHint": "Tự cập nhật khi có kết quả mới."
         },
         "review": {
           "verdict": {
@@ -5211,8 +5214,8 @@
           "readLess": "Thu gọn"
         },
         "radar": {
-          "title": "Bản đồ 7 kỹ năng",
-          "ariaLabel": "Biểu đồ radar năng lực 7 kỹ năng theo khung CEFR",
+          "title": "Bản đồ kỹ năng",
+          "ariaLabel": "Biểu đồ radar năng lực các kỹ năng theo khung CEFR",
           "measured": "Đã đo",
           "practising": "Đang tự luyện",
           "unmeasured": "Chưa đo",
@@ -9851,26 +9854,28 @@
       "weeklyShort": "{{active}}/{{target}} ngày",
       "streakPopoverHint": "Hoàn thành 1 chặng bất kỳ mỗi ngày để giữ ngọn lửa cháy sáng.",
       "profileLinkShort": "Hồ sơ năng lực",
+      "retakeAvailableShort": "Đánh giá lại",
       "quickStudyHeading": "Luyện nhanh {{count}} câu (mở ngay câu 1)",
-      "skillProgressHeading": "Tiến độ nâng bậc theo kỹ năng",
+      "skillProgressHeading": "Luyện bài tập theo kỹ năng",
       "deepFocusLabel": "Trọng tâm hôm nay",
-      "comboShort": "Ngữ pháp + Từ vựng",
-      "measuredToPractice": "Đầu vào {{measured}} → {{practice}}",
+      "comboShort": "Luyện nối tiếp: Ngữ pháp + Từ vựng",
+      "measuredToPractice": "Luyện {{practice}} · Mức {{measured}}",
       "startSkillCount": "Làm {{count}} câu",
+      "startReadingPassage": "Làm 1 bài đọc",
       "continueSkill": "Làm tiếp",
       "coachFixNow": "Luyện ngay",
       "coachFixSpeaking": "Luyện nói ngay",
       "priorityBadge": "Ưu tiên",
       "notesSectionLabel": "Ghi chú từ trợ lý AI và giáo viên",
       "voyage": {
-        "settingsButton": "Cài đặt nhịp học và độ dài bài",
+        "settingsButton": "Cài đặt nhịp học mỗi ngày",
         "settingsTitle": "Tùy chỉnh nhịp học",
         "pacePill": "~{{minutes}} phút/ngày",
         "paceHeading": "Nhịp học mỗi ngày",
         "paceDesc": {
-          "5": "Ngày bận · 1 chặng Tự học ngắn",
-          "10": "Gọn nhẹ · Tự học + Luyện nói AI",
-          "15": "Cơ bản · Đủ 3 chặng Tự học, Nói & Nghe"
+          "5": "Ngày bận · 1 chặng Tự học (5 câu)",
+          "10": "Gọn nhẹ · Tự học (10 câu) + Luyện nói AI",
+          "15": "Đầy đủ · Tự học (10 câu), Luyện nói & Nghe"
         },
         "sizeHeading": "Độ dài mỗi bài Tự học",
         "sizeDefaultHint": "Mặc định 5 câu",
@@ -9886,12 +9891,14 @@
         "kindListening": "Luyện nghe Video",
         "swappedSelfStudyReason": "Bài thay thế để đổi nhịp — một bài {{skill}} ngắn đúng mức của bạn.",
         "ctaSelfStudy": "Làm {{count}} câu ngay",
+        "ctaReadingPassage": "Làm 1 bài đọc ngay",
         "speakingStepTitle": "Trò chuyện với {{character}} · {{topic}}",
-        "speakingStepReason": "Đổi nhịp sau bài trắc nghiệm, luyện phản xạ nói tự nhiên cùng AI.",
+        "speakingStepReason": "Một cuộc gọi ngắn, có nhận xét ngay.",
+        "speakingStepReasonTopic": "Chủ điểm hôm nay: {{topic}}. Thử dùng nó khi nói nhé.",
         "ctaSpeaking": "Gọi với {{character}} ngay",
         "listeningStepTitle": "Video: {{title}}",
         "listeningStepReason": "Xem clip ngắn và trả lời nhanh các câu hỏi nghe hiểu kèm phụ đề.",
-        "listeningStepReasonWithLevel": "Clip ngắn mức {{level}} kèm câu hỏi nghe hiểu tương tác.",
+        "listeningStepReasonWithLevel": "Video ngắn mức {{level}}: làm quiz hoặc chép chính tả.",
         "ctaListening": "Xem & nghe ngay",
         "swapLesson": "Đổi bài",
         "practiceAgain": "Luyện lại"
@@ -9930,11 +9937,17 @@
           "life": "Cuộc sống",
           "philosophy": "Triết học",
           "history": "Lịch sử",
-          "friends": "Bạn bè"
+          "friends": "Bạn bè",
+          "workplace": "Công việc",
+          "academic": "Học thuật",
+          "social": "Xã hội"
         }
       },
       "fixMistakesTitle": "Sửa lỗi của bạn",
-      "fixMistakesSubtitle": "Những chủ điểm bạn hay sai, quan trọng nhất ở trên cùng."
+      "fixMistakesSubtitle": "Ưu tiên ôn các chủ điểm hay vấp",
+      "fixMistakesMore": "Xem thêm {{count}} chủ điểm",
+      "fixMistakesLess": "Thu gọn",
+      "sessionSizeUnit": "câu"
     },
     "aiContext": {
       "regionLabel": "Ngữ cảnh AI cá nhân hoá",
@@ -11484,7 +11497,6 @@
     },
     "hub": {
       "more": "Lịch sử",
-      "mistakes": "Ôn {{count}} lỗi sai",
       "minutesShort": "~{{count}} phút",
       "progressCollecting": "{{answered}}/{{window}} câu · mức {{level}}",
       "progressNeedCorrect": "Đúng {{correct}}/{{needed}} · lên {{next}}",
@@ -11552,9 +11564,9 @@
       "RecurringMistake": "Bạn hay vấp ở {{topic}}, nên ôn lại một chút trước nhé."
     },
     "reviewCounts": {
-      "speaking_one": "Nói sai {{count}} lần trong các cuộc gọi tháng này",
-      "speaking_other": "Nói sai {{count}} lần trong các cuộc gọi tháng này",
-      "quiz": "Sai {{wrong}}/{{answered}} câu gần đây về chủ điểm này"
+      "speaking_one": "Nói sai {{count}} lần",
+      "speaking_other": "Nói sai {{count}} lần",
+      "quiz": "Sai {{wrong}}/{{answered}} câu"
     },
     "placement": {
       "title": "Làm bài kiểm tra xếp trình độ",

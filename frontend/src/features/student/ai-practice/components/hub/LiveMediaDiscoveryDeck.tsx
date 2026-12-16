@@ -1,11 +1,6 @@
 import { useState } from "react";
-import {
-  Headphones,
-  MessagesSquare,
-  Mic,
-  Play,
-  Shuffle,
-} from "lucide-react";
+import { MessagesSquare, Play, Shuffle } from "lucide-react";
+import { SKILL_VISUALS } from "@/features/student/proficiency/components/skillVisuals";
 import { useTranslation } from "@/shared/i18n";
 import { getScenarioPersona } from "../../data/scenarios";
 import type { AiScenarioPreset, ListeningVideo } from "../../types";
@@ -25,10 +20,9 @@ export interface LiveMediaDiscoveryDeckProps {
 }
 
 /**
- * Clean, high-contrast 50/50 Media studio (AI Speaking & Listening Video):
- * sharp side-by-side media frames (portrait avatar / full-color 16:9 video thumb)
- * paired with crisp typography on a clean surface so text never collides with
- * YouTube thumbnail graphics in any of the 4 themes.
+ * Full-width 50/50 Live Media Studio (AI Speaking & Listening Video):
+ * Gives real visual room to the caller portrait and 16:9 YouTube thumbnail,
+ * removes decorative pastel icon boxes, and anchors clean action bars along the bottom.
  */
 export function LiveMediaDiscoveryDeck({
   speakingLevel,
@@ -79,46 +73,56 @@ export function LiveMediaDiscoveryDeck({
     ? Math.max(1, Math.round(featuredVideo.durationSeconds / 60))
     : null;
 
+  const SpeakingIcon = SKILL_VISUALS.Speaking.icon;
+  const ListeningIcon = SKILL_VISUALS.Listening.icon;
+
   return (
-    <div className="overflow-hidden rounded-2xl border border-line bg-surface divide-y divide-line">
-      {/* ROW 1: AI SPEAKING */}
-      <article data-hub-speaking-card className="space-y-3 p-4">
-        <div className="flex items-center justify-between gap-2">
-          <p className="inline-flex items-center gap-1.5 text-xs font-medium text-ink-muted">
-            <span
-              className="size-1.5 rounded-full bg-emerald-500"
-              aria-hidden
-            />
-            <span className="font-semibold text-ink">
-              {speakingLevel
-                ? t("studentHome:hub.media.speakingBadgeLevel", {
-                    level: speakingLevel,
-                  })
-                : t("studentHome:hub.speakingTitle")}
-            </span>
-            <span aria-hidden>·</span>
-            <span className="tabular-nums">
-              {t("selfStudy:hub.minutesShort", {
-                count: featuredScenario.estimatedMinutes ?? 4,
-              })}
-            </span>
-          </p>
+    <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+      {/* CARD 1: AI SPEAKING */}
+      <article
+        data-hub-speaking-card
+        className="flex flex-col justify-between overflow-hidden rounded-2xl border border-line bg-surface transition-colors hover:border-brand-200/80"
+      >
+        <div className="flex-1 space-y-4 p-5">
+          <div className="flex items-center justify-between gap-2">
+            <p className="inline-flex min-w-0 items-center gap-1.5 truncate text-xs font-medium text-ink-muted">
+              <SpeakingIcon
+                size={14}
+                className="shrink-0 text-rose-600"
+                aria-hidden
+              />
+              <span className="font-bold text-ink">
+                {speakingLevel
+                  ? t("studentHome:hub.media.speakingBadgeLevel", {
+                      level: speakingLevel,
+                    })
+                  : t("studentHome:hub.speakingTitle")}
+              </span>
+              <span aria-hidden>·</span>
+              <span className="tabular-nums">
+                {t("selfStudy:hub.minutesShort", {
+                  count: featuredScenario.estimatedMinutes ?? 4,
+                })}
+              </span>
+            </p>
 
-          {speakingScenarios.length > 1 && (
-            <button
-              type="button"
-              data-hub-swap-speaking
-              title={t("studentHome:hub.media.swapScenario")}
-              aria-label={t("studentHome:hub.media.swapScenario")}
-              onClick={() => setScenarioIdx((n) => n + 1)}
-              className="grid size-7 cursor-pointer place-items-center rounded-lg text-ink-muted transition-colors hover:bg-surface-muted hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              <Shuffle size={13} aria-hidden />
-            </button>
-          )}
-        </div>
+            {speakingScenarios.length > 1 && (
+              <button
+                type="button"
+                data-hub-swap-speaking
+                title={t("studentHome:hub.media.swapScenario")}
+                aria-label={t("studentHome:hub.media.swapScenario")}
+                onClick={() => setScenarioIdx((n) => n + 1)}
+                className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-line bg-surface px-2 py-1 text-xs font-medium text-ink-muted transition-colors hover:bg-surface-muted hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:px-2.5"
+              >
+                <Shuffle size={12} aria-hidden />
+                <span className="hidden sm:inline">
+                  {t("studentHome:hub.media.swapScenario")}
+                </span>
+              </button>
+            )}
+          </div>
 
-        <div className="flex items-center gap-3.5">
           <div
             role="button"
             tabIndex={0}
@@ -129,10 +133,11 @@ export function LiveMediaDiscoveryDeck({
                 onQuickStartScenario(featuredScenario);
               }
             }}
-            className="group flex min-w-0 flex-1 cursor-pointer items-center gap-3.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="group flex cursor-pointer items-center gap-4 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
+            {/* Large natural caller portrait */}
             <div className="relative shrink-0">
-              <div className="grid size-14 place-items-center overflow-hidden rounded-xl border border-line bg-gradient-to-br from-sky-400 to-brand-700 text-base font-bold text-white">
+              <div className="grid size-[68px] place-items-center overflow-hidden rounded-full border-2 border-line bg-gradient-to-br from-sky-400 to-brand-700 text-lg font-bold text-white shadow-xs transition-transform duration-200 group-hover:scale-[1.03]">
                 {!avatarFailed && persona.avatarUrl ? (
                   <img
                     src={persona.avatarUrl}
@@ -141,7 +146,7 @@ export function LiveMediaDiscoveryDeck({
                     onError={() =>
                       setFailedAvatarUrl(persona.avatarUrl ?? null)
                     }
-                    className="size-full object-cover transition-transform duration-300 group-hover:scale-105"
+                    className="size-full object-cover"
                   />
                 ) : (
                   <span>{persona.name.slice(0, 1).toUpperCase()}</span>
@@ -149,111 +154,107 @@ export function LiveMediaDiscoveryDeck({
               </div>
               <span
                 aria-hidden
-                className="absolute -bottom-1 -right-1 flex h-5 items-end gap-0.5 rounded-full border-2 border-surface bg-slate-900 px-1 py-0.5"
-              >
-                <span className="hub-eq-bar h-1.5 w-0.5 rounded-full bg-emerald-400" />
-                <span
-                  className="hub-eq-bar h-2.5 w-0.5 rounded-full bg-emerald-400"
-                  style={{ animationDelay: "0.16s" }}
-                />
-                <span
-                  className="hub-eq-bar h-2 w-0.5 rounded-full bg-emerald-400"
-                  style={{ animationDelay: "0.3s" }}
-                />
-              </span>
+                className="absolute bottom-0.5 right-0.5 size-3.5 rounded-full border-2 border-surface bg-emerald-500"
+              />
             </div>
 
-            <div className="min-w-0 flex-1 space-y-0.5">
-              <h3 className="line-clamp-2 text-sm font-bold leading-snug text-ink transition-colors group-hover:text-[var(--hub-brand-ink)]">
+            <div className="min-w-0 flex-1 space-y-1">
+              <h3 className="line-clamp-2 text-base font-bold leading-snug text-ink transition-colors group-hover:text-[var(--hub-brand-ink)] sm:text-[17px]">
                 {scenarioTitle}
               </h3>
-              <p className="truncate text-xs text-ink-muted">
+              <p className="truncate text-xs font-medium text-ink-muted">
                 {scenarioCategory
                   ? `${persona.name} · ${scenarioCategory}`
                   : persona.name}
               </p>
             </div>
           </div>
-
-          <button
-            type="button"
-            onClick={() => onQuickStartScenario(featuredScenario)}
-            aria-label={`${t("studentHome:hub.speakingTitle")}: ${persona.name}`}
-            className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg border border-line bg-surface px-3 py-1.5 text-xs font-semibold text-ink transition-colors hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            <Mic size={13} className="text-[var(--hub-brand-ink)]" aria-hidden />
-            <span>
-              {t("studentHome:hub.media.callCharacter", {
-                character: persona.name,
-              })}
-            </span>
-          </button>
         </div>
 
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-0.5 text-xs font-medium text-ink-muted">
-          <button
-            type="button"
-            data-hub-free-chat
-            onClick={onOpenFreeChat}
-            className="inline-flex cursor-pointer items-center gap-1 transition-colors hover:text-[var(--hub-brand-ink)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            <MessagesSquare size={12} aria-hidden />
-            <span>{t("studentHome:hub.media.freeChat")}</span>
-          </button>
-          <span aria-hidden className="text-ink-subtle">
-            ·
-          </span>
+        <div className="flex flex-wrap items-center justify-between gap-2.5 border-t border-line bg-surface-muted/40 px-5 py-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => onQuickStartScenario(featuredScenario)}
+              aria-label={`${t("studentHome:hub.speakingTitle")}: ${persona.name}`}
+              className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-xl border border-brand-200/70 bg-surface px-3.5 py-1.5 text-xs font-bold text-brand-700 shadow-2xs transition-colors hover:bg-brand-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <SpeakingIcon size={13} aria-hidden />
+              <span>
+                {t("studentHome:hub.media.callCharacter", {
+                  character: persona.name,
+                })}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              data-hub-free-chat
+              onClick={onOpenFreeChat}
+              className="inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 py-1.5 text-xs font-medium text-ink-muted transition-colors hover:bg-surface hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <MessagesSquare size={12} aria-hidden />
+              <span>{t("studentHome:hub.media.freeChat")}</span>
+            </button>
+          </div>
+
           <button
             type="button"
             onClick={onOpenSpeakingLobby}
-            className="cursor-pointer transition-colors hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="cursor-pointer whitespace-nowrap text-xs font-medium text-ink-muted transition-colors hover:text-brand-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             {t("studentHome:hub.media.allScenarios")}
           </button>
         </div>
       </article>
 
-      {/* ROW 2: LISTENING VIDEO */}
-      <article data-hub-listening-card className="space-y-3 p-4">
-        <div className="flex items-center justify-between gap-2">
-          <p className="inline-flex items-center gap-1.5 text-xs font-medium text-ink-muted">
-            <Headphones
-              size={13}
-              className="text-[var(--hub-teal-ink)]"
-              aria-hidden
-            />
-            <span className="font-semibold text-ink">
-              {featuredVideo
-                ? t("studentHome:hub.media.listeningBadgeLevel", {
-                    level: featuredVideo.cefrLevel,
-                  })
-                : t("studentHome:hub.cardListeningTitle")}
-            </span>
-            {videoMinutes !== null && (
-              <>
-                <span aria-hidden>·</span>
-                <span className="tabular-nums">
-                  {t("selfStudy:hub.minutesShort", { count: videoMinutes })}
+      {/* CARD 2: LISTENING VIDEO */}
+      <article
+        data-hub-listening-card
+        className="flex flex-col justify-between overflow-hidden rounded-2xl border border-line bg-surface transition-colors hover:border-brand-200/80"
+      >
+        <div className="flex-1 space-y-4 p-5">
+          <div className="flex items-center justify-between gap-2">
+            <p className="inline-flex min-w-0 items-center gap-1.5 truncate text-xs font-medium text-ink-muted">
+              <ListeningIcon
+                size={14}
+                className="shrink-0 text-amber-600"
+                aria-hidden
+              />
+              <span className="font-bold text-ink">
+                {featuredVideo
+                  ? t("studentHome:hub.media.listeningBadgeLevel", {
+                      level: featuredVideo.cefrLevel,
+                    })
+                  : t("studentHome:hub.cardListeningTitle")}
+              </span>
+              {videoMinutes !== null && (
+                <>
+                  <span aria-hidden>·</span>
+                  <span className="tabular-nums">
+                    {t("selfStudy:hub.minutesShort", { count: videoMinutes })}
+                  </span>
+                </>
+              )}
+            </p>
+
+            {listeningVideos.length > 1 && (
+              <button
+                type="button"
+                data-hub-swap-listening
+                title={t("studentHome:hub.media.swapVideo")}
+                aria-label={t("studentHome:hub.media.swapVideo")}
+                onClick={() => setVideoIdx((n) => n + 1)}
+                className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-line bg-surface px-2 py-1 text-xs font-medium text-ink-muted transition-colors hover:bg-surface-muted hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:px-2.5"
+              >
+                <Shuffle size={12} aria-hidden />
+                <span className="hidden sm:inline">
+                  {t("studentHome:hub.media.swapVideo")}
                 </span>
-              </>
+              </button>
             )}
-          </p>
+          </div>
 
-          {listeningVideos.length > 1 && (
-            <button
-              type="button"
-              data-hub-swap-listening
-              title={t("studentHome:hub.media.swapVideo")}
-              aria-label={t("studentHome:hub.media.swapVideo")}
-              onClick={() => setVideoIdx((n) => n + 1)}
-              className="grid size-7 cursor-pointer place-items-center rounded-lg text-ink-muted transition-colors hover:bg-surface-muted hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              <Shuffle size={13} aria-hidden />
-            </button>
-          )}
-        </div>
-
-        <div className="flex items-center gap-3.5">
           <div
             role="button"
             tabIndex={0}
@@ -269,9 +270,10 @@ export function LiveMediaDiscoveryDeck({
                 else onOpenListeningLobby();
               }
             }}
-            className="group flex min-w-0 flex-1 cursor-pointer items-center gap-3.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="group flex cursor-pointer items-center gap-4 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
-            <div className="relative h-[60px] w-[106px] shrink-0 overflow-hidden rounded-xl border border-line bg-[var(--hub-teal-soft)]">
+            {/* Generous 16:9 YouTube preview frame */}
+            <div className="relative h-[68px] w-[120px] shrink-0 overflow-hidden rounded-xl border border-line bg-surface-muted sm:h-[84px] sm:w-[150px]">
               {featuredVideo && !thumbFailed ? (
                 <img
                   src={youtubeThumb(featuredVideo.videoId)}
@@ -287,26 +289,28 @@ export function LiveMediaDiscoveryDeck({
                 aria-hidden
                 className="absolute inset-0 grid place-items-center bg-slate-950/20 transition-colors group-hover:bg-slate-950/30"
               >
-                <span className="grid size-8 place-items-center rounded-full border border-[var(--hub-play-ring)] bg-slate-950/75 text-white shadow-sm transition-transform duration-200 group-hover:scale-110">
-                  <Play size={13} className="translate-x-0.5 fill-current" />
+                <span className="grid size-9 place-items-center rounded-full border border-[var(--hub-play-ring)] bg-slate-950/75 text-white shadow-sm transition-transform duration-200 group-hover:scale-110">
+                  <Play size={14} className="translate-x-0.5 fill-current" />
                 </span>
               </span>
             </div>
 
-            <div className="min-w-0 flex-1 space-y-0.5">
-              <h3 className="line-clamp-2 text-sm font-bold leading-snug text-ink transition-colors group-hover:text-[var(--hub-teal-ink)]">
+            <div className="min-w-0 flex-1 space-y-1">
+              <h3 className="line-clamp-2 text-base font-bold leading-snug text-ink transition-colors group-hover:text-[var(--hub-brand-ink)] sm:text-[17px]">
                 {featuredVideo
                   ? featuredVideo.title
                   : t("studentHome:hub.cardListeningTitle")}
               </h3>
-              <p className="truncate text-xs text-ink-muted">
+              <p className="truncate text-xs font-medium text-ink-muted">
                 {featuredVideo
                   ? `${featuredVideo.channelTitle} · ${videoTopic}`
                   : t("studentHome:hub.cardListeningDesc")}
               </p>
             </div>
           </div>
+        </div>
 
+        <div className="flex flex-wrap items-center justify-between gap-2.5 border-t border-line bg-surface-muted/40 px-5 py-3">
           <button
             type="button"
             onClick={() =>
@@ -314,17 +318,16 @@ export function LiveMediaDiscoveryDeck({
                 ? onQuickOpenVideo(featuredVideo)
                 : onOpenListeningLobby()
             }
-            className="inline-flex shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap rounded-lg border border-line bg-surface px-3 py-1.5 text-xs font-semibold text-ink transition-colors hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-xl border border-brand-200/70 bg-surface px-3.5 py-1.5 text-xs font-bold text-brand-700 shadow-2xs transition-colors hover:bg-brand-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
+            <Play size={12} className="fill-current" aria-hidden />
             <span>{t("studentHome:hub.media.watchAndAnswer")}</span>
           </button>
-        </div>
 
-        <div className="flex items-center pt-0.5 text-xs font-medium text-ink-muted">
           <button
             type="button"
             onClick={onOpenListeningLobby}
-            className="cursor-pointer transition-colors hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="cursor-pointer whitespace-nowrap text-xs font-medium text-ink-muted transition-colors hover:text-brand-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             {featuredVideo
               ? t("studentHome:hub.media.videoLibraryLevel", {

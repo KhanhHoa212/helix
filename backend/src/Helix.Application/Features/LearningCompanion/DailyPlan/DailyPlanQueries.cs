@@ -148,7 +148,7 @@ internal static class DailyPlanReader
             : selfStudySets;
 
         // Speaking and listening are read even when the goal leaves them out of the plan (same statement, no extra round trip): the
-        // overview still shows them, and "practised today" must mean a finished call or quiz, not any activity of the day.
+        // overview still shows them, and "practised today" must mean a finished call, quiz or dictation, not any activity of the day.
         if (db.AiPracticeSessions is not null)
         {
             finishedQuery = finishedQuery.Concat(
@@ -162,6 +162,16 @@ internal static class DailyPlanReader
             finishedQuery = finishedQuery.Concat(
                 db.ListeningQuizAttempts.AsNoTracking()
                     .Where(a => a.StudentId == studentId && a.CreatedAt >= dayStart && a.TotalQuestions > 0)
+                    .Select(_ => new { Skill = CompanionSkills.Listening, Topic = (string?)null, Answered = 1, QuestionCount = 1, IsReview = false }));
+        }
+
+        // The video screen a listening step opens offers the quiz or the dictation, so a finished dictation pays the step as well. The
+        // table probe is kept for the life of the process once the table is there, so it costs no round trip after the first read.
+        if (db.ListeningDictationAttempts is not null && await db.HasListeningDictationSchemaAsync(cancellationToken))
+        {
+            finishedQuery = finishedQuery.Concat(
+                db.ListeningDictationAttempts.AsNoTracking()
+                    .Where(a => a.StudentId == studentId && a.CreatedAt >= dayStart && a.TotalSentences > 0)
                     .Select(_ => new { Skill = CompanionSkills.Listening, Topic = (string?)null, Answered = 1, QuestionCount = 1, IsReview = false }));
         }
 

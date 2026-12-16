@@ -5,7 +5,7 @@ import { useTranslation } from "@/shared/i18n";
 import { getErrorMessage } from "@/shared/i18n/errorMessages";
 import { selfStudyApi } from "../api/selfStudyApi";
 import { sessionKey } from "../components/SelfStudyPlayer";
-import { readSessionSize } from "../sessionSize";
+import { nextSessionSize } from "./useDailyPlan";
 import type { SelfStudySkill, StartSelfStudyInput } from "../types";
 
 /** The key every start of a set from outside the self-study page runs under, so the screen waiting for it can follow it. */
@@ -21,7 +21,7 @@ export interface StartSelfStudyOptions {
  * question: one tap, no stop on the self-study home. The tap moves to the practice screen at once (`StartingSet`, which
  * waits for the session and then replaces itself with it), so the 1-2 seconds the server needs are spent on the screen
  * the student is going to. The server returns the skill's open session when there is one, so this also continues a set
- * that was left open. The size is the one the student chose last; the server ignores it for Reading.
+ * that was left open. The size follows today's goal (nextSessionSize); the server ignores it for Reading.
  */
 export function useStartSelfStudy() {
   const { t } = useTranslation();
@@ -32,7 +32,7 @@ export function useStartSelfStudy() {
     mutationFn: (input: StartSelfStudyInput) =>
       selfStudyApi.start({
         ...input,
-        questionCount: input.questionCount ?? readSessionSize(),
+        questionCount: input.questionCount ?? nextSessionSize(queryClient),
       }),
     onSuccess: (session) => {
       // Only a new session carries a notice (why it holds earlier or easier questions).

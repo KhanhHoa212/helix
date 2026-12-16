@@ -2,6 +2,7 @@ import { ArrowRight, Check, PartyPopper, XCircle } from "lucide-react";
 import { Button } from "@/components/ui";
 import { cn } from "@/shared/utils/cn";
 import { useTranslation } from "@/shared/i18n";
+import { routeOrder } from "../planRoute";
 import type { DailyPlan, DailyPlanStep } from "../types";
 
 /** The Vietnam calendar day (YYYY-MM-DD) an instant falls on: the day a plan is made for. */
@@ -33,6 +34,8 @@ export function PlanStation({
   const { t } = useTranslation();
   const next =
     plan.nextStepIndex === null ? null : plan.steps[plan.nextStepIndex];
+  // As walked today: the steps done first, then the open ones in the suggested order.
+  const route = routeOrder(plan.steps);
 
   return (
     <section
@@ -57,7 +60,7 @@ export function PlanStation({
           aria-label={t("selfStudy:plan.stepsLabel")}
           className="divide-y divide-line rounded-xl border border-line bg-surface-muted/40"
         >
-          {plan.steps.map((step, index) => {
+          {route.map(({ item: step, planIndex: index, position }) => {
             const isNext = index === plan.nextStepIndex;
             return (
               <li
@@ -77,7 +80,7 @@ export function PlanStation({
                           : "bg-surface text-ink-subtle",
                     )}
                   >
-                    {step.done ? <Check size={11} strokeWidth={3} /> : index + 1}
+                    {step.done ? <Check size={11} strokeWidth={3} /> : position}
                   </span>
                   <span
                     className={cn(

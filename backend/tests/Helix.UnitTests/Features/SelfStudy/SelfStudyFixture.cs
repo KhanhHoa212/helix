@@ -46,6 +46,10 @@ internal sealed class SelfStudyFixture
     public List<DailyStudyPlan> Plans { get; } = [];
     public List<AiPracticeSession> SpeakingSessions { get; } = [];
     public List<ListeningQuizAttempt> ListeningAttempts { get; } = [];
+    public List<ListeningDictationAttempt> Dictations { get; } = [];
+
+    /// <summary>Whether the listening dictation table exists (AddListeningDictationAttempts). Off by default, as before dictations.</summary>
+    public bool DictationSchema { get; set; }
     public Mock<IApplicationDbContext> Context { get; } = new();
     public int Saves { get; private set; }
 
@@ -88,6 +92,8 @@ internal sealed class SelfStudyFixture
         Context.Setup(c => c.DailyStudyPlans).Returns(plans.Object);
         Context.Setup(c => c.AiPracticeSessions).Returns(MockDbSetFactory.Create(SpeakingSessions).Object);
         Context.Setup(c => c.ListeningQuizAttempts).Returns(MockDbSetFactory.Create(ListeningAttempts).Object);
+        Context.Setup(c => c.ListeningDictationAttempts).Returns(MockDbSetFactory.Create(Dictations).Object);
+        Context.Setup(c => c.HasListeningDictationSchemaAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => DictationSchema);
         Context.Setup(c => c.HasDailyPlanSchemaAsync(It.IsAny<CancellationToken>())).ReturnsAsync(planSchema);
 
         Context.Setup(c => c.HasSelfStudySchemaAsync(It.IsAny<CancellationToken>())).ReturnsAsync(schema);
@@ -394,6 +400,26 @@ internal sealed class SelfStudyFixture
             CreatedAt = Now.AddDays(-daysAgo),
         };
         ListeningAttempts.Add(attempt);
+        return attempt;
+    }
+
+    /// <summary>A finished listening dictation of a library video in the database.</summary>
+    public ListeningDictationAttempt AddDictation(int totalSentences = 5, int daysAgo = 0, long student = StudentId)
+    {
+        var attempt = new ListeningDictationAttempt
+        {
+            Id = ++_nextId,
+            StudentId = student,
+            VideoId = "dQw4w9WgXcQ",
+            DictationId = $"dictation-{_nextId}",
+            CefrLevel = "A2",
+            TotalSentences = totalSentences,
+            CorrectSentences = totalSentences,
+            TotalWords = totalSentences * 6,
+            CorrectWords = totalSentences * 6,
+            CreatedAt = Now.AddDays(-daysAgo),
+        };
+        Dictations.Add(attempt);
         return attempt;
     }
 }

@@ -9,9 +9,11 @@ import type { ClassRecord } from "@/features/classes/types";
 import { sessionsApi } from "@/features/sessions/api/sessionsApi";
 import { assignmentsApi } from "@/features/assignments/api/assignmentsApi";
 import { aiPracticeApi } from "@/features/student/ai-practice/api/aiPracticeApi";
+import { usePlanStepContent } from "@/features/student/ai-practice/hooks/usePlanStepContent";
 import { dictationPracticeApi } from "@/features/student/dictation-practice/api/dictationPracticeApi";
 import { useMinutesLeft } from "@/features/student/placement/useMinutesLeft";
 import { useStartSelfStudy } from "@/features/student/self-study/hooks/useStartSelfStudy";
+import { routeOrder } from "@/features/student/self-study/planRoute";
 import { useLearningSnapshot } from "@/features/student/learning-snapshot/useLearningSnapshot";
 import {
   mistakeReviewPath,
@@ -226,6 +228,13 @@ export default function StudentDashboardPage() {
     snapshot?.placementEvidence?.estimatedCefr ??
     null;
   const speakingLevel = snapshot?.speakingLevel ?? currentLevel;
+  // The speaking topic and the video today's steps open, picked as on the Hub's plan card so both name the same ones.
+  const {
+    speakingScenarios: planScenarios,
+    listeningVideos: planVideos,
+    listeningLevel,
+    ready: planContentReady,
+  } = usePlanStepContent(snapshot, user?.role === "Student");
   const studyStreak = snapshot?.streakDays ?? 0;
 
   const assignments = loadedAssignments.map((a) =>
@@ -372,26 +381,45 @@ export default function StudentDashboardPage() {
         zone: "warmup",
       };
     };
-    const speakingStop = (done: boolean, bonus: boolean): DailyQuestStop => ({
-      id: "speaking",
-      icon: "speaking",
-      title: t("dailyQuest.speakingTitle"),
-      hint: speakingLevel
-        ? t("dailyQuest.speakingHint", { level: speakingLevel })
-        : t("dailyQuest.speakingDefaultHint"),
-      done,
-      bonus,
-      to: "/student/learning?category=roleplay",
-      zone: "practice",
-    });
+    // One tap opens the step's own topic or video. A speaking stop already done opens the topic list instead of starting a call.
+    const nextScenario = planContentReady ? (planScenarios[0] ?? null) : null;
+    const nextVideo = planContentReady ? (planVideos[0] ?? null) : null;
+    const speakingStop = (done: boolean, bonus: boolean): DailyQuestStop => {
+      const scenario = done ? null : nextScenario;
+      return {
+        id: "speaking",
+        icon: "speaking",
+        title: t("dailyQuest.speakingTitle"),
+        hint: scenario
+          ? scenario.title
+          : speakingLevel
+            ? t("dailyQuest.speakingHint", { level: speakingLevel })
+            : t("dailyQuest.speakingDefaultHint"),
+        done,
+        bonus,
+        to: "/student/learning?category=roleplay",
+        // The Learning Hub starts the call once and forgets the request, so Back or a reload never starts another.
+        onActivate: scenario
+          ? () =>
+              navigate("/student/learning?category=roleplay", {
+                state: { startScenarioId: scenario.id },
+              })
+          : undefined,
+        zone: "practice",
+      };
+    };
     const listeningStop = (done: boolean, bonus: boolean): DailyQuestStop => ({
       id: "listening",
       icon: "listening",
       title: t("dailyQuest.listeningTitle"),
-      hint: t("dailyQuest.listeningHint", { level: currentLevel ?? "A1" }),
+      hint: nextVideo
+        ? nextVideo.title
+        : t("dailyQuest.listeningHint", { level: listeningLevel }),
       done,
       bonus,
-      to: "/student/learning?category=listening",
+      to: nextVideo
+        ? `/student/learning?category=listening&video=${encodeURIComponent(nextVideo.videoId)}`
+        : "/student/learning?category=listening",
       zone: "practice",
     });
     const vocabStop = (bonus: boolean): DailyQuestStop => ({
@@ -430,9 +458,12 @@ export default function StudentDashboardPage() {
     });
 
     const steps = dailyPlan?.ready ? dailyPlan.steps : [];
+    // The route is drawn as walked: the stops done today first, then the open ones in the suggested order (planRoute.ts).
+    const walked = (stops: DailyQuestStop[]) =>
+      routeOrder(stops).map((entry) => entry.item);
     if (steps.length === 0) {
       // No plan (the server cannot keep one, or nothing can be studied yet): the usual six stops, all of them counted.
-      return [
+      return walked([
         vocabStop(false),
         writtenStop(
           null,
@@ -442,7 +473,7 @@ export default function StudentDashboardPage() {
         listeningStop(listeningDoneToday, false),
         gamesStop(false),
         pondStop(false),
-      ];
+      ]);
     }
     const ids = new Set<string>();
     const unique = (stop: DailyQuestStop): DailyQuestStop => {
@@ -472,7 +503,9 @@ export default function StudentDashboardPage() {
       gamesStop(true),
       pondStop(true),
     ].map(unique);
-    return [...route, ...extras];
+    // An extra done today is part of the way walked too: it joins the stops done before the open route, so nothing done is ever
+    // drawn after a stop still to do. The extras still open follow the route under "Practise more".
+    return walked([...route, ...extras]);
   }, [
     vocabOverview,
     dailyPlan,
@@ -481,6 +514,10 @@ export default function StudentDashboardPage() {
     navigate,
     currentLevel,
     speakingLevel,
+    planContentReady,
+    planScenarios,
+    planVideos,
+    listeningLevel,
     listeningResults,
     dictationHistory,
     recentPondEntries,
@@ -510,7 +547,7 @@ export default function StudentDashboardPage() {
         title: t("dailyQuest.placementNeededTitle"),
         body: t("dailyQuest.placementNeededBody"),
         cta: t("dailyQuest.placementCtaStart"),
-        onClick: () => navigate("/student/learning"),
+        onClick: () => navigate("/student/proficiency"),
       };
     }
     return null;

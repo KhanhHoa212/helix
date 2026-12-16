@@ -1,7 +1,18 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  type QueryClient,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { toast } from "@/shared/utils/toast";
 import { getErrorMessage } from "@/shared/i18n/errorMessages";
 import { selfStudyApi } from "../api/selfStudyApi";
+import {
+  readSessionSize,
+  rememberSessionSize,
+  sessionSizeForGoal,
+  type SessionSize,
+} from "../sessionSize";
 import type { DailyPlan } from "../types";
 
 export const dailyPlanKey = ["self-study", "daily-plan"] as const;
@@ -23,12 +34,28 @@ export function useDailyPlan(enabled = true) {
   return { plan, isPending: query.isPending };
 }
 
+/**
+ * The size of a new Grammar or Vocabulary set: from today's goal as the screens already hold it (the learning snapshot, else the
+ * plan), and remembered on this device for a practice screen opened directly; before either has loaded, the size remembered last.
+ * Every place that starts a set asks here, so they cannot disagree.
+ */
+export function nextSessionSize(queryClient: QueryClient): SessionSize {
+  const goalMinutes =
+    queryClient.getQueryData<{ dailyPlan?: DailyPlan }>(["learning-snapshot"])
+      ?.dailyPlan?.goalMinutes ??
+    queryClient.getQueryData<DailyPlan>(dailyPlanKey)?.goalMinutes;
+  const size = readSessionSize(goalMinutes);
+  rememberSessionSize(size);
+  return size;
+}
+
 /** Changes the daily goal and puts the plan the server answers with in place of the old one. */
 export function useSetDailyGoal() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (minutes: number) => selfStudyApi.setDailyGoal(minutes),
     onSuccess: (plan) => {
+      rememberSessionSize(sessionSizeForGoal(plan.goalMinutes));
       queryClient.setQueryData(dailyPlanKey, plan);
       // The learning snapshot holds today's plan too (its key is spelled here, so this hook does not import the snapshot's).
       queryClient.setQueryData<{ dailyPlan: DailyPlan }>(

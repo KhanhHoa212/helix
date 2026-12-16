@@ -2,8 +2,9 @@ namespace Helix.Application.Features.SelfStudy;
 
 /// <summary>A finished session as the level rule sees it: only the answers that count (new questions at its level).</summary>
 /// <param name="Answers">Right or wrong for each answer that counts, newest first. Left out, the counts stand in for them.</param>
+/// <param name="StartedAt">When the session was made, and so when its level and questions were chosen. Left out, the end stands in.</param>
 public sealed record PracticedSession(string Level, int Scored, int ScoredCorrect, DateTimeOffset EndedAt,
-    IReadOnlyList<bool>? Answers = null)
+    IReadOnlyList<bool>? Answers = null, DateTimeOffset? StartedAt = null)
 {
     /// <summary>The answers that count, newest first.</summary>
     public IReadOnlyList<bool> CountedAnswers => Answers ??
@@ -44,8 +45,9 @@ public static class SelfStudyLevels
     /// <see cref="SelfStudyPolicy.LevelWindow"/> answers that count at the current level, taken from the newest sessions at that
     /// level without crossing an older one at another level (a level change starts the count again). With a full window, at least
     /// <see cref="SelfStudyPolicy.LevelUpCorrect"/> right answers from at least <see cref="SelfStudyPolicy.LevelUpMinSessions"/>
-    /// sessions move it up, and at most <see cref="SelfStudyPolicy.LevelDownCorrect"/> move it down. Sessions from before the
-    /// latest measurement are ignored: a new placement starts practice there again.
+    /// sessions move it up, and at most <see cref="SelfStudyPolicy.LevelDownCorrect"/> move it down. Sessions started before the
+    /// latest measurement are ignored, even when they ended after it: their level and questions were chosen before it, so a new
+    /// placement starts practice at its level again.
     /// </summary>
     /// <param name="newestFirst">The finished sessions of this skill, newest first.</param>
     public static LevelStanding Standing(string? measured, DateTimeOffset? measuredAt, IEnumerable<PracticedSession> newestFirst,
@@ -56,7 +58,7 @@ public static class SelfStudyLevels
         var start = measuredIndex >= 0 ? measuredIndex : IndexOf(rules.StartLevel);
         var measuredLevel = measuredIndex >= 0 ? SelfStudyPolicy.Levels[measuredIndex] : null;
         var counted = newestFirst
-            .Where(s => (measuredAt is null || s.EndedAt >= measuredAt) && IndexOf(s.Level) >= 0 && s.CountedAnswers.Count > 0)
+            .Where(s => (measuredAt is null || (s.StartedAt ?? s.EndedAt) >= measuredAt) && IndexOf(s.Level) >= 0 && s.CountedAnswers.Count > 0)
             .ToList();
         var current = counted.Count == 0 ? start : IndexOf(counted[0].Level);
 

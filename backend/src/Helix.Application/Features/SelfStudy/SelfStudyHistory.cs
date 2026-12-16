@@ -97,7 +97,7 @@ public static class SelfStudyHistory
             .OrderByDescending(s => s.EndedAt).ThenByDescending(s => s.Id)
             .Select(s => new
             {
-                s.Id, s.Skill, s.Status, s.PracticeLevel, s.EndedAt,
+                s.Id, s.Skill, s.Status, s.PracticeLevel, s.CreatedAt, s.EndedAt,
                 // The rule of SelfStudyScoring.Counts, in SQL: approved and gated AI questions alike, at the session's level (read
                 // from the question's version, which is sealed), met for the first time.
                 Scored = s.Items.Count(i => i.AnsweredAt != null && !i.IsReview &&
@@ -116,7 +116,8 @@ public static class SelfStudyHistory
 
         return new SelfStudyOverview(
             rows.Where(r => r.Status == SelfStudyStatuses.Completed)
-                .ToLookup(r => r.Skill, r => new PracticedSession(r.PracticeLevel, r.Scored, r.ScoredCorrect, r.EndedAt!.Value, r.Answers)),
+                .ToLookup(r => r.Skill, r => new PracticedSession(r.PracticeLevel, r.Scored, r.ScoredCorrect, r.EndedAt!.Value, r.Answers,
+                    r.CreatedAt)),
             rows.Where(r => r.Status == SelfStudyStatuses.InProgress)
                 .GroupBy(r => r.Skill).ToDictionary(g => g.Key, g => g.First().Id));
     }

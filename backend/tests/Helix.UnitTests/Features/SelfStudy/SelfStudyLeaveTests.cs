@@ -77,6 +77,42 @@ public class SelfStudyLeaveTests
     }
 
     [Fact]
+    public async Task LeaveOpen_DatesTheSessionAndItsLedgerRowByTheLastAnswer()
+    {
+        // A set answered yesterday and closed today belongs to yesterday: the daily plan and the study streak read its end.
+        var f = Bank();
+        var open = f.AddSession("Grammar", SelfStudyStatuses.InProgress, "A1", daysAgo: 1, answers: [true, false, null]);
+        var lastAnswer = SelfStudyFixture.Now.AddDays(-1).AddMinutes(3);
+        open.Items.Single(i => i.Position == 2).AnsweredAt = lastAnswer;
+
+        await f.End.Handle(new LeaveOpenSelfStudySessionsCommand(), CancellationToken.None);
+
+        Assert.Equal(SelfStudyStatuses.Completed, open.Status);
+        Assert.Equal(lastAnswer, open.EndedAt);
+        Assert.Equal(lastAnswer, Assert.Single(f.Ledger).OccurredAt);
+        Assert.True(open.UpdatedAt > lastAnswer, "the concurrency token still moves to the moment of the change");
+    }
+
+    [Fact]
+    public async Task LeaveOpen_ASetStartedBeforeANewPlacement_DoesNotPullPracticeBackToItsLevel()
+    {
+        // As student 27's grammar on 14 December: a PreA1 set answered in part the day before, a placement that measured A2, and
+        // the Learning Hub closing the set 20 seconds later. The next grammar set is at A2.
+        var f = Bank();
+        var open = f.AddSession("Grammar", SelfStudyStatuses.InProgress, "PreA1", daysAgo: 1,
+            answers: [true, true, false, false, false, false, null, null]);
+        foreach (var item in open.Items)
+            f.Versions.Add(new QuestionContentVersion { Id = item.QuestionVersionId, TargetCefr = "PreA1" });
+        f.PlacedAt(SelfStudyFixture.Now.AddSeconds(-20), grammar: "A2", vocabulary: "A2", reading: "A2");
+
+        await f.End.Handle(new LeaveOpenSelfStudySessionsCommand(), CancellationToken.None);
+
+        Assert.Equal(SelfStudyStatuses.Completed, open.Status);
+        Assert.Equal("A2", await SelfStudyHistory.PracticeLevelAsync(f.Context.Object, SelfStudyFixture.StudentId, "Grammar",
+            SelfStudyFixture.Now, SelfStudyPolicy.Default, CancellationToken.None));
+    }
+
+    [Fact]
     public async Task LeaveOpen_AsksTheAiToPrepareTheSkillsNotJustChecked()
     {
         var f = Bank();

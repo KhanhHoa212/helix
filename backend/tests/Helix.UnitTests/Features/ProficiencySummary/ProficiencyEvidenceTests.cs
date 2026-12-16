@@ -16,9 +16,12 @@ public class ProficiencyEvidenceTests
 
     private static ProficiencyEvidenceInput Input(
         IReadOnlyList<AnsweredItem>? answers = null, IReadOnlyList<DateTimeOffset>? tests = null, CompanionState? state = null,
-        IReadOnlyList<string>? weaknesses = null, string? feedback = null, DateTimeOffset? feedbackAt = null, IReadOnlyList<string>? goals = null) =>
-        new(state, tests ?? [Now.AddDays(-1)], answers ?? [], weaknesses ?? [], feedback, feedbackAt, new ActivityEvidence(0, 0, 0),
+        IReadOnlyList<SpokenMistake>? mistakes = null, string? feedback = null, DateTimeOffset? feedbackAt = null, IReadOnlyList<string>? goals = null) =>
+        new(state, tests ?? [Now.AddDays(-1)], answers ?? [], mistakes ?? [], feedback, feedbackAt, new ActivityEvidence(0, 0, 0),
             goals ?? [], [], Now);
+
+    private static CompanionState Placed(string skill, string level) => SkillMasteryProjector.Project(
+        [new LearningEvidence(EvidenceSources.Placement, "1", skill, null, 0.8m, EvidenceFinality.Final, 1.0m, level, Now.AddDays(-1))], Now);
 
     private static IEnumerable<AnsweredItem> Many(string skill, string? cefr, string? label, int right, int wrong) =>
         Enumerable.Repeat(new AnsweredItem(skill, cefr, label, true), right).Concat(Enumerable.Repeat(new AnsweredItem(skill, cefr, label, false), wrong));
@@ -46,7 +49,7 @@ public class ProficiencyEvidenceTests
     }
 
     [Fact]
-    public void Build_ListsTopicsWithEnoughAnswers_AndMarksStrongAndWeakOnes()
+    public void Build_GroupsTopicsByTheSharedLearningTopic_AndMarksStrongAndWeakOnes()
     {
         var answers = Many("Vocabulary", "B1", "Phrasal verbs", 1, 3)                  // 25%: weak
             .Concat(Many("Grammar", "B1", "Inversion", 4, 1))                           // 80%: strong
@@ -54,27 +57,121 @@ public class ProficiencyEvidenceTests
             .Concat(Many("Reading", "B1", "detail", 1, 1))                              // 2 of 3 = 67%: mixed
             .Concat(Many("Grammar", "B1", "Articles", 2, 0))                            // two answers only: not listed
             .Concat(Many("Grammar", "B1", "  ", 5, 0))                                  // no label
+            .Concat(Many("Reading", "B1", "Zqx", 3, 0))                                 // a label that names no topic keeps its own name
             .ToList();
 
         var topics = ProficiencyEvidenceRules.Build(Input(answers)).Topics;
 
-        Assert.Equal(["topic:Grammar:inversion", "topic:Vocabulary:phrasal verbs", "topic:Reading:detail"], topics.Select(t => t.Id));
-        Assert.Equal([TopicSignal.Strong, TopicSignal.Weak, TopicSignal.Mixed], topics.Select(t => t.Signal));
-        Assert.Equal(("Detail", 2, 3), (topics[2].Topic, topics[2].Correct, topics[2].Total));
+        // The ids and names follow the shared topics, as the Learning Hub names them.
+        Assert.Equal(["topic:Grammar:grammar.inversion-emphasis", "topic:Vocabulary:vocab.phrasal-verbs", "topic:Reading:reading.detail",
+            "topic:Reading:zqx"], topics.Select(t => t.Id));
+        Assert.Equal([TopicSignal.Strong, TopicSignal.Weak, TopicSignal.Mixed, TopicSignal.Strong], topics.Select(t => t.Signal));
+        Assert.Equal(("Detail", "reading.detail", 2, 3), (topics[2].Topic, topics[2].Code, topics[2].Correct, topics[2].Total));
+        Assert.Equal(("Zqx", (string?)null), (topics[3].Topic, topics[3].Code));
+        Assert.Equal(LearningTopics.Find("vocab.phrasal-verbs")!.NameVi, ProficiencyTopics.Name(topics[1].Code, topics[1].Topic, "vi"));
+        Assert.Equal("Zqx", ProficiencyTopics.Name(topics[3].Code, topics[3].Topic, "vi"));
     }
 
     [Fact]
-    public void Build_KeepsRecentMentorFeedbackOnly_AndFiveSpeakingPatterns()
+    public void Build_LeavesOutWrongAnswersWellAboveTheSkillsLevel_FromTopicsAndExamples()
+    {
+        // Grammar is at A2: a B1 point is the next level's, a C1 one is for much later (an adaptive test asks it until it goes wrong).
+        var answers = Many("Grammar", "C1", "Subjunctive", 0, 4)
+            .Concat(Many("Grammar", "B1", "Past perfect", 1, 3))
+            .Append(new AnsweredItem("Grammar", "C1", "Subjunctive", false, 1, "I suggest that he ___ early.", "comes", "come"))
+            .Append(new AnsweredItem("Grammar", "B1", "Past perfect", false, 2, "By the time we came, it ___.", "started", "had started"))
+            .Append(new AnsweredItem("Grammar", "C1", "Inversion", true, 3, "Never ___ such a view.", "have I seen", "have I seen"))
+            .ToList();
+
+        var evidence = ProficiencyEvidenceRules.Build(Input(answers, state: Placed("Grammar", "A2")));
+
+        Assert.Equal(["topic:Grammar:grammar.past"], evidence.Topics.Select(t => t.Id));
+        // The wrong C1 answer is no example of a weakness; a right answer at any level still shows what the student handles.
+        Assert.Equal(["item:2", "item:3"], evidence.Items.Select(i => i.Id));
+        Assert.Equal("grammar.past", evidence.Items[0].TopicCode);
+    }
+
+    [Fact]
+    public void Build_TakesTheExamplesOfEachSkill_FromTheNewestTestThatAskedAboutIt()
+    {
+        var answers = new List<AnsweredItem>
+        {
+            new("Grammar", "A2", "Past simple", false, 1, "Yesterday I ___ home.", "go", "went", TestOrder: 0),
+            new("Grammar", "A2", "Past simple", false, 2, "Last week she ___ ill.", "is", "was", TestOrder: 1),   // an older test: left out
+            new("Reading", "A2", "Detail", false, 3, "Why did Hoa call?", "To say hi", "To ask for help", TestOrder: 1),   // Reading's newest
+        };
+
+        var items = ProficiencyEvidenceRules.Build(Input(answers)).Items;
+
+        Assert.Equal(["item:1", "item:3"], items.Select(i => i.Id));
+    }
+
+    [Fact]
+    public void Build_KeepsRecentMentorFeedbackOnly_AndFiveSpeakingMistakesByTopic()
     {
         var recent = ProficiencyEvidenceRules.Build(Input(feedback: "  " + new string('a', 400), feedbackAt: Now.AddDays(-10),
-            weaknesses: ["past-simple", "Past-Simple", "", "articles", "a", "b", "c", "d"]));
+            mistakes:
+            [
+                new("grammar.past", "I go there yesterday.", "I went there yesterday."), new("grammar.past", "x", "y"), new(""),
+                new("vocab.collocations"), new("grammar.questions"), new("grammar.modals"), new("grammar.present"), new("grammar.future")
+            ]));
         var old = ProficiencyEvidenceRules.Build(Input(feedback: "Good work", feedbackAt: Now.AddDays(-61)));
 
         Assert.Equal(301, recent.Mentor!.Text.Length);
         Assert.Null(old.Mentor);
-        Assert.Equal(["past-simple", "articles", "a", "b", "c"], recent.SpeakingPatterns.Select(p => p.Tag));
-        Assert.Equal("speaking:1", recent.SpeakingPatterns[0].Id);
+        Assert.Equal(["grammar.past", "vocab.collocations", "grammar.questions", "grammar.modals", "grammar.present"],
+            recent.SpeakingPatterns.Select(p => p.TopicCode));
+        Assert.Equal(("speaking:1", "I go there yesterday.", "I went there yesterday."),
+            (recent.SpeakingPatterns[0].Id, recent.SpeakingPatterns[0].Said, recent.SpeakingPatterns[0].Better));
+        // A speaking mistake backs the Speaking assessment.
+        Assert.Equal(CompanionSkills.Speaking, recent.SkillOfIds()["speaking:1"]);
         Assert.Contains("mentor", recent.Ids());
+    }
+
+    [Fact]
+    public void Prompt_NamesASpeakingMistakeByItsTopicInTheStudentsLanguage_NeverByACode()
+    {
+        var evidence = ProficiencyEvidenceRules.Build(Input([new("Grammar", "A2", null, true)],
+            mistakes: [new("grammar.past", "I go there yesterday.", "I went there yesterday.")]));
+
+        var vi = ProficiencySummaryPrompt.Build(evidence, "vi");
+        var en = ProficiencySummaryPrompt.Build(evidence, "en");
+
+        Assert.Contains($"\"topic\":\"{LearningTopics.Find("grammar.past")!.NameVi}\"", vi);
+        Assert.Contains($"\"topic\":\"{LearningTopics.Find("grammar.past")!.NameEn}\"", en);
+        Assert.Contains("\"studentSaid\":\"I go there yesterday.\"", vi);
+        Assert.DoesNotContain("grammar.past", vi);
+    }
+
+    [Fact]
+    public void Build_PracticeTopicsNeedEnoughAnswers_AndOnlyTheirSignalMovesTheFingerprint()
+    {
+        ProficiencyEvidence With(params PracticeTopicInput[] practice) =>
+            ProficiencyEvidenceRules.Build(Input([new("Grammar", "A2", null, true)]) with { Practice = practice });
+
+        var weak = With(new("Grammar", "grammar.past", 1, 5), new("Grammar", "grammar.other", 0, 5), new("Vocabulary", "vocab.idioms", 1, 2));
+
+        var topic = Assert.Single(weak.PracticeTopics);
+        Assert.Equal(("practice:Grammar:grammar.past", TopicSignal.Weak), (topic.Id, topic.Signal));
+        Assert.Equal("Grammar", weak.SkillOfIds()[topic.Id]);
+        // More answers that leave the topic weak write no new summary; the topic turning strong does.
+        Assert.Equal(weak.Fingerprint, With(new PracticeTopicInput("Grammar", "grammar.past", 2, 8)).Fingerprint);
+        Assert.NotEqual(weak.Fingerprint, With(new PracticeTopicInput("Grammar", "grammar.past", 5, 6)).Fingerprint);
+    }
+
+    [Fact]
+    public void Build_KeepsTheOverallLevel_AndThePromptGivesTheNextOne()
+    {
+        var input = Input([new("Grammar", "A2", null, true)]);
+        var evidence = ProficiencyEvidenceRules.Build(input with { OverallLevel = "A2" });
+
+        var prompt = ProficiencySummaryPrompt.Build(evidence, "vi");
+
+        Assert.Equal("A2", evidence.OverallLevel);
+        Assert.Contains("\"overallLevel\":\"A2\"", prompt);
+        Assert.Contains("\"nextLevel\":\"B1\"", prompt);
+        Assert.NotEqual(evidence.Fingerprint, ProficiencyEvidenceRules.Build(input with { OverallLevel = "B1" }).Fingerprint);
+        Assert.Null(ProficiencyEvidenceRules.Build(input with { OverallLevel = "Z9" }).OverallLevel);
     }
 
     [Fact]
@@ -161,6 +258,18 @@ public class ProficiencyEvidenceTests
         Assert.Contains("\"detailTopic\":\"Articles\"", prompt);
     }
 
+    [Fact]
+    public void Prompt_GivesTheFocusTopicByName_WhenTheHubNamesItByCode()
+    {
+        var evidence = ProficiencyEvidenceRules.Build(
+            Input([new("Grammar", "A2", null, true)]) with { RecommendedFocus = new("Review", "RecurringMistake", "Grammar", "grammar.past") });
+
+        var prompt = ProficiencySummaryPrompt.Build(evidence, "vi");
+
+        Assert.Contains($"\"detailTopic\":\"{LearningTopics.Find("grammar.past")!.NameVi}\"", prompt);
+        Assert.DoesNotContain("grammar.past", prompt);
+    }
+
     // ---- reading the database
 
     [Fact]
@@ -173,10 +282,10 @@ public class ProficiencyEvidenceTests
         var items = new List<DeliveryItem>();
         var responses = new List<DeliveryResponse>();
         var evaluations = new List<ResponseEvaluation>();
-        void Test(long id, long student, AttemptStatus status, int daysAgo, bool correct)
+        void Test(long id, long student, AttemptStatus status, int daysAgo, bool correct, string level = "A1")
         {
             attempts.Add(new AssessmentAttempt { Id = id, StudentId = student, Status = status });
-            estimates.Add(new ResultEstimate { Id = id, AttemptId = id, IsCurrent = true, MethodVersion = AdaptivePlacementPolicy.AlgorithmV3, CreatedAt = Now.AddDays(-daysAgo) });
+            estimates.Add(new ResultEstimate { Id = id, AttemptId = id, IsCurrent = true, MethodVersion = AdaptivePlacementPolicy.AlgorithmV3, CreatedAt = Now.AddDays(-daysAgo), EstimatedCefr = level });
             blocks.Add(new DeliveryBlock { Id = id, AssessmentAttemptId = id });
             items.Add(new DeliveryItem { Id = id, BlockId = id, QuestionVersionId = 1, MaxPointsSnapshot = 1m });
             responses.Add(new DeliveryResponse { Id = id, DeliveryItemId = id });
@@ -185,8 +294,8 @@ public class ProficiencyEvidenceTests
         Test(1, 10, AttemptStatus.Graded, 30, correct: true);   // the oldest of four: outside the window
         Test(2, 10, AttemptStatus.Graded, 20, correct: false);
         Test(3, 10, AttemptStatus.Graded, 10, correct: false);
-        Test(4, 10, AttemptStatus.Graded, 1, correct: true);
-        Test(5, 11, AttemptStatus.Graded, 1, correct: true);
+        Test(4, 10, AttemptStatus.Graded, 1, correct: true, level: "A2");
+        Test(5, 11, AttemptStatus.Graded, 1, correct: true, level: "C1");
         Test(6, 10, AttemptStatus.Cancelled, 0, correct: true);
         evaluations.Add(new ResponseEvaluation { Id = 99, ResponseId = 4, IsCurrent = false, State = "Published", EarnedPoints = 0m });
 
@@ -245,11 +354,16 @@ public class ProficiencyEvidenceTests
 
         // Assert: four tests counted, answers from the newest three (one right, two wrong), the replaced grade ignored.
         Assert.True(evidence.Enough);
-        Assert.Equal((4, 3), (evidence.Tests, evidence.AnswersRead));
+        Assert.Equal((4, 3, 3), (evidence.Tests, evidence.TestsRead, evidence.AnswersRead));
         Assert.Equal(Now.AddDays(-1), evidence.LatestTestAt);
+        // The overall level follows the student's own results (the newest, higher one), never another student's.
+        Assert.Equal("A2", evidence.OverallLevel);
         var topic = Assert.Single(evidence.Topics);
-        Assert.Equal(("Vocabulary", "Phrasal verbs", 1, 3, TopicSignal.Weak), (topic.Skill, topic.Topic, topic.Correct, topic.Total, topic.Signal));
-        Assert.Equal(["articles: a/an"], evidence.SpeakingPatterns.Select(p => p.Tag));
+        Assert.Equal(("Vocabulary", "Phrasal verbs", "vocab.phrasal-verbs", 1, 3, TopicSignal.Weak),
+            (topic.Skill, topic.Topic, topic.Code, topic.Correct, topic.Total, topic.Signal));
+        // The open mistake by its topic: its rule tag ("articles") is not passed on.
+        var mistake = Assert.Single(evidence.SpeakingPatterns);
+        Assert.Equal(("grammar.nouns-articles", (string?)null), (mistake.TopicCode, mistake.Said));
         Assert.Equal(1, evidence.Activity.SpeakingSessions);
         Assert.Equal(["Pass the exam"], evidence.Goals);
         Assert.Equal(["Reading"], evidence.FocusSkills);

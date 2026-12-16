@@ -90,7 +90,7 @@ public class GetStudentAiContextPlacementLevelTests
     }
 
     private static StudentAiContextSummaryDto Summary(string? level, bool holding, bool withEvidence = true) => new(
-        "B1", "Elementary", [], [], null, null, [], null,
+        [], [], null, null, [], null,
         PlacementEvidence: withEvidence
             ? new AdaptivePlacementResult(1, StudentId, DateTimeOffset.UtcNow, "Completed", "StableEvidence", "Provisional", "A2", 3, 10,
                 AdaptivePlacementPolicy.AlgorithmV3, [new(1, "Grammar", 8, 6, 8, "A2", [])])

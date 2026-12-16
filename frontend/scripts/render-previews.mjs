@@ -65,6 +65,7 @@ const routes = [
   "/admin/config",
   "/admin/timetable",
   "/admin/audit",
+  "/admin/maintenance",
   "/admin/monitoring",
   "/admin/monitoring?tab=queues",
   "/admin/monitoring?tab=security",

@@ -1,4 +1,5 @@
 using Helix.Application.Contracts.Services;
+using Helix.Application.Features.LearningCompanion;
 using Helix.Application.Features.QuestionCatalog;
 using Helix.Application.Features.QuestionCatalog.DTOs;
 using Helix.Application.Features.SelfStudy;
@@ -73,6 +74,44 @@ public class SelfStudyAiRulesTests
     [MemberData(nameof(Malformed))]
     public void Structure_RejectsAMalformedQuestion(SelfStudyWrittenQuestion written) =>
         Assert.NotEmpty(SelfStudyAiGate.Structure(One(written)));
+
+    // A label that names no topic would file the question under "other", where it shows nothing about the student.
+    [Theory]
+    [InlineData("Miscellaneous")]
+    [InlineData("Grammar")]
+    public void Structure_ALabelThatNamesNoTopic_IsRejected(string label) =>
+        Assert.Contains("shape: the label names no learning topic", SelfStudyAiGate.Structure(One(Written(label: label))));
+
+    [Fact]
+    public void OfferedLabels_TheBanksLabelsFirst_ThenAGeneralLabelForEveryTopic_EachOnce()
+    {
+        var offered = SelfStudyAiGate.OfferedLabels("Grammar", ["Articles: a / an", "articles: A/AN", "Past simple", "Past tenses"], max: 40);
+
+        Assert.Equal(["Articles: a / an", "Past simple", "Past tenses"], offered.Take(3));
+        Assert.Equal(offered.Count, offered.Select(CatalogDetailLabel.ToKey).Distinct().Count());
+        Assert.Subset(offered.ToHashSet(), LearningTopics.GeneralLabels("Grammar").ToHashSet());
+    }
+
+    [Fact]
+    public void OfferedLabels_KeepAtMostTheMaximumOfTheBanksLabels_AndStillEveryGeneralOne()
+    {
+        var known = Enumerable.Range(1, 60).Select(i => $"Past simple: verb {i}").ToList();
+
+        var offered = SelfStudyAiGate.OfferedLabels("Vocabulary", known, max: 40);
+
+        Assert.Equal(known.Take(40), offered.Take(40));
+        Assert.Equal(40 + LearningTopics.GeneralLabels("Vocabulary").Count, offered.Count);
+    }
+
+    // The bank's catch-all label "Grammar" names no topic: offered, the writer could pick it and the gate would then drop the question.
+    [Fact]
+    public void OfferedLabels_LeaveOutABankLabelThatNamesNoTopic()
+    {
+        var offered = SelfStudyAiGate.OfferedLabels("Grammar", ["Grammar", "Past simple"], max: 40);
+
+        Assert.DoesNotContain("Grammar", offered);
+        Assert.Equal("Past simple", offered[0]);
+    }
 
     [Fact]
     public void Structure_DoesNotMistakeAWordForAnOptionLetter() =>

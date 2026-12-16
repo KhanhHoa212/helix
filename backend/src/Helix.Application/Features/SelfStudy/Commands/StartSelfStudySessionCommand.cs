@@ -286,12 +286,20 @@ public sealed class StartSelfStudySessionCommandHandler : IRequestHandler<StartS
             : await SelfStudyHistory.PracticeLevelAsync(_context, studentId, choice.Skill, now, policy, cancellationToken);
         Shortfall? shortfall = null;
 
-        var focusKey = CatalogDetailLabel.ToKey(choice.DetailLabel) is { Length: > 0 } key ? key : null;
+        // A topic (a "review this topic" recommendation, slice 3.1) puts the questions of all its bank labels first; they are known once
+        // the bank is read (AddTopicKeys). Any other value is one knowledge point.
+        var topic = LearningTopics.Find(choice.DetailLabel) is { } asked && asked.Skill == choice.Skill ? asked : null;
+        var focusKey = topic is null && CatalogDetailLabel.ToKey(choice.DetailLabel) is { Length: > 0 } key ? key : null;
         // The questions already met, and (when no knowledge point was asked for) the weak ones: one read of the answered items.
         Dictionary<long, DateTimeOffset> seen;
         HashSet<long> everWrong;
         HashSet<string> weakKeys;
-        if (focusKey is not null)
+        if (topic is not null)
+        {
+            weakKeys = new HashSet<string>(StringComparer.Ordinal);
+            (seen, everWrong) = await SelfStudyHistory.SeenAsync(_context, studentId, cancellationToken);
+        }
+        else if (focusKey is not null)
         {
             weakKeys = new HashSet<string>(StringComparer.Ordinal) { focusKey };
             (seen, everWrong) = await SelfStudyHistory.SeenAsync(_context, studentId, cancellationToken);
@@ -308,14 +316,25 @@ public sealed class StartSelfStudySessionCommandHandler : IRequestHandler<StartS
             .ToHashSet();
         var seed = unchecked(studentId * 1_000_003L + now.UtcTicks);
 
+        void AddTopicKeys(IEnumerable<BankQuestion> questions)
+        {
+            if (topic is null) return;
+            foreach (var label in questions.Where(q => q.LabelKey is not null).DistinctBy(q => q.LabelKey))
+                if (LearningTopics.Of(choice.Skill, label.Label) == topic.Code) weakKeys.Add(label.LabelKey!);
+        }
+
         IReadOnlyList<PickedQuestion> picked;
         Dictionary<long, QuestionSnapshot>? snapshots = null;
         HashSet<long> usable = [];
         PassageSnapshot? passage = null;
         if (choice.Skill == CompanionSkills.Reading)
         {
-            async Task<PickedPassage?> PickPassage() => SelfStudySelector.Passage(
-                await SelfStudyBankReads.PassagesAsync(_context, _bankCache, areaIds, cancellationToken), seen, level, weakKeys, seed);
+            async Task<PickedPassage?> PickPassage()
+            {
+                var passages = await SelfStudyBankReads.PassagesAsync(_context, _bankCache, areaIds, cancellationToken);
+                AddTopicKeys(passages.SelectMany(p => p.Questions));
+                return SelfStudySelector.Passage(passages, seen, level, weakKeys, seed);
+            }
             var chosen = await PickPassage() ?? throw NoContent();
             if (_bankCache is not null && !await AllStillUsableAsync(chosen.Passage.Questions, cancellationToken))
             {
@@ -328,13 +347,14 @@ public sealed class StartSelfStudySessionCommandHandler : IRequestHandler<StartS
         else
         {
             // AI drafts are read only while AI questions are on; off, self-study is exactly the approved bank.
-            var drafts = _ai.Enabled ? await SelfStudyAiData.ServableDraftsAsync(_context, areaIds, cancellationToken) : [];
+            var drafts = _ai.Enabled ? await SelfStudyAiData.ServableDraftsAsync(_context, areaIds, cancellationToken, _bankCache) : [];
             async Task<List<BankQuestion>> ReadBank() =>
                 [.. await SelfStudyBankReads.QuestionsAsync(_context, _bankCache, areaIds, cancellationToken), .. drafts];
             // Chooses, then reads the text of the chosen questions and of a few backups (one read either way) and swaps a question
             // that reads nearly the same as an earlier one for a backup.
             async Task<(IReadOnlyList<PickedQuestion>, Dictionary<long, QuestionSnapshot>)> Choose(List<BankQuestion> from)
             {
+                AddTopicKeys(from);
                 var chosen = SelfStudySelector.Questions(from, seen, level, weakKeys, seed, count, lastWrong, policy);
                 var backups = SelfStudySelector.Questions(from, seen, level, weakKeys, seed, Math.Min(2 * count, count + 20), lastWrong,
                     policy);
@@ -377,8 +397,12 @@ public sealed class StartSelfStudySessionCommandHandler : IRequestHandler<StartS
             StudentId = studentId,
             Skill = choice.Skill,
             PracticeLevel = level,
-            // Only a focus the session really practises is remembered: the screen names it.
-            FocusLabelKey = focusKey is not null && picked.Any(p => p.Question.LabelKey == focusKey) ? focusKey : null,
+            // Only a focus the session really practises is remembered: the screen names it. For a topic, its first label practised.
+            FocusLabelKey = focusKey is not null
+                ? picked.Any(p => p.Question.LabelKey == focusKey) ? focusKey : null
+                : topic is not null
+                    ? picked.Select(p => p.Question.LabelKey).FirstOrDefault(k => k is not null && weakKeys.Contains(k))
+                    : null,
             ReasonCode = choice.Reason,
             PassageJson = passage is null ? null : SelfStudySnapshots.Write(passage),
             Status = SelfStudyStatuses.InProgress,

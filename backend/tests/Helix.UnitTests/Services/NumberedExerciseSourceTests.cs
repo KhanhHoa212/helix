@@ -66,6 +66,24 @@ public sealed class NumberedExerciseSourceTests
         Assert.Equal("first\ncontinued option text", Assert.Single(wrapped!).Options![0].Text);
     }
 
+    // A worksheet whose levels are headed "Grammar: Level A1" is as plain as one headed "Level A1": every question has its key,
+    // so it is copied exactly, without asking the AI.
+    [Fact]
+    public async Task Skill_level_headings_are_titles_so_a_keyed_worksheet_is_copied_without_any_model_call()
+    {
+        var source = "Grammar: Level A1\n2 questions. Focus: some / any.\n" + Item(1) + Item(2)
+            + "Grammar: Level A2\n1 question. Focus: modal verbs.\n" + Item(3);
+        using var http = new HttpClient(new Responses(_ => throw new InvalidOperationException("AI must not be called")));
+        var result = await new GeminiExerciseQuestionExtractor(http, Options.Create(new GeminiOptions()))
+            .ExtractAsync(Request(source), default);
+
+        Assert.Null(result.ErrorCode); Assert.Equal(3, result.ExpectedQuestionCount);
+        Assert.Equal(new[] { 1, 2, 3 }.Select(n => Question(n).Prompt), result.Questions.Select(q => q.Prompt));
+        Assert.All(result.Questions, q => { Assert.Equal("document", q.AnswerSource); Assert.Equal(["D"], q.AcceptedAnswers); });
+        // Words before the first question that are not a heading still go through the context-aware AI reader.
+        Assert.False(NumberedExerciseSource.Standalone(Request("Grammar: read the passage below first.\n" + Item(1))));
+    }
+
     [Fact]
     public void Shared_passages_and_task_instructions_cannot_be_dropped_by_the_direct_reader()
     {

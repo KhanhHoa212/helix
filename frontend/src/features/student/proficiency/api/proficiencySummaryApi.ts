@@ -11,7 +11,11 @@ export type ProficiencySummaryStatus =
   | "Ready"
   | "Failed";
 
-export type ProficiencySummarySource = "Placement" | "Speaking" | "Mentor";
+export type ProficiencySummarySource =
+  | "Placement"
+  | "Practice"
+  | "Speaking"
+  | "Mentor";
 
 /** Decided by the server from the measured levels, never by the model. */
 export type SkillVerdict =
@@ -37,11 +41,9 @@ export interface ProficiencyNextStep {
 }
 
 export interface ProficiencySummaryContent {
-  headline: string;
   overview: string;
   skills: ProficiencySkillAssessment[];
   nextSteps: ProficiencyNextStep[];
-  encouragement: string | null;
 }
 
 /** What the evidence itself says about one skill: the basis line under its assessment. */
@@ -74,11 +76,16 @@ export interface ProficiencySummaryView {
     improvements: ProficiencyFallbackItem[];
   };
   basis: {
+    /** Every finished placement test. */
     tests: number;
+    /** The newest tests whose answers the review reads (three at most). */
+    testsRead: number;
     latestTestAt: string | null;
     speakingSessions: number;
     listeningQuizzes: number;
     dictationGames: number;
+    /** Self-study sets finished in the last 30 days. */
+    selfStudySets: number;
     hasMentorFeedback: boolean;
   };
   skillBasis: ProficiencySkillBasis[];

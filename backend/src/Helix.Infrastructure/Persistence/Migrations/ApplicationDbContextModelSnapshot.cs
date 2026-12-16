@@ -257,7 +257,7 @@ namespace Helix.Infrastructure.Persistence.Migrations
 
                     b.ToTable("ai_usage_events", null, t =>
                         {
-                            t.HasCheckConstraint("ck_ai_usage_events_feature", "feature IN ('academic_assistant', 'exercise_extraction', 'question_explanation', 'catalog_generation', 'catalog_completion', 'catalog_review', 'placement_feedback', 'proficiency_summary', 'submission_feedback', 'practice_conversation', 'practice_summary', 'skill_workout', 'mistake_workout', 'dictation_deck', 'listening_quiz', 'pronunciation_scoring', 'speech_synthesis')");
+                            t.HasCheckConstraint("ck_ai_usage_events_feature", "feature IN ('academic_assistant', 'exercise_extraction', 'exercise_topic_tagging', 'question_explanation', 'catalog_generation', 'catalog_completion', 'catalog_review', 'placement_feedback', 'proficiency_summary', 'submission_feedback', 'practice_conversation', 'practice_summary', 'skill_workout', 'mistake_workout', 'dictation_deck', 'listening_quiz', 'pronunciation_scoring', 'speech_synthesis')");
 
                             t.HasCheckConstraint("ck_ai_usage_events_outcome", "outcome IN ('succeeded', 'failed', 'canceled')");
                         });
@@ -1752,6 +1752,97 @@ namespace Helix.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("idx_audit_logs_created_id");
 
                     b.ToTable("audit_logs", (string)null);
+                });
+
+            modelBuilder.Entity("Helix.Domain.Entities.AuditLogArchive", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("audit_log_archive_id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityAlwaysColumn(b.Property<long>("Id"));
+
+                    b.Property<int>("Attempts")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("attempts");
+
+                    b.Property<long?>("ByteSize")
+                        .HasColumnType("bigint")
+                        .HasColumnName("byte_size");
+
+                    b.Property<DateTimeOffset?>("CompletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("completed_at");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at")
+                        .HasDefaultValueSql("CURRENT_TIMESTAMP");
+
+                    b.Property<string>("FailureCode")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("failure_code");
+
+                    b.Property<long?>("LastAuditLogId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("last_audit_log_id");
+
+                    b.Property<string>("Period")
+                        .IsRequired()
+                        .HasMaxLength(7)
+                        .HasColumnType("character varying(7)")
+                        .HasColumnName("period");
+
+                    b.Property<DateTimeOffset>("PeriodEnd")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("period_end");
+
+                    b.Property<DateTimeOffset>("PeriodStart")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("period_start");
+
+                    b.Property<int?>("RowCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("row_count");
+
+                    b.Property<string>("Sha256")
+                        .HasColumnType("character(64)")
+                        .HasColumnName("sha256");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("status");
+
+                    b.Property<string>("StorageKey")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("storage_key");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at")
+                        .HasDefaultValueSql("CURRENT_TIMESTAMP");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Period")
+                        .IsUnique()
+                        .HasDatabaseName("uq_audit_log_archives_period");
+
+                    b.ToTable("audit_log_archives", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_audit_log_archives_status", "status IN ('exporting','deleting','completed','failed')");
+                        });
                 });
 
             modelBuilder.Entity("Helix.Domain.Entities.BulkImportRequest", b =>
@@ -3551,6 +3642,57 @@ namespace Helix.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Helix.Domain.Entities.ExerciseQuestionTopic", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityAlwaysColumn(b.Property<long>("Id"));
+
+                    b.Property<long>("AssignmentId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("assignment_id");
+
+                    b.Property<DateTimeOffset>("CheckedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("checked_at");
+
+                    b.Property<string>("Model")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("model");
+
+                    b.Property<string>("QuestionHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("question_hash");
+
+                    b.Property<string>("QuestionId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("question_id");
+
+                    b.Property<string>("TopicCode")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("topic_code");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AssignmentId", "QuestionId")
+                        .IsUnique()
+                        .HasDatabaseName("uq_exercise_question_topics_assignment_question");
+
+                    b.ToTable("exercise_question_topics", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_exercise_question_topics_topic_code", "topic_code IS NULL OR topic_code ~ '^(grammar|vocab|reading)\\.[a-z0-9.-]+$'");
+                        });
+                });
+
             modelBuilder.Entity("Helix.Domain.Entities.ExerciseResponseDraft", b =>
                 {
                     b.Property<long>("Id")
@@ -4427,6 +4569,75 @@ namespace Helix.Infrastructure.Persistence.Migrations
                     b.ToTable("learning_profiles", (string)null);
                 });
 
+            modelBuilder.Entity("Helix.Domain.Entities.ListeningDictationAttempt", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("AnswersJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("answers_json");
+
+                    b.Property<string>("CefrLevel")
+                        .IsRequired()
+                        .HasMaxLength(4)
+                        .HasColumnType("character varying(4)")
+                        .HasColumnName("cefr_level");
+
+                    b.Property<int>("CorrectSentences")
+                        .HasColumnType("integer")
+                        .HasColumnName("correct_sentences");
+
+                    b.Property<int>("CorrectWords")
+                        .HasColumnType("integer")
+                        .HasColumnName("correct_words");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("DictationId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("dictation_id");
+
+                    b.Property<long>("StudentId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("student_id");
+
+                    b.Property<int>("TotalSentences")
+                        .HasColumnType("integer")
+                        .HasColumnName("total_sentences");
+
+                    b.Property<int>("TotalWords")
+                        .HasColumnType("integer")
+                        .HasColumnName("total_words");
+
+                    b.Property<string>("VideoId")
+                        .IsRequired()
+                        .HasMaxLength(11)
+                        .HasColumnType("character varying(11)")
+                        .HasColumnName("video_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("StudentId", "DictationId")
+                        .IsUnique();
+
+                    b.HasIndex("StudentId", "VideoId");
+
+                    b.ToTable("listening_dictation_attempts", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_listening_dictation_attempts_counts", "correct_sentences >= 0 AND correct_sentences <= total_sentences AND correct_words >= 0 AND correct_words <= total_words");
+                        });
+                });
+
             modelBuilder.Entity("Helix.Domain.Entities.ListeningQuizAttempt", b =>
                 {
                     b.Property<long>("Id")
@@ -4453,6 +4664,11 @@ namespace Helix.Infrastructure.Persistence.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("first_try_correct");
 
+                    b.Property<string>("QuizId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("quiz_id");
+
                     b.Property<long>("StudentId")
                         .HasColumnType("bigint")
                         .HasColumnName("student_id");
@@ -4469,11 +4685,60 @@ namespace Helix.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("StudentId", "QuizId")
+                        .IsUnique()
+                        .HasFilter("quiz_id IS NOT NULL");
+
                     b.HasIndex("StudentId", "VideoId");
 
                     b.ToTable("listening_quiz_attempts", null, t =>
                         {
                             t.HasCheckConstraint("ck_listening_quiz_attempts_counts", "first_try_correct >= 0 AND first_try_correct <= final_correct AND final_correct <= total_questions");
+                        });
+                });
+
+            modelBuilder.Entity("Helix.Domain.Entities.MaintenanceSchedule", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    b.Property<DateTime?>("EndsAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("ends_at");
+
+                    b.Property<string>("Message")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("message");
+
+                    b.Property<DateTime?>("StartsAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("starts_at");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<long?>("UpdatedByUserId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("updated_by_user_id");
+
+                    b.Property<Guid>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("uuid")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UpdatedByUserId")
+                        .HasDatabaseName("idx_maintenance_schedules_updated_by");
+
+                    b.ToTable("maintenance_schedules", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_maintenance_schedules_singleton", "id = 1");
+
+                            t.HasCheckConstraint("ck_maintenance_schedules_window", "(starts_at IS NULL AND ends_at IS NULL) OR (starts_at IS NOT NULL AND ends_at IS NOT NULL AND ends_at > starts_at)");
                         });
                 });
 
@@ -9255,6 +9520,17 @@ namespace Helix.Infrastructure.Persistence.Migrations
                     b.Navigation("Feedback");
                 });
 
+            modelBuilder.Entity("Helix.Domain.Entities.ExerciseQuestionTopic", b =>
+                {
+                    b.HasOne("Helix.Domain.Entities.Assignment", "Assignment")
+                        .WithMany()
+                        .HasForeignKey("AssignmentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Assignment");
+                });
+
             modelBuilder.Entity("Helix.Domain.Entities.ExerciseResponseDraft", b =>
                 {
                     b.HasOne("Helix.Domain.Entities.Assignment", null)
@@ -9482,6 +9758,17 @@ namespace Helix.Infrastructure.Persistence.Migrations
                     b.Navigation("Student");
                 });
 
+            modelBuilder.Entity("Helix.Domain.Entities.ListeningDictationAttempt", b =>
+                {
+                    b.HasOne("Helix.Domain.Entities.User", "Student")
+                        .WithMany()
+                        .HasForeignKey("StudentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Student");
+                });
+
             modelBuilder.Entity("Helix.Domain.Entities.ListeningQuizAttempt", b =>
                 {
                     b.HasOne("Helix.Domain.Entities.User", "Student")
@@ -9491,6 +9778,16 @@ namespace Helix.Infrastructure.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("Student");
+                });
+
+            modelBuilder.Entity("Helix.Domain.Entities.MaintenanceSchedule", b =>
+                {
+                    b.HasOne("Helix.Domain.Entities.User", "UpdatedByUser")
+                        .WithMany()
+                        .HasForeignKey("UpdatedByUserId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("UpdatedByUser");
                 });
 
             modelBuilder.Entity("Helix.Domain.Entities.Material", b =>

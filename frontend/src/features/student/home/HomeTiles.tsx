@@ -3,6 +3,7 @@ import {
   BookOpen,
   Clock3,
   CalendarDays,
+  Compass,
   GraduationCap,
   Target,
   UserRound,
@@ -93,6 +94,11 @@ export function HeroTile({
 }) {
   const { t } = useTranslation("studentHome");
   const links = [
+    {
+      label: t("dailyQuest.openHubLink"),
+      to: "/student/learning",
+      icon: Compass,
+    },
     { label: t("openTimetable"), to: "/student/timetable", icon: CalendarDays },
     { label: t("myCourses"), to: "/student/courses", icon: BookOpen },
     {
@@ -424,7 +430,7 @@ export function StreakTile({
             {shown}
           </span>
           <span className="text-[13px] font-semibold">
-            {t("dolphinStreak")}
+            {t("hub.studyStreakTitle")}
           </span>
         </p>
         <p
@@ -433,7 +439,9 @@ export function StreakTile({
             hot ? "text-white/95" : "text-[var(--orange-800)]/90",
           )}
         >
-          {hot ? t("dolphinStreakKeep") : t("dolphinStreakStart")}
+          {hot
+            ? t("dailyQuest.studyStreakKeep")
+            : t("dailyQuest.studyStreakStart")}
         </p>
         <div aria-hidden="true" className="mt-2 flex items-center gap-1">
           {Array.from({ length: 7 }, (_, i) => {
@@ -476,16 +484,16 @@ export function StreakTile({
 
 export function LevelTile({
   level,
-  courseLevel,
   onOpen,
 }: {
   level: string | null;
-  courseLevel: string | null;
   onOpen?: () => void;
 }) {
   const { t } = useTranslation("studentHome");
-  const ladder = ["A1", "A2", "B1", "B2", "C1", "C2"];
-  const reached = level ? ladder.indexOf(level.toUpperCase()) : -1;
+  const ladder = ["PreA1", "A1", "A2", "B1", "B2", "C1", "C2"];
+  const reached = level
+    ? ladder.findIndex((step) => step.toUpperCase() === level.toUpperCase())
+    : -1;
   const content = (
     <>
       <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-white text-[var(--blue-700)]">
@@ -497,13 +505,6 @@ export function LevelTile({
             {level ?? "—"}
           </span>
           <span className="text-[13px] font-semibold">{t("statLevel")}</span>
-          {courseLevel && (
-            <span className="truncate text-xs text-[var(--blue-700)]">
-              {t(`courseLevels.${courseLevel.toLowerCase()}`, {
-                defaultValue: courseLevel,
-              })}
-            </span>
-          )}
         </p>
         <ol
           className="m-0 mt-2 flex list-none gap-1 p-0"
@@ -513,7 +514,7 @@ export function LevelTile({
             <li
               key={step}
               className={cn(
-                "flex-1 rounded-full py-0.5 text-center text-[10px] font-bold",
+                "flex-1 whitespace-nowrap rounded-full px-0.5 py-0.5 text-center text-[9.5px] font-bold tracking-tight sm:text-[10px]",
                 index <= reached && reached >= 0
                   ? "bg-[var(--blue-500)] text-white"
                   : "bg-white text-[var(--blue-300)]",

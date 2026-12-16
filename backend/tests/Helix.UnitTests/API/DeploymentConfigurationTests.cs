@@ -109,7 +109,7 @@ public class DeploymentConfigurationTests
                 && service.GetType().Name != "SelfStudyBankWarmer").ToArray();
         Type[] enabledWorkers = [typeof(AssignmentFileDeletionWorker),
             typeof(AttendanceFinalizationWorker), typeof(ScheduledAssignmentWorker), typeof(AttendanceExportWorker), typeof(SubmissionAiFeedbackWorker), typeof(OutboxEmailProcessor),
-            typeof(RefreshTokenCleanupWorker), typeof(AssistantConversationRetentionWorker)];
+            typeof(RefreshTokenCleanupWorker), typeof(AssistantConversationRetentionWorker), typeof(AuditLogArchiveWorker), typeof(ExerciseTopicTaggingWorker)];
         var expectedTypes = expected ? enabledWorkers : [];
         Assert.Equal(expectedTypes.OrderBy(type => type.FullName), workers.Select(worker => worker.GetType()).OrderBy(type => type.FullName));
     }

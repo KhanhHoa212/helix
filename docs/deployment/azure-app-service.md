@@ -77,10 +77,15 @@ Configure through the portal, preferably Key Vault references for secrets. Do no
 | `Assistant__Model`, `Assistant__FallbackModels` | Optional model for the class assistant; empty uses the two `Gemini__*` values. The assistant never uses `Gemini__FastModel` (speaking practice) |
 | `Assistant__ThinkingBudget` | Optional, default `0` (thinking off; only sent to `gemini-2.5-flash` models) |
 | `Assistant__RetentionDays` | Optional, default `365`: days a conversation's content is kept before `AssistantConversationRetentionWorker` deletes it |
+| `AuditArchive__Enabled` | Optional, default `true`. With `BackgroundJobs__Enabled`, `AuditLogArchiveWorker` runs once a day and moves whole Vietnam-time months of `audit_logs` older than the hot window into a verified zip in the R2 bucket (`uploads/audit-archives/`), then deletes them from PostgreSQL. `false` is the kill switch |
+| `AuditArchive__HotDays` | Optional, default `90` (values below `30` are raised to `30`): days audit rows stay in PostgreSQL; the database keeps 90 to ~120 days |
 | `Assistant__TimeoutSeconds` | Optional, default `60` (10-60 for the Function Calling agent, 5-60 for the interpreter fallback): one budget shared by every model call and tool step of one chat turn |
 | `Assistant__AttemptTimeoutSeconds` | Optional, default `30` (5-60): most time one Gemini call of the agent may take. A call that runs past it before the draft changed is cut and the next model in `Assistant__Model` + `Assistant__FallbackModels` gets the rest of the turn budget; a turn that ends this way answers "the AI is busy or responding slowly" (`ASSISTANT_AI_TIMEOUT`) |
 | `Assistant__MaxToolHops` | Optional, default `6` (2-8): most model calls (tool rounds plus the final answer) in one chat turn of the agent |
 | `RateLimiting__AiAssistant__PermitLimit`, `RateLimiting__AiAssistant__DailyLimit` | Optional, defaults `10` per minute and `200` per day **per user**, counted in memory (one instance). Only the message endpoints (`POST /api/class-assistant/messages` and `.../messages/stream`) are limited |
+| `Maintenance__Enabled` | Optional, default `false`. `true` puts the site into maintenance: every page answers 503 with the maintenance page, `/api` and `/hubs` answer 503 with code `MAINTENANCE`, and `/health/*` stays open. Changing it restarts the app. See "Maintenance window" in section 6 |
+| `Maintenance__Message` | Optional plain-text line shown on the maintenance page (at most 500 characters). Overrides the message planned on `/admin/maintenance` |
+| `Maintenance__EndsAt` | Optional expected end, ISO-8601 with an offset, e.g. `2026-12-20T10:00:00+07:00` (no offset means UTC). Shown in Vietnam time and used for `Retry-After`. An invalid value is ignored with a startup warning. Overrides the end time planned on `/admin/maintenance` |
 | `LocalOcr__Enabled` | `false` |
 | `R2__AccessKeyId`, `R2__SecretAccessKey` | Scoped private-bucket credentials |
 | `R2__Endpoint`, `R2__BucketName` | The intended environment's endpoint and bucket; leave `R2__PublicUrl` unset unless deliberately used |
@@ -114,6 +119,7 @@ Production does **not** run EF migrations or Development seeding at API startup.
 - If pending, review and apply an EF migration script/bundle in a separately authorized maintenance step. Keep EF migrations as the single schema history; don't introduce a competing Supabase migration tool.
 - The release with the class creation assistant needs migration `AddClassAssistant` (two new tables, indexes and check constraints; no existing table changes). Apply it **before** deploying that release, in the same separately authorized maintenance step; the assistant endpoints fail without the tables.
 - The release with program and course creation in the assistant also needs migration `AddAssistantProgramCourse` (new columns `created_program_id`, `created_course_id`, `program_created_at`, `course_created_at`, `class_created_at` on `assistant_conversations`, two foreign keys with `ON DELETE SET NULL`, two indexes, a wider `ck_assistant_messages_kind` constraint, and an `UPDATE` that fills `class_created_at` for conversations that already created a class). Apply it **before** deploying that release, after `AddClassAssistant`; the statistics query reads the new columns.
+- The release with the Admin maintenance schedule needs migration `AddMaintenanceSchedule` (one new table `maintenance_schedules` with a foreign key to `users` (`ON DELETE SET NULL`), an index and two check constraints; no existing table changes). Apply it **before** deploying that release; without it the schedule endpoints fail, the notice card stays hidden, and the maintenance page falls back to App Settings.
 - Existing migrations include PostgreSQL triggers and `pg_trgm`; preserve them in backup/restore. A successful connection alone is not schema compatibility.
 - A new empty database needs controlled reference-data/Admin provisioning. Do not run the large development seed or use shared default passwords on a public deployment.
 - Code rollback does not reverse schema changes; use compatible migration rollout and a separate database recovery plan.
@@ -187,6 +193,38 @@ Test on the real default domain with designated test accounts/data:
 7. Verify network errors don't reveal credentials; record CPU/RAM/DB connection behavior under representative pilot load.
 
 Do not increase instances until SignalR scale-out, per-process rate limiting and worker coordination are reviewed. A paid plan is not proof of production readiness.
+
+### Maintenance window
+
+Use it for migrations, data fixes or any planned stop. Every user, Admin included, sees the
+maintenance page until it is turned off.
+
+0. Plan it on `/admin/maintenance` (Admin): start, end (Vietnam time) and an optional message.
+   Everyone then sees a notice card from 48 hours before the start (it cannot be closed in the
+   last 30 minutes and during the window). Turning maintenance on is still the App Settings
+   switch below; the app never starts maintenance by itself.
+1. In App Settings set `Maintenance__Enabled=true`. When the switch is on, the app reads the
+   planned window once at startup and shows its end time and message on the maintenance page.
+   `Maintenance__Message` and `Maintenance__EndsAt` are optional overrides that win field by
+   field, for example to extend the end time while the Admin page is unreachable. If the
+   schedule cannot be read, the page uses App Settings only. For migrations or data fixes, also
+   set `BackgroundJobs__Enabled=false`: maintenance mode does not stop the workers.
+2. Save and wait for the restart, then open the site: the maintenance page must show, and
+   `/health/live` must still answer 200.
+3. Do the work (migration script, data fix, release).
+4. Check `/health/ready` answers 200.
+5. Set `BackgroundJobs__Enabled=true` and `Maintenance__Enabled=false`, save, wait for the restart.
+6. Open the site and sign in. Open maintenance pages return to the page the user was on by
+   themselves within about 35 seconds.
+
+The page itself is the static `wwwroot/maintenance.html`, also served at `/maintenance`, so it
+can be previewed at any time; only while maintenance is on does the API fill in the message and
+the expected end time.
+
+Known gap: during a deploy restart or a crash the app is not running, so a page opened at that
+moment shows Azure's own error page. Tabs already open show a "reconnecting" banner instead and
+recover by themselves. Removing that gap needs deployment slots (Standard tier) or a proxy in
+front of the app.
 
 ## Isolated local publish smoke
 

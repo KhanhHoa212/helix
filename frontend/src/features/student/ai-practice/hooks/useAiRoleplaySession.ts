@@ -255,6 +255,7 @@ export function useAiRoleplaySession() {
 
       setSessionSummary(summary);
       queryClient.invalidateQueries({ queryKey: ["ai-practice", "context"] });
+      queryClient.invalidateQueries({ queryKey: ["self-study", "daily-plan"] });
       return summary;
     } catch (err) {
       const message = getApiErrorMessage(

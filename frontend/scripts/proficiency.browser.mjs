@@ -4,13 +4,17 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createServer } from "vite";
 import { chromium } from "playwright-core";
+import {
+  LEARNING_SNAPSHOT_PATH,
+  replyLearningSnapshot,
+} from "./learning-snapshot-mock.mjs";
 
 // The Student proficiency page says only what is known: a level the tests support, a skill with too little evidence
 // has none, and a skill nothing measures is listed as not measured. It never invents a level.
 const root = fileURLToPath(new URL("..", import.meta.url));
 const output = path.join(root, "artifacts/proficiency");
 await fs.mkdir(output, { recursive: true });
-const shell = `import React from 'react';import{createRoot}from'react-dom/client';import{createMemoryRouter,RouterProvider}from'react-router-dom';import App from'/src/app/App.tsx';import{changeLanguage,translate}from'/src/shared/i18n/config.ts';import'@fontsource/inter/400.css';import'@fontsource/inter/600.css';import'/src/index.css';const router=createMemoryRouter([{path:'*',element:React.createElement(App,{initialSession:{user:{id:777001,email:'proficiency-test@example.invalid',fullName:'Proficiency UI Test',role:'Student',status:'Active'}},restore:false})}],{initialEntries:['/student/proficiency']});window.profTest={changeLanguage,translate,router};createRoot(document.getElementById('root')).render(React.createElement(RouterProvider,{router}));`;
+const shell = `import React from 'react';import{createRoot}from'react-dom/client';import{createMemoryRouter,RouterProvider}from'react-router-dom';import App from'/src/app/App.tsx';import{changeLanguage,translate}from'/src/shared/i18n/config.ts';import'@fontsource/inter/400.css';import'@fontsource/inter/600.css';import'/src/index.css';import'/src/styles/themes.css';const router=createMemoryRouter([{path:'*',element:React.createElement(App,{initialSession:{user:{id:777001,email:'proficiency-test@example.invalid',fullName:'Proficiency UI Test',role:'Student',status:'Active'}},restore:false})}],{initialEntries:['/student/proficiency']});window.profTest={changeLanguage,translate,router};createRoot(document.getElementById('root')).render(React.createElement(RouterProvider,{router}));`;
 const html =
   '<!doctype html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body><div id="root"></div><script type="module" src="/@proficiency-test.js"></script></body></html>';
 const vite = await createServer({
@@ -129,16 +133,22 @@ let availabilityMode = "ok"; // ok | error | cooldown | resume
 let contextMode = "ok"; // ok | error | hold
 let dailyPlanOn = false; // the server keeps a daily plan, so the goals card offers the daily goal
 let planGoal = 10;
+let planSteps = []; // today's plan steps, as the server gives them
 const goalChanges = [];
-const dailyPlanBody = () => ({
-  ready: true,
-  planDate: "2026-12-04",
-  goalMinutes: planGoal,
-  steps: [],
-  doneCount: 0,
-  completed: false,
-  nextStepIndex: null,
-});
+const dailyPlanBody = () => {
+  const next = planSteps.findIndex((step) => !step.done);
+  const doneCount = planSteps.filter((step) => step.done).length;
+  return {
+    ready: true,
+    planDate: "2026-12-04",
+    goalMinutes: planGoal,
+    steps: planSteps,
+    doneCount,
+    completed: planSteps.length > 0 && doneCount === planSteps.length,
+    nextStepIndex: next >= 0 ? next : null,
+  };
+};
+const starts = []; // the self-study sets the page started
 let recommendationsMode = "none"; // none (not offered) | practice | ceiling | placement
 // What the Learning Hub recommends, as the page's main button follows it.
 const recommendationItems = {
@@ -203,10 +213,12 @@ const profileWrites = [];
 // The overall review: what GET answers and what POST (write a new one) answers. Hidden by default, so the earlier checks see no card.
 const summaryBasis = {
   tests: 2,
+  testsRead: 2,
   latestTestAt: "2026-11-19T08:00:00Z",
   speakingSessions: 3,
   listeningQuizzes: 1,
   dictationGames: 0,
+  selfStudySets: 4,
   hasMentorFeedback: false,
 };
 const summaryPicks = {
@@ -267,8 +279,6 @@ const summaryView = (status, content = null) => ({
   ],
 });
 const writtenSummary = {
-  headline:
-    "You are at A2 overall: vocabulary is your strength and grammar is the skill to focus on.",
   overview:
     "You handle everyday words and short texts well. The past tenses still trip you up.",
   skills: [
@@ -296,7 +306,6 @@ const writtenSummary = {
     },
   ],
   nextSteps: [{ text: "Learn five phrasal verbs a day.", skill: "Vocabulary" }],
-  encouragement: "Your word knowledge is a strong base to build on.",
 };
 let summaryGet = summaryView("NotEnoughEvidence");
 let summaryPost = summaryView("NotEnoughEvidence");
@@ -341,10 +350,12 @@ try {
   await context.addInitScript(() =>
     localStorage.setItem("helix.ui.language.v1", "en"),
   );
-  await context.route("**/*", async (route) => {
+  await context.route("**/*", async function handle(route) {
     const url = new URL(route.request().url());
     if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/hubs/")) {
       requests.push(url.pathname);
+      if (url.pathname === LEARNING_SNAPSHOT_PATH)
+        return replyLearningSnapshot(route, handle, requests);
       if (url.pathname.startsWith("/hubs/"))
         return reply(route, { message: "Realtime disabled" }, 503);
       if (url.pathname === "/api/auth/refresh")
@@ -380,6 +391,7 @@ try {
       if (url.pathname === "/api/student/pond/check-in")
         return reply(route, {
           newLoginCoins: 0,
+          studiedToday: true,
           creditedCoins: 0,
           pendingCoins: 0,
           coinBalance: 20,
@@ -438,6 +450,13 @@ try {
       }
       if (dailyPlanOn && url.pathname === "/api/student/self-study/daily-plan")
         return reply(route, dailyPlanBody());
+      if (
+        url.pathname === "/api/student/self-study/sessions" &&
+        route.request().method() === "POST"
+      ) {
+        starts.push(route.request().postDataJSON());
+        return reply(route, { message: "Not in this audit" }, 404);
+      }
       if (
         dailyPlanOn &&
         url.pathname === "/api/student/self-study/daily-goal" &&
@@ -503,7 +522,8 @@ try {
     historyRows = over.history ?? 0;
     historyFails = over.historyFails ?? false;
     recommendationsMode = over.recommendations ?? "none";
-    dailyPlanOn = over.dailyPlan ?? false;
+    planSteps = over.planSteps ?? [];
+    dailyPlanOn = over.dailyPlan ?? over.planSteps !== undefined;
     historyPages.length = 0;
     await page.goto(url);
   };
@@ -550,10 +570,11 @@ try {
     "Reading",
     "Listening",
     "Speaking",
-    "Writing",
     "Pronunciation",
   ])
     assert.equal(await state(name), "unmeasured", `${name} was not measured`);
+  // Writing is hidden while nothing records Writing evidence.
+  assert.equal(await card("Writing").count(), 0, "Writing is not listed");
   assert.equal(
     await page
       .locator('[data-level-track]:not([data-level-track="none"])')
@@ -750,20 +771,10 @@ try {
     "the wait is counted down, and a test in progress is offered for resuming",
   );
 
-  // 6b. The main button follows the Learning Hub's first step, in five situations: practise, retake after reaching the
-  // practice ceiling, resume an open test, practise while the retake waits, and retake because the placement is the step.
+  // 6b. Placement retake emphasis: quiet secondary button in the header during normal study, and prominent
+  // primary button when practice hits its ceiling, a test is open for resuming, or placement is due.
   const filled = async (locator) =>
-    !((await locator.getAttribute("class")) ?? "").includes("bg-white");
-  const practiseSkill = async (name) =>
-    page.getByRole("button", {
-      name: await tr("assessments:adaptive.profile.practiceSkillCta", {
-        skill: await tr(`selfStudy:skills.${name}`),
-      }),
-    });
-  const practiceStrip = async () =>
-    page.getByText(await tr("assessments:adaptive.profile.practiceNowTitle"), {
-      exact: true,
-    });
+    ((await locator.getAttribute("class")) ?? "").includes("bg-brand-600");
   const retakeButton = async (label = "assessments:adaptive.retakeTest") =>
     page
       .locator('[data-retake-state="ready"]')
@@ -771,17 +782,10 @@ try {
 
   await load("measured", { history: 3, recommendations: "practice" });
   await ready();
-  const practiseGrammar = await practiseSkill("Grammar");
-  await practiseGrammar.waitFor();
-  assert.equal(
-    await filled(practiseGrammar),
-    true,
-    "practice is the main button when it is the Hub's first step",
-  );
   assert.equal(
     await filled(await retakeButton()),
     false,
-    "the retake is a secondary button while practice is the first step",
+    "the retake is a secondary button during normal practice",
   );
 
   await load("measured", { history: 3, recommendations: "ceiling" });
@@ -800,11 +804,6 @@ try {
       exact: true,
     })
     .waitFor();
-  assert.equal(
-    await (await practiceStrip()).count(),
-    0,
-    "a practice strip was shown next to the ceiling retake",
-  );
 
   await load("measured", {
     history: 3,
@@ -824,11 +823,6 @@ try {
     true,
     "resuming an open test is the main button",
   );
-  assert.equal(
-    await (await practiceStrip()).count(),
-    0,
-    "a practice strip was shown next to an open test",
-  );
 
   await load("measured", {
     history: 3,
@@ -836,13 +830,6 @@ try {
     recommendations: "practice",
   });
   await ready();
-  const practiseWhileWaiting = await practiseSkill("Grammar");
-  await practiseWhileWaiting.waitFor();
-  assert.equal(
-    await filled(practiseWhileWaiting),
-    true,
-    "practice is the main button while the retake waits",
-  );
   await page.locator('[data-retake-state="waiting"]').waitFor();
 
   await load("measured", { history: 3, recommendations: "placement" });
@@ -852,26 +839,22 @@ try {
   assert.equal(
     await filled(placementButton),
     true,
-    "the retake is the main button when the placement is the first step",
-  );
-  assert.equal(
-    await (await practiceStrip()).count(),
-    0,
-    "a practice strip was shown when the placement is the first step",
+    "the retake is the main button when placement is due",
   );
   note(
-    "the main button follows the Hub's first step: practise, ceiling retake, resume, practise while waiting, placement first",
+    "placement retake adapts its emphasis cleanly: secondary when optional, primary on ceiling/resume/due, and countdown while waiting",
   );
 
-  // 7. Failures are said, not hidden, and retry recovers.
-  await load("measured", { context: "error", history: 3 });
+  // 7. Failures are said, not hidden, and retry recovers. The page reads the learning snapshot (stage 4), whose placement is what it
+  // is about: a placement the server could not read is the failure here (the AI context is no longer read by this page).
+  await load("measured", { availability: "error", history: 3 });
   await page.getByRole("alert").first().waitFor();
   assert.equal(
     await page.locator("[data-current-level]").count(),
     0,
     "no level is claimed after a failed load",
   );
-  contextMode = "ok";
+  availabilityMode = "ok";
   await page
     .getByRole("button", { name: await tr("assessments:adaptive.retry") })
     .first()
@@ -906,32 +889,7 @@ try {
   await page.setViewportSize({ width: 1440, height: 1000 });
   note("the page fits a phone in both languages");
 
-  // 8b. The daily goal sits directly in the Hero action panel, and only where the server keeps a daily plan.
-  await load("measured", { history: 1 });
-  await ready();
-  await page.locator("[data-goals-trigger]").waitFor();
-  assert.equal(await page.locator("[data-daily-goal]").count(), 0);
-  await load("measured", { history: 1, dailyPlan: true });
-  await ready();
-  const dailyGoal = page.locator("[data-proficiency-page] [data-daily-goal]");
-  await dailyGoal.waitFor();
-  assert.equal(await dailyGoal.locator("[data-daily-goal-option]").count(), 3);
-  assert.equal(
-    await dailyGoal
-      .locator('[data-daily-goal-option="10"]')
-      .getAttribute("aria-checked"),
-    "true",
-  );
-  await dailyGoal.locator('[data-daily-goal-option="5"]').click();
-  await dailyGoal
-    .locator('[data-daily-goal-option="5"][aria-checked="true"]')
-    .waitFor();
-  assert.deepEqual(goalChanges, [5]);
-  note(
-    "the hero action tier offers the daily goal only where the server keeps a plan",
-  );
-
-  // 9. The goals drawer (opened from the Hero chip): shows what was saved, edits it and sends goals and skills only.
+  // 9. The goals drawer (opened from the header chip): shows what was saved, edits it and sends goals and skills only.
   await load("measured", { history: 1 });
   await ready();
   await page.locator("[data-goals-trigger]").click();
@@ -990,9 +948,8 @@ try {
   summaryPosts.length = 0;
   await load("measured", { history: 1, recommendations: "practice", dailyPlan: true });
   await ready();
-  const review = page.locator("[data-proficiency-summary]");
-  await review.getByText(writtenSummary.headline).waitFor();
-  assert.equal(await review.getAttribute("data-proficiency-summary"), "Ready");
+  const review = page.locator('[data-proficiency-summary="Ready"]');
+  await review.waitFor();
   assert.deepEqual(summaryPosts, ["en"]);
   // Starts collapsed: full paragraph & next-step tips are hidden until expanded.
   assert.equal(await review.getByText("Learn five phrasal verbs a day.").count(), 0);
@@ -1036,24 +993,32 @@ try {
       .getAttribute("data-skill-verdict"),
     "Strong",
   );
-  // Segmented Radar toggle opens the large 7-skill map and returns cleanly to Details.
-  await page.locator('[data-matrix-view="radar"]').click();
-  await page.locator("[data-skill-radar]").waitFor();
-  await page.evaluate(() => window.scrollTo(0, 0));
-  await page.screenshot({
-    path: path.join(output, "radar-en.png"),
-    fullPage: true,
-  });
-  await page.locator('[data-matrix-view="details"]').click();
+  // Unified 6-skill CEFR horizontal bar table switches skill detail immediately on click.
+  await page.locator("[data-skill-comparison]").waitFor();
+  await page.locator('[data-skill-card="Vocabulary"]').click();
+  await page.locator('[data-skill-detail="Vocabulary"]').waitFor();
+  await page.locator('[data-skill-card="Grammar"]').click();
   await grammarDetail.waitFor();
+  // Capture 4-theme verification screenshots.
+  for (const theme of ["light", "paper", "dusk", "lagoon"]) {
+    await page.evaluate((t) => {
+      document.documentElement.setAttribute("data-theme", t);
+      window.scrollTo(0, 0);
+    }, theme);
+    await page.screenshot({
+      path: path.join(output, `review-${theme}.png`),
+      fullPage: true,
+    });
+  }
+  await page.evaluate(() => document.documentElement.setAttribute("data-theme", "light"));
   await noSideOverflow("overall review");
   // A current review is shown again without asking for a new one.
   await load("measured", { history: 1 });
   await ready();
-  await review.getByText(writtenSummary.headline).waitFor();
+  await page.locator('[data-proficiency-summary="Ready"]').waitFor();
   assert.deepEqual(summaryPosts, ["en"]);
   note(
-    "a missing review is written once: headline and priorities on top, each skill's assessment and basis in its card; a current one is not asked for again",
+    "a missing review is written once: priorities and strengths on top, each skill's assessment and basis in its card; a current one is not asked for again",
   );
 
   // 11. When writing fails the system's own picks are shown, worded on the page, with a retry.
@@ -1063,21 +1028,22 @@ try {
   await load("measured", { history: 1 });
   await ready();
   await page.locator("[data-summary-picks]").waitFor();
-  await review
+  const failedReview = page.locator("[data-proficiency-summary]");
+  await failedReview
     .getByText(await tr("assessments:adaptive.profile.summary.failed"))
     .waitFor();
-  await review.getByText(/Phrasal verbs.*1\/4/).waitFor();
+  await failedReview.getByText(/Phrasal verbs.*1\/4/).waitFor();
   assert.deepEqual(
     summaryPosts,
     [],
     "a failed review is not retried by itself",
   );
-  await review
+  await failedReview
     .getByRole("button", {
       name: await tr("assessments:adaptive.profile.summary.retry"),
     })
     .click();
-  await review.getByText(writtenSummary.headline).waitFor();
+  await page.locator('[data-proficiency-summary="Ready"]').waitFor();
   assert.deepEqual(summaryPosts, ["en"]);
   note("a failed review shows the system's picks and a retry that writes it");
 

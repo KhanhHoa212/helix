@@ -6,6 +6,7 @@ import {
   Headphones,
   MessagesSquare,
   Mic,
+  Pointer,
   Sparkles,
   Volume2,
 } from "lucide-react";
@@ -116,115 +117,124 @@ function GoalList({ goals }: { goals: AiObjective[] }) {
   );
 }
 
-/* --- What to work on next ------------------------------------------------------------- */
+/* --- The mistakes of this call, grouped by kind ---------------------------------------- */
 
 type FocusItem = {
   id: string;
   title: string;
   detail: string;
-  /** A weak sound: its words are outlined in the conversation. */
-  phone?: string;
   /** A language mistake: the line that contains this text is highlighted. */
   excerpt?: string;
 };
 
-/** At most three things, mixing the weakest sound with the first language mistakes. */
-function buildFocusItems(summary: AiSessionSummary): FocusItem[] {
-  const sounds: FocusItem[] = (summary.pronunciation?.weakSounds ?? []).map(
-    (sound) => ({
-      id: `sound:${sound.phone}`,
-      title: `The /${sound.phone}/ sound`,
-      detail: sound.exampleWords.join(" · "),
-      phone: sound.phone,
-    }),
-  );
-  // With measured pronunciation, sound problems are covered above: don't list them twice.
-  const language: FocusItem[] = (summary.newMistakes ?? [])
-    .filter(
-      (m) =>
-        !summary.pronunciation ||
-        m.mistakeType?.toLowerCase() !== "pronunciation",
-    )
-    .map((m, i) => ({
-      id: `mistake:${m.id || i}`,
-      title: formatMistakeTag(m.grammarRuleTag, m.mistakeType),
-      detail: `${m.originalExcerpt} → ${m.correctedExcerpt}`,
-      excerpt: m.originalExcerpt,
-    }));
+type FocusGroup = { kind: string; items: FocusItem[] };
 
-  return [
-    sounds[0],
-    language[0],
-    language[1],
-    sounds[1],
-    language[2],
-    sounds[2],
-    language[3],
-  ]
-    .filter((item): item is FocusItem => Boolean(item))
-    .slice(0, 3);
+/** Grammar first, then word use; any other kind the server sends comes last. */
+const GROUP_ORDER = ["grammar", "vocabulary"];
+
+/**
+ * Every language mistake of the call (not only the first few), in one group per kind. Sounds are left out:
+ * the mistakes practice trains grammar, tenses and word use, and the words said unclearly are already
+ * marked in the conversation.
+ */
+function buildFocusGroups(summary: AiSessionSummary): FocusGroup[] {
+  const groups = new Map<string, FocusItem[]>();
+  const add = (kind: string, item: FocusItem) =>
+    groups.set(kind, [...(groups.get(kind) ?? []), item]);
+
+  (summary.newMistakes ?? [])
+    .filter((m) => m.mistakeType?.toLowerCase() !== "pronunciation")
+    .forEach((m, i) =>
+      add((m.mistakeType || "grammar").toLowerCase(), {
+        id: `mistake:${m.id || i}`,
+        title: formatMistakeTag(m.grammarRuleTag, m.mistakeType),
+        detail: `${m.originalExcerpt} → ${m.correctedExcerpt}`,
+        excerpt: m.originalExcerpt,
+      }),
+    );
+  const rank = (kind: string) => {
+    const index = GROUP_ORDER.indexOf(kind);
+    return index < 0 ? GROUP_ORDER.length : index;
+  };
+  return [...groups.entries()]
+    .map(([kind, items]) => ({ kind, items }))
+    .sort((a, b) => rank(a.kind) - rank(b.kind));
 }
 
 function FocusCard({
-  items,
+  groups,
   focusId,
   onFocus,
   actions,
 }: {
-  items: FocusItem[];
+  groups: FocusGroup[];
   focusId: string | null;
   onFocus: (id: string) => void;
   actions: React.ReactNode;
 }) {
+  const { t } = useTranslation();
+  const groupLabel = (kind: string) =>
+    kind === "grammar"
+      ? t("studentHome:report.mistakeGrammar", "Grammar")
+      : kind === "vocabulary"
+        ? t("studentHome:report.mistakeWordUse", "Word use")
+        : kind.charAt(0).toUpperCase() + kind.slice(1);
+
   return (
     <section className="rounded-2xl border border-line bg-white p-5">
-      <h2 className="text-lg font-semibold text-ink">Work on next</h2>
-      {items.length > 0 ? (
-        <ul className="mt-3 space-y-1.5">
-          {items.map((item, index) => {
-            const active = focusId === item.id;
-            return (
-              <li key={item.id}>
-                <button
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => onFocus(item.id)}
-                  className={cn(
-                    "flex w-full cursor-pointer items-start gap-3 rounded-xl border p-3 text-left transition-colors",
-                    active
-                      ? "border-brand-200 bg-brand-50"
-                      : "border-transparent hover:bg-slate-50",
-                  )}
-                >
-                  <span
-                    className={cn(
-                      "grid size-7 shrink-0 place-items-center rounded-lg text-sm font-bold",
-                      active
-                        ? "bg-brand-600 text-white"
-                        : "bg-brand-50 text-brand-800",
-                    )}
-                  >
-                    {index + 1}
-                  </span>
-                  <span className="min-w-0">
-                    <span className="block text-[15px] font-semibold leading-snug text-ink">
-                      {item.title}
-                    </span>
-                    <span className="block truncate text-sm text-ink-muted">
-                      {item.detail}
-                    </span>
-                  </span>
-                </button>
-              </li>
-            );
-          })}
-        </ul>
+      {/* The action sits next to the title: at the bottom, a long list pushed it off the screen. Two actions do not fit beside it, so
+          they wrap under the title. */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-lg font-semibold text-ink">
+          {t("studentHome:report.mistakesTitle", "Your mistakes")}
+        </h2>
+        {actions}
+      </div>
+      {groups.length > 0 ? (
+        // A long list scrolls inside the card, so the sticky column never runs past the screen.
+        <div className="mt-3 space-y-4 lg:max-h-[min(26rem,45vh)] lg:overflow-y-auto lg:pr-1">
+          {groups.map((group) => (
+            <div key={group.kind}>
+              <h3 className="mb-1 flex items-center justify-between text-sm font-semibold text-ink-muted">
+                <span>{groupLabel(group.kind)}</span>
+                <span className="tabular-nums">{group.items.length}</span>
+              </h3>
+              <ul className="space-y-1">
+                {group.items.map((item) => {
+                  const active = focusId === item.id;
+                  return (
+                    <li key={item.id}>
+                      {/* Picking a mistake lights up its line (or the words of its sound) in the conversation. */}
+                      <button
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => onFocus(item.id)}
+                        className={cn(
+                          "flex w-full cursor-pointer flex-col rounded-xl border px-3 py-2.5 text-left transition-colors",
+                          active
+                            ? "border-brand-200 bg-brand-50"
+                            : "border-transparent hover:bg-surface-hover",
+                        )}
+                      >
+                        <span className="text-[15px] font-semibold leading-snug text-ink">
+                          {item.title}
+                        </span>
+                        <span className="text-sm text-ink-muted">
+                          {item.detail}
+                        </span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          ))}
+        </div>
       ) : (
         <p className="mt-2 text-[15px] text-ink-muted">
-          Nothing to fix in this call. Excellent!
+          {t("studentHome:report.noMistakes", "Nothing to fix in this call. Excellent!")}
         </p>
       )}
-      {actions}
     </section>
   );
 }
@@ -240,10 +250,10 @@ interface ReportBodyProps {
   /** e.g. "Nov 15, 4:21 PM"; shown under the title. */
   dateLabel?: string;
   onSpeak: (text: string) => void;
-  /** Sentences / sounds ready for the spoken "Fix it" drill. */
+  onPracticeMistakes?: () => void;
+  /** Sentences and sounds ready for the spoken "Fix it" drill: say each one again, corrected. */
   fixItCount?: number;
   onStartFixIt?: () => void;
-  onPracticeMistakes?: () => void;
   /** A free chat: no score, goals or level, so the score card gives way to a friendly recap. */
   isFreeChat?: boolean;
 }
@@ -307,54 +317,94 @@ export function AiSessionReportBody({
   level,
   dateLabel,
   onSpeak,
+  onPracticeMistakes,
   fixItCount = 0,
   onStartFixIt,
-  onPracticeMistakes,
   isFreeChat = false,
 }: ReportBodyProps) {
   const { t } = useTranslation();
   const [tab, setTab] = useState<"focus" | "conversation">("focus");
-  const items = buildFocusItems(summary);
+  const groups = buildFocusGroups(summary);
+  const items = groups.flatMap((group) => group.items);
+  // The practice and its count cover the mistakes listed here (grammar, tenses, word use), never sounds.
+  const mistakesCount = items.length;
   const [focusId, setFocusId] = useState<string | null>(items[0]?.id ?? null);
   const focus = items.find((item) => item.id === focusId) ?? null;
 
-  const mistakesCount = summary.newMistakes?.length ?? 0;
-  const canFixIt = fixItCount > 0 && !!onStartFixIt;
   const canPractise = mistakesCount > 0 && !!onPracticeMistakes;
+  const canFixIt = fixItCount > 0 && !!onStartFixIt;
   const goals = summary.objectives ?? [];
   const clarity = summary.pronunciation?.averageScore;
   const userTurns = turns.filter(
     (t) => t.role === "user" && t.content !== "[No speech detected]",
   ).length;
 
+  // The goals are counted ("3/4"), not scored: the row says how many were reached, and only the missed ones are listed.
+  const goalsDone = goals.filter((goal) => goal.completed).length;
+  const missedGoals = goals.filter((goal) => !goal.completed);
+
   // Only the parts the call could measure; the overall score is their weighted mean (server side).
-  const stats = [
+  const stats: { label: string; value: number; goals?: boolean }[] = [
     { label: t("studentHome:report.clearSounds", "Clear sounds"), value: clarity },
     { label: t("studentHome:report.fluency", "Fluency"), value: summary.fluencyScore },
     { label: t("studentHome:report.grammar", "Grammar"), value: summary.accuracyScore },
-    { label: t("studentHome:report.goals", "Goals"), value: summary.goalsScore },
+    goals.length > 0
+      ? {
+          label: t("studentHome:report.goals", "Goals"),
+          value: Math.round((goalsDone / goals.length) * 100),
+          goals: true,
+        }
+      : { label: t("studentHome:report.goals", "Goals"), value: summary.goalsScore },
   ].filter(
-    (stat): stat is { label: string; value: number } =>
+    (stat): stat is { label: string; value: number; goals?: boolean } =>
       typeof stat.value === "number",
   );
 
-  const actions = (canFixIt || canPractise) && (
-    <div className="mt-4 grid gap-2.5">
+  const practiseLabel = t("studentHome:report.practiceMistakes", {
+    count: mistakesCount,
+    defaultValue: `Practise ${mistakesCount} ${mistakesCount === 1 ? "mistake" : "mistakes"}`,
+  });
+  const fixItLabel = t("studentHome:report.fixItButton", "Fix it · 2 min");
+  // Phones: full-width buttons in the bar at the bottom. Wide screens: small ones beside the list's title. Practising the mistakes
+  // leads; "Fix it" (say the sentences again, corrected) sits beside it.
+  const actions = (canPractise || canFixIt) && (
+    <div className={cn("grid gap-2", canPractise && canFixIt && "grid-cols-2")}>
+      {canPractise && (
+        <Button variant="primary" icon={ArrowRight} onClick={onPracticeMistakes}>
+          {practiseLabel}
+        </Button>
+      )}
       {canFixIt && (
-        <Button variant="primary" icon={Mic} onClick={onStartFixIt}>
-          {t("studentHome:report.fixItButton", "Fix it · 2 min")}
+        <Button
+          variant={canPractise ? "outline" : "primary"}
+          icon={Mic}
+          onClick={onStartFixIt}
+        >
+          {fixItLabel}
+        </Button>
+      )}
+    </div>
+  );
+  const cardAction = (canPractise || canFixIt) && (
+    <div className="ml-auto hidden shrink-0 flex-wrap justify-end gap-2 lg:flex">
+      {canFixIt && (
+        <Button
+          variant={canPractise ? "outline" : "primary"}
+          size="sm"
+          icon={Mic}
+          onClick={onStartFixIt}
+        >
+          {fixItLabel}
         </Button>
       )}
       {canPractise && (
         <Button
-          variant={canFixIt ? "outline" : "primary"}
-          icon={canFixIt ? undefined : ArrowRight}
+          variant="primary"
+          size="sm"
+          icon={ArrowRight}
           onClick={onPracticeMistakes}
         >
-          {t("studentHome:report.practiceMistakes", {
-            count: mistakesCount,
-            defaultValue: `Practise ${mistakesCount} ${mistakesCount === 1 ? "mistake" : "mistakes"}`,
-          })}
+          {practiseLabel}
         </Button>
       )}
     </div>
@@ -366,33 +416,21 @@ export function AiSessionReportBody({
         <h1 className="text-2xl font-bold tracking-tight text-ink lg:text-3xl">
           {title}
         </h1>
+        {/* One short line: who the call was with, and (in History) when. The details live in the cards below. */}
         <p className="mt-1 text-[15px] text-ink-muted">
-          {isFreeChat
-            ? t("studentHome:freeChat.recapWith", {
-                name: persona.name,
-                defaultValue: `Chat recap · with ${persona.name}`,
-              })
-            : t("studentHome:report.callReportWith", {
-                name: persona.name,
-                role: persona.role,
-                defaultValue: `Call report · with ${persona.name}, ${persona.role}`,
-              })}
-          {level ? ` · ${level}` : ""}
-          {dateLabel ? ` · ${dateLabel}` : ""} · {userTurns}{" "}
-          {userTurns === 1
-            ? t("studentHome:report.turn", "turn")
-            : t("studentHome:report.turns", "turns")}
+          {t("studentHome:roleplay.card.withPersona", {
+            persona: persona.name,
+            defaultValue: `With ${persona.name}`,
+          })}
+          {level && !isFreeChat ? ` · ${level}` : ""}
+          {dateLabel ? ` · ${dateLabel}` : ""}
         </p>
-        {summary.encouragingFeedback && (
-          <p className="mt-3 max-w-3xl text-[15px] leading-relaxed text-ink">
-            {summary.encouragingFeedback}
-          </p>
-        )}
       </header>
 
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-[minmax(0,1fr)_372px] lg:items-start">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-[minmax(0,1fr)_372px] lg:items-start xl:grid-cols-[minmax(0,1fr)_420px] 2xl:grid-cols-[minmax(0,1fr)_460px]">
         {/* The column on the right (wide screens); on phones its parts stack above the tabs. */}
-        <aside className="contents lg:sticky lg:top-5 lg:grid lg:grid-cols-[minmax(0,1fr)] lg:gap-5">
+        {/* Sticks right below the report's own sticky bar (56px, on the page and in the History dialog), not under it. */}
+        <aside className="contents lg:sticky lg:top-14 lg:grid lg:grid-cols-[minmax(0,1fr)] lg:gap-5">
           {isFreeChat ? (
             <FreeChatRecap turns={turns} userTurns={userTurns} toPolish={mistakesCount} />
           ) : (
@@ -412,10 +450,19 @@ export function AiSessionReportBody({
                     <div key={stat.label} className="space-y-1">
                       <div className="flex items-center justify-between text-xs font-semibold">
                         <span className="text-slate-600">{stat.label}</span>
-                        <span className="text-slate-900 font-bold">
-                          {stat.value}
-                          <span className="text-[10px] text-slate-400 font-normal ml-0.5">/100</span>
-                        </span>
+                        {stat.goals ? (
+                          <span className="inline-flex items-center gap-1 font-bold tabular-nums text-slate-900">
+                            {goalsDone === goals.length && (
+                              <Check size={13} strokeWidth={3} className="text-emerald-700" aria-hidden />
+                            )}
+                            {goalsDone}/{goals.length}
+                          </span>
+                        ) : (
+                          <span className="text-slate-900 font-bold">
+                            {stat.value}
+                            <span className="text-[10px] text-slate-400 font-normal ml-0.5">/100</span>
+                          </span>
+                        )}
                       </div>
                       <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
                         <div
@@ -428,12 +475,6 @@ export function AiSessionReportBody({
                 })}
               </div>
             </div>
-            {summary.scoresMeasured && stats.length > 0 && (
-              <p className="mt-3 text-[11px] leading-snug text-slate-500">
-                Measured from your call, not guessed: clear sounds 30%, fluency 20%,
-                grammar (sentences that needed no fix) 30%, goals 20%.
-              </p>
-            )}
             {summary.levelProgress && !summary.isAbandoned && (
               <p
                 className="mt-3 rounded-xl bg-brand-50 px-3 py-2 text-[12px] font-semibold leading-snug text-brand-800"
@@ -452,9 +493,12 @@ export function AiSessionReportBody({
                     })}
               </p>
             )}
-            {goals.length > 0 && (
-              <div className="mt-4 hidden border-t border-line/70 pt-4 lg:block">
-                <GoalList goals={goals} />
+            {missedGoals.length > 0 && (
+              <div className="mt-4 border-t border-line/70 pt-4">
+                <h2 className="mb-2.5 text-sm font-semibold text-ink">
+                  {t("studentHome:report.nextTimeGoals", "Next time")}
+                </h2>
+                <GoalList goals={missedGoals} />
               </div>
             )}
           </section>
@@ -504,19 +548,11 @@ export function AiSessionReportBody({
             )}
           >
             <FocusCard
-              items={items}
+              groups={groups}
               focusId={focusId}
               onFocus={setFocusId}
-              actions={<div className="hidden lg:block">{actions}</div>}
+              actions={cardAction}
             />
-            {goals.length > 0 && (
-              <section className="rounded-2xl border border-line bg-white p-5 lg:hidden">
-                <h2 className="mb-3 text-lg font-semibold text-ink">
-                  {t("studentHome:report.callGoals", "Call goals")}
-                </h2>
-                <GoalList goals={goals} />
-              </section>
-            )}
           </div>
         </aside>
 
@@ -531,7 +567,7 @@ export function AiSessionReportBody({
             persona={persona}
             onSpeak={onSpeak}
             highlight={
-              focus ? { phone: focus.phone, excerpt: focus.excerpt } : null
+              focus ? { excerpt: focus.excerpt } : null
             }
           />
         </div>
@@ -643,24 +679,18 @@ export function ReportTranscript({
         )}
       </header>
 
-      <p className="flex flex-wrap items-center gap-x-4 gap-y-1 border-y border-line bg-slate-50/70 px-5 py-2.5 text-sm text-ink-muted">
+      <p className="flex flex-wrap items-center gap-x-3 gap-y-2 border-y border-line bg-surface-2 px-5 py-2.5 text-sm text-ink-muted">
         {hasColour ? (
           <>
-            <span className="inline-flex items-center gap-1.5">
-              <span
-                aria-hidden
-                className="size-3.5 rounded bg-yellow-100 shadow-[inset_0_-2px_0_#e0a100]"
-              />
+            {/* The labels are drawn exactly like the marked words in the lines below, so the key needs no swatch. */}
+            <span className={cn(WORD_STYLE.warning, "pointer-events-none")}>
               {t("studentHome:report.almostThere", "Almost there")}
             </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span
-                aria-hidden
-                className="size-3.5 rounded bg-red-100 shadow-[inset_0_-2px_0_#b91c1c]"
-              />
+            <span className={cn(WORD_STYLE.bad, "pointer-events-none")}>
               {t("studentHome:report.needsWork", "Needs work")}
             </span>
-            <span>
+            <span className="inline-flex min-w-0 items-center gap-1.5 sm:ml-auto">
+              <Pointer size={15} className="shrink-0" aria-hidden />
               {t(
                 "studentHome:report.tapWordHint",
                 "Tap a marked word to hear it and see why",
@@ -895,7 +925,8 @@ export function AiSessionReportView({
         </div>
       </header>
 
-      <main className="mx-auto w-full max-w-[1180px] px-4 py-6 pb-12 sm:px-6 sm:py-8">
+      {/* The same width as the rest of the student area, so a wide screen is not two empty margins. */}
+      <main className="mx-auto w-full max-w-6xl px-4 py-6 pb-12 sm:px-6 sm:py-8 lg:px-8 xl:max-w-[1400px] 2xl:max-w-[1680px]">
         <AiSessionReportBody
           summary={summary}
           turns={turns}

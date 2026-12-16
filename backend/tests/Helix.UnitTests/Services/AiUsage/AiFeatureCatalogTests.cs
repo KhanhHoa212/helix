@@ -22,11 +22,11 @@ public class AiFeatureCatalogTests
     }
 
     [Fact]
-    public void GetAll_ReturnsAll17InEnumOrder()
+    public void GetAll_ReturnsAll18InEnumOrder()
     {
         var all = Create().GetAll();
 
-        Assert.Equal(17, all.Count);
+        Assert.Equal(18, all.Count);
         Assert.Equal(Enum.GetValues<AiFeature>(), all.Select(c => c.Feature));
     }
 
@@ -75,6 +75,7 @@ public class AiFeatureCatalogTests
     [InlineData(AiFeature.CatalogReview)]
     [InlineData(AiFeature.PlacementFeedback)]
     [InlineData(AiFeature.ListeningQuiz)]
+    [InlineData(AiFeature.ExerciseTopicTagging)]
     public void ModelOnlyFeatures_UseModelAndIgnoreFallbacks(AiFeature feature) =>
         Assert.Equal(["base"], Create(Gemini(g => g.FallbackModels = "f1")).Get(feature).Models);
 

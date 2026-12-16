@@ -1429,7 +1429,7 @@ test("assessment management/detail/results translate labels without translating 
   });
   client.setQueryData(["coord-assessment", 17], detail);
   client.setQueryData(["skill-areas"], [{ id: 1, name: "Reading" }]);
-  client.setQueryData(["coord-placement-overview", "HasResult", "", "All", 1], {
+  client.setQueryData(["coord-placement-overview", "HasResult", "", "All", null, 1], {
     items: [
       {
         studentId: 8,

@@ -2,7 +2,6 @@ import {
   AudioLines,
   BookOpenCheck,
   Bot,
-  BrainCircuit,
   ClipboardCheck,
   FilePlus2,
   FileSearch,
@@ -15,6 +14,7 @@ import {
   PenLine,
   ScanSearch,
   Target,
+  Tags,
   Volume2,
   type LucideIcon,
 } from "lucide-react";
@@ -56,6 +56,12 @@ export const AI_FEATURES: readonly AiFeatureInfo[] = [
     slug: "exercise-extraction",
     group: "content",
     icon: FileSearch,
+  },
+  {
+    feature: "ExerciseTopicTagging",
+    slug: "exercise-topic-tagging",
+    group: "content",
+    icon: Tags,
   },
   {
     feature: "QuestionExplanation",
@@ -112,12 +118,6 @@ export const AI_FEATURES: readonly AiFeatureInfo[] = [
     icon: FileText,
   },
   {
-    feature: "SkillWorkout",
-    slug: "skill-workout",
-    group: "practice",
-    icon: BrainCircuit,
-  },
-  {
     feature: "MistakeWorkout",
     slug: "mistake-workout",
     group: "practice",
@@ -164,4 +164,9 @@ export function featureInfo(feature: AiFeature): AiFeatureInfo {
 /** Every feature has its own report under the AI reports area, keyed by its slug. */
 export function featureReportPath(feature: AiFeature): string {
   return `${AI_REPORTS_PATH}/${featureInfo(feature).slug}`;
+}
+
+/** False for features the backend still returns but the reports no longer list (SkillWorkout). */
+export function isListedFeature(feature: AiFeature): boolean {
+  return AI_FEATURES.some((item) => item.feature === feature);
 }

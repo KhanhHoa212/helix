@@ -144,6 +144,27 @@ export interface GetAuditLogsParams extends PaginationParams {
   from?: string;
   to?: string;
   searchTerm?: string;
+  /** Leave out successful and failed sign-ins. */
+  excludeSignIns?: boolean;
+}
+
+export type AuditArchiveStatus =
+  | "Exporting"
+  | "Deleting"
+  | "Completed"
+  | "Failed";
+
+/** One archived month of audit entries (storage key is never exposed). */
+export interface AuditLogArchive {
+  id: number;
+  /** "yyyy-MM" in Vietnam time. */
+  period: string;
+  periodStart: string;
+  periodEnd: string;
+  status: AuditArchiveStatus;
+  rowCount: number | null;
+  byteSize: number | null;
+  completedAt: string | null;
 }
 
 export type AuditAction =
@@ -210,6 +231,8 @@ export type AuditAction =
   | "Session.Cancelled"
   | "Session.Completed"
   | "Audit.Exported"
+  | "Audit.Archived"
+  | "Audit.ArchiveDownloaded"
   | "Account.ProfileUpdated"
   | "Account.AvatarUpdated"
   | "Account.AvatarRemoved"
@@ -335,6 +358,8 @@ export const AUDIT_ACTION_GROUPS: AuditActionGroup[] = [
     label: "System",
     actions: [
       "Audit.Exported",
+      "Audit.Archived",
+      "Audit.ArchiveDownloaded",
       "Catalog.DetailLabelChanged",
       "Catalog.StudentReportsResolved",
       "LearningEvidence.PlacementBackfilled",
@@ -354,6 +379,7 @@ export interface ExportAuditLogsParams {
   from?: string;
   to?: string;
   searchTerm?: string;
+  excludeSignIns?: boolean;
   format?: ExportFileFormat;
 }
 

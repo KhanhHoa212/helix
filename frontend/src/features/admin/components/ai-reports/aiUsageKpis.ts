@@ -38,7 +38,10 @@ export function buildAiUsageKpis(
       current: totals.successRate,
       previous: previous?.successRate ?? null,
       good: "up",
-      format: (value) => formatPercent(value),
+      format: (value) =>
+        t("aiReports.stats.points", {
+          value: formatNumber(value * 100, { maximumFractionDigits: 1 }),
+        }),
     },
     {
       key: "requests",

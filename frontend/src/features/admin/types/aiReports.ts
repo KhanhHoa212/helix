@@ -4,6 +4,7 @@ import type { UserRole } from "@/features/auth/types";
 export type AiFeature =
   | "AcademicAssistant"
   | "ExerciseExtraction"
+  | "ExerciseTopicTagging"
   | "QuestionExplanation"
   | "CatalogGeneration"
   | "CatalogCompletion"
@@ -48,6 +49,19 @@ export interface AiUsageDailyPoint {
   operations: number;
   failed: number;
   tokens: number;
+  inputTokens: number;
+  outputTokens: number;
+  thinkingTokens: number;
+}
+
+/** One feature over the last 24 hours (rolling, by occurrence time). */
+export interface AiRecentActivity {
+  operations: number;
+  succeeded: number;
+  failed: number;
+  canceled: number;
+  lastFailedAt: string | null;
+  topErrorCode: string | null;
 }
 
 export interface AiFeatureSummary {
@@ -58,6 +72,21 @@ export interface AiFeatureSummary {
   status: AiFeatureStatus;
   totals: AiUsageTotals;
   lastUsedAt: string | null;
+  recent: AiRecentActivity;
+}
+
+/** One model over every feature in the period. */
+export interface AiOverviewModelRow {
+  model: string | null;
+  features: AiFeature[];
+  operations: number;
+  successRate: number | null;
+  averageLatencySeconds: number | null;
+  requests: number;
+  inputTokens: number;
+  outputTokens: number;
+  thinkingTokens: number;
+  fallbackOperations: number;
 }
 
 export interface AiReportOverview {
@@ -69,6 +98,7 @@ export interface AiReportOverview {
   previous: AiUsageTotals | null;
   daily: AiUsageDailyPoint[];
   features: AiFeatureSummary[];
+  byModel: AiOverviewModelRow[];
 }
 
 export interface AiUsageModelRow {
@@ -87,6 +117,20 @@ export interface AiUsageModelRow {
 export interface AiUsageErrorRow {
   errorCode: string;
   count: number;
+  lastOccurredAt: string;
+  topModel: string | null;
+}
+
+export interface AiUsageErrorModelRow {
+  model: string | null;
+  count: number;
+}
+
+export interface AiUsageErrorDay {
+  /** `YYYY-MM-DD`, Vietnam-local day. */
+  date: string;
+  byCode: AiUsageErrorRow[];
+  byModel: AiUsageErrorModelRow[];
 }
 
 export interface AiFeatureReport {
@@ -107,6 +151,9 @@ export interface AiFeatureReport {
   daily: AiUsageDailyPoint[];
   byModel: AiUsageModelRow[];
   errors: AiUsageErrorRow[];
+  recent: AiRecentActivity;
+  errorsByModel: AiUsageErrorModelRow[];
+  errorDays: AiUsageErrorDay[];
 }
 
 export interface AiFeatureUserUsage {

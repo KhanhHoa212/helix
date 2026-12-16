@@ -14,7 +14,7 @@ namespace Helix.UnitTests.Services;
 public class GeminiPracticeSetGuardTests
 {
     private static readonly StudentAiContextSummaryDto Student =
-        new("B1", "Intermediate", ["Travel"], [], null, null, ["Past Tense"], null);
+        new(["Travel"], [], null, null, ["Past Tense"], null);
 
     private static readonly IReadOnlyList<AiRecordedMistakeItem> Mistakes =
         [new() { Id = "m1", GrammarRuleTag = "past-simple", MistakeType = "Grammar", OriginalExcerpt = "I go", CorrectedExcerpt = "I went" }];

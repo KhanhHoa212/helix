@@ -1,4 +1,4 @@
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft } from "lucide-react";
 import { Button } from "@/components/ui";
@@ -7,10 +7,10 @@ import { useTranslation } from "@/shared/i18n";
 import { getErrorMessage } from "@/shared/i18n/errorMessages";
 import { selfStudyApi } from "../api/selfStudyApi";
 import { MistakeReview } from "../components/MistakeReview";
-import { SelfStudyHome } from "../components/SelfStudyHome";
 import { SelfStudyPlayer, sessionKey } from "../components/SelfStudyPlayer";
 import { StartingSet } from "../components/StartingSet";
-import { readSessionSize } from "../sessionSize";
+import { HUB_HISTORY_PATH, isFromHistory } from "../historyLinks";
+import { nextSessionSize } from "../hooks/useDailyPlan";
 import type {
   SelfStudySession,
   SelfStudySkill,
@@ -36,8 +36,9 @@ export interface ComboStep {
 }
 
 /**
- * The one place for self-study: what is suggested today, a topic to choose, the review of speaking mistakes and the
- * past sessions. The address says which of them is open: ?session=ID, ?review=1, or the home.
+ * The screens of self-study. The Learning Hub chooses what to practise; this page only shows the set being made
+ * (?starting=SKILL), a set (?session=ID, with `then` and `prev` for a combo and `from=history` from the history drawer) or
+ * the review of speaking mistakes (?review=1, with `topic` and `fromSessionId`). Any other address goes to the Hub.
  */
 export default function SelfStudyPage() {
   const { t } = useTranslation();
@@ -51,6 +52,9 @@ export default function SelfStudyPage() {
   const starting =
     !sessionId && !reviewing ? skillParam(searchParams.get("starting")) : null;
   const fromSessionId = positiveId(searchParams.get("fromSessionId"));
+  const fromHistory = isFromHistory(searchParams);
+  // A "review this topic" suggestion puts that topic's mistakes first (a topic code, checked by the server).
+  const reviewTopic = searchParams.get("topic")?.trim().slice(0, 64) || null;
   const combo: ComboStep = {
     then: skillParam(searchParams.get("then")) ?? undefined,
     prev: positiveId(searchParams.get("prev")) ?? undefined,
@@ -69,10 +73,10 @@ export default function SelfStudyPage() {
 
   const start = useMutation({
     mutationFn: ({ input }: { input: StartSelfStudyInput; step?: ComboStep }) =>
-      // The size the student chose last; the server ignores it for Reading and for practising mistakes.
+      // From today's goal, as everywhere a set starts; the server ignores it for Reading and for practising mistakes.
       selfStudyApi.start({
         ...input,
-        questionCount: input.questionCount ?? readSessionSize(),
+        questionCount: input.questionCount ?? nextSessionSize(queryClient),
       }),
     onSuccess: (session, { step }) => {
       notify(session);
@@ -90,31 +94,38 @@ export default function SelfStudyPage() {
   const begin = (input: StartSelfStudyInput, step?: ComboStep) =>
     start.mutate({ input, step });
 
-  const goHome = () => setSearchParams({});
+  // Every screen goes back to the Hub: a review opened from a speaking session goes back to speaking, and a set opened
+  // from the history drawer opens the drawer again.
   const back =
     reviewing && fromSessionId
       ? {
           label: t("selfStudy:backToSpeaking"),
           go: () => navigate("/student/learning?category=roleplay"),
         }
-      : sessionId || reviewing
-        ? { label: t("selfStudy:backToSelfStudy"), go: goHome }
-        : {
-            label: t("selfStudy:backToHub"),
-            go: () => navigate("/student/learning"),
-          };
+      : {
+          label: t("selfStudy:backToHub"),
+          go: () =>
+            navigate(
+              sessionId && fromHistory ? HUB_HISTORY_PATH : "/student/learning",
+            ),
+        };
+
+  if (!sessionId && !reviewing && !starting) {
+    // No screen named (an old link or bookmark): the Hub, with the skill a link asked for picked out.
+    const skill = skillParam(searchParams.get("skill"));
+    return (
+      <Navigate
+        replace
+        to={skill ? `/student/learning?skill=${skill}` : "/student/learning"}
+      />
+    );
+  }
 
   return (
     <div
       // Each view starts at the top.
       key={
-        sessionId
-          ? `session-${sessionId}`
-          : reviewing
-            ? "review"
-            : starting
-              ? "starting"
-              : "home"
+        sessionId ? `session-${sessionId}` : reviewing ? "review" : "starting"
       }
       className="h-full overflow-y-auto bg-canvas px-[clamp(16px,2.5vw,48px)] pb-10 pt-3.5 max-md:pb-6"
     >
@@ -129,23 +140,19 @@ export default function SelfStudyPage() {
           <SelfStudyPlayer
             sessionId={sessionId}
             combo={combo}
-            onExit={goHome}
+            onExit={back.go}
             onStart={begin}
             isStarting={start.isPending}
+          />
+        ) : reviewing ? (
+          <MistakeReview
+            fromSessionId={fromSessionId}
+            topic={reviewTopic}
+            onExit={back.go}
           />
         ) : starting ? (
           <StartingSet skill={starting} />
-        ) : reviewing ? (
-          <MistakeReview fromSessionId={fromSessionId} onExit={back.go} />
-        ) : (
-          <SelfStudyHome
-            preselectedSkill={searchParams.get("skill")}
-            onOpenSession={(id) => setSearchParams({ session: String(id) })}
-            onStart={begin}
-            isStarting={start.isPending}
-            onReviewMistakes={() => setSearchParams({ review: "1" })}
-          />
-        )}
+        ) : null}
       </div>
     </div>
   );

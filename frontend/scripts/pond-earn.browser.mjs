@@ -80,6 +80,7 @@ for (const width of [1440, 390]) {
       endpoint === "check-in"
         ? {
             newLoginCoins: 50,
+            studiedToday: true,
             creditedCoins: 50,
             pendingCoins: 0,
             coinBalance: 480,

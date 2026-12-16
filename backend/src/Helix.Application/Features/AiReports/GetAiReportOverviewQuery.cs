@@ -32,8 +32,10 @@ public sealed class GetAiReportOverviewQueryHandler(
         var currentRows = await AiUsageAggregates.BuildFeatureTotalsQuery(current).ToListAsync(cancellationToken);
         var currentUsers = await AiUsageAggregates.BuildDistinctUsersQuery(current).CountAsync(cancellationToken);
         var dailyRows = await AiUsageAggregates.BuildDailyQuery(current).ToListAsync(cancellationToken);
-        var lastUsed = (await AiUsageAggregates.BuildLastUsedQuery(context).ToListAsync(cancellationToken))
-            .ToDictionary(r => r.Feature, r => r.LastUsedAt);
+        var recentRows = await AiUsageAggregates
+            .BuildRecentActivityQuery(context, AiUsageAggregates.RecentSince(clock.UtcNow))
+            .ToListAsync(cancellationToken);
+        var modelRows = await AiUsageAggregates.BuildModelFeatureQuery(current).ToListAsync(cancellationToken);
         var metricsSince = await AiUsageAggregates.BuildFirstEventQuery(context).FirstOrDefaultAsync(cancellationToken);
 
         // No comparison when tracking began after the previous window started (or has not begun at all).
@@ -45,20 +47,27 @@ public sealed class GetAiReportOverviewQueryHandler(
             previousTotals = AiUsageAggregates.ToTotals(previousRows, previousUsers);
         }
 
-        var features = catalog.GetAll().Select(configuration =>
+        var features = new List<AiFeatureSummaryDto>();
+        foreach (var configuration in catalog.GetAll())
         {
             var totals = AiUsageAggregates.ToTotals(
                 currentRows.Where(r => r.Feature == configuration.Feature).ToList(),
                 currentRows.FirstOrDefault(r => r.Feature == configuration.Feature)?.DistinctUsers ?? 0);
-            return new AiFeatureSummaryDto(
+            var recent = AiUsageAggregates.ToRecent(recentRows.Where(r => r.Feature == configuration.Feature));
+            // The window row already carries the latest event; only a feature silent in the window needs a probe.
+            DateTimeOffset? lastUsedAt = currentRows.FirstOrDefault(r => r.Feature == configuration.Feature)?.LastUsedAt;
+            lastUsedAt ??= await AiUsageAggregates.BuildLastEventQuery(context, configuration.Feature)
+                .FirstOrDefaultAsync(cancellationToken);
+            features.Add(new AiFeatureSummaryDto(
                 configuration.Feature,
                 configuration.Provider,
                 configuration.Configured,
                 configuration.Models,
-                AiUsageAggregates.Status(configuration.Configured, totals),
+                AiUsageAggregates.Status(configuration.Configured, recent),
                 totals,
-                lastUsed.TryGetValue(configuration.Feature, out var last) ? last : null);
-        }).ToList();
+                lastUsedAt,
+                recent));
+        }
 
         return new AiReportOverviewDto(
             request.Days,
@@ -68,6 +77,7 @@ public sealed class GetAiReportOverviewQueryHandler(
             AiUsageAggregates.ToTotals(currentRows, currentUsers),
             previousTotals,
             AiUsageAggregates.ToDaily(period, dailyRows),
-            features);
+            features,
+            AiUsageAggregates.ToOverviewByModel(modelRows));
     }
 }

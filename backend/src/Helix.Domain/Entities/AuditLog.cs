@@ -3,7 +3,10 @@ using Helix.Domain.Common;
 namespace Helix.Domain.Entities;
 
 /// <summary>
-/// Append-only security audit trail (BR-42: never updated or hard-deleted).
+/// Append-only security audit trail (BR-42: never updated). Rows are never deleted by
+/// application code, with one decided exception: <c>AuditLogArchiveWorker</c> moves whole
+/// months older than <c>AuditArchive:HotDays</c> into a verified zip in R2 and then deletes
+/// them; the file is the record for those months (see <c>audit_log_archives</c>).
 /// Written automatically by <c>AuditBehavior</c> for commands that opt in via
 /// <c>IAuditableCommand</c>. Only safe metadata is stored — never request
 /// payloads, passwords or tokens.

@@ -21,7 +21,7 @@ public class GetPlacementOverviewQueryHandler : IRequestHandler<GetPlacementOver
         // Status/result availability narrow the list, not the scope represented by the three metrics.
         // Results live in the catalog schema. Without it there is nothing to show, but progress still comes from attempts.
         var resultSchema = await _context.HasCatalogAuthoringSchemaAsync(cancellationToken);
-        var scope = BuildRowsQuery(_context, request with { Status = null, HasResult = null }, resultSchema);
+        var scope = BuildRowsQuery(_context, request with { Status = null, HasResult = null, Cefr = null }, resultSchema);
         var summary = await scope.GroupBy(row => 1).Select(group => new PlacementOverviewSummary(
             group.Count(),
             group.Count(row => row.Status == PlacementProgressStatus.NotStarted),
@@ -30,6 +30,12 @@ public class GetPlacementOverviewQueryHandler : IRequestHandler<GetPlacementOver
             group.Count(row => row.Status == PlacementProgressStatus.Expired),
             group.Count(row => row.HasResult))).SingleOrDefaultAsync(cancellationToken);
         summary ??= new PlacementOverviewSummary(0, 0, 0, 0, 0, 0);
+        // Without the result schema nobody has a level to count.
+        var cefrCounts = !resultSchema ? Array.Empty<PlacementCefrCount>() : (await scope.Where(row => row.HasResult && row.EstimatedCefr != null)
+            .GroupBy(row => row.EstimatedCefr!)
+            .Select(group => new { Level = group.Key, Count = group.Count() })
+            .ToListAsync(cancellationToken))
+            .Select(entry => new PlacementCefrCount(entry.Level, entry.Count)).ToArray();
 
         var rows = ApplyListFilters(scope, request);
         var count = await rows.CountAsync(cancellationToken);
@@ -49,7 +55,7 @@ public class GetPlacementOverviewQueryHandler : IRequestHandler<GetPlacementOver
         var normalized=items.Select(row=>row with { SkillScores=row.AttemptId is not long id ? null
             : skills.TryGetValue(id,out var evidence)?AdaptiveSkills(evidence):null,
             CurrentCefr=levels.GetValueOrDefault(row.StudentId)?.Confirmed,LevelHolding=levels.GetValueOrDefault(row.StudentId)?.Holding??false }).ToArray();
-        return new(normalized, summary, page, size, count, (int)Math.Ceiling(count / (double)size));
+        return new(normalized, summary, page, size, count, (int)Math.Ceiling(count / (double)size), cefrCounts);
     }
 
     private static string? AdaptiveSkills(string? json)
@@ -69,6 +75,11 @@ public class GetPlacementOverviewQueryHandler : IRequestHandler<GetPlacementOver
     {
         if (request.Status.HasValue) rows = rows.Where(row => row.Status == request.Status);
         if (request.HasResult.HasValue) rows = rows.Where(row => row.HasResult == request.HasResult.Value);
+        if (!string.IsNullOrWhiteSpace(request.Cefr))
+        {
+            var cefr = request.Cefr.Trim();
+            rows = rows.Where(row => row.HasResult && row.EstimatedCefr == cefr);
+        }
         return rows;
     }
 

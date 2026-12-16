@@ -62,9 +62,10 @@ internal static class AuditLogCsvBuilder
 
     private static string DescribeFilters(ExportAuditLogsQuery filters) =>
         AuditLogQueryFilters.DescribeFilters(
-            filters.Action, filters.EntityType, filters.SearchTerm, filters.From, filters.To);
+            filters.Action, filters.EntityType, filters.SearchTerm, filters.From, filters.To,
+            filters.ExcludeSignIns);
 
-    private static string EscapeCsv(string? value)
+    internal static string EscapeCsv(string? value)
     {
         if (string.IsNullOrEmpty(value))
         {

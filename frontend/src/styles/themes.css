@@ -1963,6 +1963,33 @@
   background-color: var(--blue-700);
 }
 
+/* System error pages: sky-to-sea backdrop and wave (features/system-error) */
+.system-error-sky {
+  --sys-sky-top: #e0f2fe;
+  --sys-sky-bottom: #7dd3fc;
+  --sys-wave: #0ea5e9;
+  background-image: linear-gradient(
+    180deg,
+    var(--sys-sky-top) 0%,
+    var(--sys-sky-bottom) 100%
+  );
+}
+:root[data-theme="paper"] .system-error-sky {
+  --sys-sky-top: #f6efe2;
+  --sys-sky-bottom: #99d3c8;
+  --sys-wave: #0d7a70;
+}
+:is([data-theme="dusk"], [data-theme="lagoon"]) .system-error-sky {
+  --sys-sky-top: #0b233c;
+  --sys-sky-bottom: #155286;
+  --sys-wave: #38bdf8;
+}
+:root[data-theme="lagoon"] .system-error-sky {
+  --sys-sky-top: #062528;
+  --sys-sky-bottom: #0d5e62;
+  --sys-wave: #2dd4bf;
+}
+
 /* ============================================================================
    Student Learning Hub (Tone 1 — Unified Ocean-Mist 4-Theme Material System)
    ============================================================================ */

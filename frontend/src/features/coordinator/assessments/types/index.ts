@@ -134,6 +134,8 @@ export interface PlacementOverviewResponse {
   pageSize: number;
   totalCount: number;
   totalPages: number;
+  /** Students in scope at each level, by their latest result. Counted over the whole scope, not the page. */
+  cefrCounts?: Array<{ level: string; count: number }> | null;
 }
 
 export * from "./catalog";

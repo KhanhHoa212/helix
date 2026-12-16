@@ -32,6 +32,19 @@ public class FrontendHostingTests
     }
 
     [Theory]
+    [InlineData("/maintenance", true)]
+    [InlineData("/maintenance/", true)]
+    [InlineData("/Maintenance", true)]
+    [InlineData("/maintenance.html", false)]
+    [InlineData("/maintenance/x", false)]
+    [InlineData("/maintenance-reports", false)]
+    [InlineData("/api/maintenance", false)]
+    public void RoutePolicy_MaintenancePagePath(string path, bool expected)
+    {
+        Assert.Equal(expected, FrontendRoutePolicy.IsMaintenancePagePath(path));
+    }
+
+    [Theory]
     [InlineData("/index.html", "index.html", false)]
     [InlineData("/assets/index-Abcd1234.js", "index-Abcd1234.js", true)]
     [InlineData("/assets/index-Abcd1234.css", "index-Abcd1234.css", true)]

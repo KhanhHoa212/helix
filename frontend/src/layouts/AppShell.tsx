@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import {
   Activity,
+  Award,
   GraduationCap,
   Bell,
   LayoutDashboard,
@@ -341,18 +342,8 @@ function buildNavigation(
       },
       {
         to: "/student/proficiency",
-        label: t("profile"),
-        icon: UserRound,
-        children: [
-          {
-            to: "/student/proficiency",
-            label: t("learningProfileTitle"),
-            icon: UserRound,
-            description: t("profileDescription"),
-            tags: ["Profile", "Goals"],
-            accent: "indigo",
-          },
-        ],
+        label: t("learningProfileTitle"),
+        icon: Award,
       },
     ],
     "hope-school": [
@@ -413,6 +404,14 @@ function isStudentClassContent(pathname: string) {
 function isPartOfLearningHub(itemTo: string, pathname: string) {
   return (
     itemTo === "/student/learning" && pathname.startsWith("/student/self-study")
+  );
+}
+
+/** Adaptive placement starts from the proficiency profile, so that tab stays lit during a test or result view. */
+function isPartOfProficiency(itemTo: string, pathname: string) {
+  return (
+    itemTo === "/student/proficiency" &&
+    pathname.startsWith("/student/placement")
   );
 }
 
@@ -507,7 +506,10 @@ function AppSidebarNav({
     if (targetTo === "/student/courses" && isStudentClassContent(pathname)) {
       return true;
     }
-    if (isPartOfLearningHub(targetTo, pathname)) {
+    if (
+      isPartOfLearningHub(targetTo, pathname) ||
+      isPartOfProficiency(targetTo, pathname)
+    ) {
       return true;
     }
     if (
@@ -646,6 +648,7 @@ function DesktopNavigation({ nav }: { nav: NavItem[] }) {
           (item.to === "/student/courses" &&
             isStudentClassContent(location.pathname)) ||
           isPartOfLearningHub(item.to, location.pathname) ||
+          isPartOfProficiency(item.to, location.pathname) ||
           location.pathname === item.to ||
           (!isRoot && location.pathname.startsWith(item.to)) ||
           ((item.to === "/student/timetable" ||
@@ -879,6 +882,7 @@ export default function AppShell({
           (item.to === "/student/courses" &&
             isStudentClassContent(location.pathname)) ||
           isPartOfLearningHub(item.to, location.pathname) ||
+          isPartOfProficiency(item.to, location.pathname) ||
           location.pathname === item.to ||
           (item.to !== rootPath && location.pathname.startsWith(item.to)) ||
           ((item.to === "/student/timetable" ||
@@ -1552,6 +1556,7 @@ export default function AppShell({
                     (to === "/student/courses" &&
                       isStudentClassContent(location.pathname)) ||
                     isPartOfLearningHub(to, location.pathname) ||
+                    isPartOfProficiency(to, location.pathname) ||
                     location.pathname === to ||
                     (!isRoot && location.pathname.startsWith(to)) ||
                     ((to === "/student/timetable" ||
@@ -1631,17 +1636,6 @@ export default function AppShell({
                     </span>
                   )}
                 </NavLink>
-                {accountRole === "Student" && (
-                  <NavLink
-                    className="grid min-h-[51px] grid-cols-[auto_1fr_auto] items-center gap-3 border-b border-line px-[7px] text-sm font-bold text-ink-muted no-underline"
-                    to="/student/proficiency"
-                    onClick={() => setMobileOpen(false)}
-                  >
-                    <BookOpen size={19} />
-                    <span>{t("learningProfile")}</span>
-                    <ChevronRight size={17} />
-                  </NavLink>
-                )}
                 <NavLink
                   className="grid min-h-[51px] grid-cols-[auto_1fr_auto] items-center gap-3 border-b border-line px-[7px] text-sm font-bold text-ink-muted no-underline"
                   to="/profile"

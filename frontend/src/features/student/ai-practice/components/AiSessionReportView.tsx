@@ -5,6 +5,7 @@ import {
   Check,
   Headphones,
   MessagesSquare,
+  Mic,
   Pointer,
   Sparkles,
   Volume2,
@@ -181,8 +182,9 @@ function FocusCard({
 
   return (
     <section className="rounded-2xl border border-line bg-white p-5">
-      {/* The action sits next to the title: at the bottom, a long list pushed it off the screen. */}
-      <div className="flex items-center justify-between gap-3">
+      {/* The action sits next to the title: at the bottom, a long list pushed it off the screen. Two actions do not fit beside it, so
+          they wrap under the title. */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-lg font-semibold text-ink">
           {t("studentHome:report.mistakesTitle", "Your mistakes")}
         </h2>
@@ -249,6 +251,9 @@ interface ReportBodyProps {
   dateLabel?: string;
   onSpeak: (text: string) => void;
   onPracticeMistakes?: () => void;
+  /** Sentences and sounds ready for the spoken "Fix it" drill: say each one again, corrected. */
+  fixItCount?: number;
+  onStartFixIt?: () => void;
   /** A free chat: no score, goals or level, so the score card gives way to a friendly recap. */
   isFreeChat?: boolean;
 }
@@ -313,6 +318,8 @@ export function AiSessionReportBody({
   dateLabel,
   onSpeak,
   onPracticeMistakes,
+  fixItCount = 0,
+  onStartFixIt,
   isFreeChat = false,
 }: ReportBodyProps) {
   const { t } = useTranslation();
@@ -325,6 +332,7 @@ export function AiSessionReportBody({
   const focus = items.find((item) => item.id === focusId) ?? null;
 
   const canPractise = mistakesCount > 0 && !!onPracticeMistakes;
+  const canFixIt = fixItCount > 0 && !!onStartFixIt;
   const goals = summary.objectives ?? [];
   const clarity = summary.pronunciation?.averageScore;
   const userTurns = turns.filter(
@@ -356,24 +364,50 @@ export function AiSessionReportBody({
     count: mistakesCount,
     defaultValue: `Practise ${mistakesCount} ${mistakesCount === 1 ? "mistake" : "mistakes"}`,
   });
-  // Phones: a full-width button in the bar at the bottom. Wide screens: a small one beside the list's title.
-  const actions = canPractise && (
-    <div className="grid">
-      <Button variant="primary" icon={ArrowRight} onClick={onPracticeMistakes}>
-        {practiseLabel}
-      </Button>
+  const fixItLabel = t("studentHome:report.fixItButton", "Fix it · 2 min");
+  // Phones: full-width buttons in the bar at the bottom. Wide screens: small ones beside the list's title. Practising the mistakes
+  // leads; "Fix it" (say the sentences again, corrected) sits beside it.
+  const actions = (canPractise || canFixIt) && (
+    <div className={cn("grid gap-2", canPractise && canFixIt && "grid-cols-2")}>
+      {canPractise && (
+        <Button variant="primary" icon={ArrowRight} onClick={onPracticeMistakes}>
+          {practiseLabel}
+        </Button>
+      )}
+      {canFixIt && (
+        <Button
+          variant={canPractise ? "outline" : "primary"}
+          icon={Mic}
+          onClick={onStartFixIt}
+        >
+          {fixItLabel}
+        </Button>
+      )}
     </div>
   );
-  const cardAction = canPractise && (
-    <Button
-      variant="primary"
-      size="sm"
-      icon={ArrowRight}
-      onClick={onPracticeMistakes}
-      className="hidden shrink-0 lg:inline-flex"
-    >
-      {practiseLabel}
-    </Button>
+  const cardAction = (canPractise || canFixIt) && (
+    <div className="ml-auto hidden shrink-0 flex-wrap justify-end gap-2 lg:flex">
+      {canFixIt && (
+        <Button
+          variant={canPractise ? "outline" : "primary"}
+          size="sm"
+          icon={Mic}
+          onClick={onStartFixIt}
+        >
+          {fixItLabel}
+        </Button>
+      )}
+      {canPractise && (
+        <Button
+          variant="primary"
+          size="sm"
+          icon={ArrowRight}
+          onClick={onPracticeMistakes}
+        >
+          {practiseLabel}
+        </Button>
+      )}
+    </div>
   );
 
   return (
@@ -818,6 +852,8 @@ interface AiSessionReportViewProps {
   onChangeTopic: () => void;
   onBackToSpeakingHub: () => void;
   onSpeak: (text: string) => void;
+  fixItCount?: number;
+  onStartFixIt?: () => void;
 }
 
 export function AiSessionReportView({
@@ -830,6 +866,8 @@ export function AiSessionReportView({
   onChangeTopic,
   onBackToSpeakingHub,
   onSpeak,
+  fixItCount = 0,
+  onStartFixIt,
 }: AiSessionReportViewProps) {
   const { t, i18n } = useTranslation();
   const persona = getScenarioPersona(scenario);
@@ -902,6 +940,8 @@ export function AiSessionReportView({
           level={session?.cefrLevel}
           isFreeChat={isFreeChatId(session?.scenarioId ?? scenario?.id)}
           onSpeak={onSpeak}
+          fixItCount={fixItCount}
+          onStartFixIt={onStartFixIt}
           onPracticeMistakes={
             onPracticeMistakes
               ? () => onPracticeMistakes(summary.sessionId, "adaptive_mix")

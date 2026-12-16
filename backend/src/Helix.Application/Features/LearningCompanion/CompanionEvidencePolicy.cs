@@ -40,6 +40,7 @@ public sealed record CompanionEvidencePolicy
         [(EvidenceSources.SpeakingSession, EvidenceFinality.Provisional)] = 0.6m,
         [(EvidenceSources.SpeakingAssessment, EvidenceFinality.Final)] = 1.0m,
         [(EvidenceSources.ListeningQuiz, EvidenceFinality.Provisional)] = 0.4m,
+        [(EvidenceSources.ListeningDictation, EvidenceFinality.Provisional)] = 0.4m,
         [(EvidenceSources.FixIt, EvidenceFinality.Provisional)] = 0.4m,
         [(EvidenceSources.Workout, EvidenceFinality.Provisional)] = 0.4m,
         [(EvidenceSources.Vocabulary, EvidenceFinality.Provisional)] = 0.3m,

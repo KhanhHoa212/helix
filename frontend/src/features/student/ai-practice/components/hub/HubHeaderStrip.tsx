@@ -16,6 +16,7 @@ export interface HubHeaderStripProps {
   weeklyActiveDays: number[];
   measuredLevel: string | null;
   levelConfirmed: boolean;
+  canRetakePlacement?: boolean;
 }
 
 /**
@@ -29,6 +30,7 @@ export function HubHeaderStrip({
   weeklyActiveDays,
   measuredLevel,
   levelConfirmed,
+  canRetakePlacement = false,
 }: HubHeaderStripProps) {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -197,9 +199,19 @@ export function HubHeaderStrip({
                       </span>
                     )}
                     <span className="hidden text-ink-subtle sm:inline">·</span>
-                    <span className="hidden font-semibold text-ink-muted sm:inline">
-                      {t("studentHome:hub.profileLinkShort")}
-                    </span>
+                    {canRetakePlacement ? (
+                      <span className="hidden items-center gap-1.5 font-semibold text-emerald-700 sm:inline-flex">
+                        <span
+                          className="size-1.5 rounded-full bg-emerald-500"
+                          aria-hidden
+                        />
+                        <span>{t("studentHome:hub.retakeAvailableShort")}</span>
+                      </span>
+                    ) : (
+                      <span className="hidden font-semibold text-ink-muted sm:inline">
+                        {t("studentHome:hub.profileLinkShort")}
+                      </span>
+                    )}
                   </span>
                 </>
               ) : (

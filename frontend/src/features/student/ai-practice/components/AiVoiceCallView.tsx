@@ -11,7 +11,7 @@ import {
   Mic,
   PhoneOff,
   Play,
-  Sparkles,
+  ClipboardCheck,
   Square,
   Target,
   Volume2,
@@ -75,6 +75,7 @@ interface AiVoiceCallViewProps {
   helper: CallHelper | null;
   /** First-run explainer; the call only starts listening after "Start call". */
   showIntro: boolean;
+  blocked: boolean;
   /** The gate is for a conversation picked up again, not the first-run explainer: "Continue" instead of "Start". */
   isResume?: boolean;
   onStartCall: () => void;
@@ -116,6 +117,7 @@ export function AiVoiceCallView({
   silenceProgress,
   helper,
   showIntro,
+  blocked,
   isResume = false,
   onStartCall,
   onPrimary,
@@ -188,14 +190,14 @@ export function AiVoiceCallView({
   const objectives = callState?.objectives ?? [];
 
   const waveActionHint = isAiSpeaking
-    ? `Tap to interrupt ${persona.name}`
+    ? t("studentHome:call.tapToInterrupt")
     : isUserTalking
-      ? "Tap when you're done"
+      ? t("studentHome:call.tapWhenDone")
       : undefined;
 
   // Spacebar hotkey
   useEffect(() => {
-    if (showIntro || isEnded) return;
+    if (showIntro || isEnded || blocked || isConfirmEndOpen) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.code !== "Space" || e.repeat) return;
       const target = e.target as HTMLElement | null;
@@ -214,6 +216,8 @@ export function AiVoiceCallView({
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [
     showIntro,
+    blocked,
+    isConfirmEndOpen,
     isEnded,
     isAiSpeaking,
     isUserTalking,
@@ -247,11 +251,14 @@ export function AiVoiceCallView({
       )}
 
       {/* 3. Center Stage: Volumetric Voice Core + Dialogue */}
-      <div className="relative z-10 flex min-h-0 w-full flex-1 flex-col items-center justify-center px-4 py-2 text-center">
-        <div className="flex w-full max-w-2xl flex-col items-center justify-center">
+      <div inert={isConfirmEndOpen} className={cn(
+        "relative z-10 flex min-h-0 w-full flex-1 flex-col items-center overflow-y-auto overscroll-contain px-3 py-2 text-center",
+        (showIntro || isEnded) && "hidden",
+      )}>
+        <div className="my-auto flex w-full max-w-2xl shrink-0 flex-col items-center justify-center">
 
           {/* Volumetric Fluid Voice Core (ChatGPT Voice / Siri Orb Style) */}
-          <div className="relative my-2 flex items-center justify-center">
+          <div className={cn("relative my-2 flex items-center justify-center [@media(max-height:500px)]:hidden", isTranscriptOpen && "max-md:hidden")}>
             <button
               type="button"
               onClick={waveActionHint ? onAvatarTap : undefined}
@@ -259,7 +266,7 @@ export function AiVoiceCallView({
               aria-label={waveActionHint ?? `${persona.name} voice orb`}
               title={waveActionHint}
               className={cn(
-                "group relative size-56 sm:size-64 md:size-72 flex items-center justify-center p-0 border-0 bg-transparent outline-none transition-transform duration-200 focus-visible:ring-2 focus-visible:ring-sky-400 active:scale-95",
+                "group relative size-[min(31dvh,14rem)] sm:size-[min(32dvh,16rem)] md:size-[min(33dvh,18rem)] [@media(max-height:620px)]:size-24 flex items-center justify-center p-0 border-0 bg-transparent outline-none transition-transform duration-200 focus-visible:ring-2 focus-visible:ring-sky-400 active:scale-95",
                 waveActionHint ? "cursor-pointer" : "cursor-default",
               )}
             >
@@ -274,7 +281,7 @@ export function AiVoiceCallView({
               {/* Tap to interrupt hint tooltip */}
               {isAiSpeaking && (
                 <span className="absolute -top-2 left-1/2 -translate-x-1/2 rounded-full bg-slate-900/80 px-2.5 py-0.5 text-[10px] font-semibold text-white shadow-2xs backdrop-blur-xs transition group-hover:scale-105 pointer-events-none">
-                  Tap to interrupt
+                  {t("studentHome:call.tapToInterrupt")}
                 </span>
               )}
 
@@ -289,13 +296,14 @@ export function AiVoiceCallView({
           </div>
 
           {/* 4. Anchored Dialogue Stage (Zero-Void) */}
-          <div className="mt-3 flex min-h-[110px] w-full flex-col items-center justify-center px-4">
+          <div className={cn("mt-2 flex w-full flex-col items-center justify-center px-1 sm:px-4", isTranscriptOpen && "max-md:mt-0")}>
             {showSubtitles && subtitle ? (
               <div className="animate-in fade-in-50 duration-200 flex flex-col items-center max-w-xl">
                 <div className="flex items-center justify-center gap-2">
                   <p
                     className={cn(
-                      "text-lg sm:text-2xl font-bold tracking-tight leading-relaxed transition-colors",
+                      "text-base sm:text-xl md:text-2xl font-bold tracking-tight leading-relaxed transition-colors",
+                      isTranscriptOpen && "max-md:text-sm max-md:leading-snug",
                       isAiSpeaking ? "text-slate-900" : "text-slate-700",
                     )}
                   >
@@ -305,8 +313,8 @@ export function AiVoiceCallView({
                     <button
                       type="button"
                       onClick={() => onSpeak(subtitle)}
-                      aria-label="Replay sentence"
-                      title="Replay sentence"
+                      aria-label={t("studentHome:call.replaySentence")}
+                      title={t("studentHome:call.replaySentence")}
                       className="grid size-7 shrink-0 place-items-center rounded-full text-brand-600 transition hover:bg-brand-50 hover:text-brand-800 cursor-pointer"
                     >
                       <Volume2 size={16} />
@@ -337,7 +345,7 @@ export function AiVoiceCallView({
                   <p className="text-[11px] text-slate-400">
                     {t(
                       "studentHome:call.captionsHidden",
-                      "Captions hidden · Open menu to enable",
+                      "Captions hidden · Tap CC to show them",
                     )}
                   </p>
                 )}
@@ -346,7 +354,7 @@ export function AiVoiceCallView({
 
             {/* Contextual Single Hint (Clean, no duplicates, neutral harmony) */}
             {!showIntro && !isEnded && (
-              <div className="mt-3">
+              <div className={cn("mt-3", isTranscriptOpen && "max-md:mt-1")}>
                 {helper ? (
                   helper.onAction ? (
                     <button
@@ -366,7 +374,7 @@ export function AiVoiceCallView({
                           <button
                             type="button"
                             onClick={() => onSpeak(helper.speakText!)}
-                            aria-label="Listen to hint"
+                            aria-label={t("studentHome:call.listenHint")}
                             className="mt-0.5 ml-1 shrink-0 cursor-pointer text-slate-500 hover:text-slate-900"
                           >
                             <Volume2 size={13} />
@@ -382,7 +390,7 @@ export function AiVoiceCallView({
                           onClick={helper.onNext}
                           className="cursor-pointer pl-5 font-semibold text-brand-700 hover:text-brand-800"
                         >
-                          Another idea{helper.nextLabel ? ` · ${helper.nextLabel}` : ""}
+                          {t("studentHome:call.anotherIdea")}{helper.nextLabel ? ` · ${helper.nextLabel}` : ""}
                         </button>
                       )}
                     </div>
@@ -394,7 +402,7 @@ export function AiVoiceCallView({
                     className="inline-flex items-center gap-1.5 rounded-full border border-slate-200/90 bg-white/90 px-3 py-1 text-xs font-medium text-slate-600 hover:text-slate-900 hover:border-slate-300 shadow-2xs transition cursor-pointer"
                   >
                     <Lightbulb size={13} className="text-amber-500" />
-                    <span>Need a hint?</span>
+                    <span>{t("studentHome:call.needHint")}</span>
                   </button>
                 ) : null}
               </div>
@@ -404,7 +412,12 @@ export function AiVoiceCallView({
       </div>
 
       {/* 5. Unified 3-Block Dock (No redundant stacked bars) */}
-      <div className="relative z-10 flex w-full shrink-0 flex-col items-center px-4 pb-5 sm:pb-7">
+      <div inert={isConfirmEndOpen} className={cn(
+        "relative z-10 flex w-full flex-col items-center px-3",
+        showIntro || isEnded
+          ? "min-h-0 flex-1 overflow-y-auto py-4 [&>*]:my-auto [&>*]:shrink-0"
+          : "shrink-0 pb-3 sm:pb-5 [@media(max-height:500px)]:pb-1",
+      )}>
         {showIntro ? (
           <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 text-center shadow-lg">
             <div className="mx-auto mb-3 grid size-12 place-items-center rounded-2xl bg-brand-50 text-brand-700">
@@ -415,7 +428,7 @@ export function AiVoiceCallView({
                 ? t("studentHome:call.resumeTitle", "Pick up where you left off")
                 : freeChat
                   ? t("studentHome:freeChat.introTitle", "Say anything you like")
-                  : "Ready to practice speaking?"}
+                  : t("studentHome:call.readyToBegin")}
             </h3>
             {isResume && lastAiTurn?.content && (
               <div className="mt-3 rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-left">
@@ -450,14 +463,14 @@ export function AiVoiceCallView({
                     defaultValue: `No topic, no goals, no time limit. ${persona.name} is happy to listen. Tap the microphone, speak, then tap again to send. End the chat whenever you want.`,
                   })
                 : mode === "handsFree"
-                  ? `Talk naturally. ${persona.name} will listen and respond smoothly as you speak.`
-                  : "Tap the microphone, speak your response, then tap again to send."}
+                  ? t("studentHome:call.introHandsFree", { name: persona.name })
+                  : t("studentHome:call.introTap")}
             </p>
 
             {objectives.length > 0 && (
               <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-left">
                 <p className="text-xs font-bold uppercase tracking-wider text-slate-700">
-                  Mission Goals
+                  {t("studentHome:call.goals")}
                 </p>
                 <ul className="mt-2 space-y-1.5">
                   {objectives.map((goal, idx) => (
@@ -491,7 +504,7 @@ export function AiVoiceCallView({
                 ? t("studentHome:call.resumeButton", "Continue call")
                 : freeChat
                   ? t("studentHome:freeChat.introButton", "Start chatting")
-                  : "Start speaking session"}
+                  : t("studentHome:call.startSession")}
             </button>
           </div>
         ) : isEnded ? (
@@ -515,13 +528,13 @@ export function AiVoiceCallView({
             </div>
           )}
           {/* The Single, Unified 5-Block Ergonomic Dock */}
-          <div className="flex items-center justify-center gap-3 sm:gap-6 rounded-full border border-slate-200/90 bg-white/95 px-4 sm:px-7 py-2.5 sm:py-3 shadow-xl backdrop-blur-md">
+          <div className="flex items-center justify-center gap-2 sm:gap-6 rounded-full border border-slate-200/90 bg-white/95 px-3 sm:px-7 py-2.5 sm:py-3 shadow-xl backdrop-blur-md">
             {/* 1. Speaking Pace Button (Outermost Left) */}
             <button
               type="button"
               onClick={handleNextSpeed}
-              title={`Pace: ${speechSpeed}x (tap to change)`}
-              aria-label={`Pace: ${speechSpeed}x`}
+              title={`${t("studentHome:call.pace")}: ${speechSpeed}x`}
+              aria-label={`${t("studentHome:call.pace")}: ${speechSpeed}x`}
               className="flex cursor-pointer flex-col items-center gap-1 text-[11px] font-bold text-slate-500 hover:text-slate-800 transition outline-none"
             >
               <span className="relative grid size-11 place-items-center rounded-full border border-slate-200 bg-white text-slate-600 shadow-2xs hover:bg-slate-50 transition active:scale-95">
@@ -530,7 +543,7 @@ export function AiVoiceCallView({
                   {speechSpeed}x
                 </span>
               </span>
-              <span className="text-[10px]">Pace</span>
+              <span className="text-[10px]">{t("studentHome:call.pace")}</span>
             </button>
 
             {/* 2. Subtitles / CC Button (Inner Left) */}
@@ -538,8 +551,7 @@ export function AiVoiceCallView({
               <button
                 type="button"
                 onClick={onToggleSubtitles}
-                title={showSubtitles ? "Hide subtitles (CC)" : "Show subtitles (CC)"}
-                aria-label={showSubtitles ? "Hide subtitles" : "Show subtitles"}
+                aria-label={showSubtitles ? t("studentHome:call.hideCC") : t("studentHome:call.showCC")}
                 aria-pressed={showSubtitles}
                 className={cn(
                   "flex cursor-pointer flex-col items-center gap-1 text-[11px] font-bold transition outline-none",
@@ -578,8 +590,7 @@ export function AiVoiceCallView({
                 type="button"
                 onClick={onOpenTranscript}
                 aria-pressed={isTranscriptOpen}
-                title="View conversation history & feedback"
-                aria-label="Conversation history"
+                aria-label={t("studentHome:call.historyButton")}
                 className="flex cursor-pointer flex-col items-center gap-1 text-[11px] font-bold text-slate-500 hover:text-slate-800 transition outline-none"
               >
                 <span
@@ -592,7 +603,7 @@ export function AiVoiceCallView({
                 >
                   <History size={18} />
                 </span>
-                <span className="text-[10px]">History</span>
+                <span className="text-[10px]">{t("studentHome:call.historyLabel")}</span>
               </button>
             )}
 
@@ -601,9 +612,8 @@ export function AiVoiceCallView({
               <button
                 type="button"
                 onClick={() => setIsConfirmEndOpen(true)}
-                disabled={status === "completing"}
-                title="Finish session and get evaluation"
-                aria-label="Finish session"
+                disabled={blocked || isWaitingForAi}
+                aria-label={t("studentHome:call.finishSession")}
                 className="flex cursor-pointer flex-col items-center gap-1 text-[11px] font-bold text-rose-600 hover:text-rose-700 transition outline-none disabled:opacity-40"
               >
                 <span className="grid size-11 place-items-center rounded-full border border-rose-200 bg-rose-50 text-rose-600 shadow-2xs hover:bg-rose-100 transition active:scale-95">
@@ -613,7 +623,7 @@ export function AiVoiceCallView({
                     <PhoneOff size={18} />
                   )}
                 </span>
-                <span className="text-[10px] text-rose-500">End</span>
+                <span className="text-[10px] text-rose-500">{t("studentHome:call.endLabel")}</span>
               </button>
             )}
           </div>
@@ -644,6 +654,7 @@ export function AiVoiceCallView({
               </button>
               <button
                 type="button"
+                disabled={blocked || isWaitingForAi}
                 onClick={() => {
                   setIsConfirmEndOpen(false);
                   onEndCall?.();
@@ -1041,6 +1052,7 @@ function GoalStepper({
   objectives: AiObjective[];
   callState?: AiCallState | null;
 }) {
+  const { t } = useTranslation();
   const done = objectives.filter((g) => g.completed).length;
   const turnsLeft =
     callState && callState.maxUserTurns > 0
@@ -1055,18 +1067,18 @@ function GoalStepper({
       {/* 1. Progress Bar Pill */}
       <div
         role="region"
-        aria-label={`Mission goals: ${done} of ${objectives.length} completed`}
-        className="flex w-full items-center justify-between gap-3 px-4 py-1.5 rounded-full bg-slate-50/80 border border-slate-200/70 text-xs shadow-2xs backdrop-blur-xs"
+        aria-label={`${t("studentHome:call.goals")} ${done}/${objectives.length}`}
+        className="flex w-full items-center justify-between gap-1 px-2 sm:gap-3 sm:px-4 py-1.5 rounded-full bg-slate-50/80 border border-slate-200/70 text-xs shadow-2xs backdrop-blur-xs"
       >
         <div className="flex items-center gap-1.5 text-slate-700 font-semibold shrink-0">
-          <Sparkles size={14} className="text-amber-500" />
-          <span>Mission Goals:</span>
+          <Target size={14} className="text-amber-500" />
+          <span>{t("studentHome:call.goals")}</span>
           <span className="text-brand-700 font-bold">
             {done}/{objectives.length}
           </span>
         </div>
 
-        <div className="flex flex-1 items-center gap-1.5 max-w-xs">
+        <div className="hidden flex-1 items-center gap-1.5 max-w-xs xs:flex">
           {objectives.map((obj, i) => (
             <div
               key={i}
@@ -1081,17 +1093,17 @@ function GoalStepper({
 
         {turnsLeft != null && (
           <span className="text-[11px] font-medium text-slate-500 shrink-0">
-            {turnsLeft} turns left
+            {t("studentHome:call.turnsLeft", { count: turnsLeft })}
           </span>
         )}
       </div>
 
       {/* 2. Upcoming / Current Mission Goal Under the Bar */}
       {currentGoal ? (
-        <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/95 border border-slate-200/80 text-xs text-slate-700 shadow-2xs backdrop-blur-xs max-w-lg transition-all animate-in fade-in-50 duration-200">
+        <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/95 border border-slate-200/80 text-xs text-slate-700 shadow-2xs backdrop-blur-xs max-w-full transition-all animate-in fade-in-50 duration-200">
           <Target size={13} className="text-brand-600 shrink-0" />
           <span className="font-bold text-slate-800 shrink-0">
-            Goal {currentIdx + 1}:
+            {t("studentHome:call.goalIndex", { number: currentIdx + 1 })}
           </span>
           <span className="font-medium text-slate-600 truncate" title={currentGoal.text}>
             {currentGoal.text}
@@ -1100,7 +1112,7 @@ function GoalStepper({
       ) : done > 0 && done === objectives.length ? (
         <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50/90 border border-emerald-200/80 text-xs font-semibold text-emerald-700 shadow-2xs backdrop-blur-xs animate-in fade-in-50 duration-200">
           <CheckCircle2 size={13} className="text-emerald-600 shrink-0" />
-          <span>All {objectives.length} mission goals completed! 🎉</span>
+          <span>{t("studentHome:call.goalsDone", { count: objectives.length })}</span>
         </div>
       ) : null}
     </div>
@@ -1124,6 +1136,7 @@ function PrimaryButton({
   micLevel: number;
   onClick: () => void;
 }) {
+  const { t } = useTranslation();
   // Tap mode: a second tap while the mic is still opening would have nothing to stop.
   const isBusy =
     status === "thinking" ||
@@ -1131,11 +1144,11 @@ function PrimaryButton({
     (mode === "tap" && status === "connecting");
 
   let icon = <Mic size={26} className="text-brand-600 transition group-hover:scale-105" />;
-  let label = "Pause speaking";
+  let label = t("studentHome:call.pauseSpeaking");
   if (mode === "handsFree") {
     if (status === "paused") {
       icon = <Play size={24} className="translate-x-0.5 fill-brand-600 text-brand-600" />;
-      label = "Resume speaking";
+      label = t("studentHome:call.resumeSpeaking");
     }
     // Recording: sound-wave bars jump with the voice where the mic icon was.
     if (isUserTalking) icon = <MicWave level={micLevel} bars={5} className="text-emerald-600" />;
@@ -1148,12 +1161,12 @@ function PrimaryButton({
         <MicWave level={micLevel} bars={[1, 0.75, 0.45]} className="h-6 gap-[2px]" />
       </span>
     );
-    label = "Finish speaking";
+    label = t("studentHome:call.finishSpeaking");
   } else if (isBusy) {
     icon = <DolphinSpinner size={24} />;
-    label = "Waiting for response";
+    label = t("studentHome:call.waiting");
   } else {
-    label = "Start talking";
+    label = t("studentHome:call.startTalking");
   }
 
   return (
@@ -1164,7 +1177,7 @@ function PrimaryButton({
       aria-label={label}
       title={label}
       className={cn(
-        "group relative grid size-15 sm:size-16 cursor-pointer place-items-center rounded-full transition-all duration-200 active:scale-95 disabled:cursor-not-allowed disabled:opacity-50",
+        "group relative grid size-12 sm:size-16 cursor-pointer place-items-center rounded-full transition-all duration-200 active:scale-95 disabled:cursor-not-allowed disabled:opacity-50",
         isRecordingTap
           ? "bg-rose-600 hover:bg-rose-700 text-white shadow-md ring-4 ring-rose-100"
           : mode === "handsFree" && status !== "paused"
@@ -1366,8 +1379,8 @@ function EndCard({
           onClick={onSeeFeedback}
           className="inline-flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-brand-600 px-6 text-sm font-bold text-white shadow-md transition hover:bg-brand-700 active:scale-[0.98]"
         >
-          <Sparkles size={16} />
-          {t("studentHome:report.overallScore", "View pronunciation & feedback report")}
+          <ClipboardCheck size={16} />
+          {t("studentHome:history.viewReport")}
         </button>
 
         {onExtend && (

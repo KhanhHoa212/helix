@@ -6,13 +6,15 @@ import {
   Compass,
   ExternalLink,
   Info,
-  Sparkles,
+  Target,
   X,
 } from "lucide-react";
 import type { StudentAiContextSummary } from "../types";
 
 interface AiContextPopoverProps {
   context: StudentAiContextSummary | null;
+  error?: boolean;
+  onRetry?: () => void;
   isOpen: boolean;
   onClose: () => void;
   anchorRef?: React.RefObject<HTMLButtonElement | null>;
@@ -20,6 +22,8 @@ interface AiContextPopoverProps {
 
 export function AiContextPopover({
   context,
+  error,
+  onRetry,
   isOpen,
   onClose,
   anchorRef,
@@ -60,7 +64,6 @@ export function AiContextPopover({
 
   if (!isOpen) return null;
 
-  const testName = t("assessments:adaptive.title");
   const displayGoals = context?.learningGoals.slice(0, 2) ?? [];
   const displayWeaknesses = context?.activeWeaknesses.slice(0, 2) ?? [];
   const remainingWeaknessesCount =
@@ -92,7 +95,14 @@ export function AiContextPopover({
       </div>
 
       <div className="space-y-3 pt-3 text-xs">
-        {context ? (
+        {error ? (
+          <div role="alert" className="space-y-2 text-ink">
+            <p>{t("studentHome:hub.contextErrorTitle")}</p>
+            <button type="button" onClick={onRetry} className="font-semibold underline">
+              {t("common:actions.retry")}
+            </button>
+          </div>
+        ) : context ? (
           <>
             {/* Current Level */}
             <div className="flex items-center justify-between">
@@ -147,7 +157,7 @@ export function AiContextPopover({
             {displayWeaknesses.length > 0 && (
               <div className="space-y-1 border-t border-line pt-2.5">
                 <span className="flex items-center gap-1 font-semibold text-ink-subtle text-[10px] uppercase tracking-wider">
-                  <Sparkles size={11} className="text-accent-600" />
+                  <Target size={11} className="text-accent-600" />
                   {t("studentHome:aiContext.trackedWeaknesses")}
                 </span>
                 <ul className="space-y-1 text-[11px] text-ink-muted">
@@ -169,7 +179,7 @@ export function AiContextPopover({
           </>
         ) : (
           <p className="leading-relaxed text-ink-muted">
-            {t("studentHome:aiContext.empty", { test: testName })}
+            {t("common:states.loading")}
           </p>
         )}
 

@@ -156,7 +156,7 @@ try {
     await page.evaluate((m) => (window.__next = m), mode);
     // The first topic card on the lobby.
     await page.locator("main button").filter({ hasText: /./ }).first().waitFor();
-    const card = page.getByRole("button", { name: /start|begin|practice|talk/i }).first();
+    const card = page.getByRole("button", { name: "Start Roleplay", exact: true }).first();
     await card.click();
   };
 
@@ -202,18 +202,18 @@ try {
     await page.waitForTimeout(40);
   }
   assert.equal(await heard(), 0, "the old conversation's voice ended with it");
-  await page.getByRole("button", { name: "Continue call" }).waitFor();
+  await page.getByRole("button", { name: "Start speaking session" }).waitFor();
   assert.equal(spoken.length, 1, "the other conversation did not start talking by itself");
   note("switching conversation ends the voice and starts none on its own");
 
   /* ---- 4. Leaving a call ends its voice --------------------------------------------------- */
-  await page.getByRole("button", { name: "Continue call" }).click();
+  await page.getByRole("button", { name: "Start speaking session" }).click();
   await page.evaluate(() =>
     window.__swap(10, [
       { id: "y1", role: "assistant", content: "Another one.", createdAt: "" },
     ]),
   );
-  await page.getByRole("button", { name: "Continue call" }).click();
+  await page.getByRole("button", { name: "Start speaking session" }).click();
   await page.waitForFunction(() => window.__heard() === 1);
   await page.evaluate(() => window.__leave());
   await page.waitForFunction(() => window.__heard() === 0);

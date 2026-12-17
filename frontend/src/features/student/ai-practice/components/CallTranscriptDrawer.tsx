@@ -45,7 +45,7 @@ export function CallTranscriptDrawer({
   return (
     <aside
       aria-label={t("studentHome:transcript.title", "Conversation History")}
-      className="flex h-[45%] w-full shrink-0 flex-col border-t border-slate-200 bg-white md:h-full md:w-[380px] md:border-l md:border-t-0 lg:w-[420px] animate-in fade-in duration-200"
+      className="flex h-[clamp(8rem,100%-23rem,45%)] w-full shrink-0 flex-col border-t border-slate-200 bg-white md:h-full md:w-[380px] md:border-l md:border-t-0 lg:w-[420px] animate-in fade-in duration-200"
     >
       {/* Header */}
       <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3 sm:px-6 sm:py-4">

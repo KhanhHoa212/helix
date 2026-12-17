@@ -17,7 +17,7 @@ import {
   Plane,
   RotateCcw,
   Search,
-  Sparkles,
+  Compass,
   Users,
   X,
   type LucideIcon,
@@ -47,8 +47,8 @@ type StartOptions = { forceNew?: boolean };
 export type LobbyTab = "topics" | "free" | "history";
 
 interface AiTopicLobbyProps {
-  /** The tab shown first (default: the topics). Leaving a free speaking conversation reopens the free tab. */
-  initialTab?: LobbyTab;
+  /** The page controls the tab from the URL. The change-topic dialog keeps its own tab. */
+  tab?: LobbyTab;
   /** Told when the learner picks a tab, so the page can keep it in the address. */
   onTabChange?: (tab: LobbyTab) => void;
   scenarios?: AiScenarioPreset[];
@@ -147,7 +147,7 @@ function personaLine(scenario: AiScenarioPreset) {
 }
 
 export function AiTopicLobby({
-  initialTab = "topics",
+  tab,
   onTabChange,
   scenarios: rawScenarios = DEFAULT_SCENARIOS,
   context,
@@ -167,11 +167,9 @@ export function AiTopicLobby({
     [rawScenarios, isVi],
   );
   const titleId = useId();
-  const [activeTab, setActiveTabState] = useState<LobbyTab>(initialTab);
-  const setActiveTab = (tab: LobbyTab) => {
-    setActiveTabState(tab);
-    onTabChange?.(tab);
-  };
+  const [localTab, setLocalTab] = useState<LobbyTab>("topics");
+  const activeTab = tab ?? localTab;
+  const setActiveTab = onTabChange ?? setLocalTab;
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCategory, setSelectedCategory] =
     useState<AiTopicCategory>("All");
@@ -181,13 +179,14 @@ export function AiTopicLobby({
     options?: StartOptions;
   } | null>(null);
 
-  const { data: recentSessions } = useQuery({
+  const recent = useQuery({
+    enabled: activeTab === "topics",
     queryKey: ["ai-practice", "sessions", "recent"],
     queryFn: () => aiPracticeApi.getSessions({ pageNumber: 1, pageSize: 100 }),
   });
   const sessions = useMemo(
-    () => recentSessions?.items ?? [],
-    [recentSessions?.items],
+    () => recent.data?.items ?? [],
+    [recent.data?.items],
   );
 
   const recommendation = useMemo(
@@ -196,16 +195,19 @@ export function AiTopicLobby({
   );
   const progress = useMemo(() => buildProgress(sessions), [sessions]);
 
-  // The learner's unfinished free chat (it is not a topic, so the topic list never offers it).
-  const unfinishedFreeChat = useMemo(
-    () =>
-      currentScenarioId
-        ? null
-        : (sessions.find(
-            (s) => s.status === "Active" && isFreeChat(s.scenarioId),
-          ) ?? null),
-    [sessions, currentScenarioId],
-  );
+  const activeFree = useQuery({
+    queryKey: ["ai-practice", "sessions", "active-free"],
+    enabled: activeTab === "free" && !isFreeChat(currentScenarioId),
+    queryFn: () =>
+      aiPracticeApi.getSessions({
+        status: "Active",
+        scenarioId: FREE_CHAT_SCENARIO.id,
+        pageNumber: 1,
+        pageSize: 1,
+      }),
+    staleTime: 0,
+  });
+  const sessionList = activeTab === "free" ? activeFree : recent;
   const freeChat = useMemo(
     () => getLocalizedScenario(FREE_CHAT_SCENARIO, isVi),
     [isVi],
@@ -314,7 +316,7 @@ export function AiTopicLobby({
               onClick={onCancelChange}
               disabled={isLoadingSession}
               className="absolute -top-1 right-0 grid size-8 cursor-pointer place-items-center rounded-lg text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
-              aria-label="Close"
+              aria-label={t("common:actions.close")}
             >
               <X size={18} />
             </button>
@@ -358,6 +360,15 @@ export function AiTopicLobby({
           >
             <AlertCircle className="mt-0.5 size-4 shrink-0 text-rose-600" />
             <span className="font-medium leading-relaxed">{errorMessage}</span>
+          </div>
+        )}
+
+        {activeTab !== "history" && sessionList.isError && (
+          <div role="alert" className="flex items-center gap-3 text-ink">
+            {t("studentHome:history.loadError")}
+            <Button variant="outline" size="sm" onClick={() => void sessionList.refetch()}>
+              {t("common:actions.retry")}
+            </Button>
           </div>
         )}
 
@@ -525,9 +536,9 @@ export function AiTopicLobby({
 
         {activeTab === "free" && (
           <FreeChatPanel
-            unfinished={unfinishedFreeChat}
-            isCurrent={currentScenarioId === FREE_CHAT_SCENARIO.id}
-            isLoading={isLoadingSession}
+            unfinished={isFreeChat(currentScenarioId) ? null : activeFree.data?.items[0]}
+            isCurrent={isFreeChat(currentScenarioId)}
+            isLoading={isLoadingSession || activeFree.isFetching}
             onStart={handleStartFreeChat}
           />
         )}
@@ -624,7 +635,7 @@ function RecommendedHeroCard({
         {/* Top Badges */}
         <div className="flex items-center justify-between gap-3">
           <span className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-brand-700 bg-brand-50 px-2.5 py-0.5 rounded-full border border-brand-200/60">
-            <Sparkles size={12} className="text-amber-500" aria-hidden />
+            <Compass size={12} className="text-amber-500" aria-hidden />
             <span>{t("studentHome:roleplay.hero.recommendedForYou")}</span>
           </span>
           <span className="text-xs font-bold text-slate-600 bg-white/80 px-2.5 py-0.5 rounded-full border border-slate-200/70 shadow-2xs">

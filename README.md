@@ -7,219 +7,205 @@
 
 ### Hope English Learning & Intelligent eXperience
 
-A role-based English learning platform with an AI learning companion, built for Hope School programs run with FPT University Da Nang.
+An English learning platform with an AI study companion, built for Hope School and FPT University Da Nang.
 
 [![Live](https://img.shields.io/badge/live-helix.id.vn-0d79c7)](https://www.helix.id.vn/)
 ![.NET 10](https://img.shields.io/badge/.NET-10-512BD4?logo=dotnet&logoColor=white)
 ![React 19](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)
-![TypeScript](https://img.shields.io/badge/TypeScript-6-3178C6?logo=typescript&logoColor=white)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-Supabase-4169E1?logo=postgresql&logoColor=white)
 ![Google Gemini](https://img.shields.io/badge/AI-Google%20Gemini-8E75B2?logo=googlegemini&logoColor=white)
-![Azure](https://img.shields.io/badge/hosted%20on-Azure%20App%20Service-0078D4)
+![Azure](https://img.shields.io/badge/hosted%20on-Azure-0078D4)
 
-[Live app](https://www.helix.id.vn/) · [Features](#features) · [Architecture](#architecture) · [Getting started](#getting-started) · [Documentation](#documentation)
+**[Open the app](https://www.helix.id.vn/)** · [Features](#features) · [Screenshots](#screenshots) · [How it works](#how-it-works) · [Run it locally](#run-it-locally) · [Team](#team)
 
 </div>
 
----
+> [!IMPORTANT]
+> **HELIX is live at [helix.id.vn](https://www.helix.id.vn/) and ready for the school.** It is built to run Hope School's English program with FPT University Da Nang in the next phase, used every day by real students, mentors and staff.
+
+<p align="center">
+  <img src="docs/assets/readme/student-overview.png" alt="A student's overview: today's study route, the next lesson, the study streak, the English level, homework and classes" width="100%">
+</p>
 
 ## Overview
 
-HELIX brings everything a Hope School English program needs into one web app: programs, classes and timetables for staff; lessons, attendance, assignments and grading for mentors; and, for students, a personal learning space that knows each skill's level and plans what to practise today.
+HELIX puts a whole English program in one place. Staff plan programs, classes and timetables. Mentors teach, take attendance, set homework and grade it. Hope School follows its students' progress.
 
-The student side is built around an **AI learning companion**. An adaptive placement test measures each skill on the CEFR scale. A short daily plan then mixes self-study sets, AI speaking calls and listening videos. Every answer and recorded mistake feeds a shared learning profile, which the Learning Hub, the overview and the proficiency profile all read, so the three screens always agree.
+For students, HELIX is a **personal study companion**:
 
-| 5 roles | 51 API controllers | 117 domain entities | 110 EF Core migrations | 18 tracked AI features | 6,500+ backend unit tests |
-| :-: | :-: | :-: | :-: | :-: | :-: |
+- A short **placement test** finds their English level in each skill, from beginner (PreA1) to advanced (C2).
+- Every day they get a **5 to 15 minute plan** that mixes practice exercises, conversations with an AI partner and listening videos.
+- Every answer and every mistake updates **one learning profile**, so the daily plan, the Learning Hub and the profile page always agree on what to practise next.
 
-## Screenshots
-
-| Student overview | Learning Hub | Proficiency profile |
-| :-: | :-: | :-: |
-| <img src="docs/assets/readme/student-overview.png" alt="Student overview with today's route" width="280"> | <img src="docs/assets/readme/learning-hub.png" alt="Learning Hub with today's plan" width="280"> | <img src="docs/assets/readme/proficiency-profile.png" alt="Proficiency profile with the AI review" width="280"> |
-| **AI speaking call** | **Mentor class workspace** | **Academic assistant** |
-| <img src="docs/assets/readme/ai-speaking.png" alt="AI speaking roleplay call" width="280"> | <img src="docs/assets/readme/mentor-class.png" alt="Mentor class workspace" width="280"> | <img src="docs/assets/readme/academic-assistant.png" alt="Coordinator academic assistant" width="280"> |
+| 5 user roles | 18 AI features | English & Vietnamese | 4 colour themes | 6,500+ automated tests |
+| :-: | :-: | :-: | :-: | :-: |
 
 ## Features
 
 <details open>
-<summary><b>Student</b>: personal learning space</summary>
+<summary><b>Students</b>: a personal place to learn</summary>
 
-- **Overview**: today's route as an ocean map, upcoming lessons, homework and the study streak.
-- **Learning Hub**: a daily plan of 5, 10 or 15 minutes a day, shown in the same order on every screen, "Fix your mistakes" by topic, and self-study by skill.
-- **Self-study**: Grammar, Vocabulary and Reading sets at the student's practice level, which moves up or down with recent answers; mistake reviews built from recorded mistakes.
-- **Adaptive placement test**: a per-skill CEFR level (PreA1 to C2) with a retake waiting period.
-- **Proficiency profile**: a level per skill, the evidence behind it, and an AI review of where the student stands and what to fix for the next level.
-- **AI speaking**: roleplay scenarios and free chat with an AI partner, a call report with corrections, pronunciation scoring and "Fix it" drills.
-- **Listening**: YouTube lessons with AI quizzes and sentence dictation.
-- **Vocabulary and games**: Word Quest lessons, a word notebook, dictation decks and a game arcade.
-- **Dolphin pond**: a dolphin to care for, paid in coins for study days, with a wardrobe and a leaderboard.
-- **Classroom**: classes, sessions, online exercises, grades with feedback, attendance and timetable.
-
-</details>
-
-<details>
-<summary><b>Mentor</b>: teaching workspace</summary>
-
-- Assigned classes, sessions and timetable, with live attendance and its history.
-- Materials, and assignments with online exercises imported from Word or PDF (AI extraction and topic tagging).
-- An exercise library, and grading with AI feedback suggestions that never set a final grade.
+- **Overview**: today's study route, the next lesson, homework and the study streak at a glance.
+- **Learning Hub**: today's plan in a few steps, "Fix your mistakes" by topic, and practice for each skill.
+- **Practice exercises**: Grammar, Vocabulary and Reading sets at the right level, which goes up as the student improves.
+- **Placement test**: an adaptive test that sets a level for each skill, with a wait before a retake.
+- **Proficiency profile**: the level of each skill, what it is based on, and an AI review of what to fix to reach the next level.
+- **AI speaking**: talk with an AI partner in everyday situations or freely, then get a report with corrections, a pronunciation score and "Fix it" drills.
+- **Listening**: short YouTube lessons with AI quizzes and dictation.
+- **Vocabulary and games**: Word Quest lessons, a personal word notebook and word games.
+- **Dolphin pond**: a dolphin that grows with every study day, with coins, outfits and a leaderboard.
+- **Classroom**: classes, lessons, online homework, grades with feedback, attendance and timetable.
 
 </details>
 
 <details>
-<summary><b>Coordinator</b>: academic operations</summary>
+<summary><b>Mentors</b>: everything for teaching a class</summary>
 
-- Programs, courses, classes, sessions, the school timetable, mentors and enrollment.
-- Review of student imports sent by the Hope School representative.
-- Placement assessments and results, and the question bank with AI generation, completion and quality review.
-- The **academic assistant**: a chat agent that drafts programs, courses and classes, checks timetables and mentor conflicts, and answers class and schedule questions. It creates records only after the coordinator confirms them.
-
-</details>
-
-<details>
-<summary><b>Admin</b>: system management</summary>
-
-- Users (create, import, edit status and role) and full academic management.
-- The audit log, with a monthly archive to cloud storage, and system monitoring.
-- AI usage reports per feature (status, success rate, latency, tokens, users), which store no prompt or answer content.
-- A planned maintenance window with a notice to all users.
+- Their classes, lessons and timetable, with attendance during the lesson and its history.
+- Teaching materials, and homework with online exercises made from Word or PDF files.
+- A library of exercises, and grading with AI feedback suggestions (the mentor always decides the grade).
 
 </details>
 
 <details>
-<summary><b>Hope School representative</b>: partner view</summary>
+<summary><b>Coordinators</b>: running the program</summary>
 
-- Student import submission with a shared batch history.
+- Programs, courses, classes, lessons, the school timetable, mentors and enrolment.
+- Reviewing the student lists that Hope School sends.
+- Placement tests and their results, and a question bank where AI helps write and check questions.
+- An **academic assistant** to chat with: it drafts programs, courses and classes, checks timetables and mentor clashes, and answers questions about classes and schedules. Nothing is created until the coordinator confirms.
+
+</details>
+
+<details>
+<summary><b>Admins</b>: looking after the system</summary>
+
+- User accounts (create, import, change role or status) and all academic records.
+- The activity log, with older entries archived every month, and system health.
+- Reports on how each AI feature is used and how well it works, without storing what anyone wrote.
+- A planned maintenance window, announced to everyone in advance.
+
+</details>
+
+<details>
+<summary><b>Hope School representatives</b>: following their students</summary>
+
+- Sending student lists and seeing every earlier list.
 - A dashboard with today's lessons and absence alerts.
-- A read-only class workspace and student tracking, with Excel export.
+- A read-only view of each class, and each student's attendance and grades, with Excel export.
 
 </details>
 
-### AI features
+### AI that helps, people who decide
 
-Every AI feature runs on **Google Gemini**, called from the server only. Pronunciation is scored by a separate wav2vec2 service.
+Every AI feature uses **Google Gemini** and runs on the server, never in the browser.
 
-| Area | What the AI does | Safeguard |
+| Where | What the AI does | What keeps it safe |
 | --- | --- | --- |
-| Academic assistant | Drafts programs, courses and classes; looks up classes and mentor schedules | Creates records only after the coordinator confirms them |
-| Exercises | Extracts exercises from Word and PDF files, tags topics, explains answers | The mentor reviews before publishing |
-| Question bank | Generates, completes and reviews questions | Questions stay drafts until a person approves them |
-| Grading | Suggests written feedback for submissions | Never sets a final grade |
-| Placement and profile | Writes placement feedback and the proficiency review | Uses only measured evidence; scores and internal codes are refused |
-| AI speaking | Holds the conversation, writes the call report, speaks the replies | Mistakes are stored by topic for review |
-| Practice | Mistake-review sets, listening quizzes, dictation decks | Practice does not change measured levels |
-| Usage tracking | Records one operation per AI call | No prompt or answer content is stored |
+| Academic assistant | Drafts programs, courses and classes; looks up classes and mentor schedules | Nothing is created until the coordinator confirms |
+| Exercises | Turns Word and PDF files into online exercises and explains answers | The mentor checks them before students see them |
+| Question bank | Writes, completes and checks questions | A person approves every question |
+| Grading | Suggests written feedback | Never sets the grade |
+| Placement and profile | Explains test results and writes the proficiency review | Uses only the student's real results; never shows raw scores |
+| AI speaking | Holds the conversation, speaks, and writes the call report | Mistakes are saved by topic for later practice |
+| Practice | Writes mistake-review sets, listening quizzes and dictation | Practice never changes a measured level |
+| Usage reports | Counts each AI request | Stores no questions or answers |
 
-## Architecture
+## Screenshots
 
-```mermaid
-flowchart LR
-    browser["Browser<br/>React 19 SPA"] -->|"HTTPS /api, /hubs"| app
-    browser -.->|"Google Sign-In"| google["Google OAuth"]
-    subgraph azure["Azure App Service (Linux)"]
-        app["ASP.NET Core 10 API<br/>static SPA · SignalR · background workers"]
-    end
-    app --> db[("PostgreSQL<br/>Supabase")]
-    app --> r2[("Cloudflare R2<br/>files and archives")]
-    app --> gemini["Google Gemini API"]
-    app --> pron["Pronunciation service<br/>FastAPI · wav2vec2"]
-    app --> smtp["SMTP email"]
-```
+| Learning Hub | Proficiency profile |
+| :-: | :-: |
+| <img src="docs/assets/readme/learning-hub.png" alt="Learning Hub with today's plan, AI speaking, listening and Fix your mistakes" width="100%"> | <img src="docs/assets/readme/proficiency-profile.png" alt="Proficiency profile with the AI review and next steps" width="100%"> |
+| Today's plan, AI speaking, a listening video and the topics to fix | The level of each skill and an AI review with next steps |
+| **Mentor class workspace** | **Academic assistant** |
+| <img src="docs/assets/readme/mentor-class.png" alt="A mentor's class workspace with lessons and attendance" width="100%"> | <img src="docs/assets/readme/academic-assistant.png" alt="The coordinator's academic assistant" width="100%"> |
+| Lessons, attendance, homework and results for one class | Ask in plain language to create classes or look up schedules |
 
-The backend follows **Clean Architecture** with feature-oriented CQRS handlers:
+## How it works
 
-```mermaid
-flowchart LR
-    api["Helix.API<br/>controllers · SignalR hubs"] --> application["Helix.Application<br/>MediatR handlers · validators"]
-    api --> infrastructure["Helix.Infrastructure<br/>EF Core · Gemini · R2 · email"]
-    infrastructure --> application
-    application --> domain["Helix.Domain<br/>entities · enums"]
-    application --> shared["Helix.Shared"]
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/architecture-dark.svg">
+  <img src="docs/assets/readme/architecture.svg" alt="Users reach the HELIX web app and API on Azure, which use a PostgreSQL database, Cloudflare R2 file storage, Google Gemini, a pronunciation service, email and Google sign-in" width="100%">
+</picture>
 
-A request goes through a thin controller to a MediatR command or query. FluentValidation, audit and logging behaviors run in the pipeline, and one middleware maps errors to a shared `{ success, message, errors }` envelope.
+The backend is split into layers, each with one job:
 
-## Tech stack
+| Layer | What it holds |
+| --- | --- |
+| `Helix.API` | The web endpoints, live notifications and the app's start-up |
+| `Helix.Application` | The rules of every feature: one handler per action, with input checks |
+| `Helix.Domain` | The core records: users, classes, lessons, homework, results |
+| `Helix.Infrastructure` | Connections to the outside: database, file storage, AI, email, background jobs |
+| `Helix.Shared` | Small helpers used by every layer |
+
+### Tech stack
 
 | Area | Technology |
 | --- | --- |
-| Frontend | React 19, TypeScript 6, Vite 8, React Router 7, TanStack Query 5, Tailwind CSS 3.4, Lucide icons, four colour themes, English and Vietnamese UI |
-| Backend | ASP.NET Core Web API on .NET 10, MediatR 14, FluentValidation, Serilog, SignalR |
-| Data | PostgreSQL (Supabase) with EF Core 10 and Npgsql, code-first migrations |
-| Auth | JWT access tokens, rotating refresh tokens in HttpOnly cookies, BCrypt, Google sign-in |
-| Files | Cloudflare R2 through the S3-compatible AWS SDK |
-| AI | Google Gemini (function calling and JSON response schemas); wav2vec2 pronunciation service (Python, FastAPI) |
-| Testing | xUnit, Moq, MockQueryable; Playwright-based browser audits; acceptance tools against a disposable PostgreSQL |
-| Delivery | GitHub Actions, Azure App Service, Azure Container Registry for the pronunciation service |
+| Web app | React 19, TypeScript, Vite, React Router, TanStack Query, Tailwind CSS |
+| API | ASP.NET Core on .NET 10, MediatR, FluentValidation, SignalR, Serilog |
+| Data | PostgreSQL (Supabase), Entity Framework Core 10 |
+| Sign-in | JWT with refresh cookies, BCrypt passwords, Google sign-in |
+| Files | Cloudflare R2 |
+| AI | Google Gemini; pronunciation scoring with wav2vec2 (Python, FastAPI) |
+| Tests | xUnit and Moq for the API; Playwright browser checks for the web app |
+| Hosting | Azure App Service, deployed by GitHub Actions |
 
-## Repository structure
+### Repository structure
 
 ```text
 helix/
 ├── backend/
-│   ├── Helix.slnx
-│   ├── src/
-│   │   ├── Helix.API/              # controllers, hubs, middleware, Program.cs
-│   │   ├── Helix.Application/      # features (CQRS handlers), contracts, behaviors
-│   │   ├── Helix.Domain/           # entities and enums
-│   │   ├── Helix.Infrastructure/   # EF Core, migrations, Gemini, R2, email, workers
-│   │   └── Helix.Shared/
-│   ├── tests/Helix.UnitTests/      # xUnit + Moq
-│   └── tools/                      # acceptance tools, import utilities, simulations
+│   ├── src/                        # Helix.API, Application, Domain, Infrastructure, Shared
+│   ├── tests/Helix.UnitTests/      # unit tests (xUnit + Moq)
+│   └── tools/                      # end-to-end checks against a test database, import tools
 ├── frontend/
-│   ├── src/                        # app, features by role and by domain, shared UI
-│   └── scripts/                    # quality audits and browser tests
-├── services/pronunciation-service/ # FastAPI + wav2vec2 pronunciation scoring
-├── scripts/                        # Azure packaging and deployment helpers
-├── docs/                           # architecture, development plans, deployment
-└── .github/workflows/              # CI and deployment
+│   ├── src/                        # pages by role, shared components, translations
+│   └── scripts/                    # quality checks and browser tests
+├── services/pronunciation-service/ # pronunciation scoring (Python)
+├── scripts/                        # packaging for Azure
+├── docs/                           # architecture, feature notes, deployment guides
+└── .github/workflows/              # build, test and deploy
 ```
 
-## Getting started
+## Run it locally
 
-### Prerequisites
+You need the **.NET 10 SDK**, **Node.js 20.19+ or 22.12+**, a **PostgreSQL** database of your own and a **Cloudflare R2** bucket. A Google Gemini key (AI features), a Google OAuth client (Google sign-in) and Python 3.11 (pronunciation) are optional.
 
-- .NET 10 SDK
-- Node.js 20.19+ or 22.12+, npm 9+
-- PostgreSQL (production runs PostgreSQL 17 on Supabase; use a local database for development, never the production one)
-- A Cloudflare R2 bucket (required at startup)
-- Optional: a Google Gemini API key for AI features, a Google OAuth client for Google sign-in, Python 3.11 for the pronunciation service
+> [!WARNING]
+> Use your own database. The API starts background jobs (emails, imports, attendance) as soon as it runs, so pointing it at a shared or production database would process real data.
 
-### 1. Clone
+**1. Get the code**
 
 ```bash
 git clone https://github.com/KhanhHoa212/helix.git
 cd helix
 ```
 
-### 2. Backend API
+**2. Start the API** (listens on `http://localhost:5250`)
 
 ```bash
 cd backend
-cp .env.example .env        # fill in your own values; .env is only read in Development
+cp .env.example .env        # fill in your own values
 dotnet tool install --global dotnet-ef
-# Migrations never read .env: pass your local database explicitly
 dotnet ef database update --project src/Helix.Infrastructure --startup-project src/Helix.API \
   --connection "Host=localhost;Database=helix;Username=postgres;Password=<your-password>"
 dotnet run --project src/Helix.API
 ```
 
-The API listens on `http://localhost:5250`. The main settings in `backend/.env`:
-
-| Setting | Purpose |
+| Setting in `backend/.env` | What it is for |
 | --- | --- |
-| `ConnectionStrings__DefaultConnection` | PostgreSQL connection |
-| `Jwt__Secret`, `Jwt__Issuer`, `Jwt__Audience` | Access token signing |
+| `ConnectionStrings__DefaultConnection` | Your PostgreSQL database |
+| `Jwt__Secret`, `Jwt__Issuer`, `Jwt__Audience` | Signing sign-in tokens |
 | `R2__AccessKeyId`, `R2__SecretAccessKey`, `R2__Endpoint`, `R2__BucketName` | File storage |
-| `Gemini__ApiKey`, `Gemini__Model` | AI features (server-side only) |
+| `Gemini__ApiKey`, `Gemini__Model` | AI features |
 | `Google__ClientId`, `Google__ClientSecret` | Google sign-in |
 | `Smtp__Host`, `Smtp__Port`, `Smtp__Username`, `Smtp__Password` | Email (optional) |
-| `PronunciationService__BaseUrl` | Pronunciation service URL (optional) |
+| `PronunciationService__BaseUrl` | Pronunciation service (optional) |
 
-See `backend/.env.example` for every setting.
+`backend/.env.example` lists every setting. Never commit a `.env` file.
 
-### 3. Frontend
+**3. Start the web app** (opens on `http://localhost:5173`)
 
 ```bash
 cd frontend
@@ -228,69 +214,58 @@ npm ci
 npm run dev
 ```
 
-Open `http://localhost:5173`. Vite proxies `/api` to the API. More detail is in [frontend/README.md](frontend/README.md).
-
-### 4. Pronunciation service (optional)
+**4. Optional: start the pronunciation service** (on `http://localhost:5051`)
 
 ```bash
 cd services/pronunciation-service
 python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
-python run.py                                       # http://localhost:5051
+python run.py
 ```
 
-Then set `PronunciationService__BaseUrl=http://127.0.0.1:5051` in `backend/.env`.
+Then add `PronunciationService__BaseUrl=http://127.0.0.1:5051` to `backend/.env`.
 
-> [!WARNING]
-> Never commit `.env` files or real credentials. API startup also starts background workers (email, imports, attendance finalization, file cleanup), so a local API pointed at a shared database processes the same queues.
-
-## Testing and quality
+## Testing
 
 ```bash
-# Backend: unit tests with mocks, no real database
-dotnet test backend/Helix.slnx
+dotnet test backend/Helix.slnx   # API unit tests, no real database needed
 
-# Frontend
 cd frontend
-npm run typecheck
-npm run lint
-npm run build
-npm run test:quality     # design and copy rules
-npm run test:routes      # every route renders
-npm run test:i18n        # English and Vietnamese keys
+npm run typecheck && npm run lint && npm run build
+npm run test:quality             # design and wording rules
+npm run test:routes              # every page opens
+npm run test:i18n                # English and Vietnamese texts
 ```
 
-Feature-level browser audits run with Playwright, for example `npm run test:learning-hub`, `npm run test:proficiency` or `npm run test:self-study`. Acceptance tools under `backend/tools/` exercise the real SQL against a disposable PostgreSQL cluster (see `backend/tools/Helix.CatalogAcceptance/README.md`).
+Browser checks cover the main screens, for example `npm run test:learning-hub`, `npm run test:proficiency` and `npm run test:self-study`.
 
 ## Deployment
 
 Every merge to `main` runs [`main_helix.yml`](.github/workflows/main_helix.yml):
 
-1. **Build**: frontend and backend checks, unit tests, and a Linux release package.
-2. **Smoke test**: the published app runs once with isolated data.
-3. **Deploy**: the checked ZIP goes to Azure App Service.
-4. **Health checks**: `/health/live` and `/health/ready` must answer healthy.
+1. **Build and test** the web app and the API, then package them.
+2. **Trial run**: start the package once on test data.
+3. **Deploy** it to Azure App Service.
+4. **Health check**: the live app must answer that it is up and reaches its database.
 
-The pronunciation service has its own workflow and container image. Guides: [Azure App Service](docs/deployment/azure-app-service.md) and [pronunciation service](docs/deployment/pronunciation-service-azure.md).
+The pronunciation service has its own workflow. Guides: [Azure App Service](docs/deployment/azure-app-service.md) and [pronunciation service](docs/deployment/pronunciation-service-azure.md).
 
 ## Documentation
 
-| Topic | Document |
-| --- | --- |
-| Current implementation | [docs/architecture/current-state.md](docs/architecture/current-state.md) |
-| Frontend architecture | [docs/development/frontend/frontend.md](docs/development/frontend/frontend.md) |
-| Rules for contributors and coding agents | [AGENTS.md](AGENTS.md) |
-| All documents | [docs/README.md](docs/README.md) |
+- [Current implementation](docs/architecture/current-state.md)
+- [Web app architecture](docs/development/frontend/frontend.md)
+- [Rules for contributors](AGENTS.md)
+- [All documents](docs/README.md)
 
 ## Project status
 
-HELIX is feature-complete for its capstone scope and runs in production at [helix.id.vn](https://www.helix.id.vn/).
+**In production.** All features planned for the capstone are done, and HELIX runs at [helix.id.vn](https://www.helix.id.vn/) to serve Hope School's English program in its next phase.
 
-Possible future work:
+Ideas for later:
 
-- At-risk student detection and class health analytics
-- Program-wide reporting beyond the Hope School views
-- CSV student import
+- Early warnings for students at risk of falling behind
+- Class health reports and program-wide reporting
+- Importing student lists from CSV files
 
 ## Team
 
@@ -302,7 +277,7 @@ Possible future work:
 | Trần Bá Đại | Team Member |
 | Lê Tất Kiên | Team Member |
 
-**Course:** Capstone Project (CP_SEP490), FPT University Da Nang, term FA26.
+Capstone Project (CP_SEP490), FPT University Da Nang, term FA26.
 
 ## License
 

@@ -10202,6 +10202,7 @@
       "listenToVoice": "Listen to your voice",
       "turn": "turn",
       "turns": "turns",
+      "recordingRetention": "You can replay new recordings for 7 days. Your transcript and results stay available.",
       "yourConversation": "Your conversation",
       "allLines": "All lines",
       "toImprove": "To improve",

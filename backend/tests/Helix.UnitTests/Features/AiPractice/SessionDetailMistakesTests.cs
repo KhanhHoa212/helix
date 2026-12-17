@@ -51,7 +51,7 @@ public class SessionDetailMistakesTests
         user.SetupGet(u => u.IsAuthenticated).Returns(true);
         user.SetupGet(u => u.UserId).Returns("10");
 
-        var handler = new GetStudentAiPracticeSessionDetailQueryHandler(context.Object, user.Object, new Mock<IFileStorageService>().Object);
+        var handler = new GetStudentAiPracticeSessionDetailQueryHandler(context.Object, user.Object, new Mock<IFileStorageService>().Object, Mock.Of<IDateTimeService>());
         return await handler.Handle(new GetStudentAiPracticeSessionDetailQuery(SessionId), CancellationToken.None);
     }
 

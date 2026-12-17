@@ -26,15 +26,18 @@ public sealed class GetStudentAiPracticeSessionDetailQueryHandler
     private readonly IApplicationDbContext _context;
     private readonly ICurrentUserService _currentUser;
     private readonly IFileStorageService _storage;
+    private readonly IDateTimeService _clock;
 
     public GetStudentAiPracticeSessionDetailQueryHandler(
         IApplicationDbContext context,
         ICurrentUserService currentUser,
-        IFileStorageService storage)
+        IFileStorageService storage,
+        IDateTimeService clock)
     {
         _context = context;
         _currentUser = currentUser;
         _storage = storage;
+        _clock = clock;
     }
 
     public async Task<StudentAiPracticeSessionDetailDto> Handle(
@@ -50,7 +53,7 @@ public sealed class GetStudentAiPracticeSessionDetailQueryHandler
             .FirstOrDefaultAsync(s => s.Id == request.SessionId && s.StudentId == studentId, cancellationToken)
             ?? throw new NotFoundException("AI practice session not found.");
 
-        var turnDtos = await AiTurnMapper.ToDtosAsync(session.Turns, _storage, cancellationToken);
+        var turnDtos = await AiTurnMapper.ToDtosAsync(session.Turns, _storage, _clock, cancellationToken);
 
         // Report of a finished call. Its mistakes come from its own stored report, one per sentence, each with the practice state of its
         // topic's mistake in the student's memory and an id "Fix it" can follow back to it (SessionMistakes). A topic that has since left

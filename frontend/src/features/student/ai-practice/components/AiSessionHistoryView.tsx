@@ -284,7 +284,7 @@ export function AiSessionHistoryView({
     [t],
   );
 
-  const { data, isLoading, isFetching } = useQuery({
+  const { data, isLoading, isFetching, isError, refetch } = useQuery({
     queryKey: ["ai-practice", "sessions", page, statusFilter],
     queryFn: () =>
       aiPracticeApi.getSessions({
@@ -345,7 +345,7 @@ export function AiSessionHistoryView({
             className="flex items-center gap-2 text-[13px] text-ink-muted"
             aria-live="polite"
           >
-            {t("studentHome:history.callsCount", "{{count}} calls", {
+            {data && t("studentHome:history.callsCount", "{{count}} calls", {
               count: data?.totalCount ?? 0,
             })}
             {isFetching && (
@@ -354,7 +354,14 @@ export function AiSessionHistoryView({
           </p>
         </div>
 
-        {isLoading ? (
+        {isError ? (
+          <div role="alert" className="space-y-3 py-12 text-center text-ink">
+            <p>{t("studentHome:history.loadError")}</p>
+            <Button variant="outline" onClick={() => void refetch()}>
+              {t("common:actions.retry")}
+            </Button>
+          </div>
+        ) : isLoading ? (
           <div className="flex flex-col items-center gap-3 py-16 text-center">
             <DolphinSpinner size={30} className="text-brand-600" />
             <p className="text-sm text-ink-muted">

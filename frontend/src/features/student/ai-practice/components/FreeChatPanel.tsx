@@ -141,7 +141,7 @@ export function FreeChatPanel({
                 variant="primary"
                 icon={isLoading ? Loader2 : ArrowRight}
                 disabled={isLoading}
-                onClick={() => startWith()}
+                onClick={() => isCurrent ? startWith() : onStart(freeChatWith())}
                 className="cursor-pointer rounded-xl px-5 py-2.5 text-sm font-bold shadow-sm"
               >
                 {isLoading

@@ -7,6 +7,7 @@ using Helix.Application.Features.AiPractice.DTOs;
 using Helix.Application.Features.AiPractice.Queries.GetStudentAiContext;
 using Helix.Domain.Entities;
 using MediatR;
+using Microsoft.Extensions.Logging;
 using MockQueryable.Moq;
 using Moq;
 
@@ -167,18 +168,47 @@ public class CompleteAiPracticeSessionPronunciationTests
         Assert.Equal(["missing-verb", "pronunciation:/s/"], summary.NewMistakes.Select(m => m.GrammarRuleTag));
         Assert.DoesNotContain(summary.NewMistakes, m => m.GrammarRuleTag == "th-sound");
 
-        // Scores come from measured data, not from Gemini's 75/80/70: clear 60 and fluency 85 from GOP,
-        // grammar 100 (the one English sentence needed no correction), no goals.
+        // Pronunciation (60) and fluency (85) come from GOP (not Gemini's 75/80);
+        // grammar (70) comes from Gemini's accuracyScore; no goals.
         Assert.Equal(85, summary.FluencyScore);
-        Assert.Equal(100, summary.AccuracyScore);
+        Assert.Equal(70, summary.AccuracyScore);
         Assert.Null(summary.GoalsScore);
-        Assert.Equal(81, summary.OverallScore); // (60 x 0.3 + 85 x 0.2 + 100 x 0.3) / 0.8 = 81.25
+        Assert.Equal(70, summary.OverallScore); // (60 x 0.3 + 85 x 0.2 + 70 x 0.3) / 0.8 = 70
         Assert.Equal(summary.OverallScore, session.OverallScore);
 
         // Stored summary carries the GOP mistake and the frozen pronunciation part, so history views show them.
         var stored = JsonSerializer.Deserialize<GeminiSessionSummaryResult>(session.SummaryFeedbackJson!)!;
         Assert.Contains(stored.ExtractedMistakes, m => m.GrammarRuleTag == "pronunciation:/s/");
         Assert.Equal(60, stored.Pronunciation!.AverageScore);
+    }
+
+    [Fact]
+    public async Task Handle_ScoreArrivesDuringSummary_LogsOriginalCoverageOnce()
+    {
+        var scored = PronunciationSessionStatsTests.ScoredTurn(70, 80);
+        var uncertain = scored with { PronunciationScores = scored.PronunciationScores! with { Reliability = "uncertain" } };
+        var session = SessionWithUserTurns(("one", scored), ("two", uncertain), ("A12_FAKE_TRANSCRIPT", null));
+        var ai = SummaryAi();
+        ai.Setup(a => a.AnalyzeSessionSummaryAsync(It.IsAny<AiRoleplayPromptContext>(),
+                It.IsAny<IReadOnlyList<(string, string, AiTurnFeedbackDto?)>>(), It.IsAny<CancellationToken>()))
+            .Callback(() => session.Turns.Last().FeedbackJson = JsonSerializer.Serialize(scored))
+            .ReturnsAsync(new GeminiSessionSummaryResult(75, 80, 70, "Good job!", []));
+        var log = new Mock<ILogger<CompleteAiPracticeSessionCommandHandler>>();
+        var handler = CreateHandler(session, ai, log.Object);
+
+        var summary = await handler.Handle(new CompleteAiPracticeSessionCommand(7), CancellationToken.None);
+        var reopened = await handler.Handle(new CompleteAiPracticeSessionCommand(7), CancellationToken.None);
+
+        Assert.Equal(1, summary.Pronunciation!.ScoredTurns);
+        Assert.Equal(1, reopened.Pronunciation!.ScoredTurns);
+        var entry = Assert.Single(log.Invocations, i => i.Method.Name == "Log");
+        Assert.DoesNotContain("A12_FAKE_TRANSCRIPT", entry.Arguments[2].ToString());
+        var fields = ((IEnumerable<KeyValuePair<string, object?>>)entry.Arguments[2]).ToDictionary();
+        Assert.Equal(7L, fields["SessionId"]);
+        Assert.Equal(3, fields["UserTurns"]);
+        Assert.Equal(2, fields["AssessedTurns"]);
+        Assert.Equal(1, fields["ScoredTurns"]);
+        Assert.Equal("4", fields["MissingTurnIds"]);
     }
 
     [Fact]
@@ -243,7 +273,8 @@ public class CompleteAiPracticeSessionPronunciationTests
         return ai;
     }
 
-    private static CompleteAiPracticeSessionCommandHandler CreateHandler(AiPracticeSession session, Mock<IAiPersonalizationService> ai)
+    private static CompleteAiPracticeSessionCommandHandler CreateHandler(AiPracticeSession session, Mock<IAiPersonalizationService> ai,
+        ILogger<CompleteAiPracticeSessionCommandHandler>? logger = null)
     {
         var context = new Mock<IApplicationDbContext>();
         context.Setup(c => c.AiPracticeSessions).Returns(new List<AiPracticeSession> { session }.BuildMockDbSet().Object);
@@ -262,6 +293,6 @@ public class CompleteAiPracticeSessionPronunciationTests
             .ReturnsAsync(new StudentAiContextSummaryDto([], [], null, null, [], null));
 
         return new CompleteAiPracticeSessionCommandHandler(
-            context.Object, currentUser.Object, clock.Object, ai.Object, sender.Object, new Mock<IPronunciationScoringQueue>().Object);
+            context.Object, currentUser.Object, clock.Object, ai.Object, sender.Object, new Mock<IPronunciationScoringQueue>().Object, logger);
     }
 }

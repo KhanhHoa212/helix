@@ -376,6 +376,7 @@ export const aiPracticeApi = {
     pageNumber?: number;
     pageSize?: number;
     status?: string;
+    scenarioId?: string;
   }): Promise<PagedResponse<StudentAiPracticeSessionSummary>> =>
     (
       await client.get<PagedResponse<StudentAiPracticeSessionSummary>>(

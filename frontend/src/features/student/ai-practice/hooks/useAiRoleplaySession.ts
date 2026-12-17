@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import { useTranslation } from "@/shared/i18n";
 import { toast } from "@/shared/utils/toast";
 import { getApiErrorMessage } from "@/shared/api/getApiErrorMessage";
 import { aiPracticeApi } from "../api/aiPracticeApi";
@@ -19,6 +20,7 @@ export interface StartedSession {
 }
 
 export function useAiRoleplaySession() {
+  const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [currentSession, setCurrentSession] =
     useState<AiPracticeSession | null>(null);
@@ -34,15 +36,30 @@ export function useAiRoleplaySession() {
   const [sessionError, setSessionError] = useState<string | null>(null);
   const [callState, setCallState] = useState<AiCallState | null>(null);
   const [isExtendingCall, setIsExtendingCall] = useState(false);
+  const busy =
+    isLoadingSession || isSendingTurn || isCompletingSession || isExtendingCall;
   const localAudioUrlsRef = useRef<Set<string>>(new Set());
+  // Ignore callbacks from a request that outlived its call (including Back to the Hub).
+  const version = useRef(0);
   const completingRef = useRef(false);
+  const refreshHistory = useCallback(() => {
+    void queryClient.invalidateQueries({
+      queryKey: ["ai-practice", "sessions"],
+    });
+  }, [queryClient]);
 
   const releaseLocalAudioUrls = useCallback(() => {
     localAudioUrlsRef.current.forEach((url) => URL.revokeObjectURL(url));
     localAudioUrlsRef.current.clear();
   }, []);
 
-  useEffect(() => releaseLocalAudioUrls, [releaseLocalAudioUrls]);
+  useEffect(
+    () => () => {
+      version.current++;
+      releaseLocalAudioUrls();
+    },
+    [releaseLocalAudioUrls],
+  );
 
   const createLocalAudioUrl = useCallback((blob?: Blob) => {
     if (!blob) return null;
@@ -63,7 +80,8 @@ export function useAiRoleplaySession() {
       scenario: AiScenarioPreset,
       options?: { forceNew?: boolean },
     ): Promise<StartedSession | null> => {
-      if (isLoadingSession) return null;
+      if (busy) return null;
+      const request = ++version.current;
       setIsLoadingSession(true);
       setSessionError(null);
 
@@ -79,7 +97,10 @@ export function useAiRoleplaySession() {
           objectives: scenario.objectives,
         });
 
+        refreshHistory();
+        if (version.current !== request) return null;
         releaseLocalAudioUrls();
+        setSessionSummary(null);
         setCurrentSession(session);
         setSelectedScenario(scenario);
         setTurns(session.turns || []);
@@ -90,30 +111,37 @@ export function useAiRoleplaySession() {
         const isResumed =
           !options?.forceNew && (session.turns || []).length > 1;
         if (isResumed) {
-          toast.info("Resumed your ongoing conversation.");
+          toast.info(t("studentHome:call.resumed"));
         }
         return { session, isResumed };
       } catch (err) {
+        if (version.current !== request) return null;
         const message = getApiErrorMessage(
           err,
           "Could not connect to AI Studio. Please try again.",
         );
         setSessionError(message);
         toast.error(message);
-        throw err;
+        return null;
       } finally {
-        setIsLoadingSession(false);
+        if (version.current === request) setIsLoadingSession(false);
       }
     },
-    [isLoadingSession, queryClient, releaseLocalAudioUrls],
+    [t, busy, queryClient, refreshHistory, releaseLocalAudioUrls],
   );
 
   const sendTurn = useCallback(
-    async (payload: { audioBlob?: Blob; fileName?: string; text?: string; usedHint?: boolean }) => {
+    async (payload: {
+      audioBlob?: Blob;
+      fileName?: string;
+      text?: string;
+      usedHint?: boolean;
+    }) => {
       if (!currentSession) {
         throw new Error("No active session");
       }
-      if (isSendingTurn) return;
+      if (busy || sessionSummary) return;
+      const request = version.current;
 
       setIsSendingTurn(true);
 
@@ -143,6 +171,7 @@ export function useAiRoleplaySession() {
           currentSession.id,
           payload,
           (preview) => {
+            if (version.current !== request) return;
             streamedReply = true;
             const transcript = preview.transcript.trim();
             setTurns((prev) => [
@@ -161,6 +190,8 @@ export function useAiRoleplaySession() {
             ]);
           },
         );
+        refreshHistory();
+        if (version.current !== request) return;
         const newTurns = streamedReply
           ? savedTurns.map((turn) =>
               turn.role === "assistant"
@@ -197,6 +228,7 @@ export function useAiRoleplaySession() {
           ...turnsWithLocalAudio,
         ]);
       } catch (err) {
+        if (version.current !== request) return;
         setTurns((prev) =>
           prev.filter(
             (turn) =>
@@ -212,30 +244,46 @@ export function useAiRoleplaySession() {
         toast.error(message);
         throw err;
       } finally {
-        setIsSendingTurn(false);
+        if (version.current === request) setIsSendingTurn(false);
       }
     },
-    [createLocalAudioUrl, currentSession, isSendingTurn, releaseLocalAudioUrl],
+    [
+      createLocalAudioUrl,
+      currentSession,
+      busy,
+      sessionSummary,
+      refreshHistory,
+      releaseLocalAudioUrl,
+    ],
   );
 
   const resetSession = useCallback(async (): Promise<StartedSession | null> => {
     if (!selectedScenario) return null;
-    setSessionSummary(null);
     return startSession(selectedScenario, { forceNew: true });
   }, [selectedScenario, startSession]);
 
   const completeSession = useCallback(async () => {
-    // A ref, not state: two quick clicks run before React re-renders with isCompletingSession.
-    if (!currentSession || completingRef.current) return null;
+    if (!currentSession || busy || completingRef.current || sessionSummary)
+      return null;
     completingRef.current = true;
+    const request = version.current;
     setIsCompletingSession(true);
     try {
       const summary = await aiPracticeApi.completeSession(currentSession.id);
+
+      refreshHistory();
+      void queryClient.invalidateQueries({
+        queryKey: ["ai-practice", "session-detail", currentSession.id],
+      });
+      queryClient.invalidateQueries({ queryKey: ["ai-practice", "context"] });
+      queryClient.invalidateQueries({ queryKey: ["self-study", "daily-plan"] });
+      if (version.current !== request) return null;
 
       // Pronunciation (GOP) is scored in the background after each turn; the server waits for it
       // before completing, so pull the final feedback into the turns the report renders.
       try {
         const detail = await aiPracticeApi.getSessionDetail(currentSession.id);
+        if (version.current !== request) return null;
         const feedbackById = new Map(
           detail.turns.map((turn) => [turn.id, turn.feedback]),
         );
@@ -253,32 +301,38 @@ export function useAiRoleplaySession() {
         // Report still works with the feedback we already have.
       }
 
+      if (version.current !== request) return null;
       setSessionSummary(summary);
-      queryClient.invalidateQueries({ queryKey: ["ai-practice", "context"] });
-      queryClient.invalidateQueries({ queryKey: ["self-study", "daily-plan"] });
       return summary;
     } catch (err) {
+      if (version.current !== request) return null;
       const message = getApiErrorMessage(
         err,
         "Failed to complete practice session. Please try again.",
       );
       toast.error(message);
-      throw err;
+      return null;
     } finally {
-      completingRef.current = false;
-      setIsCompletingSession(false);
+      if (version.current === request) {
+        completingRef.current = false;
+        setIsCompletingSession(false);
+      }
     }
-  }, [currentSession, queryClient]);
+  }, [currentSession, queryClient, refreshHistory, busy, sessionSummary]);
 
   /** "Keep talking": reopen a call that reached its natural end (once per call). */
   const extendCall = useCallback(async () => {
-    if (!currentSession || isExtendingCall) return null;
+    if (!currentSession || busy || sessionSummary) return null;
+    const request = version.current;
     setIsExtendingCall(true);
     try {
       const state = await aiPracticeApi.extendSession(currentSession.id);
+      refreshHistory();
+      if (version.current !== request) return null;
       setCallState(state);
       return state;
     } catch (err) {
+      if (version.current !== request) return null;
       toast.error(
         getApiErrorMessage(
           err,
@@ -287,15 +341,17 @@ export function useAiRoleplaySession() {
       );
       return null;
     } finally {
-      setIsExtendingCall(false);
+      if (version.current === request) setIsExtendingCall(false);
     }
-  }, [currentSession, isExtendingCall]);
-
-  const clearSessionSummary = useCallback(() => {
-    setSessionSummary(null);
-  }, []);
+  }, [currentSession, busy, sessionSummary, refreshHistory]);
 
   const clearSession = useCallback(() => {
+    version.current++;
+    completingRef.current = false;
+    setIsLoadingSession(false);
+    setIsSendingTurn(false);
+    setIsCompletingSession(false);
+    setIsExtendingCall(false);
     releaseLocalAudioUrls();
     setCurrentSession(null);
     setSelectedScenario(null);
@@ -325,7 +381,6 @@ export function useAiRoleplaySession() {
     sendTurn,
     resetSession,
     completeSession,
-    clearSessionSummary,
     clearSession,
     clearError: () => setSessionError(null),
   };

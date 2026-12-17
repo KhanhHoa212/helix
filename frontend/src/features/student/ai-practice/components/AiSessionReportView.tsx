@@ -607,9 +607,14 @@ export function ReportTranscript({
       className="overflow-hidden rounded-2xl border border-line bg-white"
     >
       <header className="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
-        <h2 className="text-lg font-semibold text-ink">
-          {t("studentHome:report.yourConversation", "Your conversation")}
-        </h2>
+        <div>
+          <h2 className="text-lg font-semibold text-ink">
+            {t("studentHome:report.yourConversation", "Your conversation")}
+          </h2>
+          <p className="mt-1 text-sm text-ink-muted">
+            {t("studentHome:report.recordingRetention")}
+          </p>
+        </div>
         {improveCount > 0 && (
           <div
             role="group"

@@ -91,7 +91,7 @@ public sealed class StartAiPracticeSessionCommandHandler
         {
             await RetireAsync(activeSessions.Where(s => s.Id != latest.Id).ToList(), now, cancellationToken);
             _studentContext.Prefetch(studentId, latest.Id);
-            return ToDto(latest, await AiTurnMapper.ToDtosAsync(latest.Turns, _storage, cancellationToken));
+            return ToDto(latest, await AiTurnMapper.ToDtosAsync(latest.Turns, _storage, _clock, cancellationToken));
         }
 
         await RetireAsync(activeSessions, now, cancellationToken);

@@ -15,7 +15,7 @@ export function DailyGoalPicker({
   plan: givenPlan,
 }: {
   compact?: boolean;
-  tone?: "light" | "ocean";
+  tone?: "light" | "ocean" | "quiet";
   className?: string;
   plan?: DailyPlan | null;
 }) {
@@ -26,6 +26,7 @@ export function DailyGoalPicker({
   if (!plan) return null;
 
   const isOcean = tone === "ocean";
+  const isQuiet = tone === "quiet";
 
   return (
     <div
@@ -46,10 +47,10 @@ export function DailyGoalPicker({
         role="radiogroup"
         aria-label={t("selfStudy:plan.goalLabel")}
         className={cn(
-          "inline-flex gap-1 rounded-xl border p-1",
+          "inline-flex gap-0.5 rounded-lg border p-0.5",
           isOcean
-            ? "border-white/20 bg-white/10 backdrop-blur-xs"
-            : "border-slate-200/80 bg-slate-50/90",
+            ? "rounded-xl border-white/20 bg-white/10 p-1 backdrop-blur-xs"
+            : "border-line bg-surface-muted",
         )}
       >
         {DAILY_GOALS.map((minutes) => {
@@ -69,14 +70,24 @@ export function DailyGoalPicker({
                 if (plan.goalMinutes !== minutes) setGoal.mutate(minutes);
               }}
               className={cn(
-                "min-h-8 cursor-pointer whitespace-nowrap rounded-lg px-3 py-1 text-xs font-bold tabular-nums transition-all focus-visible:outline-none focus-visible:ring-2 disabled:cursor-default",
+                "cursor-pointer whitespace-nowrap rounded-md px-2.5 py-1 text-xs font-semibold tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 disabled:cursor-default",
                 isOcean
-                  ? active
-                    ? "ocean-hero-pill shadow-sm focus-visible:ring-white/60"
-                    : "text-sky-100/90 hover:bg-white/15 hover:text-white focus-visible:ring-white/60"
-                  : active
-                    ? "bg-brand-600 text-white shadow-sm focus-visible:ring-ring"
-                    : "text-ink-muted hover:bg-white hover:text-brand-700 focus-visible:ring-ring",
+                  ? cn(
+                      "min-h-8 rounded-lg px-3 font-bold",
+                      active
+                        ? "ocean-hero-pill shadow-sm focus-visible:ring-white/60"
+                        : "text-sky-100/90 hover:bg-white/15 hover:text-white focus-visible:ring-white/60",
+                    )
+                  : isQuiet
+                    ? active
+                      ? "bg-surface text-ink shadow-2xs ring-1 ring-line/60 focus-visible:ring-ring"
+                      : "text-ink-muted hover:text-ink focus-visible:ring-ring"
+                    : cn(
+                        "min-h-8 rounded-lg px-3 font-bold",
+                        active
+                          ? "bg-brand-600 text-white shadow-sm focus-visible:ring-ring"
+                          : "text-ink-muted hover:bg-surface hover:text-brand-700 focus-visible:ring-ring",
+                      ),
               )}
             >
               {t("selfStudy:plan.goalOption", { count: minutes })}

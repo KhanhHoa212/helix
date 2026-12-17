@@ -1,5 +1,5 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, Info } from "lucide-react";
 import { Link } from "react-router-dom";
 import StatusFilterTabs from "@/components/common/StatusFilterTabs";
 import { ErrorState, SkeletonState } from "@/components/common/AsyncStates";
@@ -10,6 +10,8 @@ import {
   type DataTableColumn,
 } from "@/components/ui";
 import { aiReportKeys, aiReportsApi } from "@/features/admin/api/aiReportsApi";
+import AiOverviewModelTable from "@/features/admin/components/ai-reports/AiOverviewModelTable";
+import AiRecentFailures from "@/features/admin/components/ai-reports/AiRecentFailures";
 import AiFeatureStatusBadge from "@/features/admin/components/ai-reports/AiFeatureStatusBadge";
 import AiUsageTrendChart from "@/features/admin/components/ai-reports/AiUsageTrendChart";
 import { buildAiUsageKpis } from "@/features/admin/components/ai-reports/aiUsageKpis";
@@ -47,6 +49,7 @@ function FeatureTable({ rows, tr }: { rows: AiFeatureSummary[]; tr: LooseT }) {
       label: tr("aiReports.columns.feature"),
       render: (row) => {
         const Icon = featureInfo(row.feature).icon;
+        const description = tr(`aiReports.features.${row.feature}.description`);
         return (
           <Link
             to={featureReportPath(row.feature)}
@@ -60,8 +63,11 @@ function FeatureTable({ rows, tr }: { rows: AiFeatureSummary[]; tr: LooseT }) {
               <strong className="block text-xs font-bold text-ink group-hover:text-brand-800">
                 {tr(`aiReports.features.${row.feature}.name`)}
               </strong>
-              <span className="block text-xs font-normal text-ink-muted">
-                {tr(`aiReports.features.${row.feature}.description`)}
+              <span
+                className="line-clamp-2 text-xs font-normal text-ink-muted"
+                title={description}
+              >
+                {description}
               </span>
             </span>
           </Link>
@@ -71,6 +77,7 @@ function FeatureTable({ rows, tr }: { rows: AiFeatureSummary[]; tr: LooseT }) {
     {
       key: "provider",
       label: tr("aiReports.columns.provider"),
+      headerClassName: "whitespace-normal",
       render: (row) => (
         <span className="text-xs">
           <span className="font-semibold">
@@ -86,7 +93,21 @@ function FeatureTable({ rows, tr }: { rows: AiFeatureSummary[]; tr: LooseT }) {
     },
     {
       key: "status",
-      label: tr("aiReports.columns.status"),
+      label: (
+        <span
+          className="cursor-help"
+          title={tr("aiReports.columns.statusHint")}
+        >
+          {tr("aiReports.columns.status")}
+          {"\u00a0"}
+          <Info
+            className="inline-block size-3 align-[-2px]"
+            aria-hidden="true"
+          />
+        </span>
+      ),
+      dataLabel: tr("aiReports.columns.status"),
+      headerClassName: "whitespace-normal",
       render: (row) => <AiFeatureStatusBadge status={row.status} />,
     },
     {
@@ -192,6 +213,8 @@ function OverviewBody({ report }: { report: AiReportOverview }) {
         </strong>
       </p>
 
+      <AiRecentFailures features={report.features} />
+
       <div
         className="mb-6 grid grid-cols-4 gap-3 max-xl:grid-cols-2 max-sm:grid-cols-1"
         role="list"
@@ -206,6 +229,13 @@ function OverviewBody({ report }: { report: AiReportOverview }) {
         description={t("aiReports.trend.description")}
       >
         <AiUsageTrendChart daily={report.daily} />
+      </Section>
+
+      <Section
+        title={tr("aiReports.models.title")}
+        description={tr("aiReports.models.overviewDescription")}
+      >
+        <AiOverviewModelTable rows={report.byModel} />
       </Section>
 
       {AI_FEATURE_GROUPS.map((group) => {

@@ -16,12 +16,12 @@ import type {
 
 const VERDICT_STYLE: Record<SkillVerdict, { dot: string; text: string }> = {
   Strong: { dot: "bg-emerald-500", text: "text-emerald-700" },
-  OnTrack: { dot: "bg-brand-500", text: "text-brand-700" },
+  OnTrack: { dot: "bg-brand-600", text: "text-brand-700" },
   NeedsWork: { dot: "bg-amber-500", text: "text-amber-700" },
-  NotEnoughEvidence: { dot: "bg-slate-300", text: "text-slate-500" },
+  NotEnoughEvidence: { dot: "bg-line", text: "text-ink-subtle" },
 };
 
-/** Clean dot + label indicator (eliminates stacked double-pill clutter next to CEFR badges). */
+/** Clean dot + label indicator. */
 export function VerdictBadge({ verdict }: { verdict: SkillVerdict }) {
   const { t } = useTranslation();
   const style = VERDICT_STYLE[verdict];
@@ -29,7 +29,7 @@ export function VerdictBadge({ verdict }: { verdict: SkillVerdict }) {
     <span
       data-skill-verdict={verdict}
       className={cn(
-        "inline-flex items-center gap-1.5 text-[11px] font-medium whitespace-nowrap",
+        "inline-flex items-center gap-1.5 whitespace-nowrap text-[11px] font-medium",
         style.text,
       )}
     >
@@ -43,9 +43,26 @@ export function VerdictBadge({ verdict }: { verdict: SkillVerdict }) {
 }
 
 /**
- * Tutor assessment for the currently selected skill in the Detail Inspector:
- * Single clean editorial surface — "Next goal" leads in a soft tinted header,
- * followed by 2 borderless divided columns for "You can" and "To work on".
+ * Strips an explicit repeated heading intro (e.g. "<label>:", "<label> is", "<label> la", "<label> cua ban la")
+ * without ever clipping a real clause into an awkward fragment.
+ */
+function cleanGoalText(raw: string, label: string): string {
+  const trimmed = raw.trim();
+  const escaped = label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const stripped = trimmed.replace(
+    new RegExp(
+      `^${escaped}(?:\\s*:\\s*|\\s+(?:is|l\\u00e0|c\\u1ee7a\\s+b\\u1ea1n\\s+l\\u00e0)\\s+)`,
+      "i",
+    ),
+    "",
+  );
+  if (!stripped || stripped === trimmed) return trimmed;
+  return stripped.charAt(0).toUpperCase() + stripped.slice(1);
+}
+
+/**
+ * Clean, scannable 3-item coaching list for the selected skill:
+ * Shows each short paragraph in full (no artificial 2-line clamp or redundant "Read more" footer).
  */
 export function SkillAssessment({
   assessment,
@@ -57,110 +74,76 @@ export function SkillAssessment({
   writing: boolean;
 }) {
   const { t } = useTranslation();
-  const [showFull, setShowFull] = useState(false);
 
   if (!assessment && writing)
     return (
       <div
         role="status"
         aria-label={t("assessments:adaptive.profile.summary.writing")}
-        className="h-28 animate-pulse rounded-xl bg-slate-100"
+        className="h-28 animate-pulse rounded-xl bg-surface-muted"
       />
     );
   if (!assessment) return null;
 
-  const isLong =
-    (assessment.canDo?.length ?? 0) > 140 ||
-    (assessment.workOn?.length ?? 0) > 140;
+  const nextGoalLabel = t("assessments:adaptive.profile.review.nextGoal");
 
   return (
     <div
       data-skill-assessment={basis?.skill}
-      className="overflow-hidden rounded-xl border border-slate-200/75 bg-slate-50/45"
+      className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface-muted/25"
     >
-      {/* Top highlight row: actionable next goal leads first */}
+      {assessment.canDo && (
+        <div className="flex items-start gap-3 px-4 py-3">
+          <CheckCircle2
+            size={15}
+            strokeWidth={1.75}
+            className="mt-0.5 shrink-0 text-emerald-600"
+            aria-hidden
+          />
+          <div className="min-w-0 flex-1 space-y-0.5">
+            <p className="text-xs font-semibold text-ink">
+              {t("assessments:adaptive.profile.review.canDo")}
+            </p>
+            <p className="text-[13px] leading-relaxed text-ink-muted">
+              {assessment.canDo}
+            </p>
+          </div>
+        </div>
+      )}
+
+      {assessment.workOn && (
+        <div className="flex items-start gap-3 px-4 py-3">
+          <Wrench
+            size={15}
+            strokeWidth={1.75}
+            className="mt-0.5 shrink-0 text-amber-600"
+            aria-hidden
+          />
+          <div className="min-w-0 flex-1 space-y-0.5">
+            <p className="text-xs font-semibold text-ink">
+              {t("assessments:adaptive.profile.review.workOn")}
+            </p>
+            <p className="text-[13px] leading-relaxed text-ink-muted">
+              {assessment.workOn}
+            </p>
+          </div>
+        </div>
+      )}
+
       {assessment.nextGoal && (
-        <div className="flex items-start gap-2 border-b border-slate-200/65 bg-sky-50/55 px-4 py-3 text-[13px] leading-5">
+        <div className="flex items-start gap-3 px-4 py-3">
           <Flag
-            size={14}
+            size={15}
             strokeWidth={1.75}
             className="mt-0.5 shrink-0 text-brand-600"
             aria-hidden
           />
-          <p className="min-w-0 text-slate-700">
-            <span className="font-semibold text-slate-900">
-              {t("assessments:adaptive.profile.review.nextGoal")}:
-            </span>{" "}
-            {assessment.nextGoal}
-          </p>
-        </div>
-      )}
-
-      {/* Clean 2-column editorial body (single hairline divider, zero competing colored accent bars) */}
-      <div className="grid divide-y divide-slate-200/65 sm:grid-cols-2 sm:divide-x sm:divide-y-0">
-        <div className="p-4 space-y-1">
-          <p className="flex items-center gap-1.5 text-xs font-semibold text-slate-900">
-            <CheckCircle2
-              size={14}
-              strokeWidth={1.75}
-              className="shrink-0 text-emerald-600"
-              aria-hidden
-            />
-            <span>{t("assessments:adaptive.profile.review.canDo")}</span>
-          </p>
-          <p
-            className={cn(
-              "text-[13px] leading-5 text-slate-600",
-              isLong && !showFull && "line-clamp-3",
-            )}
-          >
-            {assessment.canDo}
-          </p>
-        </div>
-
-        <div className="p-4 space-y-1">
-          <p className="flex items-center gap-1.5 text-xs font-semibold text-slate-900">
-            <Wrench
-              size={14}
-              strokeWidth={1.75}
-              className="shrink-0 text-amber-600"
-              aria-hidden
-            />
-            <span>{t("assessments:adaptive.profile.review.workOn")}</span>
-          </p>
-          <p
-            className={cn(
-              "text-[13px] leading-5 text-slate-600",
-              isLong && !showFull && "line-clamp-3",
-            )}
-          >
-            {assessment.workOn}
-          </p>
-        </div>
-      </div>
-
-      {isLong && (
-        <div className="flex justify-end border-t border-slate-200/50 bg-white/60 px-4 py-1.5">
-          <button
-            type="button"
-            onClick={() => setShowFull((prev) => !prev)}
-            className="inline-flex cursor-pointer items-center gap-1 text-xs font-semibold text-brand-700 hover:text-brand-900 transition-colors"
-          >
-            <span>
-              {showFull
-                ? t("assessments:adaptive.profile.review.readLess")
-                : t("assessments:adaptive.profile.review.readMore")}
-            </span>
-            <ChevronDown
-              size={13}
-              strokeWidth={2}
-              className={cn(
-                "transition-transform duration-150",
-                showFull && "rotate-180",
-              )}
-              aria-hidden
-            />
-          </button>
+          <div className="min-w-0 flex-1 space-y-0.5">
+            <p className="text-xs font-semibold text-ink">{nextGoalLabel}</p>
+            <p className="text-[13px] leading-relaxed text-ink-muted">
+              {cleanGoalText(assessment.nextGoal, nextGoalLabel)}
+            </p>
+          </div>
         </div>
       )}
     </div>
@@ -168,8 +151,8 @@ export function SkillAssessment({
 }
 
 /**
- * Visual breakdown of what a skill's assessment rests on: de-boxed collapsible quiet surface
- * with full-width CEFR accuracy bars and a clean horizontal topic-chips strip underneath.
+ * Collapsible technical breakdown of what a skill's assessment rests on:
+ * CEFR accuracy bars + strong/weak topic chips, folded by default to keep the screen calm.
  */
 export function SkillBasisPanel({
   basis,
@@ -195,27 +178,27 @@ export function SkillBasisPanel({
   if (!bands.length && !strongTopics.length && !weakTopics.length) return null;
 
   return (
-    <div className="rounded-xl bg-slate-50/70 overflow-hidden">
+    <div className="overflow-hidden rounded-xl border border-line bg-surface-muted/35">
       <button
         type="button"
         aria-expanded={open}
         onClick={toggle}
-        className="flex w-full items-center justify-between gap-2 px-4 py-3 text-xs font-semibold text-slate-700 hover:bg-slate-100/70 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-500/35"
+        className="flex w-full cursor-pointer items-center justify-between gap-2 px-4 py-3 text-xs font-semibold text-ink transition-colors hover:bg-surface-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
       >
-        <span className="flex items-center gap-2 min-w-0">
+        <span className="flex min-w-0 items-center gap-2">
           <BarChart3
             size={14}
             strokeWidth={1.75}
-            className="shrink-0 text-slate-400"
+            className="shrink-0 text-ink-subtle"
             aria-hidden
           />
           <span className="truncate">
             {t("assessments:adaptive.profile.review.basisTitle")}
           </span>
         </span>
-        <span className="flex items-center gap-2 shrink-0">
+        <span className="flex shrink-0 items-center gap-2">
           {!open && (
-            <span className="hidden sm:inline text-[11px] font-medium text-slate-400">
+            <span className="hidden text-[11px] font-medium text-ink-subtle sm:inline">
               {t("assessments:adaptive.profile.review.basisCollapsedHint")}
             </span>
           )}
@@ -223,7 +206,7 @@ export function SkillBasisPanel({
             size={14}
             strokeWidth={1.75}
             className={cn(
-              "shrink-0 text-slate-400 transition-transform duration-150",
+              "shrink-0 text-ink-subtle transition-transform duration-150",
               open && "rotate-180",
             )}
             aria-hidden
@@ -232,7 +215,7 @@ export function SkillBasisPanel({
       </button>
 
       {open && (
-        <div className="border-t border-slate-200/60 px-4 py-3.5 space-y-3">
+        <div className="space-y-3 border-t border-line px-4 py-3.5">
           {bands.length > 0 && (
             <ul className="space-y-2.5">
               {bands.map((band) => {
@@ -244,8 +227,8 @@ export function SkillBasisPanel({
                   ratio >= 75
                     ? "bg-emerald-500"
                     : ratio >= 40
-                      ? "bg-brand-500"
-                      : "bg-amber-400";
+                      ? "bg-brand-600"
+                      : "bg-amber-500";
                 const isCurrent = currentLevel === band.level;
                 return (
                   <li
@@ -262,12 +245,12 @@ export function SkillBasisPanel({
                         "w-10 shrink-0 tabular-nums",
                         isCurrent
                           ? "font-semibold text-brand-700"
-                          : "font-medium text-slate-500",
+                          : "font-medium text-ink-muted",
                       )}
                     >
                       {band.level}
                     </span>
-                    <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-200/75">
+                    <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-surface-muted">
                       <div
                         className={cn(
                           "h-full rounded-full transition-[width] duration-300 ease-out",
@@ -278,7 +261,7 @@ export function SkillBasisPanel({
                         }}
                       />
                     </div>
-                    <span className="w-10 shrink-0 text-right font-medium tabular-nums text-slate-500">
+                    <span className="w-10 shrink-0 text-right font-medium text-ink-muted tabular-nums">
                       {band.correct}/{band.total}
                     </span>
                   </li>
@@ -288,10 +271,10 @@ export function SkillBasisPanel({
           )}
 
           {(strongTopics.length > 0 || weakTopics.length > 0) && (
-            <div className="flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-slate-200/60 pt-3">
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-line pt-3">
               {strongTopics.length > 0 && (
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="text-xs font-medium text-slate-500">
+                  <span className="text-xs font-medium text-ink-muted">
                     {t("assessments:adaptive.profile.review.strongTopicsLabel")}
                     :
                   </span>
@@ -308,7 +291,7 @@ export function SkillBasisPanel({
 
               {weakTopics.length > 0 && (
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="text-xs font-medium text-slate-500">
+                  <span className="text-xs font-medium text-ink-muted">
                     {t("assessments:adaptive.profile.review.weakTopicsLabel")}:
                   </span>
                   {weakTopics.map((topic) => (

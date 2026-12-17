@@ -10,7 +10,7 @@ import { MistakeReview } from "../components/MistakeReview";
 import { SelfStudyPlayer, sessionKey } from "../components/SelfStudyPlayer";
 import { StartingSet } from "../components/StartingSet";
 import { HUB_HISTORY_PATH, isFromHistory } from "../historyLinks";
-import { readSessionSize } from "../sessionSize";
+import { nextSessionSize } from "../hooks/useDailyPlan";
 import type {
   SelfStudySession,
   SelfStudySkill,
@@ -73,10 +73,10 @@ export default function SelfStudyPage() {
 
   const start = useMutation({
     mutationFn: ({ input }: { input: StartSelfStudyInput; step?: ComboStep }) =>
-      // The size the student chose last; the server ignores it for Reading and for practising mistakes.
+      // From today's goal, as everywhere a set starts; the server ignores it for Reading and for practising mistakes.
       selfStudyApi.start({
         ...input,
-        questionCount: input.questionCount ?? readSessionSize(),
+        questionCount: input.questionCount ?? nextSessionSize(queryClient),
       }),
     onSuccess: (session, { step }) => {
       notify(session);

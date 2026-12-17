@@ -78,6 +78,51 @@ public class AiFeatureReportTests
     }
 
     [Fact]
+    public async Task Handle_StatusAndRecent_AreForTheFeatureOverLast24Hours()
+    {
+        var t = new AiReportTestContext();
+        for (var i = 0; i < 10; i++)
+            t.Add(outcome: AiUsageOutcome.Failed, day: AiReportTestContext.Today.AddDays(-3));
+        t.Add(outcome: AiUsageOutcome.Failed, error: "AI_TIMEOUT");
+        for (var i = 0; i < 3; i++) t.Add(AiFeature.ListeningQuiz, AiUsageOutcome.Failed);
+
+        var report = await Run(t, days: 7);
+
+        Assert.Equal(AiFeatureStatus.Healthy, report.Status);
+        Assert.Equal(1, report.Recent.Failed);
+        Assert.Equal("AI_TIMEOUT", report.Recent.TopErrorCode);
+    }
+
+    [Fact]
+    public async Task Handle_ErrorBreakdown_ByCodeModelAndDay()
+    {
+        var t = new AiReportTestContext();
+        var yesterday = AiReportTestContext.Today.AddDays(-1);
+        DateTimeOffset Utc(int d, int h, int m = 0) => new(2026, 12, d, h, m, 0, TimeSpan.Zero);
+        t.Add(outcome: AiUsageOutcome.Failed, error: "AI_TIMEOUT", model: "m1", day: yesterday, occurredAt: Utc(3, 4));
+        t.Add(outcome: AiUsageOutcome.Failed, error: "AI_TIMEOUT", model: "m2", day: yesterday, occurredAt: Utc(3, 6));
+        for (var i = 0; i < 2; i++)
+            t.Add(outcome: AiUsageOutcome.Failed, error: "AI_RATE_LIMITED", model: null, occurredAt: Utc(4, 1));
+        t.Add(outcome: AiUsageOutcome.Failed, model: "m1", occurredAt: Utc(4, 0, 30)).ErrorCode = null;
+        t.Add(model: "m1");
+        t.Add(AiFeature.ListeningQuiz, AiUsageOutcome.Failed, error: "AI_TIMEOUT");
+
+        var report = await Run(t, days: 7);
+
+        Assert.Equal(
+            [
+                new AiUsageErrorRowDto("AI_RATE_LIMITED", 2, Utc(4, 1), null),
+                new AiUsageErrorRowDto("AI_TIMEOUT", 2, Utc(3, 6), "m1"),
+                new AiUsageErrorRowDto("AI_FAILED", 1, Utc(4, 0, 30), "m1"),
+            ],
+            report.Errors);
+        Assert.Equal(
+            [new AiUsageErrorModelRowDto("m1", 2), new(null, 2), new("m2", 1)],
+            report.ErrorsByModel);
+        Assert.Equal([new DateOnly(2026, 12, 3), new DateOnly(2026, 12, 4)], report.ErrorDays.Select(d => d.Date));
+    }
+
+    [Fact]
     public async Task Handle_SystemOperations_CountsNullUser()
     {
         var t = new AiReportTestContext();

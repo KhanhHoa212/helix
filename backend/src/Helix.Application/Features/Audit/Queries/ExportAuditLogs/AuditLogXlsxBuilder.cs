@@ -76,5 +76,6 @@ internal static class AuditLogXlsxBuilder
 
     private static string DescribeFilters(ExportAuditLogsQuery filters) =>
         AuditLogQueryFilters.DescribeFilters(
-            filters.Action, filters.EntityType, filters.SearchTerm, filters.From, filters.To);
+            filters.Action, filters.EntityType, filters.SearchTerm, filters.From, filters.To,
+            filters.ExcludeSignIns);
 }

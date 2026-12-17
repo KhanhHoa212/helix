@@ -66,6 +66,11 @@ public class ExportAuditLogsQueryHandler : IRequestHandler<ExportAuditLogsQuery,
             request.From,
             request.To);
 
+        if (request.ExcludeSignIns)
+        {
+            query = AuditLogQueryFilters.ExcludeSignIns(query);
+        }
+
         if (!string.IsNullOrWhiteSpace(request.SearchTerm))
         {
             var matchedIds = await AuditLogQueryFilters.FindMatchingUserIdsAsync(
@@ -137,7 +142,8 @@ public class ExportAuditLogsQueryHandler : IRequestHandler<ExportAuditLogsQuery,
         CancellationToken cancellationToken)
     {
         var filters = AuditLogQueryFilters.DescribeFilters(
-            request.Action, request.EntityType, request.SearchTerm, request.From, request.To);
+            request.Action, request.EntityType, request.SearchTerm, request.From, request.To,
+            request.ExcludeSignIns);
         // One segment per line: audit UIs split Details into stacked rows.
         var details =
             $"Exported: {totalCount:N0} audit records\n" +

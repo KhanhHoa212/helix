@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui";
 import { useTranslation } from "@/shared/i18n";
+import { aiPracticeApi } from "../api/aiPracticeApi";
 import { useVoiceRecorder } from "../hooks/useVoiceRecorder";
 import { useAiSpeech } from "../hooks/useAiSpeech";
 import { useAutoSpeakAiTurns } from "../hooks/useAutoSpeakAiTurns";
@@ -15,6 +17,7 @@ import {
   type CallStatus,
   type SpeakingMode,
 } from "./AiVoiceCallView";
+import { FixItView } from "./FixItView";
 import { CallTranscriptDrawer } from "./CallTranscriptDrawer";
 import { AiSessionReportView } from "./AiSessionReportView";
 import { AiTopicLobby, type LobbyTab } from "./AiTopicLobby";
@@ -152,6 +155,21 @@ function SpeakingSession({
   const [isExitConfirmOpen, setIsExitConfirmOpen] = useState(false);
   const [isContextOpen, setIsContextOpen] = useState(false);
   const [isTranscriptOpen, setIsTranscriptOpen] = useState(false);
+  const [isFixItOpen, setIsFixItOpen] = useState(false);
+
+  // "Fix it" items for the finished call (built on the server from this session's mistakes): the student says each
+  // sentence again, corrected.
+  const fixItSessionId =
+    sessionSummary && !sessionSummary.isAbandoned
+      ? sessionSummary.sessionId
+      : null;
+  const fixItQuery = useQuery({
+    queryKey: ["ai-practice", "fix-it", fixItSessionId],
+    queryFn: () => aiPracticeApi.getFixItItems(fixItSessionId!),
+    enabled: fixItSessionId !== null,
+    staleTime: Infinity,
+  });
+  const fixItItems = fixItQuery.data ?? [];
   const infoButtonRef = useRef<HTMLButtonElement>(null);
 
   // The call is held at the student's speaking level: the one the call started at, else the level the next call will start at.
@@ -699,6 +717,7 @@ function SpeakingSession({
 
   const handleConfirmReset = () => {
     setIsResetConfirmOpen(false);
+    setIsFixItOpen(false);
     stopAiVoice();
     cancelRecording();
     setIsPaused(false);
@@ -794,6 +813,18 @@ function SpeakingSession({
   );
 
   if (sessionSummary) {
+    if (isFixItOpen && fixItItems.length > 0) {
+      return (
+        <div className="relative flex h-full flex-col overflow-hidden bg-canvas">
+          <FixItView
+            items={fixItItems}
+            onSpeak={speak}
+            onClose={() => setIsFixItOpen(false)}
+          />
+        </div>
+      );
+    }
+
     return (
       <div className="relative flex h-full flex-col overflow-hidden bg-canvas">
         <AiSessionReportView
@@ -806,6 +837,8 @@ function SpeakingSession({
           onChangeTopic={handleOpenChangeTopic}
           onBackToSpeakingHub={handleConfirmExit}
           onSpeak={speak}
+          fixItCount={fixItItems.length}
+          onStartFixIt={() => setIsFixItOpen(true)}
         />
         {topicOverlay}
       </div>

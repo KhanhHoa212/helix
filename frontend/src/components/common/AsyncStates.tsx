@@ -60,14 +60,21 @@ export function ErrorState({
 }) {
   const { t } = useTranslation();
   return (
-    <div className={`${stateClasses} text-[#a62323]`} role="alert">
-      <AlertTriangle size={30} />
-      <h2>{t("states.loadFailed")}</h2>
-      <p className={descriptionClasses}>
+    <div
+      className="grid min-h-56 place-content-center place-items-center gap-3 p-8 text-center"
+      role="alert"
+    >
+      <span className="grid size-11 place-items-center rounded-full bg-red-50 text-[var(--red-700)]">
+        <AlertTriangle size={22} aria-hidden="true" />
+      </span>
+      <h2 className="m-0 text-base font-semibold text-ink">
+        {t("states.loadFailed")}
+      </h2>
+      <p className="m-0 max-w-md text-sm text-ink-muted">
         {error ? getErrorMessage(error) : t("states.retryDescription")}
       </p>
       {onRetry ? (
-        <Button icon={RotateCcw} onClick={onRetry}>
+        <Button variant="outline" icon={RotateCcw} onClick={onRetry}>
           {t("actions.retry")}
         </Button>
       ) : null}

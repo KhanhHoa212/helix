@@ -52,6 +52,39 @@
     "accountInUse": "This Google account is already connected to another HELIX account. Disconnect it there first or choose a different Google account."
   },
   "common": {
+    "maintenanceWindow": {
+      "moment": "{{time}} on {{weekday}} {{date}}",
+      "weekdays": {
+        "0": "Sunday",
+        "1": "Monday",
+        "2": "Tuesday",
+        "3": "Wednesday",
+        "4": "Thursday",
+        "5": "Friday",
+        "6": "Saturday"
+      }
+    },
+    "maintenanceNotice": {
+      "titleBefore": "Maintenance coming up",
+      "titleDuring": "Maintenance in progress",
+      "untilEnd": "Until {{end}}",
+      "rangeSameDay": "{{startTime}} – {{endTime}}, {{startWeekday}} {{startDate}}",
+      "rangeMultiDay": "{{startTime}} {{startWeekday}} {{startDate}} – {{endTime}} {{endWeekday}} {{endDate}}",
+      "vietnamTime": "(Vietnam time)",
+      "hintBefore": "Save your work before it starts.",
+      "hintDuring": "You may be interrupted at any time.",
+      "chipBefore": "In {{time}}",
+      "chipDuring": "{{time}} left",
+      "relHours": "{{h}} h {{m}} min",
+      "relHoursOnly": "{{h}} h",
+      "relMinutes": "{{m}} min",
+      "relUnderMinute": "under 1 min",
+      "close": "Dismiss maintenance notice"
+    },
+    "connection": {
+      "updating": "HELIX is updating or briefly unreachable. Reconnecting…",
+      "offline": "You are offline. Check your internet connection."
+    },
     "selectNoOptions": "No matching options",
     "discussion": {
       "title": "Submission discussion",
@@ -129,6 +162,20 @@
       "enter": "Enter fullscreen",
       "exit": "Exit fullscreen",
       "unavailable": "Fullscreen is unavailable in this browser or window. Please try again."
+    },
+    "systemError": {
+      "notFound": {
+        "title": "Page not found",
+        "description": "This link does not exist or has changed."
+      },
+      "forbidden": {
+        "title": "You do not have access to this page",
+        "description": "Your account is not allowed to open this page."
+      },
+      "actions": {
+        "home": "Go to home",
+        "back": "Go back"
+      }
     },
     "states": {
       "loading": "Loading…",
@@ -846,7 +893,9 @@
     "hopeClasses": "Classes",
     "systemMonitoring": "System monitoring",
     "monitoringDescription": "Server health, queues and security",
-    "taskMonitoring": "Task monitoring"
+    "taskMonitoring": "Task monitoring",
+    "systemMaintenance": "System maintenance",
+    "maintenanceNavDescription": "Plan a maintenance window"
   },
   "auth": {
     "signIn": "Sign in",
@@ -4497,7 +4546,23 @@
       "selectStudentHint": "Select a student from the list on the left to inspect detailed placement results.",
       "backToList": "Student list",
       "showStudents": "Show students",
-      "hideStudents": "Collapse list"
+      "hideStudents": "Collapse list",
+      "levelsTitle": "Levels",
+      "withResultOf": "have a result",
+      "inProgress_one": "{{count, number}} taking the test now",
+      "inProgress_other": "{{count, number}} taking the test now",
+      "levelCol": "Level",
+      "scoreCol": "Score",
+      "testedCol": "Tested",
+      "noLevels": "No levels yet",
+      "clearLevel": "Clear level filter",
+      "filterLevel": "Show students at {{level}}",
+      "byLevel": "By question level",
+      "feedbackAndAnswers": "AI feedback and answers",
+      "uncertain": "Still uncertain",
+      "prevStudent": "Previous student",
+      "nextStudent": "Next student",
+      "rangeOf": "{{from, number}}–{{to, number}} of {{total, number}}"
     },
     "live": {
       "documentApprovedCount": "{{count, number}} questions approved and added to the question bank.",
@@ -4971,8 +5036,8 @@
           "C1": "Advanced",
           "C2": "Proficient"
         },
-        "matrixTitle": "7-Skill English Matrix",
-        "matrixHelp": "A comprehensive view of your language proficiency across all dimensions.",
+        "matrixTitle": "Your skills",
+        "matrixHelp": "Pick a skill to see your strengths and how to level up.",
         "actionPlanTitle": "Recommended action plan from AI",
         "practiceAction": "Practice now",
         "unmeasuredPrompt": "Practice with AI assistant to evaluate and unlock this skill.",
@@ -5010,9 +5075,9 @@
         "unmeasuredNote": "Nothing has measured this skill yet.",
         "heldNote": "Your newest result for this skill was {{level}}. One more result confirms it.",
         "evidence": {
-          "low": "Little evidence",
-          "medium": "Some evidence",
-          "high": "Strong evidence"
+          "low": "Early estimate",
+          "medium": "Fairly reliable",
+          "high": "Reliable"
         },
         "sources": {
           "Placement": "Placement test",
@@ -5034,10 +5099,10 @@
         "measuredSkillsCount": "{{measured}}/{{total}} skills assessed",
         "measuredGroup": "Assessed",
         "unmeasuredGroup": "Not measured yet",
-        "matrixCoverageTitle": "Skill profile coverage",
+        "matrixCoverageTitle": "Skills measured",
         "matrixCoverageHint_one": "{{count}} skill left to complete your profile.",
         "matrixCoverageHint_other": "{{count}} skills left to complete your profile.",
-        "matrixCoverageComplete": "All 7 skills have been assessed.",
+        "matrixCoverageComplete": "All skills have been measured.",
         "unlockSkillHint": "Practise or complete an assessment covering this skill to unlock its CEFR level and personalised feedback.",
         "unlockBenefits": {
           "cefr": "CEFR level badge",
@@ -5103,8 +5168,8 @@
           "picksNote": "While the AI writes, this is what the system picked from your results.",
           "failed": "The AI could not write your review. This is what the system picked from your results.",
           "retry": "Try writing the review again",
-          "basis_one": "Based on {{tests}} test and {{practice}} practice activities in the last 30 days; the review is rewritten when new results come in.",
-          "basis_other": "Based on {{tests}} tests and {{practice}} practice activities in the last 30 days; the review is rewritten when new results come in.",
+          "basis_one": "Based on {{tests}} recent test and {{practice}} practice activities in the last 30 days; the review is rewritten when new results come in.",
+          "basis_other": "Based on {{tests}} recent tests and {{practice}} practice activities in the last 30 days; the review is rewritten when new results come in.",
           "writtenOn": "Written by AI on {{date}}.",
           "source": {
             "Placement": "Test",
@@ -5118,7 +5183,10 @@
           },
           "picksIdle": "This is what the system picked from your results; the AI review appears here when it is ready.",
           "expand": "Read full review",
-          "collapse": "Hide details"
+          "collapse": "Hide details",
+          "statsTests": "Latest tests",
+          "statsPractice": "Practice · 30d",
+          "autoRefreshHint": "Updates automatically with new results."
         },
         "review": {
           "verdict": {
@@ -5146,8 +5214,8 @@
           "readLess": "Show less"
         },
         "radar": {
-          "title": "7-skill shape",
-          "ariaLabel": "7-skill CEFR proficiency radar chart",
+          "title": "Skill map",
+          "ariaLabel": "Radar chart of your skills on the CEFR scale",
           "measured": "Assessed",
           "practising": "Practising",
           "unmeasured": "Not measured",
@@ -7796,6 +7864,31 @@
       "targetExcelImport": "Excel Import",
       "targetAuditReport": "Audit Trail Report",
       "targetExportFile": "Export File",
+      "hideSignIns": "Hide sign-ins",
+      "hideSignInsHint": "Hides successful and failed sign-ins. Lockouts, token reuse and password resets stay visible.",
+      "hideSignInsDisabled": "The action filter is a sign-in action, so this switch does not apply.",
+      "archiveNotice": "Older entries are moved to the monthly archive below.",
+      "archive": {
+        "title": "Monthly archive",
+        "description": "Each old month is compressed into one CSV file and removed from the log table after verification.",
+        "colMonth": "Month",
+        "colEntries": "Entries",
+        "colSize": "Size",
+        "colArchivedOn": "Archived on",
+        "colStatus": "Status",
+        "colDownload": "Download",
+        "download": "Download",
+        "downloadTitle": "Download the archive for {{period}}",
+        "downloadFailed": "Could not download the archive. Please try again.",
+        "emptyTitle": "No archives yet",
+        "emptyDesc": "Months older than the live window appear here once they are archived.",
+        "status": {
+          "Exporting": "Exporting",
+          "Deleting": "Cleaning up",
+          "Completed": "Completed",
+          "Failed": "Failed"
+        }
+      },
       "targetClassLabel": "Target class",
       "targetFile": "File: {{fileName}}",
       "openClassTooltip": "Open class #{{id}}",
@@ -7943,6 +8036,8 @@
         "sessionCancelled": "Cancel session",
         "sessionCompleted": "Mark session completed",
         "auditExported": "Export audit report",
+        "auditArchived": "Archive audit log by month",
+        "auditArchiveDownloaded": "Download audit log archive",
         "accountProfileUpdated": "Update own profile",
         "accountAvatarUpdated": "Change profile photo",
         "accountAvatarRemoved": "Remove profile photo",
@@ -7972,6 +8067,7 @@
         "attendance": "Attendance",
         "session": "Session",
         "auditExport": "Report",
+        "auditArchive": "Audit log archive",
         "material": "Material",
         "submission": "Submission",
         "question": "Question",
@@ -8039,6 +8135,59 @@
       "activationRecentlySent": "An activation email was sent moments ago. Wait a minute before sending another one.",
       "userChanged": "This account was changed by someone else. The list has been refreshed; review the latest details and try again.",
       "activationImportUnreviewed": "This account comes from a Hope School student list that a coordinator has not accepted. Accept it in import review first."
+    },
+    "maintenance": {
+      "eyebrow": "ADMIN",
+      "title": "System maintenance",
+      "description": "Plan one maintenance window. Everyone sees a notice before and during it.",
+      "formTitle": "Maintenance window",
+      "formDescription": "Times are Vietnam time (UTC+07:00).",
+      "startDate": "Start date (Vietnam time)",
+      "endDate": "End date (Vietnam time)",
+      "message": "Text on the maintenance page",
+      "messageHint": "Shown on the maintenance page. Plain text only.",
+      "defaultMessage": "We are upgrading the system to serve you better. Your data is safe. This page will reload by itself when maintenance is over.",
+      "startLabel": "Start",
+      "endLabel": "End",
+      "startHour": "Start hour",
+      "endHour": "End hour",
+      "quick": {
+        "in30": "In 30 min",
+        "tonight22": "Tonight 22:00",
+        "tomorrow06": "Tomorrow 06:00"
+      },
+      "duration": {
+        "m30": "+30 min",
+        "h1": "+1 h",
+        "h2": "+2 h",
+        "h4": "+4 h"
+      },
+      "preview": "Notice preview",
+      "previewDescription": "Shown to everyone from 48 hours before the start.",
+      "save": "Save schedule",
+      "saved": "Maintenance schedule saved.",
+      "cancel": "Cancel schedule",
+      "cancelTitle": "Cancel the maintenance schedule?",
+      "cancelDescription": "The notice disappears for everyone. This does not change the Azure maintenance switch.",
+      "cancelConfirm": "Cancel schedule",
+      "cancelled": "Maintenance schedule cancelled.",
+      "conflict": "The maintenance schedule changed. Reload it before saving again.",
+      "reload": "Reload",
+      "loadFailed": "Could not load the maintenance schedule.",
+      "howTitle": "How to turn it on",
+      "howDescription": "Saving a schedule only shows the notice. It does not start maintenance.",
+      "howStep1": "At the start time, set Maintenance__Enabled = true in Azure App Settings and save. Afterwards set it back to false.",
+      "howStep2": "For a database migration, also set BackgroundJobs__Enabled = false.",
+      "howStep3": "The app restarts on each save.",
+      "viewPage": "View the maintenance page",
+      "validation": {
+        "required": "Enter the start and end date and time.",
+        "endBeforeStart": "The end must be after the start.",
+        "endInPast": "The end must be in the future.",
+        "startTooFar": "The start must be within 90 days from now.",
+        "tooLong": "A window can last at most 7 days.",
+        "messageTooLong": "The message can have at most 500 characters."
+      }
     },
     "systemConfig": {
       "eyebrow": "ADMIN",
@@ -8462,6 +8611,7 @@
           "googleCalendar": "Google Calendar sync",
           "pronunciation": "Pronunciation scoring",
           "assistantRetention": "Assistant chat cleanup",
+          "auditArchive": "Audit log monthly archive",
           "selfStudyAi": "Self-study AI question drafting",
           "selfStudyBankWarmer": "Self-study bank cache warmer",
           "aiUsage": "AI usage recording",
@@ -9042,7 +9192,7 @@
     "aiReports": {
       "eyebrow": "AI",
       "title": "AI reports",
-      "description": "Usage, tokens and failures of every AI task in the system. Aggregate numbers only, never any prompt or answer content.",
+      "description": "Usage, tokens and failures of every AI task. Totals only, no prompt or answer content.",
       "backToOverview": "AI reports",
       "periodLabel": "Period",
       "periodOption": "{{days}} days",
@@ -9060,8 +9210,16 @@
       "status": {
         "Healthy": "Healthy",
         "Attention": "Needs attention",
-        "Idle": "Not used",
+        "Idle": "No runs",
         "NotConfigured": "Not configured"
+      },
+      "recent": {
+        "title": "Failures in the last 24 hours",
+        "none": "No AI failures in the last 24 hours.",
+        "failedOf": "{{failed}} failed / {{operations}} runs",
+        "lastFailure": "Last failure {{date}}",
+        "summaryFailed": "Last 24 h: {{failed}} failed / {{operations}} runs · last failure {{date}}",
+        "summaryClean": "Last 24 h: no failures"
       },
       "stats": {
         "operations": "Operations",
@@ -9073,23 +9231,33 @@
         "averageLatency": "Avg latency",
         "users": "Users",
         "noValue": "—",
+        "points": "{{value}} pts",
         "seconds": "{{value}} s"
       },
       "trend": {
-        "title": "Operations per day",
-        "description": "Operations and failed operations each day, on the Vietnam-local calendar.",
+        "title": "Daily trend",
+        "description": "Operations, tokens and failures each day, on the Vietnam-local calendar.",
         "chartLabel": "Chart of daily operations and failed operations",
         "noActivity": "No operations in this period.",
         "operations": "Operations",
         "failed": "Failed",
         "tokens": "Tokens",
         "date": "Date",
+        "view": "Chart view",
+        "errors": "Errors",
+        "tokensChartLabel": "Chart of daily input, output and thinking tokens",
+        "errorsChartLabel": "Chart of daily failures by error type",
+        "noTokens": "No tokens in this period.",
+        "noErrors": "No failures in this period.",
+        "totalTokens": "Total tokens",
+        "viewDayErrors": "View errors",
         "showTable": "Show as a table"
       },
       "columns": {
         "feature": "Task",
         "provider": "Provider and models",
-        "status": "Status",
+        "status": "Status (24\u00a0h)",
+        "statusHint": "Needs attention when at least 10% of 5 or more runs failed in the last 24 hours, or when 2 or more failed and none succeeded.",
         "operations": "Operations",
         "successRate": "Success",
         "averageLatency": "Avg latency",
@@ -9127,6 +9295,9 @@
         "title": "By model",
         "description": "One row per model that handled requests. Token column: input / output / thinking.",
         "model": "Model",
+        "overviewDescription": "One row per model across every AI task in this period. Token column: input / output / thinking.",
+        "features": "Tasks",
+        "moreFeatures": "+{{count}} more",
         "unknown": "Unknown",
         "p95Latency": "P95 latency",
         "tokens": "Tokens in / out / thinking",
@@ -9141,6 +9312,15 @@
         "count": "Count",
         "empty": "No errors",
         "emptyDescription": "No operation failed in this period.",
+        "byCode": "By error code",
+        "byModel": "By model",
+        "share": "Share",
+        "lastSeen": "Last seen",
+        "topModel": "Most affected model",
+        "periodScope": "Failures in the whole period. Click a day in the chart to see only that day.",
+        "dayScope": "Failures on {{date}}.",
+        "clearDay": "Show the whole period",
+        "emptyDay": "No operation failed on this day.",
         "labels": {
           "AI_TIMEOUT": "Timed out",
           "AI_RATE_LIMITED": "Rate limited",
@@ -9674,26 +9854,28 @@
       "weeklyShort": "{{active}}/{{target}} days",
       "streakPopoverHint": "Finish any single step today to keep your flame glowing.",
       "profileLinkShort": "Proficiency profile",
+      "retakeAvailableShort": "Retake check",
       "quickStudyHeading": "Quick {{count}}-question drill (starts right away)",
-      "skillProgressHeading": "Skill level-up progress",
+      "skillProgressHeading": "Skill practice drills",
       "deepFocusLabel": "Today's focus",
-      "comboShort": "Grammar + Vocab",
-      "measuredToPractice": "Measured {{measured}} → {{practice}}",
+      "comboShort": "Back-to-back: Grammar + Vocabulary",
+      "measuredToPractice": "Practising {{practice}} · Level {{measured}}",
       "startSkillCount": "Start {{count}} Qs",
+      "startReadingPassage": "Start 1 passage",
       "continueSkill": "Continue",
       "coachFixNow": "Practise this",
       "coachFixSpeaking": "Practise aloud",
       "priorityBadge": "Priority",
       "notesSectionLabel": "Notes from your AI coach and mentor",
       "voyage": {
-        "settingsButton": "Daily pace and drill settings",
+        "settingsButton": "Daily study pace settings",
         "settingsTitle": "Daily learning settings",
         "pacePill": "~{{minutes}} min/day",
         "paceHeading": "Daily study pace",
         "paceDesc": {
-          "5": "Light day · 1 focused self-study step",
-          "10": "Balanced · Self-study + AI Speaking",
-          "15": "Complete · Self-study, Speaking & Listening"
+          "5": "Light day · 1 self-study set (5 Qs)",
+          "10": "Balanced · Self-study (10 Qs) + AI Speaking",
+          "15": "Complete · Self-study (10 Qs), Speaking & Listening"
         },
         "sizeHeading": "Self-study drill length",
         "sizeDefaultHint": "Default 5 Qs",
@@ -9709,12 +9891,14 @@
         "kindListening": "Listening Video",
         "swappedSelfStudyReason": "Swapped in for variety — a quick {{skill}} set at your current level.",
         "ctaSelfStudy": "Start {{count}} Qs now",
+        "ctaReadingPassage": "Start 1 passage now",
         "speakingStepTitle": "Chat with {{character}} · {{topic}}",
-        "speakingStepReason": "Switch gears with a short real-life voice chat and instant feedback.",
+        "speakingStepReason": "A short voice chat with instant feedback.",
+        "speakingStepReasonTopic": "Today's topic: {{topic}}. Try to use it as you speak.",
         "ctaSpeaking": "Call {{character}} now",
         "listeningStepTitle": "Video: {{title}}",
         "listeningStepReason": "Watch a short clip and answer guided listening checks as you go.",
-        "listeningStepReasonWithLevel": "Short {{level}} video clip with interactive listening questions.",
+        "listeningStepReasonWithLevel": "A short {{level}} video: take the quiz or write the dictation.",
         "ctaListening": "Watch & listen",
         "swapLesson": "Swap lesson",
         "practiceAgain": "Practise again"
@@ -9753,11 +9937,17 @@
           "life": "Life",
           "philosophy": "Philosophy",
           "history": "History",
-          "friends": "Friends"
+          "friends": "Friends",
+          "workplace": "Workplace",
+          "academic": "Academic",
+          "social": "Social"
         }
       },
       "fixMistakesTitle": "Fix your mistakes",
-      "fixMistakesSubtitle": "Topics you keep getting wrong, the most important first."
+      "fixMistakesSubtitle": "Top recurring weak spots",
+      "fixMistakesMore": "Show {{count}} more topics",
+      "fixMistakesLess": "Show fewer",
+      "sessionSizeUnit": "Qs"
     },
     "aiContext": {
       "regionLabel": "Personalized AI Context",
@@ -11337,7 +11527,6 @@
     },
     "hub": {
       "more": "History",
-      "mistakes": "Review {{count}} mistakes",
       "minutesShort": "~{{count}} min",
       "progressCollecting": "{{answered}}/{{window}} Qs · {{level}}",
       "progressNeedCorrect": "{{correct}}/{{needed}} right · to {{next}}",
@@ -11405,9 +11594,9 @@
       "RecurringMistake": "You keep tripping on {{topic}}, so a short review comes first."
     },
     "reviewCounts": {
-      "speaking_one": "Said wrong {{count}} time in your calls this month",
-      "speaking_other": "Said wrong {{count}} times in your calls this month",
-      "quiz": "{{wrong}} of your last {{answered}} answers on it were wrong"
+      "speaking_one": "Spoken wrong {{count}}×",
+      "speaking_other": "Spoken wrong {{count}}×",
+      "quiz": "{{wrong}}/{{answered}} wrong"
     },
     "placement": {
       "title": "Take the placement test",

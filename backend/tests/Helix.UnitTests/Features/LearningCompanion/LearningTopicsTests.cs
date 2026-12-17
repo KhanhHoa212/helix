@@ -219,7 +219,7 @@ public class LearningTopicsTests
 
         Assert.NotNull(past);
         Assert.Equal(CompanionSkills.Grammar, past.Skill);
-        Assert.Equal("Thì quá khứ (đơn, tiếp diễn, used to, quá khứ hoàn thành)", past.NameVi);
+        Assert.Equal("Các thì quá khứ (quá khứ đơn, tiếp diễn...)", past.NameVi);
         Assert.Equal("Past tenses (simple, continuous, used to, past perfect)", past.NameEn);
     }
 

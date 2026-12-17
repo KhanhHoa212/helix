@@ -574,14 +574,12 @@ try {
     "a skill in an old link is picked out on the Hub without starting a set",
   );
 
-  // 3. The student chooses ten questions on the Hub; the Grammar row starts the session. No answer, and no hint, is on the
-  // screen yet.
-  await page.locator('[data-hub-session-size="10"]').click();
+  // 3. The default 15-min daily pace sets Grammar/Vocabulary drills to 10 questions (no redundant question-count picker on the Hub);
+  // the Grammar row starts the session. No answer, and no hint, is on the screen yet.
   assert.equal(
-    await page
-      .locator('[data-hub-session-size="10"]')
-      .getAttribute("aria-checked"),
-    "true",
+    await page.locator("[data-hub-session-size]").count(),
+    0,
+    "redundant session-size picker should not be shown on the Hub",
   );
   assert.match(
     await row("Grammar").innerText(),

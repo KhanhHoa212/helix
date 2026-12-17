@@ -52,6 +52,39 @@
     "accountInUse": "Tài khoản Google này đang được kết nối với một tài khoản HELIX khác. Hãy ngắt kết nối ở tài khoản kia trước hoặc chọn tài khoản Google khác."
   },
   "common": {
+    "maintenanceWindow": {
+      "moment": "{{time}}, {{weekday}} {{date}}",
+      "weekdays": {
+        "0": "Chủ nhật",
+        "1": "thứ Hai",
+        "2": "thứ Ba",
+        "3": "thứ Tư",
+        "4": "thứ Năm",
+        "5": "thứ Sáu",
+        "6": "thứ Bảy"
+      }
+    },
+    "maintenanceNotice": {
+      "titleBefore": "Sắp bảo trì hệ thống",
+      "titleDuring": "Đang bảo trì hệ thống",
+      "untilEnd": "Đến {{end}}",
+      "rangeSameDay": "{{startTime}} – {{endTime}}, {{startWeekday}} {{startDate}}",
+      "rangeMultiDay": "{{startTime}} {{startWeekday}} {{startDate}} – {{endTime}} {{endWeekday}} {{endDate}}",
+      "vietnamTime": "(giờ Việt Nam)",
+      "hintBefore": "Hãy lưu bài làm trước giờ bắt đầu.",
+      "hintDuring": "Bạn có thể bị gián đoạn bất cứ lúc nào.",
+      "chipBefore": "Còn {{time}}",
+      "chipDuring": "Còn {{time}}",
+      "relHours": "{{h}} giờ {{m}} phút",
+      "relHoursOnly": "{{h}} giờ",
+      "relMinutes": "{{m}} phút",
+      "relUnderMinute": "dưới 1 phút",
+      "close": "Đóng thông báo bảo trì"
+    },
+    "connection": {
+      "updating": "HELIX đang cập nhật hoặc tạm thời không kết nối được. Đang kết nối lại…",
+      "offline": "Bạn đang offline. Hãy kiểm tra kết nối mạng."
+    },
     "selectNoOptions": "Không có lựa chọn phù hợp",
     "discussion": {
       "title": "Trao đổi về bài nộp",
@@ -129,6 +162,20 @@
       "enter": "Toàn màn hình",
       "exit": "Thoát toàn màn hình",
       "unavailable": "Không thể bật toàn màn hình trong trình duyệt hoặc cửa sổ này. Vui lòng thử lại."
+    },
+    "systemError": {
+      "notFound": {
+        "title": "Không tìm thấy trang",
+        "description": "Đường dẫn này không tồn tại hoặc đã được đổi."
+      },
+      "forbidden": {
+        "title": "Bạn không có quyền xem trang này",
+        "description": "Tài khoản của bạn không được phép mở trang này."
+      },
+      "actions": {
+        "home": "Về trang chủ",
+        "back": "Quay lại"
+      }
     },
     "states": {
       "loading": "Đang tải…",
@@ -846,7 +893,9 @@
     "hopeClasses": "Lớp học",
     "systemMonitoring": "Giám sát hệ thống",
     "monitoringDescription": "Tình trạng máy chủ, hàng đợi và bảo mật",
-    "taskMonitoring": "Giám sát tác vụ"
+    "taskMonitoring": "Giám sát tác vụ",
+    "systemMaintenance": "Bảo trì hệ thống",
+    "maintenanceNavDescription": "Lên lịch một khung giờ bảo trì"
   },
   "auth": {
     "signIn": "Đăng nhập",
@@ -4497,7 +4546,23 @@
       "selectStudentHint": "Chọn một học viên ở danh sách bên trái để xem chi tiết kết quả và lịch sử làm bài.",
       "backToList": "Danh sách học viên",
       "showStudents": "Hiện danh sách học viên",
-      "hideStudents": "Thu gọn danh sách"
+      "hideStudents": "Thu gọn danh sách",
+      "levelsTitle": "Trình độ",
+      "withResultOf": "đã có kết quả",
+      "inProgress_one": "{{count, number}} em đang làm bài",
+      "inProgress_other": "{{count, number}} em đang làm bài",
+      "levelCol": "Trình độ",
+      "scoreCol": "Điểm",
+      "testedCol": "Ngày làm",
+      "noLevels": "Chưa có trình độ nào",
+      "clearLevel": "Bỏ lọc trình độ",
+      "filterLevel": "Xem học viên trình độ {{level}}",
+      "byLevel": "Theo cấp độ câu hỏi",
+      "feedbackAndAnswers": "Nhận xét AI và bài làm",
+      "uncertain": "Chưa chắc chắn",
+      "prevStudent": "Học viên trước",
+      "nextStudent": "Học viên sau",
+      "rangeOf": "{{from, number}}–{{to, number}} / {{total, number}}"
     },
     "live": {
       "documentApprovedCount": "Đã duyệt {{count, number}} câu hỏi và đưa vào ngân hàng câu hỏi.",
@@ -4971,8 +5036,8 @@
           "C1": "Nâng cao",
           "C2": "Thành thạo"
         },
-        "matrixTitle": "Ma trận 7 kỹ năng tiếng Anh",
-        "matrixHelp": "Bức tranh toàn diện về năng lực ngôn ngữ của bạn trên tất cả các khía cạnh.",
+        "matrixTitle": "Kỹ năng của bạn",
+        "matrixHelp": "Chọn một kỹ năng để xem điểm mạnh và cách tiến bộ.",
         "actionPlanTitle": "Kế hoạch hành động đề xuất từ AI",
         "practiceAction": "Luyện tập ngay",
         "unmeasuredPrompt": "Luyện tập cùng trợ lý AI để đánh giá và mở khóa kỹ năng này.",
@@ -5010,9 +5075,9 @@
         "unmeasuredNote": "Chưa có gì đo kỹ năng này.",
         "heldNote": "Kết quả mới nhất của kỹ năng này là {{level}}. Thêm một kết quả nữa sẽ xác nhận.",
         "evidence": {
-          "low": "Ít bằng chứng",
-          "medium": "Có một số bằng chứng",
-          "high": "Bằng chứng vững"
+          "low": "Mới ước lượng",
+          "medium": "Tương đối ổn định",
+          "high": "Đáng tin cậy"
         },
         "sources": {
           "Placement": "Bài kiểm tra đầu vào",
@@ -5034,10 +5099,10 @@
         "measuredSkillsCount": "Đã đo {{measured}}/{{total}} kỹ năng",
         "measuredGroup": "Đã đánh giá",
         "unmeasuredGroup": "Chưa đo",
-        "matrixCoverageTitle": "Độ phủ hồ sơ kỹ năng",
+        "matrixCoverageTitle": "Tiến độ đo kỹ năng",
         "matrixCoverageHint_one": "Còn {{count}} kỹ năng chưa đo để hoàn thiện hồ sơ.",
         "matrixCoverageHint_other": "Còn {{count}} kỹ năng chưa đo để hoàn thiện hồ sơ.",
-        "matrixCoverageComplete": "Đã đánh giá đầy đủ cả 7 kỹ năng.",
+        "matrixCoverageComplete": "Đã đo đủ tất cả kỹ năng.",
         "unlockSkillHint": "Luyện tập hoặc hoàn thành bài đánh giá có kỹ năng này để mở khóa mức CEFR và nhận xét chi tiết.",
         "unlockBenefits": {
           "cefr": "Xác định mức CEFR",
@@ -5103,8 +5168,8 @@
           "picksNote": "Trong lúc chờ AI, đây là phần hệ thống tự tổng hợp từ kết quả của bạn.",
           "failed": "AI chưa viết được nhận xét. Đây là phần hệ thống tự tổng hợp từ kết quả của bạn.",
           "retry": "Thử viết lại nhận xét",
-          "basis_one": "Dựa trên {{tests}} bài kiểm tra và {{practice}} lượt luyện tập trong 30 ngày qua; nhận xét được viết lại khi có kết quả mới.",
-          "basis_other": "Dựa trên {{tests}} bài kiểm tra và {{practice}} lượt luyện tập trong 30 ngày qua; nhận xét được viết lại khi có kết quả mới.",
+          "basis_one": "Dựa trên {{tests}} bài kiểm tra gần nhất và {{practice}} lượt luyện tập trong 30 ngày qua; nhận xét được viết lại khi có kết quả mới.",
+          "basis_other": "Dựa trên {{tests}} bài kiểm tra gần nhất và {{practice}} lượt luyện tập trong 30 ngày qua; nhận xét được viết lại khi có kết quả mới.",
           "writtenOn": "AI viết ngày {{date}}.",
           "source": {
             "Placement": "Bài kiểm tra",
@@ -5118,7 +5183,10 @@
           },
           "picksIdle": "Đây là phần hệ thống tự tổng hợp từ kết quả của bạn; nhận xét của AI sẽ hiện ở đây khi sẵn sàng.",
           "expand": "Xem nhận xét đầy đủ",
-          "collapse": "Thu gọn"
+          "collapse": "Thu gọn",
+          "statsTests": "Bài kiểm tra gần nhất",
+          "statsPractice": "Lượt luyện · 30 ngày",
+          "autoRefreshHint": "Tự cập nhật khi có kết quả mới."
         },
         "review": {
           "verdict": {
@@ -5146,8 +5214,8 @@
           "readLess": "Thu gọn"
         },
         "radar": {
-          "title": "Bản đồ 7 kỹ năng",
-          "ariaLabel": "Biểu đồ radar năng lực 7 kỹ năng theo khung CEFR",
+          "title": "Bản đồ kỹ năng",
+          "ariaLabel": "Biểu đồ radar năng lực các kỹ năng theo khung CEFR",
           "measured": "Đã đo",
           "practising": "Đang tự luyện",
           "unmeasured": "Chưa đo",
@@ -7796,6 +7864,31 @@
       "targetExcelImport": "Tệp nhập Excel",
       "targetAuditReport": "Báo cáo nhật ký kiểm toán",
       "targetExportFile": "Tệp xuất báo cáo",
+      "hideSignIns": "Ẩn đăng nhập",
+      "hideSignInsHint": "Ẩn các lượt đăng nhập thành công và thất bại. Khóa tài khoản, tái sử dụng token và đặt lại mật khẩu vẫn hiển thị.",
+      "hideSignInsDisabled": "Đang lọc theo hành động đăng nhập nên công tắc này không áp dụng.",
+      "archiveNotice": "Các bản ghi cũ hơn được chuyển vào kho lưu trữ theo tháng ở bên dưới.",
+      "archive": {
+        "title": "Kho lưu trữ theo tháng",
+        "description": "Mỗi tháng cũ được nén thành một tệp CSV và xóa khỏi bảng nhật ký sau khi kiểm tra.",
+        "colMonth": "Tháng",
+        "colEntries": "Số bản ghi",
+        "colSize": "Dung lượng",
+        "colArchivedOn": "Ngày lưu trữ",
+        "colStatus": "Trạng thái",
+        "colDownload": "Tải xuống",
+        "download": "Tải xuống",
+        "downloadTitle": "Tải bản lưu trữ tháng {{period}}",
+        "downloadFailed": "Không tải được bản lưu trữ. Vui lòng thử lại.",
+        "emptyTitle": "Chưa có bản lưu trữ",
+        "emptyDesc": "Các tháng cũ hơn thời gian lưu trực tiếp sẽ xuất hiện ở đây sau khi được lưu trữ.",
+        "status": {
+          "Exporting": "Đang xuất",
+          "Deleting": "Đang dọn dẹp",
+          "Completed": "Hoàn tất",
+          "Failed": "Thất bại"
+        }
+      },
       "targetClassLabel": "Lớp tiếp nhận",
       "targetFile": "Tệp: {{fileName}}",
       "openClassTooltip": "Mở lớp #{{id}}",
@@ -7943,6 +8036,8 @@
         "sessionCancelled": "Hủy buổi học",
         "sessionCompleted": "Đánh dấu buổi học đã hoàn thành",
         "auditExported": "Xuất báo cáo nhật ký",
+        "auditArchived": "Lưu trữ nhật ký theo tháng",
+        "auditArchiveDownloaded": "Tải bản lưu trữ nhật ký",
         "accountProfileUpdated": "Cập nhật hồ sơ cá nhân",
         "accountAvatarUpdated": "Đổi ảnh đại diện",
         "accountAvatarRemoved": "Gỡ ảnh đại diện",
@@ -7972,6 +8067,7 @@
         "attendance": "Điểm danh",
         "session": "Buổi học",
         "auditExport": "Báo cáo",
+        "auditArchive": "Kho lưu trữ nhật ký",
         "material": "Tài liệu",
         "submission": "Bài nộp",
         "question": "Câu hỏi",
@@ -8039,6 +8135,59 @@
       "activationRecentlySent": "Email kích hoạt vừa được gửi. Vui lòng chờ khoảng một phút rồi gửi lại.",
       "userChanged": "Tài khoản này vừa được người khác thay đổi. Danh sách đã được làm mới; hãy xem lại thông tin mới nhất rồi thử lại.",
       "activationImportUnreviewed": "Tài khoản này đến từ danh sách học viên Hope School mà điều phối viên chưa chấp nhận. Hãy chấp nhận danh sách trong phần duyệt nhập trước."
+    },
+    "maintenance": {
+      "eyebrow": "QUẢN TRỊ",
+      "title": "Bảo trì hệ thống",
+      "description": "Lên lịch một khung giờ bảo trì. Mọi người thấy thông báo trước và trong lúc bảo trì.",
+      "formTitle": "Khung giờ bảo trì",
+      "formDescription": "Giờ theo múi giờ Việt Nam (UTC+07:00).",
+      "startDate": "Ngày bắt đầu (giờ Việt Nam)",
+      "endDate": "Ngày kết thúc (giờ Việt Nam)",
+      "message": "Nội dung trên trang bảo trì",
+      "messageHint": "Hiển thị trên trang bảo trì. Chỉ văn bản thuần.",
+      "defaultMessage": "Chúng tôi đang nâng cấp hệ thống để phục vụ bạn tốt hơn. Dữ liệu của bạn vẫn an toàn. Trang sẽ tự mở lại khi bảo trì xong.",
+      "startLabel": "Bắt đầu",
+      "endLabel": "Kết thúc",
+      "startHour": "Giờ bắt đầu",
+      "endHour": "Giờ kết thúc",
+      "quick": {
+        "in30": "Sau 30 phút",
+        "tonight22": "22:00 tối nay",
+        "tomorrow06": "06:00 sáng mai"
+      },
+      "duration": {
+        "m30": "+30 phút",
+        "h1": "+1 giờ",
+        "h2": "+2 giờ",
+        "h4": "+4 giờ"
+      },
+      "preview": "Xem trước thông báo",
+      "previewDescription": "Hiện cho mọi người từ 48 giờ trước giờ bắt đầu.",
+      "save": "Lưu lịch",
+      "saved": "Đã lưu lịch bảo trì.",
+      "cancel": "Hủy lịch",
+      "cancelTitle": "Hủy lịch bảo trì?",
+      "cancelDescription": "Thông báo sẽ biến mất với mọi người. Thao tác này không thay đổi công tắc bảo trì trên Azure.",
+      "cancelConfirm": "Hủy lịch",
+      "cancelled": "Đã hủy lịch bảo trì.",
+      "conflict": "Lịch bảo trì đã thay đổi. Hãy tải lại trước khi lưu tiếp.",
+      "reload": "Tải lại",
+      "loadFailed": "Không thể tải lịch bảo trì.",
+      "howTitle": "Cách bật bảo trì",
+      "howDescription": "Lưu lịch chỉ hiển thị thông báo, không tự bắt đầu bảo trì.",
+      "howStep1": "Đến giờ bắt đầu, đặt Maintenance__Enabled = true trong Azure App Settings rồi lưu. Xong việc thì đặt lại thành false.",
+      "howStep2": "Khi cần migrate cơ sở dữ liệu, đặt thêm BackgroundJobs__Enabled = false.",
+      "howStep3": "Ứng dụng khởi động lại sau mỗi lần lưu.",
+      "viewPage": "Xem trang bảo trì",
+      "validation": {
+        "required": "Hãy nhập ngày giờ bắt đầu và kết thúc.",
+        "endBeforeStart": "Giờ kết thúc phải sau giờ bắt đầu.",
+        "endInPast": "Giờ kết thúc phải ở tương lai.",
+        "startTooFar": "Giờ bắt đầu phải trong vòng 90 ngày tới.",
+        "tooLong": "Một khung giờ kéo dài tối đa 7 ngày.",
+        "messageTooLong": "Lời nhắn tối đa 500 ký tự."
+      }
     },
     "systemConfig": {
       "eyebrow": "QUẢN TRỊ",
@@ -8462,6 +8611,7 @@
           "googleCalendar": "Đồng bộ Google Calendar",
           "pronunciation": "Chấm phát âm",
           "assistantRetention": "Dọn nội dung trò chuyện trợ lý AI",
+          "auditArchive": "Lưu trữ nhật ký kiểm toán theo tháng",
           "selfStudyAi": "AI soạn câu hỏi tự học",
           "selfStudyBankWarmer": "Làm nóng bộ đệm ngân hàng tự học",
           "aiUsage": "Ghi nhận mức dùng AI",
@@ -9042,7 +9192,7 @@
     "aiReports": {
       "eyebrow": "AI",
       "title": "Báo cáo AI",
-      "description": "Mức sử dụng, token và lỗi của mọi tác vụ AI trong hệ thống. Chỉ có số liệu tổng hợp, không có nội dung câu hỏi hay câu trả lời.",
+      "description": "Mức dùng, token và lỗi của từng tác vụ AI. Chỉ số liệu tổng hợp, không kèm nội dung.",
       "backToOverview": "Báo cáo AI",
       "periodLabel": "Khoảng thời gian",
       "periodOption": "{{days}} ngày",
@@ -9060,8 +9210,16 @@
       "status": {
         "Healthy": "Ổn định",
         "Attention": "Cần chú ý",
-        "Idle": "Chưa dùng",
+        "Idle": "Không chạy",
         "NotConfigured": "Chưa cấu hình"
+      },
+      "recent": {
+        "title": "Lỗi trong 24 giờ qua",
+        "none": "Không có lỗi AI nào trong 24 giờ qua.",
+        "failedOf": "{{failed}} lỗi / {{operations}} lượt",
+        "lastFailure": "Lỗi gần nhất {{date}}",
+        "summaryFailed": "24 giờ qua: {{failed}} lỗi / {{operations}} lượt · lỗi gần nhất {{date}}",
+        "summaryClean": "24 giờ qua: không có lỗi"
       },
       "stats": {
         "operations": "Lượt chạy",
@@ -9073,23 +9231,33 @@
         "averageLatency": "Độ trễ TB",
         "users": "Người dùng",
         "noValue": "—",
+        "points": "{{value}} điểm %",
         "seconds": "{{value}} giây"
       },
       "trend": {
-        "title": "Lượt chạy theo ngày",
-        "description": "Số lượt chạy mỗi ngày và số lượt lỗi, theo ngày giờ Việt Nam.",
+        "title": "Diễn biến theo ngày",
+        "description": "Lượt chạy, token và lượt lỗi mỗi ngày, theo ngày giờ Việt Nam.",
         "chartLabel": "Biểu đồ lượt chạy và lượt lỗi theo ngày",
         "noActivity": "Chưa có lượt chạy nào trong khoảng thời gian này.",
         "operations": "Lượt chạy",
         "failed": "Lượt lỗi",
         "tokens": "Token",
         "date": "Ngày",
+        "view": "Kiểu biểu đồ",
+        "errors": "Lỗi",
+        "tokensChartLabel": "Biểu đồ token vào, ra và suy luận theo ngày",
+        "errorsChartLabel": "Biểu đồ lượt lỗi theo loại lỗi mỗi ngày",
+        "noTokens": "Không có token nào trong khoảng thời gian này.",
+        "noErrors": "Không có lượt lỗi nào trong khoảng thời gian này.",
+        "totalTokens": "Tổng token",
+        "viewDayErrors": "Xem lỗi",
         "showTable": "Xem dạng bảng"
       },
       "columns": {
         "feature": "Tác vụ",
         "provider": "Nhà cung cấp và mô hình",
-        "status": "Trạng thái",
+        "status": "Trạng thái (24\u00a0giờ)",
+        "statusHint": "Cần chú ý khi trong 24 giờ qua có ít nhất 10% lượt lỗi trên từ 5 lượt trở lên, hoặc có từ 2 lượt lỗi mà không lượt nào thành công.",
         "operations": "Lượt chạy",
         "successRate": "Thành công",
         "averageLatency": "Độ trễ TB",
@@ -9127,6 +9295,9 @@
         "title": "Theo mô hình",
         "description": "Mỗi dòng là một mô hình đã xử lý yêu cầu. Cột token: vào / ra / suy luận.",
         "model": "Mô hình",
+        "overviewDescription": "Mỗi dòng là một mô hình, tính trên mọi tác vụ AI trong khoảng thời gian này. Cột token: vào / ra / suy luận.",
+        "features": "Tác vụ",
+        "moreFeatures": "+{{count}} tác vụ khác",
         "unknown": "Không xác định",
         "p95Latency": "Độ trễ P95",
         "tokens": "Token vào / ra / suy luận",
@@ -9141,6 +9312,15 @@
         "count": "Số lượt",
         "empty": "Không có lỗi",
         "emptyDescription": "Không có lượt chạy nào thất bại trong khoảng thời gian này.",
+        "byCode": "Theo mã lỗi",
+        "byModel": "Theo mô hình",
+        "share": "Tỷ lệ",
+        "lastSeen": "Gần nhất",
+        "topModel": "Mô hình lỗi nhiều nhất",
+        "periodScope": "Lỗi trong cả khoảng thời gian. Bấm vào một ngày trên biểu đồ để xem riêng ngày đó.",
+        "dayScope": "Lỗi trong ngày {{date}}.",
+        "clearDay": "Xem cả khoảng thời gian",
+        "emptyDay": "Không có lượt chạy nào thất bại trong ngày này.",
         "labels": {
           "AI_TIMEOUT": "Quá thời gian chờ",
           "AI_RATE_LIMITED": "Bị giới hạn tốc độ",
@@ -9674,26 +9854,28 @@
       "weeklyShort": "{{active}}/{{target}} ngày",
       "streakPopoverHint": "Hoàn thành 1 chặng bất kỳ mỗi ngày để giữ ngọn lửa cháy sáng.",
       "profileLinkShort": "Hồ sơ năng lực",
+      "retakeAvailableShort": "Đánh giá lại",
       "quickStudyHeading": "Luyện nhanh {{count}} câu (mở ngay câu 1)",
-      "skillProgressHeading": "Tiến độ nâng bậc theo kỹ năng",
+      "skillProgressHeading": "Luyện bài tập theo kỹ năng",
       "deepFocusLabel": "Trọng tâm hôm nay",
-      "comboShort": "Ngữ pháp + Từ vựng",
-      "measuredToPractice": "Đầu vào {{measured}} → {{practice}}",
+      "comboShort": "Luyện nối tiếp: Ngữ pháp + Từ vựng",
+      "measuredToPractice": "Luyện {{practice}} · Mức {{measured}}",
       "startSkillCount": "Làm {{count}} câu",
+      "startReadingPassage": "Làm 1 bài đọc",
       "continueSkill": "Làm tiếp",
       "coachFixNow": "Luyện ngay",
       "coachFixSpeaking": "Luyện nói ngay",
       "priorityBadge": "Ưu tiên",
       "notesSectionLabel": "Ghi chú từ trợ lý AI và giáo viên",
       "voyage": {
-        "settingsButton": "Cài đặt nhịp học và độ dài bài",
+        "settingsButton": "Cài đặt nhịp học mỗi ngày",
         "settingsTitle": "Tùy chỉnh nhịp học",
         "pacePill": "~{{minutes}} phút/ngày",
         "paceHeading": "Nhịp học mỗi ngày",
         "paceDesc": {
-          "5": "Ngày bận · 1 chặng Tự học ngắn",
-          "10": "Gọn nhẹ · Tự học + Luyện nói AI",
-          "15": "Cơ bản · Đủ 3 chặng Tự học, Nói & Nghe"
+          "5": "Ngày bận · 1 chặng Tự học (5 câu)",
+          "10": "Gọn nhẹ · Tự học (10 câu) + Luyện nói AI",
+          "15": "Đầy đủ · Tự học (10 câu), Luyện nói & Nghe"
         },
         "sizeHeading": "Độ dài mỗi bài Tự học",
         "sizeDefaultHint": "Mặc định 5 câu",
@@ -9709,12 +9891,14 @@
         "kindListening": "Luyện nghe Video",
         "swappedSelfStudyReason": "Bài thay thế để đổi nhịp — một bài {{skill}} ngắn đúng mức của bạn.",
         "ctaSelfStudy": "Làm {{count}} câu ngay",
+        "ctaReadingPassage": "Làm 1 bài đọc ngay",
         "speakingStepTitle": "Trò chuyện với {{character}} · {{topic}}",
-        "speakingStepReason": "Đổi nhịp sau bài trắc nghiệm, luyện phản xạ nói tự nhiên cùng AI.",
+        "speakingStepReason": "Một cuộc gọi ngắn, có nhận xét ngay.",
+        "speakingStepReasonTopic": "Chủ điểm hôm nay: {{topic}}. Thử dùng nó khi nói nhé.",
         "ctaSpeaking": "Gọi với {{character}} ngay",
         "listeningStepTitle": "Video: {{title}}",
         "listeningStepReason": "Xem clip ngắn và trả lời nhanh các câu hỏi nghe hiểu kèm phụ đề.",
-        "listeningStepReasonWithLevel": "Clip ngắn mức {{level}} kèm câu hỏi nghe hiểu tương tác.",
+        "listeningStepReasonWithLevel": "Video ngắn mức {{level}}: làm quiz hoặc chép chính tả.",
         "ctaListening": "Xem & nghe ngay",
         "swapLesson": "Đổi bài",
         "practiceAgain": "Luyện lại"
@@ -9753,11 +9937,17 @@
           "life": "Cuộc sống",
           "philosophy": "Triết học",
           "history": "Lịch sử",
-          "friends": "Bạn bè"
+          "friends": "Bạn bè",
+          "workplace": "Công việc",
+          "academic": "Học thuật",
+          "social": "Xã hội"
         }
       },
       "fixMistakesTitle": "Sửa lỗi của bạn",
-      "fixMistakesSubtitle": "Những chủ điểm bạn hay sai, quan trọng nhất ở trên cùng."
+      "fixMistakesSubtitle": "Ưu tiên ôn các chủ điểm hay vấp",
+      "fixMistakesMore": "Xem thêm {{count}} chủ điểm",
+      "fixMistakesLess": "Thu gọn",
+      "sessionSizeUnit": "câu"
     },
     "aiContext": {
       "regionLabel": "Ngữ cảnh AI cá nhân hoá",
@@ -11337,7 +11527,6 @@
     },
     "hub": {
       "more": "Lịch sử",
-      "mistakes": "Ôn {{count}} lỗi sai",
       "minutesShort": "~{{count}} phút",
       "progressCollecting": "{{answered}}/{{window}} câu · mức {{level}}",
       "progressNeedCorrect": "Đúng {{correct}}/{{needed}} · lên {{next}}",
@@ -11405,9 +11594,9 @@
       "RecurringMistake": "Bạn hay vấp ở {{topic}}, nên ôn lại một chút trước nhé."
     },
     "reviewCounts": {
-      "speaking_one": "Nói sai {{count}} lần trong các cuộc gọi tháng này",
-      "speaking_other": "Nói sai {{count}} lần trong các cuộc gọi tháng này",
-      "quiz": "Sai {{wrong}}/{{answered}} câu gần đây về chủ điểm này"
+      "speaking_one": "Nói sai {{count}} lần",
+      "speaking_other": "Nói sai {{count}} lần",
+      "quiz": "Sai {{wrong}}/{{answered}} câu"
     },
     "placement": {
       "title": "Làm bài kiểm tra xếp trình độ",

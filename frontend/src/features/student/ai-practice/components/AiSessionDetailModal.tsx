@@ -1,12 +1,13 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { AlertCircle, X } from "lucide-react";
-import { Modal } from "@/components/ui";
+import { Button, Modal } from "@/components/ui";
 import { useTranslation } from "@/shared/i18n";
 import { aiPracticeApi } from "../api/aiPracticeApi";
 import { getScenarioPersona } from "../data/scenarios";
 import { findScenario, isFreeChat, scenarioDisplayTitle } from "../data/freeChat";
 import { useAiSpeech } from "../hooks/useAiSpeech";
+import { FixItView } from "./FixItView";
 import { AiSessionReportBody, ReportTranscript } from "./AiSessionReportView";
 import { DolphinSpinner } from "@/components/common/DolphinMascot";
 
@@ -28,6 +29,7 @@ export function AiSessionDetailModal({
   onPracticeMistakes,
 }: AiSessionDetailModalProps) {
   const { t, i18n } = useTranslation();
+  const [isFixItOpen, setIsFixItOpen] = useState(false);
   const { speak, stop } = useAiSpeech();
 
   // A closed dialog stays mounted: a line it was reading must not go on behind it.
@@ -43,6 +45,14 @@ export function AiSessionDetailModal({
     queryKey: ["ai-practice", "session-detail", sessionId],
     queryFn: () => aiPracticeApi.getSessionDetail(sessionId!),
     enabled: Boolean(sessionId && open),
+  });
+
+  // "Fix it" works from an old call too: its items come from the mistakes saved in the student's
+  // memory, which keep their ids after the call.
+  const { data: fixItItems = [] } = useQuery({
+    queryKey: ["ai-practice", "fix-it", sessionId],
+    queryFn: () => aiPracticeApi.getFixItItems(sessionId!),
+    enabled: Boolean(sessionId && open && session?.summary),
   });
 
   if (!open || !sessionId) return null;
@@ -69,6 +79,7 @@ export function AiSessionDetailModal({
     });
 
   const handleClose = () => {
+    setIsFixItOpen(false);
     onClose();
   };
 
@@ -84,9 +95,20 @@ export function AiSessionDetailModal({
       <div className="flex min-h-full flex-col">
         <header className="sticky top-0 z-10 flex min-h-14 shrink-0 items-center justify-between gap-3 border-b border-line bg-white/95 px-4 backdrop-blur-md sm:px-6">
           <p className="truncate text-[15px] font-semibold text-ink">
-            {t("studentHome:report.callReport", "Call report")}
+            {isFixItOpen
+              ? `Fix it · ${title}`
+              : t("studentHome:report.callReport", "Call report")}
           </p>
           <div className="flex items-center gap-2">
+            {isFixItOpen && (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => setIsFixItOpen(false)}
+              >
+                {t("studentHome:report.backToReport", "Back to report")}
+              </Button>
+            )}
             <button
               type="button"
               onClick={handleClose}
@@ -121,6 +143,14 @@ export function AiSessionDetailModal({
               )}
             </p>
           </div>
+        ) : isFixItOpen ? (
+          <div className="relative h-[calc(100dvh-8rem)] min-h-96">
+            <FixItView
+              items={fixItItems}
+              onSpeak={speakHere}
+              onClose={() => setIsFixItOpen(false)}
+            />
+          </div>
         ) : (
           <div className="mx-auto w-full max-w-[1180px] flex-1 space-y-5 p-4 pb-8 sm:p-6">
             {session.summary ? (
@@ -133,6 +163,8 @@ export function AiSessionDetailModal({
                 isFreeChat={isFreeChat(session.scenarioId)}
                 dateLabel={dateLabel}
                 onSpeak={speakHere}
+                fixItCount={fixItItems.length}
+                onStartFixIt={() => setIsFixItOpen(true)}
                 onPracticeMistakes={() => {
                   handleClose();
                   onPracticeMistakes(sessionId);

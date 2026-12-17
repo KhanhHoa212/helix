@@ -69,7 +69,7 @@ public class ReportFrozenAtCompletionTests
 
     private static async Task<AiSessionSummaryDto> Detail(AiPracticeSession session)
     {
-        var handler = new GetStudentAiPracticeSessionDetailQueryHandler(Db(session).Object, User(), new Mock<IFileStorageService>().Object);
+        var handler = new GetStudentAiPracticeSessionDetailQueryHandler(Db(session).Object, User(), new Mock<IFileStorageService>().Object, Mock.Of<IDateTimeService>());
         return (await handler.Handle(new GetStudentAiPracticeSessionDetailQuery(SessionId), CancellationToken.None)).Summary!;
     }
 

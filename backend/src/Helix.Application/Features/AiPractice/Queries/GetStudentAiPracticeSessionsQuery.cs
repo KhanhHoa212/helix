@@ -12,7 +12,8 @@ namespace Helix.Application.Features.AiPractice.Queries.GetStudentAiPracticeSess
 public sealed record GetStudentAiPracticeSessionsQuery(
     int PageNumber = 1,
     int PageSize = 10,
-    string? Status = null) : IRequest<PagedResponse<StudentAiPracticeSessionSummaryDto>>;
+    string? Status = null,
+    string? ScenarioId = null) : IRequest<PagedResponse<StudentAiPracticeSessionSummaryDto>>;
 
 public sealed class GetStudentAiPracticeSessionsQueryValidator : AbstractValidator<GetStudentAiPracticeSessionsQuery>
 {
@@ -20,6 +21,7 @@ public sealed class GetStudentAiPracticeSessionsQueryValidator : AbstractValidat
     {
         RuleFor(x => x.PageNumber).GreaterThan(0);
         RuleFor(x => x.PageSize).InclusiveBetween(1, 100);
+        RuleFor(x => x.ScenarioId).MaximumLength(100);
     }
 }
 
@@ -56,6 +58,9 @@ public sealed class GetStudentAiPracticeSessionsQueryHandler
             var normalized = request.Status.Trim();
             query = query.Where(s => s.Status == normalized);
         }
+
+        if (!string.IsNullOrWhiteSpace(request.ScenarioId))
+            query = query.Where(s => s.ScenarioId == request.ScenarioId);
 
         var totalCount = await query.CountAsync(cancellationToken);
 

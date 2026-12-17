@@ -75,12 +75,17 @@ export default function AiPracticePage() {
     sendTurn,
     resetSession,
     completeSession,
-    clearSessionSummary,
     clearSession,
     callState,
     isExtendingCall,
     extendCall,
   } = useAiRoleplaySession();
+
+  // The Hub, Listening and Speaking share this route. Leaving Speaking also
+  // happens through the app navigation and browser Back.
+  useEffect(() => {
+    if (activeCategory !== "roleplay") clearSession();
+  }, [activeCategory, clearSession]);
 
   const contextQuery = useQuery({
     queryKey: ["ai-practice", "context"],
@@ -109,7 +114,7 @@ export default function AiPracticePage() {
 
   const handleQuickStartScenario = (scenario: AiScenarioPreset) => {
     setSearchParams(new URLSearchParams({ category: "roleplay" }));
-    void startSession(scenario).catch(() => undefined);
+    void startSession(scenario);
   };
 
   const handleQuickOpenVideo = (video: ListeningVideo) => {
@@ -167,7 +172,9 @@ export default function AiPracticePage() {
   if (activeCategory === "roleplay") {
     return (
       <AiRoleplayWorkspace
-        context={contextSummary}
+        context={contextQuery.data ?? null}
+        contextError={contextQuery.isError}
+        onRetryContext={() => void contextQuery.refetch()}
         session={currentSession}
         selectedScenario={selectedScenario}
         turns={turns}
@@ -182,7 +189,6 @@ export default function AiPracticePage() {
         onLobbyTabChange={handleLobbyTabChange}
         onResetSession={resetSession}
         onCompleteSession={completeSession}
-        onClearSummary={clearSessionSummary}
         onNavigateToWorkout={(sessionId) =>
           navigate(selfStudyReview(sessionId))
         }

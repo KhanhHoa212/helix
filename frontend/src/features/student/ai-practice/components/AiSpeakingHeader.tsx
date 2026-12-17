@@ -1,4 +1,4 @@
-import { ArrowLeft, Info, Mic, RotateCcw } from "lucide-react";
+import { ArrowLeft, Info, Mic, Repeat, RotateCcw } from "lucide-react";
 import { cn } from "@/shared/utils/cn";
 import { Button } from "@/components/ui";
 import { useTranslation } from "@/shared/i18n";
@@ -45,7 +45,7 @@ export function AiSpeakingHeader({
 
   if (hasActiveSession) {
     return (
-      <header className="relative z-20 flex h-16 shrink-0 items-center justify-between gap-3 border-b border-[var(--blue-100)] bg-white/95 px-3 sm:px-6 shadow-2xs backdrop-blur-md [@media(max-height:500px)]:h-14">
+      <header className="relative z-20 flex h-16 shrink-0 items-center justify-between gap-1 sm:gap-3 border-b border-[var(--blue-100)] bg-white/95 px-3 sm:px-6 shadow-2xs backdrop-blur-md [@media(max-height:500px)]:h-14">
         {/* Left: Leave button */}
         <button
           type="button"
@@ -59,7 +59,7 @@ export function AiSpeakingHeader({
         </button>
 
         {/* Center: Title + CEFR Level (Centered on screen) */}
-        <div className="absolute left-1/2 -translate-x-1/2 flex items-center gap-2 min-w-0 max-w-[50%]">
+        <div className="flex min-w-0 flex-1 items-center justify-center gap-1 sm:gap-2">
           <span
             className="truncate text-sm sm:text-base font-bold text-ink"
             title={currentScenarioTitle}
@@ -67,7 +67,7 @@ export function AiSpeakingHeader({
             {currentScenarioTitle}
           </span>
           {cefrLevel && (
-            <span className="rounded-full bg-brand-50 border border-brand-200 px-2.5 py-0.5 text-xs font-bold text-brand-800 shrink-0">
+            <span className="hidden xs:inline rounded-full bg-brand-50 border border-brand-200 px-2.5 py-0.5 text-xs font-bold text-brand-800 shrink-0">
               {cefrLevel}
             </span>
           )}
@@ -75,10 +75,13 @@ export function AiSpeakingHeader({
             <button
               type="button"
               onClick={onChangeTopic}
+              aria-label={t("studentHome:roleplay.changeTopic")}
+              title={t("studentHome:roleplay.changeTopic")}
               disabled={isSending || isCompleting}
-              className="rounded-lg border border-line bg-surface-muted px-2 py-1 text-[11px] font-semibold text-brand-700 transition hover:border-brand-300 hover:bg-brand-50 hover:text-brand-900 disabled:opacity-50 cursor-pointer shrink-0 max-sm:hidden"
+              className="rounded-lg border border-line bg-surface-muted px-2 py-1 text-[11px] font-semibold text-brand-700 transition hover:border-brand-300 hover:bg-brand-50 hover:text-brand-900 disabled:opacity-50 cursor-pointer shrink-0 max-sm:grid max-sm:size-10 max-sm:place-items-center"
             >
-              {t("studentHome:roleplay.changeTopic")}
+              <Repeat size={16} className="sm:hidden" aria-hidden />
+              <span className="hidden sm:inline">{t("studentHome:roleplay.changeTopic")}</span>
             </button>
           )}
         </div>
@@ -89,6 +92,7 @@ export function AiSpeakingHeader({
             <button
               type="button"
               onClick={onResetSession}
+              disabled={isSending || isCompleting}
               aria-label={t("studentHome:roleplay.startOver")}
               title={t("studentHome:roleplay.startOver")}
               className="inline-flex size-10 items-center justify-center rounded-xl border border-line bg-white text-ink-muted shadow-2xs transition hover:bg-surface-muted hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 cursor-pointer"

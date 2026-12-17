@@ -300,6 +300,10 @@ export function useVoiceRecorder({
         autoGainControl: true,
       },
     });
+    if (isCancelledRef.current) {
+      stream.getTracks().forEach((track) => track.stop());
+      return stream;
+    }
     streamRef.current = stream;
 
     try {
@@ -435,6 +439,7 @@ export function useVoiceRecorder({
     }
 
     setErrorMessage(null);
+    setLastBlob(null);
     setIsPermissionDenied(false);
     setStatus("requesting");
     statusRef.current = "requesting";
@@ -447,8 +452,7 @@ export function useVoiceRecorder({
 
       // Cancelled (pause / leave) while waiting for permission
       if (isCancelledRef.current) {
-        if (!handsFreeRef.current && !keepMicOpenRef.current)
-          releaseMicResources();
+        releaseMicResources();
         return;
       }
 

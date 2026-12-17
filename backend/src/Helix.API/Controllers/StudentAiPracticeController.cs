@@ -54,10 +54,11 @@ public sealed class StudentAiPracticeController : ControllerBase
         [FromQuery] int pageNumber = 1,
         [FromQuery] int pageSize = 10,
         [FromQuery] string? status = null,
+        [FromQuery] string? scenarioId = null,
         CancellationToken cancellationToken = default)
     {
         var result = await _sender.Send(
-            new GetStudentAiPracticeSessionsQuery(pageNumber, pageSize, status),
+            new GetStudentAiPracticeSessionsQuery(pageNumber, pageSize, status, scenarioId),
             cancellationToken);
         return Ok(result);
     }

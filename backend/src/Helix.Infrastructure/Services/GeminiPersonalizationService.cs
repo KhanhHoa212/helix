@@ -319,6 +319,17 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService, IA
             return $"{prefix}: {t.Content}{feedbackNote}";
         });
 
+        var scoreGrammar = !context.IsFreeChat && (context.MeasuredScores?.GrammarCheckedTurns ?? 0) > 0;
+        var taskHeader = scoreGrammar
+            ? "Your task (pronunciation, fluency and goals are measured above; YOU evaluate grammar):"
+            : "Your task (do NOT score the student: the app has already measured the results above):";
+        var grammarTaskLine = scoreGrammar
+            ? """
+              0. 'accuracyScore' (integer 0-100): grammar and lexical correctness across the student's English turns,
+                 judged fairly for their speaking level. Ignore Vietnamese turns and phrases marked "Unclear".
+              """
+            : "";
+
         var systemPrompt = $"""
             You are an empathetic, encouraging English speech coach for Vietnamese students at Hope School (HELIX platform).
             Analyze this completed roleplay conversation:
@@ -329,10 +340,11 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService, IA
             {DescribeMeasuredScores(context.MeasuredScores)}
             {(context.IsFreeChat ? "This was a FREE CHAT: a relaxed talk between friends with no topic, goals or score. Do not judge whether anything was achieved. In 'encouragingFeedback' first answer briefly, as a friend, to what the student shared about themselves, then give one thing they did well and one thing to try next." : "")}
 
-            Your task (do NOT score the student: the app has already measured the results above):
+            {taskHeader}
+            {grammarTaskLine}
             1. 'encouragingFeedback': 2-3 short, warm sentences IN VIETNAMESE: one thing the student did well and one
                concrete thing to work on next. You may quote short English phrases in quotes. Only use the numbers given
-               in MEASURED RESULTS; never invent other scores.
+               in MEASURED RESULTS{(scoreGrammar ? " or your 'accuracyScore'" : "")}; never invent other scores.
             2. Extract 2 to 5 specific, high-priority grammar or vocabulary mistakes made by the student during this session
                (never pronunciation: it is measured separately from the audio, and a transcript cannot show it):
                - mistakeType: "Grammar" | "Vocabulary"
@@ -361,35 +373,49 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService, IA
             new { text = $"Here is the full conversation transcript:\n\n{string.Join("\n", transcriptLines)}" }
         };
 
-        var responseSchema = new
+        var extractedMistakesSchema = new
         {
-            type = "OBJECT",
-            properties = new
+            type = "ARRAY",
+            items = new
             {
-                // No scores: they are computed from measured data (SessionScoreCalculator).
-                encouragingFeedback = new { type = "STRING" },
-                memoryNotes = new { type = "ARRAY", items = new { type = "STRING" } },
-                extractedMistakes = new
+                type = "OBJECT",
+                properties = new
                 {
-                    type = "ARRAY",
-                    items = new
-                    {
-                        type = "OBJECT",
-                        properties = new
-                        {
-                            mistakeType = new { type = "STRING" },
-                            originalExcerpt = new { type = "STRING" },
-                            correctedExcerpt = new { type = "STRING" },
-                            explanation = new { type = "STRING" },
-                            grammarRuleTag = new { type = "STRING" },
-                            topicCode = new { type = "STRING", @enum = SpokenMistakeTopics.Select(t => t.Code).ToArray() }
-                        },
-                        required = new[] { "mistakeType", "originalExcerpt", "correctedExcerpt", "explanation", "grammarRuleTag", "topicCode" }
-                    }
-                }
-            },
-            required = new[] { "encouragingFeedback", "extractedMistakes" }
+                    mistakeType = new { type = "STRING" },
+                    originalExcerpt = new { type = "STRING" },
+                    correctedExcerpt = new { type = "STRING" },
+                    explanation = new { type = "STRING" },
+                    grammarRuleTag = new { type = "STRING" },
+                    topicCode = new { type = "STRING", @enum = SpokenMistakeTopics.Select(t => t.Code).ToArray() }
+                },
+                required = new[] { "mistakeType", "originalExcerpt", "correctedExcerpt", "explanation", "grammarRuleTag", "topicCode" }
+            }
         };
+
+        object responseSchema = scoreGrammar
+            ? new
+            {
+                type = "OBJECT",
+                properties = new
+                {
+                    accuracyScore = new { type = "INTEGER" },
+                    encouragingFeedback = new { type = "STRING" },
+                    memoryNotes = new { type = "ARRAY", items = new { type = "STRING" } },
+                    extractedMistakes = extractedMistakesSchema
+                },
+                required = new[] { "accuracyScore", "encouragingFeedback", "extractedMistakes" }
+            }
+            : new
+            {
+                type = "OBJECT",
+                properties = new
+                {
+                    encouragingFeedback = new { type = "STRING" },
+                    memoryNotes = new { type = "ARRAY", items = new { type = "STRING" } },
+                    extractedMistakes = extractedMistakesSchema
+                },
+                required = new[] { "encouragingFeedback", "extractedMistakes" }
+            };
 
         return await SendGeminiStructuredRequestAsync<GeminiSessionSummaryResult>(
             GeminiCallKind.Analysis,
@@ -417,19 +443,16 @@ public sealed class GeminiPersonalizationService : IAiPersonalizationService, IA
             return "MEASURED RESULTS: none.";
 
         string Part(int? value, string text) => value is { } v ? $"{text}: {v}/100" : $"{text}: not measured";
-        var grammar = scores.GrammarCheckedTurns > 0
-            ? $"Grammar: {scores.GrammarCleanTurns} of {scores.GrammarCheckedTurns} English sentences needed no correction ({scores.Grammar}/100)"
-            : "Grammar: not measured (no English sentence of 3+ words)";
-
-        return string.Join("\n", new[]
+        var lines = new List<string>
         {
             "MEASURED RESULTS (computed by the app from the audio and the conversation):",
-            $"- Overall: {scores.Overall}/100",
             $"- {Part(scores.Pronunciation, "Clear pronunciation")}",
             $"- {Part(scores.Fluency, "Speaking fluency")}",
-            $"- {grammar}",
             $"- {Part(scores.Goals, "Goals reached")}"
-        });
+        };
+        if (scores.Grammar is { } g)
+            lines.Add($"- Grammar: {g}/100");
+        return string.Join("\n", lines);
     }
 
     public Task<IReadOnlyList<AiWorkoutQuestionDto>> GenerateMistakeWorkoutAsync(

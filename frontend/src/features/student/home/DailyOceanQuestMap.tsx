@@ -348,7 +348,8 @@ export const DailyOceanQuestMap = memo(function DailyOceanQuestMap({
     return () => window.clearTimeout(timer);
   }, [cheerIdx, jumpTick]);
 
-  // Today's route comes first and is what the progress counts; the extras after it never become the next stop.
+  // Today's route is what the progress counts; the extras never become the next stop. The stops come as walked: the ones done
+  // today first (an extra done today among them), then the open route, then the open extras under "Practise more".
   const routeStops = stops.filter((s) => !s.bonus);
   const doneCount = routeStops.filter((s) => s.done).length;
   const totalCount = routeStops.length;
@@ -356,8 +357,12 @@ export const DailyOceanQuestMap = memo(function DailyOceanQuestMap({
   const nextIndex = stops.findIndex((s) => !s.bonus && !s.done);
   const activeStop = nextIndex >= 0 ? stops[nextIndex] : null;
   const allDone = nextIndex === -1 && totalCount > 0;
-  const firstExtra = stops.findIndex((s) => s.bonus);
-  const lastRouteIndex = firstExtra >= 0 ? firstExtra - 1 : stops.length - 1;
+  let lastRouteIndex = -1;
+  stops.forEach((s, i) => {
+    if (!s.bonus) lastRouteIndex = i;
+  });
+  // "Practise more" opens before the first extra after the route; an extra done today and drawn above the route has no label.
+  const firstExtra = stops.findIndex((s, i) => s.bonus && i > lastRouteIndex);
 
   const dolphinSpecies = dolphin?.species ?? "bottlenose";
   const dolphinEquip = dolphin?.equipment ?? DEFAULT_EQUIPMENT;
@@ -382,6 +387,8 @@ export const DailyOceanQuestMap = memo(function DailyOceanQuestMap({
     return {
       stop,
       idx,
+      // The stop's number on today's route, counting route stops only.
+      routeNumber: stops.slice(0, idx + 1).filter((s) => !s.bonus).length,
       isCurrent,
       isLast: idx === lastRouteIndex,
       offset,
@@ -623,8 +630,13 @@ export const DailyOceanQuestMap = memo(function DailyOceanQuestMap({
                 const nextPt = points[idx + 1];
                 const midY = (pt.cy + nextPt.cy) / 2;
                 const d = `M ${pt.cx} ${pt.cy} C ${pt.cx} ${midY}, ${nextPt.cx} ${midY}, ${nextPt.cx} ${nextPt.cy}`;
-                // The route lights up as it is done; the way to and between the extras stays a faint current.
-                const lit = pt.stop.done && !nextPt.stop.bonus;
+                // The way walked lights up: from a done stop to the route, or to another done stop above "Practise more". The way to
+                // and between the extras after the route stays a faint current.
+                const lit =
+                  pt.stop.done &&
+                  (!nextPt.stop.bonus ||
+                    (nextPt.stop.done &&
+                      (firstExtra < 0 || nextPt.idx < firstExtra)));
                 return (
                   <g key={pt.stop.id}>
                     {lit && (
@@ -698,10 +710,10 @@ export const DailyOceanQuestMap = memo(function DailyOceanQuestMap({
             </div>
           )}
 
-          {/* Tactile 3D Pearl Stepping Stones — today's route, then the extras; open & free to tap in any order, with the next stop of the route highlighted */}
+          {/* Tactile 3D Pearl Stepping Stones — as walked: the stops done today, the open route, then the open extras; free to tap in any order, with the next stop of the route highlighted */}
           <ol className="relative z-10 m-0 flex list-none flex-col items-center p-0">
             {points.map((pt) => {
-              const { stop, idx, isCurrent, isLast, offset } = pt;
+              const { stop, idx, routeNumber, isCurrent, isLast, offset } = pt;
               const Icon = ICONS[stop.icon];
               const isDone = stop.done;
               const labelOnLeft = offset > 0;
@@ -751,7 +763,7 @@ export const DailyOceanQuestMap = memo(function DailyOceanQuestMap({
                         type="button"
                         onClick={onActivate}
                         aria-current={isCurrent ? "step" : undefined}
-                        aria-label={`${stop.bonus ? "" : `${idx + 1}. `}${stop.title} · ${isDone ? t("dailyQuest.stepDone") : stop.hint}`}
+                        aria-label={`${stop.bonus ? "" : `${routeNumber}. `}${stop.title} · ${isDone ? t("dailyQuest.stepDone") : stop.hint}`}
                         className={cn(
                           "group relative grid cursor-pointer place-items-center rounded-full transition-transform duration-150 hover:-translate-y-1 hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2",
                           isCurrent
@@ -821,7 +833,8 @@ export const DailyOceanQuestMap = memo(function DailyOceanQuestMap({
                         </span>
                         <span
                           className={cn(
-                            "mt-0.5 block text-[11px] font-semibold",
+                            // A topic or video name can be long: one line, cut with an ellipsis.
+                            "mt-0.5 block max-w-[11rem] truncate text-[11px] font-semibold",
                             isCurrent
                               ? "text-amber-600"
                               : isDone

@@ -178,6 +178,113 @@ public class AiReportOverviewTests
     }
 
     [Fact]
+    public async Task Handle_Status_UsesTheLast24HoursNotThePeriod()
+    {
+        var t = new AiReportTestContext();
+        for (var i = 0; i < 10; i++)
+            t.Add(AiFeature.PracticeConversation, AiUsageOutcome.Failed, day: AiReportTestContext.Today.AddDays(-3));
+        t.Add(AiFeature.PracticeConversation);
+        for (var i = 0; i < 2; i++)
+            t.Add(AiFeature.ListeningQuiz, AiUsageOutcome.Failed, day: AiReportTestContext.Today.AddDays(-1));
+        t.Add(AiFeature.CatalogReview, day: AiReportTestContext.Today.AddDays(-3));
+
+        var report = await Handler(t).Handle(new GetAiReportOverviewQuery(7), default);
+
+        Assert.Equal(AiFeatureStatus.Healthy, report.Features.Single(f => f.Feature == AiFeature.PracticeConversation).Status);
+        Assert.Equal(AiFeatureStatus.Attention, report.Features.Single(f => f.Feature == AiFeature.ListeningQuiz).Status);
+        var review = report.Features.Single(f => f.Feature == AiFeature.CatalogReview);
+        Assert.Equal(AiFeatureStatus.Idle, review.Status);
+        Assert.Equal(1, review.Totals.Operations);
+    }
+
+    private static DateTimeOffset Utc(int day, int hour, int minute = 0, int second = 0) =>
+        new(2026, 12, day, hour, minute, second, TimeSpan.Zero);
+
+    [Fact]
+    public async Task Handle_Recent_PerFeatureLast24Hours()
+    {
+        var t = new AiReportTestContext();
+        t.Add(AiFeature.PracticeConversation, AiUsageOutcome.Failed, error: "AI_TIMEOUT", occurredAt: Utc(4, 1));
+        t.Add(AiFeature.PracticeConversation, AiUsageOutcome.Failed, error: "AI_TIMEOUT", occurredAt: Utc(4, 2));
+        t.Add(AiFeature.PracticeConversation);
+        t.Add(AiFeature.PracticeConversation, AiUsageOutcome.Canceled);
+        t.Add(AiFeature.PracticeConversation, AiUsageOutcome.Failed, day: AiReportTestContext.Today.AddDays(-3));
+
+        var report = await Handler(t).Handle(new GetAiReportOverviewQuery(7), default);
+
+        Assert.Equal(
+            new AiRecentActivityDto(4, 1, 2, 1, Utc(4, 2), "AI_TIMEOUT"),
+            report.Features.Single(f => f.Feature == AiFeature.PracticeConversation).Recent);
+        Assert.Equal(
+            new AiRecentActivityDto(0, 0, 0, 0, null, null),
+            report.Features.Single(f => f.Feature == AiFeature.ListeningQuiz).Recent);
+    }
+
+    [Fact]
+    public async Task Handle_Recent_WindowStartsExactly24HoursAgo()
+    {
+        var t = new AiReportTestContext();
+        var day = new DateOnly(2026, 12, 3);
+        t.Add(day: day, occurredAt: Utc(3, 3));
+        t.Add(day: day, occurredAt: Utc(3, 2, 59, 59));
+
+        var report = await Handler(t).Handle(new GetAiReportOverviewQuery(7), default);
+
+        Assert.Equal(1, report.Features.Single(f => f.Feature == AiFeature.PracticeConversation).Recent.Operations);
+    }
+
+    [Fact]
+    public async Task Handle_LastUsedAt_PrefersTheWindowAndProbesOtherwise()
+    {
+        var t = new AiReportTestContext();
+        var old = AiReportTestContext.Today.AddDays(-20);
+        t.Add(AiFeature.ListeningQuiz, day: old);
+        t.Add(AiFeature.ListeningQuiz, occurredAt: Utc(4, 1));
+        var probed = t.Add(AiFeature.PracticeSummary, day: old);
+
+        var report = await Handler(t).Handle(new GetAiReportOverviewQuery(7), default);
+
+        Assert.Equal(Utc(4, 1), report.Features.Single(f => f.Feature == AiFeature.ListeningQuiz).LastUsedAt);
+        Assert.Equal(probed.OccurredAt, report.Features.Single(f => f.Feature == AiFeature.PracticeSummary).LastUsedAt);
+    }
+
+    [Fact]
+    public async Task Handle_Daily_SplitsTokens()
+    {
+        var t = new AiReportTestContext();
+        t.Add(input: 10, output: 5, thinking: 1);
+        t.Add(input: 20, output: null, thinking: 3);
+
+        var report = await Handler(t).Handle(new GetAiReportOverviewQuery(7), default);
+
+        var today = report.Daily[^1];
+        Assert.Equal((30L, 5L, 4L, 39L), (today.InputTokens, today.OutputTokens, today.ThinkingTokens, today.Tokens));
+        var empty = report.Daily[0];
+        Assert.Equal((0L, 0L, 0L, 0L), (empty.InputTokens, empty.OutputTokens, empty.ThinkingTokens, empty.Tokens));
+    }
+
+    [Fact]
+    public async Task Handle_ByModel_RollsUpAcrossFeaturesInThePeriod()
+    {
+        var t = new AiReportTestContext();
+        t.Add(AiFeature.PracticeConversation, model: "m1", latencyMs: 1000);
+        t.Add(AiFeature.PracticeConversation, AiUsageOutcome.Failed, model: "m1");
+        t.Add(AiFeature.ListeningQuiz, model: "m1", latencyMs: 3000);
+        t.Add(AiFeature.PracticeConversation, model: "m2");
+        for (var i = 0; i < 3; i++) t.Add(AiFeature.PronunciationScoring, model: null);
+        t.Add(model: "m3", day: AiReportTestContext.Today.AddDays(-8));
+
+        var report = await Handler(t).Handle(new GetAiReportOverviewQuery(7), default);
+
+        Assert.Equal(["m1", null, "m2"], report.ByModel.Select(r => r.Model));
+        var m1 = report.ByModel[0];
+        Assert.Equal(3, m1.Operations);
+        Assert.Equal(2.0 / 3, m1.SuccessRate);
+        Assert.Equal(2.0, m1.AverageLatencySeconds);
+        Assert.Equal((30L, 15L, 3L), (m1.InputTokens, m1.OutputTokens, m1.ThinkingTokens));
+    }
+
+    [Fact]
     public async Task Handle_PreviousWindowStartsBeforeTheFirstEvent_PreviousIsNull()
     {
         var t = new AiReportTestContext();

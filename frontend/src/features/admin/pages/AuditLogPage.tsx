@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
+  Archive,
   ChevronDown,
   Download,
   Eye,
@@ -54,6 +55,7 @@ import { pageCount, pageItems } from "@/shared/hooks/useApiResource";
 import { formatDateTime } from "@/shared/utils/date";
 import { DolphinSpinner } from "@/components/common/DolphinMascot";
 import { downloadBlob } from "@/shared/utils/downloadFile";
+import AuditArchivePanel from "@/features/admin/components/AuditArchivePanel";
 
 type DatePreset = "all" | "today" | "7days" | "month";
 
@@ -66,6 +68,7 @@ const AUDIT_ENTITY_TYPES = [
   "Attendance",
   "ImportBatch",
   "AuditExport",
+  "AuditArchive",
 ] as const;
 const DATE_PRESETS: readonly DatePreset[] = ["today", "7days", "month"];
 
@@ -74,6 +77,8 @@ type AuditFilters = {
   entityType: string;
   searchTerm: string;
   datePreset: DatePreset;
+  /** "show" keeps sign-ins in the list; empty (default) hides them. */
+  signIns: string;
 };
 const AUDIT_FILTER_PARSERS = {
   action: oneOf(AUDIT_ACTIONS),
@@ -81,12 +86,14 @@ const AUDIT_FILTER_PARSERS = {
   searchTerm: text,
   datePreset: (raw: string | null): DatePreset =>
     DATE_PRESETS.find((preset) => preset === raw) ?? "all",
+  signIns: oneOf(["show"] as const),
 };
 const AUDIT_FILTER_DEFAULTS: AuditFilters = {
   action: "",
   entityType: "",
   searchTerm: "",
   datePreset: "all",
+  signIns: "",
 };
 
 function dateRange(preset: DatePreset): Pick<AuditLogParams, "from" | "to"> {
@@ -141,6 +148,7 @@ export default function AuditLogPage() {
       { value: "ImportBatch", label: t("audit.entities.importBatch") },
       { value: "Session", label: t("audit.entities.session") },
       { value: "AuditExport", label: t("audit.entities.auditExport") },
+      { value: "AuditArchive", label: t("audit.entities.auditArchive") },
     ],
     [t],
   );
@@ -178,12 +186,18 @@ export default function AuditLogPage() {
     return () => document.removeEventListener("pointerdown", close);
   }, [exportMenuOpen]);
 
+  const isSignInAction =
+    filters.action === "Auth.LoginSucceeded" ||
+    filters.action === "Auth.LoginFailed";
+  const hideSignIns = filters.signIns !== "show" && !isSignInAction;
+
   const request = useMemo(
     () => ({
       action: filters.action || undefined,
       entityType: filters.entityType || undefined,
       searchTerm: filters.searchTerm.trim() || undefined,
       ...dateRange(filters.datePreset),
+      excludeSignIns: hideSignIns || undefined,
       pageNumber: list.pageNumber,
       pageSize: list.pageSize,
     }),
@@ -192,6 +206,7 @@ export default function AuditLogPage() {
       filters.entityType,
       filters.datePreset,
       filters.searchTerm,
+      hideSignIns,
       list.pageNumber,
       list.pageSize,
     ],
@@ -235,6 +250,7 @@ export default function AuditLogPage() {
           searchTerm: request.searchTerm,
           from: request.from,
           to: request.to,
+          excludeSignIns: request.excludeSignIns,
           format,
         },
         { onDownloadProgress: (percent) => setExportPercent(percent) },
@@ -619,7 +635,36 @@ export default function AuditLogPage() {
                 options={datePresetOptions}
               />
             </div>
+
+            {/* Hide sign-ins toggle */}
+            <label
+              className={cn(
+                "inline-flex h-9 items-center gap-2 text-xs font-semibold text-ink",
+                isSignInAction && "cursor-not-allowed opacity-60",
+              )}
+              title={
+                isSignInAction
+                  ? t("audit.hideSignInsDisabled")
+                  : t("audit.hideSignInsHint")
+              }
+            >
+              <input
+                type="checkbox"
+                checked={hideSignIns}
+                disabled={isSignInAction}
+                onChange={(event) =>
+                  setFilter("signIns", event.target.checked ? "" : "show")
+                }
+                className="h-4 w-4 accent-brand-600"
+              />
+              <span>{t("audit.hideSignIns")}</span>
+            </label>
           </div>
+
+          <p className="mt-2.5 inline-flex items-center gap-1.5 text-xs text-ink-muted">
+            <Archive className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span>{t("audit.archiveNotice")}</span>
+          </p>
 
           {/* Active Filter Chips */}
           {hasActiveFilters ? (
@@ -727,6 +772,8 @@ export default function AuditLogPage() {
           </div>
         )}
       </Section>
+
+      <AuditArchivePanel />
 
       {/* Audit Detail Modal */}
       <AuditDetailsModal

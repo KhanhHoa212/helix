@@ -20,7 +20,8 @@ public sealed class GetAiFeatureReportQueryValidator : AbstractValidator<GetAiFe
 
 /// <summary>
 /// Admin report of one AI feature: totals against the previous period, daily series, a table per model (with p95
-/// latency and fallback use) and the failure codes. Operations without a user (background jobs) are counted apart.
+/// latency and fallback use) and the failures by code, by model and by day. The status and <c>Recent</c> cover the
+/// last 24 hours, not the period. Operations without a user (background jobs) are counted apart.
 /// </summary>
 public sealed class GetAiFeatureReportQueryHandler(
     IApplicationDbContext context, ICurrentUserService currentUser, IDateTimeService clock, IAiFeatureCatalog catalog)
@@ -41,9 +42,13 @@ public sealed class GetAiFeatureReportQueryHandler(
         var systemOperations = await current.CountAsync(e => e.UserId == null, cancellationToken);
         var dailyRows = await AiUsageAggregates.BuildDailyQuery(current).ToListAsync(cancellationToken);
         var modelRows = await AiUsageAggregates.BuildByModelQuery(current).ToListAsync(cancellationToken);
-        var errorRows = await AiUsageAggregates.BuildErrorsQuery(current).ToListAsync(cancellationToken);
-        var lastUsedAt = (await AiUsageAggregates.BuildLastUsedQuery(context, feature).ToListAsync(cancellationToken))
-            .Select(r => (DateTimeOffset?)r.LastUsedAt).FirstOrDefault();
+        var errorCells = await AiUsageAggregates.BuildErrorCellsQuery(current).ToListAsync(cancellationToken);
+        var recent = AiUsageAggregates.ToRecent(await AiUsageAggregates
+            .BuildRecentActivityQuery(context, AiUsageAggregates.RecentSince(clock.UtcNow), feature)
+            .ToListAsync(cancellationToken));
+        // The window row already carries the latest event; only a feature silent in the window needs a probe.
+        DateTimeOffset? lastUsedAt = currentRows.FirstOrDefault()?.LastUsedAt;
+        lastUsedAt ??= await AiUsageAggregates.BuildLastEventQuery(context, feature).FirstOrDefaultAsync(cancellationToken);
         var metricsSince = await AiUsageAggregates.BuildFirstEventQuery(context, feature).FirstOrDefaultAsync(cancellationToken);
 
         // No comparison when tracking began (anywhere) after the previous window started, or has not begun at all.
@@ -86,18 +91,12 @@ public sealed class GetAiFeatureReportQueryHandler(
             .ThenBy(r => r.Model, StringComparer.Ordinal)
             .ToList();
 
-        var errors = errorRows
-            .OrderByDescending(r => r.Count)
-            .ThenBy(r => r.ErrorCode, StringComparer.Ordinal)
-            .Select(r => new AiUsageErrorRowDto(r.ErrorCode, r.Count))
-            .ToList();
-
         return new AiFeatureReportDto(
             feature,
             configuration.Provider,
             configuration.Configured,
             configuration.Models,
-            AiUsageAggregates.Status(configuration.Configured, totals),
+            AiUsageAggregates.Status(configuration.Configured, recent),
             request.Days,
             period.From,
             period.To,
@@ -108,6 +107,9 @@ public sealed class GetAiFeatureReportQueryHandler(
             systemOperations,
             AiUsageAggregates.ToDaily(period, dailyRows),
             byModel,
-            errors);
+            AiUsageAggregates.ToErrorRows(errorCells),
+            recent,
+            AiUsageAggregates.ToErrorModelRows(errorCells),
+            AiUsageAggregates.ToErrorDays(errorCells));
     }
 }

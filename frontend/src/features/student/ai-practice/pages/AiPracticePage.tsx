@@ -1,5 +1,10 @@
-import { useEffect, useMemo, useState } from "react";
-import { Navigate, useNavigate, useSearchParams } from "react-router-dom";
+import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  Navigate,
+  useLocation,
+  useNavigate,
+  useSearchParams,
+} from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "@/shared/i18n";
 import { aiPracticeApi } from "../api/aiPracticeApi";
@@ -12,6 +17,7 @@ import { ListeningLobbyView } from "../components/listening/ListeningLobbyView";
 import type { ListeningAnswer } from "../components/listening/listeningProgress";
 import { useAiRoleplaySession } from "../hooks/useAiRoleplaySession";
 import { isFreeChat } from "../data/freeChat";
+import { DEFAULT_SCENARIOS, getLocalizedScenario } from "../data/scenarios";
 import type {
   AiScenarioPreset,
   ListeningQuiz,
@@ -29,7 +35,7 @@ const selfStudyReview = (fromSessionId: string | number | null) => {
 };
 
 export default function AiPracticePage() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const activeCategory = searchParams.get(
@@ -130,6 +136,37 @@ export default function AiPracticePage() {
     if (wasFreeChat) next.set("tab", "free");
     setSearchParams(next);
   };
+
+  // The overview's speaking step asks for one topic (navigation state, never the address): the call starts once, as from the Hub's
+  // plan card, and the request is dropped by replacing the entry, so Back or a reload never starts a second call.
+  const location = useLocation();
+  const requestedScenarioId = (
+    location.state as { startScenarioId?: unknown } | null
+  )?.startScenarioId;
+  const handledRequest = useRef<string | null>(null);
+  useEffect(() => {
+    if (
+      typeof requestedScenarioId !== "string" ||
+      handledRequest.current === location.key
+    )
+      return;
+    handledRequest.current = location.key;
+    setSearchParams(new URLSearchParams({ category: "roleplay" }), {
+      replace: true,
+    });
+    const preset = DEFAULT_SCENARIOS.find((s) => s.id === requestedScenarioId);
+    if (!preset || currentSession) return;
+    void startSession(
+      getLocalizedScenario(preset, i18n.language.startsWith("vi")),
+    ).catch(() => undefined);
+  }, [
+    currentSession,
+    i18n.language,
+    location.key,
+    requestedScenarioId,
+    setSearchParams,
+    startSession,
+  ]);
 
   // Category 1: AI Speaking (Roleplay Workspace)
   if (activeCategory === "roleplay") {

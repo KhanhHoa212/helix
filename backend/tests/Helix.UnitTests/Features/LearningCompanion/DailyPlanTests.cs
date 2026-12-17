@@ -328,6 +328,56 @@ public class DailyPlanTests
         Assert.Equal(0, afterToday.NextStepIndex);
     }
 
+    // The listening step opens a video where the student picks the quiz or the dictation: either one pays the step.
+    [Fact]
+    public async Task Get_ADictationFinishedToday_PaysTheListeningStep_AndCountsAsListeningPractisedToday()
+    {
+        var world = World();
+        world.DictationSchema = true;
+        var plan = await world.DailyPlan.Handle(new GetDailyPlanQuery(), CancellationToken.None);
+        world.AddDictation(daysAgo: 1);
+        world.AddDictation(totalSentences: 0, daysAgo: 0);
+
+        var before = await world.DailyPlan.Handle(new GetDailyPlanQuery(), CancellationToken.None);
+        world.AddDictation(daysAgo: 0);
+        var after = await world.DailyPlan.Handle(new GetDailyPlanQuery(), CancellationToken.None);
+
+        Assert.Equal("Listening", plan.Steps[2].Skill);
+        Assert.Equal(0, before.DoneCount);
+        Assert.Empty(before.PracticedToday!);
+        Assert.Equal([false, false, true], after.Steps.Select(s => s.Done));
+        Assert.Equal(["Listening"], after.PracticedToday);
+    }
+
+    [Fact]
+    public async Task Get_ADictation_NeverPaysTheWrittenOrSpeakingStep()
+    {
+        var world = World();
+        world.DictationSchema = true;
+        await world.DailyPlan.Handle(new GetDailyPlanQuery(), CancellationToken.None);
+        world.AddDictation();
+        world.AddDictation();
+
+        var plan = await world.DailyPlan.Handle(new GetDailyPlanQuery(), CancellationToken.None);
+
+        Assert.Equal(1, plan.DoneCount);
+        Assert.True(plan.Steps[2].Done);
+        Assert.Equal(0, plan.NextStepIndex);
+    }
+
+    [Fact]
+    public async Task Get_WithoutTheDictationTable_DictationsAreNotRead()
+    {
+        var world = World();
+        await world.DailyPlan.Handle(new GetDailyPlanQuery(), CancellationToken.None);
+        world.AddDictation();
+
+        var plan = await world.DailyPlan.Handle(new GetDailyPlanQuery(), CancellationToken.None);
+
+        Assert.Equal(0, plan.DoneCount);
+        Assert.Empty(plan.PracticedToday!);
+    }
+
     // The overview shows speaking and listening even on a goal that leaves them out of the plan. It asks the plan what the student
     // really finished today, never whether the student did anything at all today (a vocabulary game used to tick speaking).
     [Fact]
@@ -559,5 +609,23 @@ public class DailyPlanTests
         world.SignedIn = 9999;
 
         await Assert.ThrowsAnyAsync<Exception>(() => world.DailyPlan.Handle(new GetDailyPlanQuery(), CancellationToken.None));
+    }
+
+    [Fact]
+    public void ToDto_APracticeStepsWeakPoint_IsNamedByItsTopic_AndKeepsItsLabelToStartTheSet()
+    {
+        var steps = new List<DailyPlanStep>
+        {
+            new("Practice", "Grammar", "Past perfect and past simple", "WeakestSkill"),
+            new("Practice", "Vocabulary", "Zqx", "SkillIdle"),        // a label no topic covers: no name, the screens fall back
+            new("Practice", "Grammar", null, "LowestLevel"),
+        };
+
+        var dto = DailyPlanner.ToDto(new DateOnly(2026, 12, 16), 15, steps, []);
+
+        var past = Helix.Application.Features.LearningCompanion.LearningTopics.Find("grammar.past")!;
+        Assert.Equal(("Past perfect and past simple", past.NameEn, past.NameVi), (dto.Steps[0].DetailTag, dto.Steps[0].TopicNameEn, dto.Steps[0].TopicNameVi));
+        Assert.Equal(("Zqx", (string?)null), (dto.Steps[1].DetailTag, dto.Steps[1].TopicNameEn));
+        Assert.Null(dto.Steps[2].TopicNameVi);
     }
 }

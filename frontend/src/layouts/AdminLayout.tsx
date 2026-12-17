@@ -23,6 +23,7 @@ import {
   Search,
   UserRound,
   Users,
+  Wrench,
   X,
   type LucideIcon,
 } from "lucide-react";
@@ -125,6 +126,12 @@ function buildAdminNavigation(t: TFunction<"navigation">): {
             label: t("auditTrail"),
             icon: ScrollText,
             description: t("auditDescription"),
+          },
+          {
+            to: "/admin/maintenance",
+            label: t("systemMaintenance"),
+            icon: Wrench,
+            description: t("maintenanceNavDescription"),
           },
           {
             to: "/admin/ai-reports",

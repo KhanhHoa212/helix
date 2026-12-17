@@ -27,7 +27,8 @@ public sealed record DailyPlanPolicy
 public sealed record DailyPlanStep(string Kind, string Skill, string? DetailTag, string Reason, string? Target = null);
 
 /// <param name="Target">For a review: where it opens (<see cref="ReviewTargets"/>).</param>
-/// <param name="TopicNameEn">For a review: the topic's name, in English and in Vietnamese.</param>
+/// <param name="TopicNameEn">The topic's name, in English and in Vietnamese: for a review its topic, for a practice step the topic its weak
+/// point (a question label) belongs to. Null when the step names no topic, or a label no topic covers.</param>
 public sealed record DailyPlanStepDto(string Kind, string Skill, string? DetailTag, string Reason, int Minutes, bool Done,
     string? Target = null, string? TopicNameEn = null, string? TopicNameVi = null);
 
@@ -35,7 +36,7 @@ public sealed record DailyPlanStepDto(string Kind, string Skill, string? DetailT
 /// <param name="PlanDate">The Vietnam calendar day.</param>
 /// <param name="NextStepIndex">The first step not done yet, or null when every step is done (or there are none).</param>
 /// <param name="PracticedToday">The skills the student really finished something in today (a completed speaking call, a listening
-/// quiz, a self-study set that answered enough to count for the plan), in the companion's order, whether or not the plan has a step for them:
+/// quiz or dictation, a self-study set that answered enough to count for the plan), in the companion's order, whether or not the plan has a step for them:
 /// the overview marks its speaking and listening stops from it. Null when the plan is not ready.</param>
 public sealed record DailyPlanDto(
     bool Ready,
@@ -177,7 +178,7 @@ public static class DailyPlanner
     /// set of its skill. A mistake review pays no other step.
     /// Then a practice or warm-up step still open is paid by a set of another self-study skill that no step needed: the Hub lets the student swap
     /// the written step for another skill, and a student may open self-study on their own. A review step is about its topic and is never
-    /// paid that way, and a speaking call or a listening quiz never pays a written step.
+    /// paid that way, and a speaking call or a listening quiz or dictation never pays a written step.
     /// </summary>
     public static bool[] Done(IReadOnlyList<DailyPlanStep> steps, IReadOnlyList<FinishedSet> finished, SelfStudyPolicy? policy = null)
     {
@@ -236,7 +237,11 @@ public static class DailyPlanner
         var done = Done(steps, finished);
         var dtoSteps = steps.Select((s, i) =>
         {
-            var topic = s.Kind == nameof(RecommendationKind.Review) ? LearningTopics.Find(s.DetailTag) : null;
+            var topic = s.Kind == nameof(RecommendationKind.Review)
+                ? LearningTopics.Find(s.DetailTag)
+                // A practice step's weak point is a question label ("articles"): the screens show the topic it belongs to, as the Hub's
+                // topic lists name it, never the label itself. The label stays the step's DetailTag, which starts the set.
+                : LearningTopics.Of(s.Skill, s.DetailTag) is { } code && LearningTopics.IsSpecific(code) ? LearningTopics.Find(code) : null;
             return new DailyPlanStepDto(s.Kind, s.Skill, s.DetailTag, s.Reason, rules.StepMinutes, done[i], s.Target, topic?.NameEn, topic?.NameVi);
         }).ToList();
         var doneCount = done.Count(d => d);

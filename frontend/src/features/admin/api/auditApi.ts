@@ -1,9 +1,14 @@
 import client from "@/shared/api/client";
 import { apiErrorFromBlobResponse } from "@/shared/api/apiError";
 import { DEFAULT_PAGE_SIZE } from "@/shared/constants/pagination";
-import type { ApiRequestConfig, PagedResponse } from "@/shared/types/api";
+import type {
+  ApiRequestConfig,
+  PagedResponse,
+  PaginationParams,
+} from "@/shared/types/api";
 import type {
   AuditLog,
+  AuditLogArchive,
   AuditLogDto,
   AuditLogParams,
   ExportAuditLogsParams,
@@ -47,11 +52,28 @@ export const auditApi = {
         from: params.from,
         to: params.to,
         searchTerm: params.searchTerm,
+        excludeSignIns: params.excludeSignIns,
         pageNumber: params.pageNumber,
         pageSize: params.pageSize,
       },
       config,
     ),
+  listArchives: async (
+    params: PaginationParams = {},
+    config: ApiRequestConfig = {},
+  ): Promise<PagedResponse<AuditLogArchive>> =>
+    (
+      await client.get<PagedResponse<AuditLogArchive>>("/auditlogs/archives", {
+        ...config,
+        params: {
+          pageNumber: params.pageNumber || 1,
+          pageSize: params.pageSize || DEFAULT_PAGE_SIZE,
+        },
+      })
+    ).data,
+  archiveDownloadUrl: async (id: number): Promise<{ url: string }> =>
+    (await client.get<{ url: string }>(`/auditlogs/archives/${id}/download`))
+      .data,
   exportAuditLogs: async (
     params: ExportAuditLogsParams = {},
     config: Omit<ApiRequestConfig, "onDownloadProgress" | "responseType"> & {
@@ -71,6 +93,7 @@ export const auditApi = {
           from: params.from || undefined,
           to: params.to || undefined,
           searchTerm: params.searchTerm?.trim() || undefined,
+          excludeSignIns: params.excludeSignIns || undefined,
           format: params.format || undefined,
         },
         onDownloadProgress: onDownloadProgress

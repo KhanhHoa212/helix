@@ -266,8 +266,12 @@ internal static class NativeSelfStudyAcceptance
             var recommendationStatements = counter.Statements;
             var recommendationTrips = counter.RoundTrips;
 
-            // Today's plan: the first read of a day saves it, every other read only looks. The table probe is a one-time cost per process.
-            await using (var warm = Open()) await warm.HasDailyPlanSchemaAsync();
+            // Today's plan: the first read of a day saves it, every other read only looks. The table probes are a one-time cost per process.
+            await using (var warm = Open())
+            {
+                await warm.HasDailyPlanSchemaAsync();
+                await warm.HasListeningDictationSchemaAsync();
+            }
             async Task<(int Statements, int Trips, DailyPlanDto Plan)> Plan(string name, Func<ApplicationDbContext, ICurrentUserService, Task<DailyPlanDto>> request)
             {
                 counter.Statements = 0;

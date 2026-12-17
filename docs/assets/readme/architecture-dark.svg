@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="450" viewBox="0 0 1000 450" role="img" aria-label="HELIX system overview">
+<title>HELIX system overview</title>
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#6e8296"/></marker></defs>
+<style>text{font-family:Inter,"Segoe UI",Arial,sans-serif}</style>
+<text x="20" y="34" font-size="12" font-weight="700" letter-spacing="1.2" fill="#8b949e" text-anchor="start">WHO USES IT</text>
+<rect x="20" y="50" width="200" height="60" rx="12" fill="#161b22" stroke="#30363d" stroke-width="1.5"/>
+<text x="36" y="85.0" font-size="14.5" font-weight="500" fill="#e6edf3">Students</text>
+<rect x="20" y="126" width="200" height="60" rx="12" fill="#161b22" stroke="#30363d" stroke-width="1.5"/>
+<text x="36" y="161.0" font-size="14.5" font-weight="500" fill="#e6edf3">Mentors</text>
+<rect x="20" y="202" width="200" height="60" rx="12" fill="#161b22" stroke="#30363d" stroke-width="1.5"/>
+<text x="36" y="237.0" font-size="14.5" font-weight="500" fill="#e6edf3">Coordinators</text>
+<rect x="20" y="278" width="200" height="60" rx="12" fill="#161b22" stroke="#30363d" stroke-width="1.5"/>
+<text x="36" y="313.0" font-size="14.5" font-weight="500" fill="#e6edf3">Admins</text>
+<rect x="20" y="354" width="200" height="60" rx="12" fill="#161b22" stroke="#30363d" stroke-width="1.5"/>
+<text x="36" y="389.0" font-size="14.5" font-weight="500" fill="#e6edf3">Hope School reps</text>
+<text x="300" y="34" font-size="12" font-weight="700" letter-spacing="1.2" fill="#53b8e4" text-anchor="start">HELIX · AZURE APP SERVICE</text>
+<rect x="290" y="50" width="380" height="364" rx="16" fill="#0d2236" stroke="#53b8e4" stroke-width="2"/>
+<rect x="314" y="78" width="332" height="84" rx="12" fill="#161b22" stroke="#30363d" stroke-width="1.5"/>
+<text x="330" y="117.0" font-size="15" font-weight="700" fill="#e6edf3">Web app</text>
+<text x="330" y="136.0" font-size="12.5" fill="#8b949e">React · runs in the browser</text>
+<rect x="314" y="188" width="332" height="84" rx="12" fill="#161b22" stroke="#30363d" stroke-width="1.5"/>
+<text x="330" y="227.0" font-size="15" font-weight="700" fill="#e6edf3">API server</text>
+<text x="330" y="246.0" font-size="12.5" fill="#8b949e">ASP.NET Core · all rules and data access</text>
+<rect x="314" y="298" width="332" height="84" rx="12" fill="#161b22" stroke="#30363d" stroke-width="1.5"/>
+<text x="330" y="337.0" font-size="15" font-weight="700" fill="#e6edf3">Live updates and background jobs</text>
+<text x="330" y="356.0" font-size="12.5" fill="#8b949e">notifications · emails · imports · archives</text>
+<path d="M480 162 L480 188" stroke="#6e8296" stroke-width="1.8" marker-end="url(#a)"/>
+<path d="M480 272 L480 298" stroke="#6e8296" stroke-width="1.8" marker-end="url(#a)"/>
+<path d="M220 80 C266.0 80, 266.0 120, 312 120" fill="none" stroke="#6e8296" stroke-width="1.8" marker-end="url(#a)"/>
+<path d="M220 156 C266.0 156, 266.0 120, 312 120" fill="none" stroke="#6e8296" stroke-width="1.8" marker-end="url(#a)"/>
+<path d="M220 232 C266.0 232, 266.0 120, 312 120" fill="none" stroke="#6e8296" stroke-width="1.8" marker-end="url(#a)"/>
+<path d="M220 308 C266.0 308, 266.0 120, 312 120" fill="none" stroke="#6e8296" stroke-width="1.8" marker-end="url(#a)"/>
+<path d="M220 384 C266.0 384, 266.0 120, 312 120" fill="none" stroke="#6e8296" stroke-width="1.8" marker-end="url(#a)"/>
+<text x="720" y="34" font-size="12" font-weight="700" letter-spacing="1.2" fill="#8b949e" text-anchor="start">SERVICES IT USES</text>
+<rect x="720" y="50" width="260" height="52" rx="12" fill="#161b22" stroke="#30363d" stroke-width="1.5"/>
+<text x="736" y="73.0" font-size="15" font-weight="700" fill="#e6edf3">Database</text>
+<text x="736" y="92.0" font-size="12.5" fill="#8b949e">PostgreSQL on Supabase</text>
+<path d="M646 230 C682.0 230, 682.0 76, 718 76" fill="none" stroke="#6e8296" stroke-width="1.8" marker-end="url(#a)"/>
+<rect x="720" y="112" width="260" height="52" rx="12" fill="#161b22" stroke="#30363d" stroke-width="1.5"/>
+<text x="736" y="135.0" font-size="15" font-weight="700" fill="#e6edf3">File storage</text>
+<text x="736" y="154.0" font-size="12.5" fill="#8b949e">Cloudflare R2</text>
+<path d="M646 230 C682.0 230, 682.0 138, 718 138" fill="none" stroke="#6e8296" stroke-width="1.8" marker-end="url(#a)"/>
+<rect x="720" y="174" width="260" height="52" rx="12" fill="#161b22" stroke="#30363d" stroke-width="1.5"/>
+<text x="736" y="197.0" font-size="15" font-weight="700" fill="#e6edf3">AI</text>
+<text x="736" y="216.0" font-size="12.5" fill="#8b949e">Google Gemini</text>
+<path d="M646 230 C682.0 230, 682.0 200, 718 200" fill="none" stroke="#6e8296" stroke-width="1.8" marker-end="url(#a)"/>
+<rect x="720" y="236" width="260" height="52" rx="12" fill="#161b22" stroke="#30363d" stroke-width="1.5"/>
+<text x="736" y="259.0" font-size="15" font-weight="700" fill="#e6edf3">Pronunciation scoring</text>
+<text x="736" y="278.0" font-size="12.5" fill="#8b949e">Python service on Azure</text>
+<path d="M646 230 C682.0 230, 682.0 262, 718 262" fill="none" stroke="#6e8296" stroke-width="1.8" marker-end="url(#a)"/>
+<rect x="720" y="298" width="260" height="52" rx="12" fill="#161b22" stroke="#30363d" stroke-width="1.5"/>
+<text x="736" y="321.0" font-size="15" font-weight="700" fill="#e6edf3">Email</text>
+<text x="736" y="340.0" font-size="12.5" fill="#8b949e">SMTP</text>
+<path d="M646 230 C682.0 230, 682.0 324, 718 324" fill="none" stroke="#6e8296" stroke-width="1.8" marker-end="url(#a)"/>
+<rect x="720" y="360" width="260" height="52" rx="12" fill="#161b22" stroke="#30363d" stroke-width="1.5"/>
+<text x="736" y="383.0" font-size="15" font-weight="700" fill="#e6edf3">Sign-in with Google</text>
+<text x="736" y="402.0" font-size="12.5" fill="#8b949e">Google OAuth</text>
+<path d="M646 230 C682.0 230, 682.0 386, 718 386" fill="none" stroke="#6e8296" stroke-width="1.8" marker-end="url(#a)"/>
+</svg>

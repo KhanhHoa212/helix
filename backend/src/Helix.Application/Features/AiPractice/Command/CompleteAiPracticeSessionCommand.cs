@@ -11,6 +11,7 @@ using Helix.Application.Features.LearningCompanion;
 using Helix.Domain.Entities;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 
 namespace Helix.Application.Features.AiPractice.Commands.CompleteAiPracticeSession;
 
@@ -33,6 +34,7 @@ public sealed class CompleteAiPracticeSessionCommandHandler
     private readonly IAiPersonalizationService _aiService;
     private readonly ISender _sender;
     private readonly IPronunciationScoringQueue _scoringQueue;
+    private readonly ILogger<CompleteAiPracticeSessionCommandHandler>? _logger;
 
     /// <summary>Longest the report waits for background GOP scoring of the last turns.</summary>
     private static readonly TimeSpan PronunciationWaitTimeout = TimeSpan.FromSeconds(15);
@@ -45,7 +47,8 @@ public sealed class CompleteAiPracticeSessionCommandHandler
         IDateTimeService clock,
         IAiPersonalizationService aiService,
         ISender sender,
-        IPronunciationScoringQueue scoringQueue)
+        IPronunciationScoringQueue scoringQueue,
+        ILogger<CompleteAiPracticeSessionCommandHandler>? logger = null)
     {
         _context = context;
         _currentUser = currentUser;
@@ -53,6 +56,7 @@ public sealed class CompleteAiPracticeSessionCommandHandler
         _aiService = aiService;
         _sender = sender;
         _scoringQueue = scoringQueue;
+        _logger = logger;
     }
 
     public async Task<AiSessionSummaryDto> Handle(
@@ -94,7 +98,7 @@ public sealed class CompleteAiPracticeSessionCommandHandler
         var now = new DateTimeOffset(_clock.UtcNow, TimeSpan.Zero);
 
         // Acoustic (GOP) stats come straight from the stored turn feedback.
-        var allTurns = session.Turns.Select(t => (t.Role, t.Content, Feedback: AiPracticeJson.Read<AiTurnFeedbackDto>(t.FeedbackJson))).ToList();
+        var allTurns = session.Turns.Select(t => (t.Id, t.Role, t.Content, Feedback: AiPracticeJson.Read<AiTurnFeedbackDto>(t.FeedbackJson))).ToList();
         var userTurns = allTurns.Where(t => t.Role == "user").ToList();
         var pronunciation = PronunciationSessionStats.Build(userTurns.Select(t => t.Feedback));
 
@@ -147,15 +151,15 @@ public sealed class CompleteAiPracticeSessionCommandHandler
                 AllUnmasteredMistakes: []);
         }
 
-        // Scores are computed here from measured data; Gemini only writes the feedback and the mistakes.
+        // Pronunciation, fluency and goals are measured from audio and objectives;
+        // Gemini scores grammar (accuracyScore 0-100) and writes the feedback and mistakes.
         // A free chat is practice without pressure: it gets feedback and its mistakes are kept, but no score and no level change.
         var isFreeChat = FreeChat.Is(session.ScenarioId);
-        var scores = isFreeChat
+        var objectives = AiCallPlan.ParseObjectives(session.ObjectivesJson);
+        var userTurnPairs = userTurns.Select(t => (t.Content, t.Feedback)).ToList();
+        var preSummaryScores = isFreeChat
             ? null
-            : SessionScoreCalculator.Compute(
-                pronunciation,
-                userTurns.Select(t => (t.Content, t.Feedback)),
-                AiCallPlan.ParseObjectives(session.ObjectivesJson));
+            : SessionScoreCalculator.Compute(pronunciation, userTurnPairs, objectives);
 
         var studentContext = await _sender.Send(new GetStudentAiContextQuery(), cancellationToken);
         var promptContext = new AiRoleplayPromptContext(
@@ -166,10 +170,15 @@ public sealed class CompleteAiPracticeSessionCommandHandler
             LearningGoals: studentContext.LearningGoals,
             ActiveWeaknesses: studentContext.ActiveWeaknesses,
             RecentTurns: allTurns.TakeLast(8).Select(t => (t.Role, t.Content)).ToList(),
-            MeasuredScores: scores,
+            MeasuredScores: preSummaryScores,
             IsFreeChat: isFreeChat);
 
-        var summaryResult = await _aiService.AnalyzeSessionSummaryAsync(promptContext, allTurns, cancellationToken);
+        var summaryResult = await _aiService.AnalyzeSessionSummaryAsync(
+            promptContext, allTurns.Select(t => (t.Role, t.Content, t.Feedback)).ToList(), cancellationToken);
+
+        var scores = isFreeChat
+            ? null
+            : SessionScoreCalculator.Compute(pronunciation, userTurnPairs, objectives, summaryResult.AccuracyScore);
 
         // Pronunciation mistakes come only from measured GOP scores: a transcript says nothing about
         // how a word sounded, so any the LLM still returns are dropped, scored or not.
@@ -226,6 +235,13 @@ public sealed class CompleteAiPracticeSessionCommandHandler
         {
             gate.Release();
         }
+
+        // Use the same snapshot as the report. Jobs can finish while the summary is being generated.
+        _logger?.LogInformation(
+            "Pronunciation report session={SessionId} userTurns={UserTurns} assessed={AssessedTurns} scored={ScoredTurns} missing={MissingTurnIds}",
+            session.Id, userTurns.Count, userTurns.Count(t => t.Feedback?.PronunciationScores is not null),
+            pronunciation?.ScoredTurns ?? 0,
+            string.Join(",", userTurns.Where(t => t.Feedback?.PronunciationScores is null).Select(t => t.Id)));
 
         // The skill state shown on the profile is rebuilt from the ledger (best effort: a failure leaves the ledger, the truth, intact).
         if (levelProgress is not null)

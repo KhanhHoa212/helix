@@ -58,7 +58,8 @@ interface AiRoleplayWorkspaceProps {
   onLobbyTabChange?: (tab: LobbyTab) => void;
   onResetSession: () => Promise<StartedSession | null>;
   onCompleteSession?: () => Promise<unknown>;
-  onClearSummary?: () => void;
+  contextError?: boolean;
+  onRetryContext?: () => void;
   onNavigateToWorkout?: (sessionId: number, mode: WorkoutMode) => void;
   onExitToSpeakingHub?: () => void;
   onBackToHub: () => void;
@@ -102,7 +103,26 @@ function writeStorage(key: string, value: string) {
   }
 }
 
-export function AiRoleplayWorkspace({
+export function AiRoleplayWorkspace(props: AiRoleplayWorkspaceProps) {
+  const [liveId, setLiveId] = useState<number | null>(null);
+  if (!props.session && liveId !== null) setLiveId(null);
+
+  // A new call gets its own recorder, retry buffer, hints and dialogs.
+  return (
+    <SpeakingSession
+      key={props.session?.id ?? "lobby"}
+      {...props}
+      callLive={liveId === props.session?.id && !props.sessionSummary}
+      onOpenCall={setLiveId}
+    />
+  );
+}
+
+function SpeakingSession({
+  callLive,
+  onOpenCall,
+  contextError,
+  onRetryContext,
   context,
   session,
   selectedScenario,
@@ -124,7 +144,10 @@ export function AiRoleplayWorkspace({
   callState = null,
   isExtendingCall = false,
   onExtendCall,
-}: AiRoleplayWorkspaceProps) {
+}: AiRoleplayWorkspaceProps & {
+  callLive: boolean;
+  onOpenCall: (id: number) => void;
+}) {
   const { t, i18n } = useTranslation();
   const isVi = i18n.language.startsWith("vi");
   const [isChangingTopic, setIsChangingTopic] = useState(false);
@@ -166,20 +189,11 @@ export function AiRoleplayWorkspace({
   });
   const showSubtitles = subtitlesPref ?? isElementary;
 
-  // Call flow state. A call is live (the partner talks, the mic opens) only after the learner started
-  // it in this view: by opening a new conversation, or by pressing Start / Continue on the gate.
-  // Whatever session is merely shown, such as a resumed conversation, is not live and stays silent.
-  const [introSeen, setIntroSeen] = useState(
-    () => readStorage(INTRO_KEY) === "true",
-  );
-  const [liveSessionId, setLiveSessionId] = useState<number | null>(null);
-  const callLive = !!session && liveSessionId === session.id;
-  // A call that is left is over: opening that conversation again starts from the gate, not live.
-  if (!session && liveSessionId !== null) setLiveSessionId(null);
   const [isPaused, setIsPaused] = useState(false);
   const [hintText, setHintText] = useState<string | null>(null);
   // A suggestion was on screen during this turn: the turn is sent with it, and is then not judged for grammar.
   const hintUsedRef = useRef(false);
+  const hintedRecording = useRef<Blob | null>(null);
   // Nudges already given for the learner's current turn (keyed by the length of the conversation).
   const nudgeRef = useRef({ turn: -1, stage: 0 });
   const [noisyDismissed, setNoisyDismissed] = useState(false);
@@ -247,9 +261,11 @@ export function AiRoleplayWorkspace({
     clearError: clearRecorderError,
   } = useVoiceRecorder({
     onSend: async ({ audioBlob, fileName }) => {
-      const usedHint = hintUsedRef.current;
+      if (hintUsedRef.current) hintedRecording.current = audioBlob;
+      const usedHint = hintedRecording.current === audioBlob;
       hintUsedRef.current = false;
       await onSendTurn({ audioBlob, fileName, usedHint });
+      hintedRecording.current = null;
     },
     // Matches pronunciation-service MAX_AUDIO_SECONDS: a longer turn could not be scored.
     maxDurationSeconds: 60,
@@ -271,7 +287,10 @@ export function AiRoleplayWorkspace({
   const isRecorderActive =
     recorderStatus === "recording" || recorderStatus === "requesting";
   const isOverlayOpen =
-    isChangingTopic || isExitConfirmOpen || isResetConfirmOpen;
+    isChangingTopic || isExitConfirmOpen || isResetConfirmOpen || isContextOpen;
+  const busy =
+    isSendingTurn || recorderStatus === "sending" ||
+    isCompletingSession || isLoadingSession || isExtendingCall;
 
   // The call reached its natural end (all goals / turn limit): no more listening.
   const hasCallEnded = !!callState?.hasEnded;
@@ -343,7 +362,7 @@ export function AiRoleplayWorkspace({
     callLive &&
     !isPaused &&
     !hasCallEnded &&
-    !isCompletingSession &&
+    !busy &&
     !isOverlayOpen;
 
   useEffect(() => {
@@ -438,11 +457,11 @@ export function AiRoleplayWorkspace({
   const handleStartCall = () => {
     if (!session) return;
     writeStorage(INTRO_KEY, "true");
-    setIntroSeen(true);
-    setLiveSessionId(session.id);
+    onOpenCall(session.id);
   };
 
   const handlePrimary = () => {
+    if (busy || isOverlayOpen) return;
     if (mode === "handsFree") {
       if (isPaused) {
         clearRecorderError();
@@ -463,6 +482,7 @@ export function AiRoleplayWorkspace({
   };
 
   const handleAvatarTap = () => {
+    if (isOverlayOpen || busy) return;
     if (isAiSpeaking) {
       stopAiVoice();
       // Hands-free reopens the mic on its own; tap mode starts right away.
@@ -507,7 +527,7 @@ export function AiRoleplayWorkspace({
   const handleEndCall = () => {
     stopAiVoice();
     releaseMic();
-    onCompleteSession?.();
+    if (!busy) void onCompleteSession?.();
   };
 
   // Sentences the learner can be offered: the AI's own suggestions, or the scenario's starters.
@@ -585,21 +605,21 @@ export function AiRoleplayWorkspace({
   } else if (recorderError) {
     if (isPermissionDenied) {
       helper = {
-        text: `Allow your microphone to talk with ${persona.name}`,
+        text: t("studentHome:call.allowMic", { name: persona.name }),
         actionLabel: "Allow",
         onAction: handleRetryMic,
         tone: "warning",
       };
     } else if (hasLastBlob) {
       helper = {
-        text: "Couldn't send. Try again?",
+        text: t("studentHome:call.retryAudio"),
         actionLabel: "Retry",
         onAction: retryLastBlob,
         tone: "warning",
       };
     } else {
       helper = {
-        text: "Your microphone isn't responding.",
+        text: t("studentHome:call.micError"),
         actionLabel: "Try again",
         onAction: handleRetryMic,
         tone: "warning",
@@ -607,7 +627,7 @@ export function AiRoleplayWorkspace({
     }
   } else if (blockedText && callLive) {
     helper = {
-      text: `Tap to hear ${persona.name}`,
+      text: t("studentHome:call.tapListen", { name: persona.name }),
       actionLabel: "Listen",
       onAction: () => speak(blockedText, true),
     };
@@ -618,7 +638,7 @@ export function AiRoleplayWorkspace({
     (callStatus === "yourTurn" || callStatus === "listening")
   ) {
     helper = {
-      text: "It's noisy here. Tap to talk instead?",
+      text: t("studentHome:call.noisyRoom"),
       actionLabel: "Switch",
       onAction: handleToggleMode,
       tone: "warning",
@@ -650,7 +670,7 @@ export function AiRoleplayWorkspace({
       };
     } else if (waited >= hintAfter && suggestions.length > 0) {
       helper = {
-        text: "Not sure what to say?",
+        text: t("studentHome:call.notSureWhatToSay"),
         actionLabel: "Hint",
         onAction: () => setHintText(suggestions[0]),
       };
@@ -669,13 +689,14 @@ export function AiRoleplayWorkspace({
     const started = await onStartSession(scenario, options);
     // A new conversation was asked for by this very tap, so it starts talking. One that is picked up
     // again waits behind "Continue": the learner has not heard it yet this time.
-    if (started && !started.isResumed) openCall(started.session.id);
+    if (!started) return;
+    if (!started.isResumed) openCall(started.session.id);
     setIsChangingTopic(false);
   };
 
   /** A call the learner just asked for goes live, unless the first-run explainer has not been read. */
   const openCall = (sessionId: number) => {
-    if (introSeen) setLiveSessionId(sessionId);
+    if (readStorage(INTRO_KEY) === "true") onOpenCall(sessionId);
   };
 
   const restartCall = async () => {
@@ -742,6 +763,8 @@ export function AiRoleplayWorkspace({
 
         <AiContextPopover
           context={context}
+          error={contextError}
+          onRetry={onRetryContext}
           isOpen={isContextOpen}
           onClose={() => setIsContextOpen(false)}
           anchorRef={infoButtonRef}
@@ -749,7 +772,7 @@ export function AiRoleplayWorkspace({
 
         <main className="flex-1 min-h-0 overflow-y-auto">
           <AiTopicLobby
-            initialTab={lobbyTab}
+            tab={lobbyTab}
             onTabChange={onLobbyTabChange}
             context={context}
             isLoadingSession={isLoadingSession}
@@ -765,12 +788,17 @@ export function AiRoleplayWorkspace({
   }
 
   const topicOverlay = isChangingTopic && (
-    <div className="fixed inset-0 z-[75] flex items-center justify-center bg-brand-950/40 backdrop-blur-sm p-4 overflow-y-auto">
-      <div className="w-full max-w-5xl my-auto max-h-[90vh] overflow-hidden rounded-2xl bg-canvas border border-line shadow-2xl flex flex-col">
+    <div className="fixed inset-0 z-[75] flex items-center justify-center bg-brand-950/40 backdrop-blur-sm p-4">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={t("studentHome:roleplay.changeTopic")}
+        className="w-full max-w-5xl max-h-[90dvh] overflow-y-auto overscroll-contain rounded-2xl bg-canvas border border-line shadow-2xl"
+      >
         <AiTopicLobby
           context={context}
-          currentScenarioId={selectedScenario?.id}
-          hasUserTurns={hasUserTurns}
+          currentScenarioId={sessionSummary ? undefined : selectedScenario?.id}
+          hasUserTurns={!sessionSummary && hasUserTurns}
           isLoadingSession={isLoadingSession}
           errorMessage={sessionError}
           onStartSession={handleStartFromLobby}
@@ -806,7 +834,7 @@ export function AiRoleplayWorkspace({
           session={session}
           onPracticeMistakes={onNavigateToWorkout}
           onRestartSession={handleConfirmReset}
-          onChangeTopic={() => setIsChangingTopic(true)}
+          onChangeTopic={handleOpenChangeTopic}
           onBackToSpeakingHub={handleConfirmExit}
           onSpeak={speak}
           fixItCount={fixItItems.length}
@@ -832,7 +860,7 @@ export function AiRoleplayWorkspace({
         cefrLevel={cefrLevel}
         hasActiveSession={true}
         hasUserTurns={hasUserTurns}
-        isSending={isSendingTurn}
+        isSending={busy}
         isCompleting={isCompletingSession}
         onBackToHub={onBackToHub}
         onExitToSpeakingHub={handleTriggerExit}
@@ -845,6 +873,8 @@ export function AiRoleplayWorkspace({
 
       <AiContextPopover
         context={context}
+        error={contextError}
+        onRetry={onRetryContext}
         isOpen={isContextOpen}
         onClose={() => setIsContextOpen(false)}
         anchorRef={infoButtonRef}
@@ -915,7 +945,7 @@ export function AiRoleplayWorkspace({
 
       {topicOverlay}
 
-      <div className="flex min-h-0 flex-1 flex-col overflow-hidden md:flex-row">
+      <div inert={isOverlayOpen || isLoadingSession} className="flex min-h-0 flex-1 flex-col overflow-hidden md:flex-row">
         <main className="flex-1 min-h-0 min-w-0 overflow-hidden">
           <AiVoiceCallView
             scenario={selectedScenario}
@@ -928,7 +958,8 @@ export function AiRoleplayWorkspace({
             silenceProgress={silenceProgress}
             helper={helper}
             showIntro={!callLive}
-            isResume={introSeen}
+            isResume={hasUserTurns}
+            blocked={isOverlayOpen || busy}
             onStartCall={handleStartCall}
             onPrimary={handlePrimary}
             onAvatarTap={handleAvatarTap}

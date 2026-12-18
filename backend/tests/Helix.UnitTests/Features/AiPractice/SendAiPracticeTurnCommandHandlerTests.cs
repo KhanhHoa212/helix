@@ -298,10 +298,50 @@ public class SendAiPracticeTurnCommandHandlerTests
     }
 
     [Fact]
+    public async Task Handle_SpokenTurn_UsesDedicatedRecordingPrefix()
+    {
+        var storage = new Mock<IFileStorageService>();
+        var (handler, _, _) = CreateHandler([ActiveSession()], storageMock: storage);
+        using var audio = new MemoryStream([1, 2, 3]);
+
+        await handler.Handle(SpokenTurn(audio), CancellationToken.None);
+
+        storage.Verify(s => s.UploadFileAtKeyAsync(It.IsAny<Stream>(), "a.webm", "audio/webm",
+            It.IsRegex(@"^uploads/speaking-recordings/2026/10/29/[a-f0-9]{32}\.webm$"),
+            It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Theory]
+    [InlineData(1, 900)]
+    [InlineData(604500, 300)]
+    [InlineData(604800, 0)]
+    [InlineData(691200, 0)]
+    [InlineData(691200, 900, true)]
+    public async Task MapTurn_RecordingAge_CapsPlaybackWithoutChangingHistory(
+        int ageSeconds, int expectedSeconds, bool legacy = false)
+    {
+        var now = new DateTime(2026, 12, 17, 12, 0, 0, DateTimeKind.Utc);
+        var clock = Mock.Of<IDateTimeService>(c => c.UtcNow == now);
+        var key = legacy ? "uploads/old.webm" : "uploads/speaking-recordings/sample.webm";
+        var turn = new AiPracticeTurn { Role = "user", Content = "Hello", AudioStorageKey = key,
+            CreatedAt = now.AddSeconds(-ageSeconds) };
+        var storage = new Mock<IFileStorageService>();
+        storage.Setup(s => s.GetPresignedUrlAsync(key, TimeSpan.FromSeconds(expectedSeconds), CancellationToken.None))
+            .ReturnsAsync("signed");
+
+        var dto = Assert.Single(await AiTurnMapper.ToDtosAsync([turn], storage.Object, clock, CancellationToken.None));
+
+        Assert.Equal("Hello", dto.Content);
+        Assert.Equal(key, turn.AudioStorageKey);
+        Assert.Equal(expectedSeconds == 0 ? null : "signed", dto.AudioUrl);
+        if (expectedSeconds == 0) storage.VerifyNoOtherCalls();
+    }
+
+    [Fact]
     public async Task Handle_StorageFails_SavesTheTurnWithoutPlayback()
     {
         var storage = new Mock<IFileStorageService>();
-        storage.Setup(s => s.UploadFileAsync(It.IsAny<Stream>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+        storage.Setup(s => s.UploadFileAtKeyAsync(It.IsAny<Stream>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ThrowsAsync(new HttpRequestException("R2 unavailable"));
         var (handler, _, context) = CreateHandler([ActiveSession()], storageMock: storage);
 
@@ -397,8 +437,8 @@ public class SendAiPracticeTurnCommandHandlerTests
         var storage = storageMock ?? new Mock<IFileStorageService>();
         if (storageMock is null)
         {
-            storage.Setup(s => s.UploadFileAsync(It.IsAny<Stream>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
-                .ReturnsAsync("audio-keys/sample.webm");
+            storage.Setup(s => s.UploadFileAtKeyAsync(It.IsAny<Stream>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync((Stream _, string _, string _, string key, CancellationToken _) => key);
             storage.Setup(s => s.GetPresignedUrlAsync(It.IsAny<string>(), It.IsAny<TimeSpan>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync("https://cdn.helix.local/presigned/sample.webm");
         }

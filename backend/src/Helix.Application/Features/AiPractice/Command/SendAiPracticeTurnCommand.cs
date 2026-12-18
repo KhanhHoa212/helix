@@ -258,7 +258,7 @@ public sealed class SendAiPracticeTurnCommandHandler
                 evaluation.StudentTranscript));
         }
 
-        var presignedAudioUrl = await GetPlaybackUrlAsync(uploadedStorageKey, cancellationToken);
+        var presignedAudioUrl = await GetPlaybackUrlAsync(userTurn, cancellationToken);
 
         _logger.LogInformation(
             "AI turn timings (session {SessionId}, turn {UserTurn}/{MaxTurns}): total={TotalMs}ms loadSession={LoadMs}ms context={ContextMs}ms gemini={GeminiMs}ms upload={UploadMs}ms save={SaveMs}ms audio={AudioKb}KB gopQueued={GopQueued}",
@@ -315,13 +315,15 @@ public sealed class SendAiPracticeTurnCommandHandler
     /// The turn is already saved when this runs: failing here would make the client drop the turn and
     /// send it again, storing it twice. The playback link is optional (the client plays its own copy).
     /// </summary>
-    private async Task<string?> GetPlaybackUrlAsync(string? storageKey, CancellationToken cancellationToken)
+    private async Task<string?> GetPlaybackUrlAsync(AiPracticeTurn turn, CancellationToken cancellationToken)
     {
-        if (storageKey is null)
+        var storageKey = turn.AudioStorageKey;
+        var lifetime = AiTurnMapper.PlaybackLifetime(turn, _clock.UtcNow);
+        if (storageKey is null || lifetime < TimeSpan.FromSeconds(1))
             return null;
         try
         {
-            return await _storage.GetPresignedUrlAsync(storageKey, TimeSpan.FromMinutes(15), cancellationToken);
+            return await _storage.GetPresignedUrlAsync(storageKey, lifetime, cancellationToken);
         }
         catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
         {
@@ -343,11 +345,8 @@ public sealed class SendAiPracticeTurnCommandHandler
         try
         {
             using var uploadStream = new MemoryStream(audioBytes);
-            return await _storage.UploadFileAsync(
-                uploadStream,
-                fileName,
-                contentType,
-                cancellationToken);
+            var key = $"{AiTurnMapper.RecordingPrefix}{_clock.UtcNow:yyyy/MM/dd}/{Guid.NewGuid():N}{Path.GetExtension(fileName)}";
+            return await _storage.UploadFileAtKeyAsync(uploadStream, fileName, contentType, key, cancellationToken);
         }
         catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
         {

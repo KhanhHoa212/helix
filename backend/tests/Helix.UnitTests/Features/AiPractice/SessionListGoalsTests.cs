@@ -12,6 +12,29 @@ namespace Helix.UnitTests.Features.AiPractice;
 public class SessionListGoalsTests
 {
     [Fact]
+    public async Task List_ActiveFreeChat_FiltersByStudentAndScenarioBeforePaging()
+    {
+        var sessions = new List<AiPracticeSession>
+        {
+            new() { Id = 1, StudentId = 10, ScenarioId = "free-chat", Status = "Active" },
+            new() { Id = 2, StudentId = 10, ScenarioId = "free-chat", Status = "Completed" },
+            new() { Id = 3, StudentId = 10, ScenarioId = "intro", Status = "Active" },
+            new() { Id = 4, StudentId = 11, ScenarioId = "free-chat", Status = "Active" }
+        };
+        var context = new Mock<IApplicationDbContext>();
+        context.Setup(c => c.AiPracticeSessions).Returns(sessions.BuildMockDbSet().Object);
+        var user = new Mock<ICurrentUserService>();
+        user.SetupGet(u => u.IsAuthenticated).Returns(true);
+        user.SetupGet(u => u.UserId).Returns("10");
+
+        var result = await new GetStudentAiPracticeSessionsQueryHandler(context.Object, user.Object)
+            .Handle(new GetStudentAiPracticeSessionsQuery(1, 1, "Active", "free-chat"), CancellationToken.None);
+
+        Assert.Equal(1, result.TotalCount);
+        Assert.Equal(1, Assert.Single(result.Items).Id);
+    }
+
+    [Fact]
     public async Task List_CarriesTurnBudgetAndGoalCounts()
     {
         var goals = AiCallPlan.CreateObjectives(["Say your name", "Say where you live", "Ask a question"], baseTurns: 8);

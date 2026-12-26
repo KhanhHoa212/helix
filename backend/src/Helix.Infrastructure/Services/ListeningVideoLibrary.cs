@@ -6,7 +6,7 @@ namespace Helix.Infrastructure.Services;
 
 /// <summary>
 /// The listening library saved inside this assembly: <c>Resources/ListeningVideos/catalog.json</c> (the curated list)
-/// and one transcript file per video under <c>captions/</c>, written by <c>scripts/youtube-captions/fetch-captions.cs</c>.
+/// and one transcript file per video under <c>captions/</c>. The catalog may be empty.
 /// Everything is read once at startup; a catalog entry without a transcript stops the application, because that video
 /// could never be practised.
 /// </summary>
@@ -34,7 +34,7 @@ public sealed class ListeningVideoLibrary : IListeningVideoLibrary
             var file = Read<CaptionFile>(assembly, $"{CaptionsPrefix}{entry.VideoId}.json");
             if (file?.Lines is not { Count: > 0 })
                 throw new InvalidOperationException(
-                    $"Listening video {entry.VideoId} has no transcript. Run scripts/youtube-captions/fetch-captions.cs.");
+                    $"Listening video {entry.VideoId} has no transcript. Add captions/{entry.VideoId}.json.");
 
             var title = string.IsNullOrWhiteSpace(entry.Title) ? file.Title ?? string.Empty : entry.Title;
             videos.Add(new ListeningLibraryVideo(
